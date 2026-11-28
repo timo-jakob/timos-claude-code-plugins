@@ -23,6 +23,7 @@ setup() {
   STYLE="$REPO_ROOT/development-react/agents/react-styleguide-reviewer.md"
   CHECKLIST="$REPO_ROOT/tests/fixtures/react-styleguide/CHECKLIST.md"
   ARCH="$REPO_ROOT/ARCHITECTURE.md"
+  PLUGINS="$REPO_ROOT/docs/reference/plugins.md"
 }
 
 # section <file> <start-ere> <end-ere> — a sed-scoped slice, whitespace flattened
@@ -547,6 +548,14 @@ react-styleguide-reviewer|opus|react_styleguide" ]
   contains "$enum" 'a WCAG 2.2 AA violation the reviewer can show in the source, are each `WARNING`, whatever the repo'"'"'s accessibility gate does'
   contains "$enum" '`[design]` and `[mechanical]` items are never checked'
   lacks "$enum" 'exactly one dimension, **`react_idioms`**'
+}
+
+@test "#3382 docs/reference/plugins.md names both of the panel's dimensions, and when each one runs" {
+  local p
+  p="$(section "$PLUGINS" '^\*\*The React review panel' '^\*\*The styleguide check')"
+  [ -n "$p" ]
+  contains "$p" 'this panel adds two dimensions: `react_idioms`, checked by `react-idioms-reviewer` on every run, and `react_styleguide`, checked only when the styleguide check below applies'
+  lacks "$p" 'this panel adds one dimension'
 }
 
 @test "#3019 the agent leaves hooks and JS-generic findings to its neighbours and checks only the file's current items" {
