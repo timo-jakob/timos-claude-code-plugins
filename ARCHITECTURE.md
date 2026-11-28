@@ -9649,7 +9649,9 @@ rendered from it, never from the run's prose.
 - **The shape is fixed.** `concerns` always holds all five concerns in concern
   order, each with all five lists, and `bugs` all six lists; a list with
   nothing in it is `[]`, never absent. Every item is `{number, title, url,
-  note}`, with `number`, `url` and `note` nullable. Timestamps are UTC seconds,
+  note}` and nothing else; `write-run-record.zsh` validates each key's form,
+  which `development/skills/maintenance/reference/report.md`, *An item's
+  shape*, states. Timestamps are UTC seconds,
   `YYYY-MM-DDTHH:MM:SSZ`. `bugs.fixed` holds a bug only when its fix PR merged
   this run, never a fix merely attempted;
   `development/skills/maintenance/reference/report.md` defines every list.

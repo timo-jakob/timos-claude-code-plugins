@@ -81,14 +81,27 @@ facts noted where each was decided — `phase8-stages`, Phase 7's halts, Phase
 3's `unsupported` notes, the budget's `deferred` list and the `Bugs` block
 (`reference/bugs.md` § 5) — never reconstructed from the rendered summary. It
 holds `started_at` (the start stamp's time, `jq -r '.ts | todate'
-<scratch>/maintenance-run.json`), `concerns` and `bugs`; each item is
-`{number, title, url, note}`:
+<scratch>/maintenance-run.json`), `concerns` and `bugs`.
+
+**An item's shape.** `write-run-record.zsh` is the single source of truth for
+it, and one item it refuses costs the whole summary. Every item of every list
+below is one JSON object with these four keys and no other:
+
+| Key | Form |
+| --- | --- |
+| `number` | the PR's or issue's number as a JSON number (`12`, never `"#12"`), or `null` for an item that is neither |
+| `title` | one non-empty string, never `null`: the PR's or issue's title, or the name of an item that is neither — a stage's `group`, a topic, a language |
+| `url` | one string, or `null` |
+| `note` | one string on one line, or `null`; never an array or an object — several facts are joined into the one string, separated by semicolons |
+
+The lists:
 
 - per concern (`security`, `dependencies`, `bugs`, `codequality`, `topic`):
   `merged` — PRs merged this run; `opened` — PRs this run opened that are still
-  open and not waiting for a human; `waiting` — open PRs and `advisory` stages
-  (`number` null, the entries in `note`) waiting for a human's approval or
-  decision; `parked` — anything else that ended needing a human, the reason in
+  open and not waiting for a human; `waiting` — open PRs waiting for a human's
+  approval or decision, and each `advisory` stage with at least one entry
+  (`number` null, its `group`, the tool, as `title`, its entries joined into
+  one `note` string); `parked` — anything else that ended needing a human, the reason in
   `note`: escalated or held stages and bugs, bug fixes that left no open or
   merged PR, failed analyses, and a target Phase 7 halted or a language Phase 3
   skipped (a topic's under `topic`, a language's under `codequality`);

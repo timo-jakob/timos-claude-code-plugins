@@ -146,6 +146,31 @@ write_record() {
   contains "$stderr" "cannot read"
 }
 
+@test "write: an item whose field has the wrong form is refused, whichever field it is" {
+  write_record --repo acme/widgets --outcome completed --reason first
+  cp "$REC" "$BATS_TEST_TMPDIR/before.json"
+  local item
+  for item in '{"number": null, "title": "semgrep", "note": ["entry 1", "entry 2"]}' \
+              '{"number": null, "title": "semgrep", "note": {"entries": 2}}' \
+              '{"number": null, "title": "semgrep", "url": ["https://example.invalid"]}' \
+              '{"number": null, "title": ""}' '{"number": null, "title": null}' '{"number": 12}' \
+              '{"number": 12, "title": "x", "reason": "cap"}'; do
+    printf '{"concerns": {"security": {"waiting": [%s]}}}\n' "$item" > "$BATS_TEST_TMPDIR/bad.json"
+    write_record --repo acme/widgets --outcome completed --from "$BATS_TEST_TMPDIR/bad.json"
+    [ "$status" -eq 1 ]
+    contains "$stderr" "not a valid summary"
+    cmp -s "$REC" "$BATS_TEST_TMPDIR/before.json"
+  done
+}
+
+@test "write: the advisory-stage item report.md documents is accepted" {
+  # number null, the stage's group as title, its entries joined into one note
+  printf '%s\n' '{"concerns": {"security": {"waiting": [{"number": null, "title": "semgrep", "url": null, "note": "pin the action by SHA; drop the unused token"}]}}}' > "$BATS_TEST_TMPDIR/advisory.json"
+  write_record --repo acme/widgets --outcome completed --from "$BATS_TEST_TMPDIR/advisory.json"
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '.concerns.security.waiting' "$REC")" = '[{"number":null,"title":"semgrep","url":null,"note":"pin the action by SHA; drop the unused token"}]' ]
+}
+
 @test "write: a writer killed midway leaves no partial record, and a rewrite leaves no temp file" {
   write_record --repo acme/widgets --outcome completed --reason first
   cp "$REC" "$BATS_TEST_TMPDIR/before.json"
@@ -354,7 +379,12 @@ flat() {
     prev=$row
   done
   contains "$r" "\`started_at\` (the start stamp's time, \`jq -r '.ts | todate' <scratch>/maintenance-run.json\`)"
-  contains "$r" "\`merged\` — PRs merged this run; \`opened\` — PRs this run opened that are still open and not waiting for a human; \`waiting\` — open PRs and \`advisory\` stages (\`number\` null, the entries in \`note\`) waiting for a human's approval or decision;"
+  contains "$r" "\`merged\` — PRs merged this run; \`opened\` — PRs this run opened that are still open and not waiting for a human; \`waiting\` — open PRs waiting for a human's approval or decision, and each \`advisory\` stage with at least one entry (\`number\` null, its \`group\`, the tool, as \`title\`, its entries joined into one \`note\` string);"
+  contains "$r" "**An item's shape.** \`write-run-record.zsh\` is the single source of truth for it, and one item it refuses costs the whole summary. Every item of every list below is one JSON object with these four keys and no other:"
+  contains "$r" "| \`number\` | the PR's or issue's number as a JSON number (\`12\`, never \`\"#12\"\`), or \`null\` for an item that is neither |"
+  contains "$r" "| \`title\` | one non-empty string, never \`null\`: the PR's or issue's title, or the name of an item that is neither — a stage's \`group\`, a topic, a language |"
+  contains "$r" "| \`url\` | one string, or \`null\` |"
+  contains "$r" "| \`note\` | one string on one line, or \`null\`; never an array or an object — several facts are joined into the one string, separated by semicolons |"
   contains "$r" "\`parked\` — anything else that ended needing a human, the reason in \`note\`: escalated or held stages and bugs, bug fixes that left no open or merged PR, failed analyses, and a target Phase 7 halted or a language Phase 3 skipped (a topic's under \`topic\`, a language's under \`codequality\`); \`deferred\` — groups and bugs not started, \`note\` naming the \`deferred_by\` or the reason;"
   contains "$r" "\`fixed\` — a bug belongs here only when its fix was confirmed by its PR merging this run, never when the fix was merely attempted: an open fix PR goes under the \`bugs\` concern's \`opened\` or \`waiting\`, a \`spec-does-not-reproduce\` stop under \`not_reproducing\`, and every other ending of a fix run under the concern's \`parked\`, the ending in \`note\`;"
   contains "$(flat development/skills/maintenance/reference/bugs.md)" "called fixed only when its PR merged, never when the fix was merely attempted"
