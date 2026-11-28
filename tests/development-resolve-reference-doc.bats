@@ -268,7 +268,8 @@ linked() {
   contains "$section" 'The pinned version of a linked document is the commit the superproject records:'
   contains "$section" 'A linked repository is marked in `.gitmodules` by the key `reference-docs = true` on its'
   contains "$section" "submodule's entry. The lookup reads every declared submodule and ignores the"
-  contains "$section" 'is never touched (planned, #3198: nothing reads the key yet, and no pin is'
+  contains "$section" 'is never touched. The docs gather reads the key to report a pin behind its'
+  contains "$section" 'no pin is moved for you until #3357.'
   contains "$section" '`development/scripts/reference-docs/resolve-reference-doc.zsh [--repo-dir <dir>] <relative-path>`'
   contains "$section" 'It exits 0 found, 2 usage, 3 not found, 4 a declared submodule is not'
   contains "$section" 'holding the file is checked out at a commit other than the pinned one, and 1'

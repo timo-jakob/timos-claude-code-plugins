@@ -78,7 +78,7 @@ tool_flag_list() {
 
 @test "concern-of: a topic tool maps to topic" {
   local tool
-  for tool in skill_validation c4_drift manifest_validation; do
+  for tool in skill_validation c4_drift linked_docs_pin manifest_validation; do
     run "$CONCERN" "$tool"
     [ "$status" -eq 0 ]
     [ "$output" = topic ]

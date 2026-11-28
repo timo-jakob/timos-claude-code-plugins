@@ -623,7 +623,13 @@ widen the marker retroactively. `tooling_configured.c4_drift` is deliberately th
 **same** predicate — the presence of `docs/architecture/` — rather than a narrower
 "is there a diagram?" gate: when the directory exists but `c4-container.md` is absent
 or unparseable, the gather degrades to an empty finding list **plus a note**, never
-to `configured: false` (#793).
+to `configured: false` (#793). The docs topic's second tool is **`linked_docs_pin`**
+(#3356): a linked docs repository, a submodule marked `reference-docs = true`, whose
+pin is not at its remote's newest version tag. `tooling_configured.linked_docs_pin`
+is true exactly when `.gitmodules` marks at least one submodule; the topic marker
+stays `docs/architecture/`, so a repo without it is never gathered. No dispatcher
+routes the finding yet (#3357). The rule is ARCHITECTURE.md's *The `linked_docs_pin`
+maintenance source*.
 
 The `react` topic (#956) is **only meaningful when `javascript` is also
 detected** — require both before composing `development-react`, exactly as `spring`

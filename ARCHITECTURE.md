@@ -358,9 +358,10 @@ The `development` side finds one in two steps (#3351).
   bytes.
 - **The marker.** A linked repository is marked in `.gitmodules` by the key `reference-docs = true` on its
   submodule's entry. The lookup reads every declared submodule and ignores the
-  key; it will tell maintenance which pins are its to move, so a code submodule
-  is never touched (planned, #3198: nothing reads the key yet, and no pin is
-  moved for you).
+  key; it tells maintenance which pins are its to move, so a code submodule
+  is never touched. The docs gather reads the key to report a pin behind its
+  newest version tag ([The `linked_docs_pin` maintenance source](#the-linked_docs_pin-maintenance-source-3356));
+  no pin is moved for you until #3357.
 - **The interface.** `development/scripts/reference-docs/resolve-reference-doc.zsh [--repo-dir <dir>] <relative-path>`
   prints one JSON object: `path` (absolute), `origin` (`own` or `linked`),
   `submodule` and `pinned_commit`, both null for the repo's own file and, for a
@@ -10113,6 +10114,51 @@ containers — `backend_api` (`_Ext`), `email_system` (`System_Ext`), and
 Detection (#799) seeing `{name: "web-app", source: "compose", …}` matches alias
 `web_app` under the `-`/`_` + case fold, so no drift is reported on a correct
 diagram.
+
+### The `linked_docs_pin` maintenance source (#3356)
+
+The docs topic's second tool reports a linked docs repository
+([Linked reference documents](#linked-reference-documents)) whose pin has fallen
+behind the newest version tag of its remote, so that maintenance can move it by PR.
+`gather-docs-findings.zsh` gathers it beside `c4_drift`; no dispatcher routes it
+until #3357, which also moves the pin.
+
+- **The predicate.** `tooling_configured.linked_docs_pin` is true exactly when
+  `.gitmodules` declares at least one submodule whose `reference-docs` key git
+  reads as true. When it is false, `findings_by_tool` has no `linked_docs_pin`
+  key and no note is added, since most repos link no docs repository. An unmarked
+  submodule, or one whose key is false, is never reported.
+- **Where it runs.** The gather runs only where the docs topic's marker
+  `docs/architecture/` is present: `/development:maintenance` composes the docs
+  topic by that marker alone, so a repo with a marked submodule and no such
+  directory is not reported. The marker is not widened for this tool.
+- **The version-tag rule.** A version tag is a tag of the exact form `vX.Y.Z` or
+  `X.Y.Z` with numeric parts and no leading zeros; pre-release and every other tag
+  are ignored. The newest is the highest by numeric comparison of the three parts,
+  and where `vX.Y.Z` and `X.Y.Z` name one version the `v` form is used. This is
+  the rule `link-reference-docs.zsh` pins a new link by (#3355). The gather carries
+  its own copy of it, and a bats case links a repository with that script and
+  expects no finding, so the two cannot drift apart unnoticed.
+- **The pin.** The pinned commit is the gitlink `HEAD` holds for the submodule,
+  never the commit checked out in the mount. A tag's commit is the commit it
+  points at, an annotated tag's included. The remote's tags are listed by
+  `git ls-remote --tags` run in the initialised submodule against its `origin`,
+  without ever prompting for credentials.
+- **The finding.** One per marked submodule whose pinned commit is not the commit
+  of the newest version tag, ordered by submodule path: the convention keys `id`
+  (`linked_docs_pin:not_at_newest_tag:<submodule>`), `tool`, `type`
+  (`not_at_newest_tag`), `severity` (`MINOR`), `message`, `fix` and `files` (the
+  submodule's path), plus `submodule` (its path), `pinned_commit`, `pinned_tag`
+  (the version tag at the pinned commit, chosen by the same rule where several sit
+  there, or null), `newest_tag` and `newest_commit`. A finding carries tags and
+  commits only: no key holds the remote's URL or any content of a linked document.
+- **The degradations.** Each gives that submodule no finding plus one note
+  `linked_docs_pin: <submodule>: <reason>`, never a crashed payload and never a
+  stop for the other submodules, and the run still exits 0: the remote cannot be
+  reached (credentials the session lacks included), the remote has no version tag,
+  the submodule is not initialised, or its pin is not committed yet.
+- **Read-only.** The gather changes nothing in the work tree and nothing in the
+  submodule.
 
 ## Shared helpers — kept canonical in `development`
 
