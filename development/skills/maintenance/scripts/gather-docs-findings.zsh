@@ -258,7 +258,7 @@ if (( ${#marked[@]} > 0 )); then
       type: "not_at_newest_tag", severity: "MINOR",
       message: ("Linked docs repository `" + $s + "` is pinned at " + ($ptag // ("untagged commit " + $pc[0:12]))
         + "; its newest version tag is " + $nt + "."),
-      fix: ("Move the pin of `" + $s + "` to " + $nt + " (commit " + $nc[0:12] + ") and commit the updated gitlink."),
+      fix: ("The pin of `" + $s + "` moves to " + $nt + " (commit " + $nc[0:12] + ") by a maintenance PR, never by hand."),
       files: [$s],
       submodule: $s, pinned_commit: $pc, pinned_tag: $ptag, newest_tag: $nt, newest_commit: $nc}')")
   done

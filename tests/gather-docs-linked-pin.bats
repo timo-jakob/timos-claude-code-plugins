@@ -14,7 +14,7 @@ load assertions
 setup() {
   # a git hook or `rebase --exec` exports these, and `git -C` does not override
   # them: the fixture repos would land in the REAL index
-  unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GITHUB_ACTIONS
+  unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GITHUB_ACTIONS GIT_SSH_COMMAND GIT_SSH
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   GATHER="$REPO_ROOT/development/skills/maintenance/scripts/gather-docs-findings.zsh"
   LINK="$REPO_ROOT/development/skills/bootstrap/scripts/link-reference-docs.zsh"
@@ -213,11 +213,23 @@ gather() { zsh "$GATHER" "$1" </dev/null; }
 }
 
 @test "the remote call never prompts: no terminal prompt, no askpass, ssh in batch mode, stdin closed" {
-  local body
-  body="$(cat "$GATHER")"
-  contains "$body" 'export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=false SSH_ASKPASS=false'
-  contains "$body" '-o BatchMode=yes'
-  contains "$body" 'ls-remote --tags origin </dev/null'
+  make_docs "$W/docs.git" v1.2.0 v1.10.0
+  make_app "$W/app"
+  link_at "$W/app" linked-docs "$W/docs.git" v1.2.0
+  git -C "$W/app/linked-docs" config core.sshCommand "ssh -i k"
+  local real
+  real="$(command -v git)"
+  mkdir -p "$W/bin"
+  # a git that records the prompt environment of its ls-remote call and whether
+  # that call can still read the gather's stdin, then runs the real one
+  printf '#!/bin/sh\ncase "$*" in *ls-remote*) if read -r x; then s=open; else s=closed; fi; printf "%%s|%%s|%%s|%%s|%%s\\n" "$GIT_TERMINAL_PROMPT" "$GIT_ASKPASS" "$SSH_ASKPASS" "$GIT_SSH_COMMAND" "$s" > "%s/env" ;; esac\nexec "%s" "$@"\n' "$W" "$real" > "$W/bin/git"
+  chmod +x "$W/bin/git"
+  PATH="$W/bin:$PATH" run zsh "$GATHER" "$W/app" <<<"typed"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$W/env")" = "0|false|false|ssh -i k -o BatchMode=yes|closed" ]
+  GIT_SSH_COMMAND=mine PATH="$W/bin:$PATH" run zsh "$GATHER" "$W/app" <<<"typed"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$W/env")" = "0|false|false|mine|closed" ]
 }
 
 @test "a remote with no version tag: [], one note naming it, all four payload keys, exit 0" {
@@ -334,11 +346,16 @@ gather() { zsh "$GATHER" "$1" </dev/null; }
   contains "$section" '`tooling_configured.linked_docs_pin` is true exactly when'
   contains "$section" '`.gitmodules` declares at least one submodule whose `reference-docs` key git'
   contains "$section" 'A version tag is a tag of the exact form `vX.Y.Z` or'
+  contains "$section" '`X.Y.Z` with numeric parts and no leading zeros; pre-release and every other tag'
+  contains "$section" 'The newest is the highest by numeric comparison of the three parts'
   contains "$section" 'and where `vX.Y.Z` and `X.Y.Z` name one version the `v` form is used.'
   contains "$section" 'The pinned commit is the gitlink `HEAD` holds for the submodule,'
   contains "$section" 'never the commit checked out in the mount. A tag'
   contains "$section" '(`linked_docs_pin:not_at_newest_tag:<submodule>`), `tool`, `type`'
-  contains "$section" '`pinned_tag`'
+  contains "$section" '(`not_at_newest_tag`), `severity` (`MINOR`), `message`, `fix` and `files` (the'
+  contains "$section" 'submodule'"'"'s path), plus `submodule` (its path), `pinned_commit`, `pinned_tag`'
+  contains "$section" 'chosen by the same rule where several sit'
+  contains "$section" 'there, or null), `newest_tag` and `newest_commit`'
   contains "$section" 'commits only: no key holds the remote'
   contains "$section" '`linked_docs_pin: <submodule>: <reason>`, never a crashed payload and never a'
   contains "$section" 'reached (credentials the session lacks included), the remote has no version tag,'

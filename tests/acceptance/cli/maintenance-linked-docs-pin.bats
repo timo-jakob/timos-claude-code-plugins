@@ -30,7 +30,7 @@ bats_require_minimum_version 1.5.0
 load ../../assertions
 
 setup() {
-  unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GITHUB_ACTIONS
+  unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GITHUB_ACTIONS GIT_SSH_COMMAND GIT_SSH
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   GATHER="$REPO_ROOT/development/skills/maintenance/scripts/gather-docs-findings.zsh"
   LINK="$REPO_ROOT/development/skills/bootstrap/scripts/link-reference-docs.zsh"
