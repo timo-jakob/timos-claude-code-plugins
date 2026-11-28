@@ -426,9 +426,9 @@ browser or Lighthouse. CI remediation reuses `development-javascript`'s
 `react` in its runtime dependencies, it runs this panel **beside** the JavaScript
 panel, never instead of it. The JavaScript panel keeps bugs, security, performance,
 code quality, tests and resilience; this panel adds two dimensions: `react_idioms`,
-checked by `react-idioms-reviewer` on every run, and `react_styleguide`, checked
-only when the styleguide check below applies. Each `react_idioms` check has a fixed
-severity, so the review loop converges:
+checked by `react-idioms-reviewer`, and `react_styleguide`, checked only when the
+styleguide check below applies. Each `react_idioms` check has a fixed severity, so
+the review loop converges:
 
 | Check | Severity |
 | --- | --- |

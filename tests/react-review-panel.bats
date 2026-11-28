@@ -550,11 +550,11 @@ react-styleguide-reviewer|opus|react_styleguide" ]
   lacks "$enum" 'exactly one dimension, **`react_idioms`**'
 }
 
-@test "#3382 docs/reference/plugins.md names both of the panel's dimensions, and when each one runs" {
+@test "#3382 docs/reference/plugins.md names both of the panel's dimensions" {
   local p
   p="$(section "$PLUGINS" '^\*\*The React review panel' '^\*\*The styleguide check')"
   [ -n "$p" ]
-  contains "$p" 'this panel adds two dimensions: `react_idioms`, checked by `react-idioms-reviewer` on every run, and `react_styleguide`, checked only when the styleguide check below applies'
+  contains "$p" 'this panel adds two dimensions: `react_idioms`, checked by `react-idioms-reviewer`, and `react_styleguide`, checked only when the styleguide check below applies'
   lacks "$p" 'this panel adds one dimension'
 }
 
