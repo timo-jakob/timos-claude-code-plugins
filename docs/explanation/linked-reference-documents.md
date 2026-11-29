@@ -28,8 +28,9 @@ This page does not restate them.
 
 A target architecture decides wherever the lookup finds it. The repo's own
 `docs/architecture/target-architecture.md` comes first; without one, the first
-linked repository holding that file at the same path is used. A repo with no
-target architecture anywhere decides exactly as it did before.
+submodule declared in `.gitmodules` that holds the file at the same relative
+path is used, marked `reference-docs` or not. A repo with no target
+architecture anywhere decides exactly as it did before.
 
 ## The pinned version
 
@@ -68,7 +69,7 @@ absent. Three of these stops are ones a repo owner causes and fixes:
 
 | The stop | Its fix |
 | --- | --- |
-| a linked repository is not initialised: its mount is missing or empty, as in a fresh clone | `git submodule update --init`, the line the stop names |
+| a submodule declared in `.gitmodules` is not initialised: its mount is missing or empty, as in a fresh clone | `git submodule update --init`, the line the stop names |
 | a linked repository is checked out at a commit other than its pin | `git submodule update --init` puts it back at the pin; if a different pin is staged, unstage it first with `git restore --staged -- linked-docs`. A pin moves only through the pull request maintenance opens |
 | the target architecture is rejected by the validator | fix each violation the validator prints, by its rule name ([Target architecture format](../reference/target-architecture.md)). For the repo's own file, commit the fix in the repo. For a file in a linked docs repository, commit the fix there and tag a new version: the stop clears when the pull request maintenance then opens to move the pin is merged ([How the pin moves](../how-to/link-your-reference-documents.md#how-the-pin-moves)), never by updating the mount by hand |
 

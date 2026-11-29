@@ -166,7 +166,7 @@ validator_rules() {
 @test "the explanation page names the three stops a repo owner fixes" {
   local page
   page="$(tr -s '[:space:]' ' ' < "$EXPLAIN")"
-  contains "$page" 'a linked repository is not initialised'
+  contains "$page" 'a submodule declared in `.gitmodules` is not initialised'
   contains "$page" 'checked out at a commit other than its pin'
   contains "$page" 'the target architecture is rejected by the validator'
   contains "$page" 'never quotes the clause'
