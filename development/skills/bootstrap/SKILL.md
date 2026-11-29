@@ -621,9 +621,10 @@ flow. Stop and ask for input wherever marked; do not guess.
    only — `detect-stack.sh` deliberately **holds out** files whose render is
    gated by a signal it can't observe (the `--claude-approver` Approver pair,
    the language-spec-gated `api-stability.yml`, the non-selected
-   `renovate.json`/`dependabot.yml`), so the list is safe to render blind except the cases called out below. Two
-   list members keep their existing special paths and are never in the list
-   anyway: `LICENSE` (ask which license) and `.gitignore` (merge, don't copy).
+   `renovate.json`/`dependabot.yml`), so the list is safe to render blind except the cases called out below. These
+   keep their existing special paths and are never in the list anyway: `LICENSE`
+   (ask which license), `.gitignore` (merge, don't copy), and the JavaScript
+   `prettierignore` fragment (the input of §3d's merge, never a file to render).
 
    **One exception to "render blind": the acceptance stage (#714).** When
    `missing_artifacts` contains `.github/workflows/acceptance.yml` (and/or
@@ -2039,6 +2040,10 @@ A further docs repository is linked by running `link-reference-docs.zsh apply` w
 `styleguide/` submodule of §3k.5a is mounted by its own script, does not carry the `reference-docs` key and is not
 a linked docs repository: the `## Linked reference documents` section does not cover it.
 
+A further docs repository mounted with `--path <mount>` is not excluded from the JavaScript gate automatically: the
+templates exclude only `linked-docs/` (§3d, #3417). Bootstrap never passes `--path`, so its owner runs that `apply`
+by hand and, in the same change, adds the mount to `.prettierignore`, the eslint ignores and the vitest exclude.
+
 **Dependabot.** Where `.github/dependabot.yml` carries a `gitsubmodule` entry, Dependabot may propose a move of a
 linked docs repository's pin, and such a PR is closed, not merged, because the pin moves to version tags only.
 
@@ -2427,6 +2432,19 @@ For each detected language, merge in the appropriate config from
   `vitest.config.ts` with its import line normalised as §3k.5 states (#1967):
   §3k.5 owns those files and replaces them itself. When the overlay does not apply they are
   ordinary on-disk files and take rule 3 as usual.
+- **JavaScript linked docs exclusion (#3417):** the base `eslint.config.js`
+  ignores `linked-docs/` in a global-ignores block, and the base
+  `vitest.config.ts` excludes `linked-docs/**` on top of Vitest's defaults, so
+  a gate that runs on these templates never lints or collects the linked docs
+  repository of §3a.1; every variant that supersedes them (§3k, §3k.5) keeps
+  the same exclusion. The templates carry it whether or not a docs repository
+  is linked.
+  Merge `languages/javascript/prettierignore` into `.prettierignore` on every
+  JavaScript repo, with or without the React overlay, with the same helper as
+  the `.gitignore` merge (see *`.gitignore` merging*): a missing
+  `.prettierignore` gets the fragment as-is, and an existing one keeps every
+  line it had and gains `linked-docs/` under §3d's header only when it lacks
+  it; when the helper prints nothing, append nothing.
 
 ### 3e. Claude Approver artifacts (when `--claude-approver true`)
 
@@ -5216,7 +5234,10 @@ Both vitest variants exclude `tests/e2e/**`, so `test-and-coverage` never
 collects the Playwright spec, and `styleguide/**`, so it never collects the
 styleguide submodule's `node:test` suites; both eslint variants ignore
 `styleguide/` (#3016). The variants carry these exclusions whether or not
-§3k.5a mounts the submodule. The harness never writes into
+§3k.5a mounts the submodule. Both variants also keep §3d's `linked-docs/`
+exclusion (#3417), and once §3d's merge and the one below have both run, a
+React repo's `.prettierignore` lists both `styleguide/` and `linked-docs/`.
+The harness never writes into
 `tests/acceptance/web/` (the deployed-UI spine, #702). **The two jobs are
 required contexts:** `branch-protection.sh` adds `e2e (playwright)` and
 `lighthouse (budgets)` whenever **both** `.github/workflows/webui-quality.yml` and

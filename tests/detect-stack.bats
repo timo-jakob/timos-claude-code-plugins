@@ -1620,6 +1620,15 @@ _fake_tree() {  # $1.. = ops major dirs; "vN" -> openapi.yaml, "vN:tmpl" -> open
   [ "$(jq -r '.missing_artifacts | index("scripts/javascript-gate.zsh")' <<<"$out")" = "null" ]
 }
 
+@test "detect-stack #3417: a javascript repo is never missing the prettierignore fragment" {
+  printf '{ "name": "x", "version": "0.1.0" }\n' > package.json
+  out=$(bash "$DETECT" 2>/dev/null)
+  # the javascript tree was collected: .nvmrc is a gap, so the check below is not vacuous
+  [ "$(jq -r '.missing_artifacts | index(".nvmrc")' <<<"$out")" != "null" ]
+  # §3d merges the fragment into .prettierignore; it is never rendered at the root
+  [ "$(jq -r '.missing_artifacts | index("prettierignore")' <<<"$out")" = "null" ]
+}
+
 @test "detect-stack #2887: a go repo is never missing the identity payload" {
   printf 'module example.com/svc\n\ngo 1.25\n' > go.mod
   printf 'package main\n\nfunc main() {}\n' > main.go

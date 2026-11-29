@@ -15,8 +15,9 @@ export default mergeConfig(
       // tests/e2e/ holds the Playwright smoke specs (#1946), which Playwright runs in a real
       // browser — never Vitest, whose default include would otherwise collect *.spec.ts.
       // styleguide/ is the shared UI styleguide submodule (#3016): its tests/*.test.mjs are
-      // node:test suites, which Vitest would collect and fail.
-      exclude: [...configDefaults.exclude, "tests/e2e/**", "styleguide/**"],
+      // node:test suites, which Vitest would collect and fail. linked-docs/ is the linked docs
+      // repository submodule (#3355, #3417): Vitest never collects its files either.
+      exclude: [...configDefaults.exclude, "tests/e2e/**", "styleguide/**", "linked-docs/**"],
       setupFiles: ["./src/test/setup.ts"],
       coverage: {
         provider: "v8",
