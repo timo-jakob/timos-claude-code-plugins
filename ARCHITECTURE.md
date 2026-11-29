@@ -9610,7 +9610,9 @@ Under `--scheduled` the same script checks each group again before it
 starts, so a group in progress always finishes and nothing new starts after
 the cutoff. A repo overrides the figures in the optional `budget:` block of
 `.maintenance.yml` (`caps.<concern>`, `queue_cap`); with no block every
-default holds. `--scheduled` also makes the run never ask: each prompt of the
+default holds. A run reads no other key for them: the `caps` and
+`open_queue_cap` of `schedule:` (#3216) are declared, not applied.
+`--scheduled` also makes the run never ask: each prompt of the
 skill has a scheduled path in `development/skills/maintenance/reference/scheduled.md`
 § 1, and `tests/maintenance-scheduled-prose.bats` sweeps the skill for a
 prompt without one. The maintenance telemetry record deliberately does not
@@ -9706,7 +9708,10 @@ every default filled in:
   mapping, or a missing yq or jq, also exits 1; exit 2 is a usage error.
 
 The declaration says only that the repo wants scheduled maintenance; it makes
-no machine run it, and nothing but `read-schedule.zsh` reads it yet.
+no machine run it, and nothing but `read-schedule.zsh` reads it yet. A run does
+not apply `schedule.caps` or `schedule.open_queue_cap`: the figures a run
+applies are the ones in the `budget:` block (`caps.<concern>`, `queue_cap`),
+which *The run budget and `--scheduled`* above states (#3214).
 
 *Rationale:* the repo is the one place every maintainer and every Mac can see,
 so the wish to be maintained on a schedule belongs there. The clock does not:

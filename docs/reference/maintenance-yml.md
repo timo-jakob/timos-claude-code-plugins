@@ -37,6 +37,7 @@ A single bootstrap run writes `gate:` or `tools:`, never both.
 | `opentofu_plan_policy:` | never by bootstrap; you add it | `true` turns on the OpenTofu gate's credentialed `plan-policy` stage | `scripts/tofu-gate.zsh`, locally and in CI |
 | `tools:` | every path except the IaC path | the quality toolchain, in three categories | bootstrap re-runs |
 | `schedule:` | never by bootstrap; you add it | whether the repository wants scheduled maintenance, on which days, for which concerns and with which caps | `read-schedule.zsh` |
+| `budget:` | never by bootstrap; you add it | the caps a maintenance run applies: `caps.<concern>` and `queue_cap` | `/development:maintenance` |
 
 ## `primary:`
 
@@ -196,8 +197,8 @@ schedule:
 | --- | --- | --- |
 | `days` | a non-empty list of `mon`, `tue`, `wed`, `thu`, `fri`, `sat`, `sun` | all seven days |
 | `concerns` | a non-empty list of `security`, `dependencies`, `bugs`, `codequality`, `topic` | all five |
-| `caps` | a mapping of a concern to the most pieces of work one scheduled run starts for it; a non-negative integer, 0 allowed | security 5, dependencies 5, bugs 5, codequality 10, topic 10 |
-| `open_queue_cap` | the open-queue cap, a non-negative integer, 0 allowed | 5 |
+| `caps` | a mapping of a concern to a cap, a non-negative integer, 0 allowed; not applied by a run yet | security 5, dependencies 5, bugs 5, codequality 10, topic 10 |
+| `open_queue_cap` | the open-queue cap, a non-negative integer, 0 allowed; not applied by a run yet | 5 |
 
 - **Off.** `schedule: false`, an empty `schedule:` or no key at all means off.
 - **No times.** When the night's work starts and when it stops taking new work
@@ -210,4 +211,6 @@ schedule:
   non-integer cap, or any unknown key.
 - **Current limits.** The declaration says only that the repository wants
   scheduled maintenance; it makes no machine run it, and nothing but
-  `read-schedule.zsh` reads it yet.
+  `read-schedule.zsh` reads it yet. A run does not apply `caps` or
+  `open_queue_cap`: to change the caps a run applies, set `budget:`
+  (`caps.<concern>` and `queue_cap`).

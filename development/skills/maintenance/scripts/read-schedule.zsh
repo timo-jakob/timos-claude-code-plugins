@@ -4,6 +4,7 @@
 # declaration (`schedule:`)*, is the contract. The key says the repo WANTS
 # scheduled maintenance, on which days, for which concerns and with which caps.
 # It carries no times: working windows are set per Mac, never in the repo.
+# A run does not apply its caps or open_queue_cap: a run reads `budget:` (#3214).
 #
 #   schedule: true                    # on, every default
 #   schedule:                         # on, each key overriding its default
