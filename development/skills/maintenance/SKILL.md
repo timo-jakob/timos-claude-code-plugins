@@ -105,7 +105,9 @@ Supported flags in `$ARGUMENTS`:
   the open-queue cap and the cutoff. Without it only the bugs cap applies.
   Rejected together with `--resume` on one command line — a scheduled run
   never resumes itself; a `--resume` typed later restores it with the other
-  recorded flags (*Resume entry*). Combinable with every other flag.
+  recorded flags (*Resume entry*). Combinable with every other flag. Any stop
+  from here on, under it, still writes and posts the run record (Phase 9,
+  *Under `--scheduled` — the run record and the Maintenance log*).
 - `--telemetry-file PATH` / `--telemetry-dir DIR` — where the run's one
   `telemetry/v1` record goes (#1228; see *Telemetry — stamp the run's start*
   below). Each takes a value — halt on a missing, empty or `--`-shaped one, or
@@ -862,7 +864,8 @@ it reachable — the gate must not depend on the two staying in sync.
 
 If **both** `supported` (languages) and `supported_topics` are empty, halt —
 but **print every `unsupported` / `unsupported_topics` entry with its note
-verbatim first**. Phase 9 never runs on this branch, so it is the only place
+verbatim first**. Phase 9's summary never runs on this branch (under
+`--scheduled` its run-record step still does), so it is the only place
 those notes can reach a human, and a bucket nothing renders is the silent drop
 the partition step's "never silently dropped" rule forbids. Say explicitly when
 an entry is a **not-evaluated marker** — *"the kubernetes marker search did not
@@ -3639,6 +3642,16 @@ fatal**: past argument parsing `emit` exits 0 whatever happens; on any failure
 prints one `maintenance record NOT emitted` advisory and appends nothing. Relay
 that line and carry on — the run's summary, exit and PRs stand. An exit 2 is
 your own malformed call: fix it and re-run once; a second costs the record.
+
+**Under `--scheduled` — the run record and the Maintenance log (#3215).**
+Under `--scheduled`, every ending writes the run's `maintenance-run/v1` record
+with `write-run-record.zsh` and posts it to the repo's standing *Maintenance
+log* issue with `post-maintenance-log.zsh`, as the run's **last act** — a
+cut-off run and a stop at or before Phase 2's gate included. The outcome, the
+summary it is built from and both failure arms are in `reference/report.md`
+§ The scheduled run's record and the Maintenance log (#3215), with the order
+against clearing the checkpoint. Without `--scheduled`, or under `--dry-run`,
+neither script runs.
 
 ## Phase 10 — track changes and findings as GitHub issues
 
