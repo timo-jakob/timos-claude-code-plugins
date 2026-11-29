@@ -146,6 +146,7 @@ super_with_sub() {
   contains "$ri" '**Before the readiness-stamp check, ready the work tree'"'"'s submodules (#3400).**'
   contains "$ri" 'When Step 0 found no git work tree (`REPO_ROOT` is empty), skip it.'
   contains "$ri" 'In a repo without `.gitmodules` it runs no submodule command and changes nothing.'
+  contains "$ri" 'In a repo with one it checks out the recorded commit in every declared submodule, one already initialised on another commit included. That is intended: the lookup stops on a submodule that is off its pin. So when the script prints `{"submodules":"initialised"}`, say that in one line.'
   contains "$ri" 'It runs wherever Step 1 runs as written: a direct run, each child of an epic walk, `--follow-up` mode and a chained first dispatch.'
   contains "$ri" 'Step 4'"'"'s re-gate and a chained re-dispatch do not run it again.'
   contains "$ri" 'stamps nothing. `STATE_OUTCOME` stays empty, so Step 7 skips the record.'

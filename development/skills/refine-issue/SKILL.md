@@ -737,7 +737,11 @@ found a git work tree, run from the repository root:
 ```
 
 When Step 0 found no git work tree (`REPO_ROOT` is empty), skip it. In a repo
-without `.gitmodules` it runs no submodule command and changes nothing. It runs
+without `.gitmodules` it runs no submodule command and changes nothing. In a
+repo with one it checks out the recorded commit in every declared submodule, one
+already initialised on another commit included. That is intended: the lookup
+stops on a submodule that is off its pin. So when the script prints
+`{"submodules":"initialised"}`, say that in one line. It runs
 wherever Step 1 runs as written: a direct run, each child of an epic walk,
 `--follow-up` mode and a chained first dispatch. Step 4's re-gate and a chained
 re-dispatch do not run it again.
