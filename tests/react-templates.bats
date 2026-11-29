@@ -711,8 +711,8 @@ WQN="webui-quality-noop.yml.tmpl"
 @test "webui: both vitest variants exclude tests/e2e/** on top of Vitest's defaults" {
   local f
   for f in "$RX/vitest.config.ts" "$RX/contract-consumer/vitest.config.ts"; do
-    grep -qxF '      exclude: [...configDefaults.exclude, "tests/e2e/**", "styleguide/**"],' "$f" \
-      || { echo "no tests/e2e + styleguide exclude in ${f#"$REPO_ROOT"/}"; false; }
+    grep -qxF '      exclude: [...configDefaults.exclude, "tests/e2e/**", "styleguide/**", "linked-docs/**"],' "$f" \
+      || { echo "no tests/e2e + styleguide + linked-docs exclude in ${f#"$REPO_ROOT"/}"; false; }
   done
 }
 
@@ -737,6 +737,38 @@ WQN="webui-quality-noop.yml.tmpl"
   run bash "$REPO_ROOT/development/skills/bootstrap/scripts/merge-gitignore.sh" "$BATS_TEST_TMPDIR/pi2" "$RX/prettierignore"
   [ "$status" -eq 0 ]
   # nothing to append: a re-run adds no line at all
+  [ -z "$output" ]
+}
+
+@test "linked-docs: both React eslint variants ignore linked-docs/ in a global-ignores block (#3417)" {
+  local f
+  for f in "$RX/eslint.config.js" "$RX/contract-consumer/eslint.config.js"; do
+    grep -qxF '  { ignores: ["linked-docs/"] },' "$f" \
+      || { echo "no linked-docs/ ignore in ${f#"$REPO_ROOT"/}"; false; }
+    # the styleguide/ ignore of #3016 stays beside it
+    grep -qxF '  { ignores: ["styleguide/"] },' "$f"
+  done
+  contains "$(react_step)" 'Both variants also keep §3d'"'"'s `linked-docs/` exclusion (#3417), so a React repo'"'"'s `.prettierignore` lists both `styleguide/` and `linked-docs/`.'
+}
+
+@test "linked-docs: merging the base and React fragments leaves .prettierignore listing both mounts (#3417)" {
+  local merge="$REPO_ROOT/development/skills/bootstrap/scripts/merge-gitignore.sh"
+  local pi="$BATS_TEST_TMPDIR/pi-both"
+  # a missing .prettierignore takes the base fragment as-is (§3d) …
+  run bash "$merge" "$pi" "$JS/prettierignore"
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" > "$pi"
+  # … and the React merge (§3k.5) adds styleguide/ beside it
+  run bash "$merge" "$pi" "$RX/prettierignore"
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" >> "$pi"
+  grep -qxF 'linked-docs/' "$pi"
+  grep -qxF 'styleguide/' "$pi"
+  [ "$(grep -cxF 'linked-docs/' "$pi")" -eq 1 ]
+  # a re-run of either merge adds nothing
+  run bash "$merge" "$pi" "$JS/prettierignore"
+  [ -z "$output" ]
+  run bash "$merge" "$pi" "$RX/prettierignore"
   [ -z "$output" ]
 }
 

@@ -280,3 +280,55 @@ JS
   contains "$k" 'Treat it like the activation-failure abort above: apply that abort'"'"'s commit disposition, from **Discard from the commit** on, and record a Step 5 follow-up offering rule 3'"'"'s "merge manually" to unblock.'
   lacks "$k" 'discard the ACL/MSW scaffold + workflows from the commit'
 }
+
+# --- linked-docs/ exclusion in the base and contract-consumer templates (#3417) ---
+
+@test "linked-docs: the base and contract-consumer eslint configs ignore linked-docs/ in a global-ignores block (#3417)" {
+  local f
+  for f in "$TEMPLATES/languages/javascript/eslint.config.js" "$CC/eslint.config.js"; do
+    grep -qxF '  { ignores: ["linked-docs/"] },' "$f" \
+      || { echo "no linked-docs/ ignore in ${f#"$REPO_ROOT"/}"; false; }
+  done
+}
+
+@test "linked-docs: the base and contract-consumer vitest configs exclude linked-docs/** on top of Vitest's defaults (#3417)" {
+  local f
+  for f in "$TEMPLATES/languages/javascript/vitest.config.ts" "$CC/vitest.config.ts"; do
+    grep -qxF '    exclude: [...configDefaults.exclude, "linked-docs/**"],' "$f" \
+      || { echo "no linked-docs/** exclude in ${f#"$REPO_ROOT"/}"; false; }
+    grep -qxF 'import { configDefaults, defineConfig } from "vitest/config";' "$f" \
+      || { echo "configDefaults not imported in ${f#"$REPO_ROOT"/}"; false; }
+  done
+}
+
+@test "linked-docs: the base prettierignore fragment holds exactly linked-docs/ (#3417)" {
+  [ "$(cat "$TEMPLATES/languages/javascript/prettierignore")" = 'linked-docs/' ]
+}
+
+@test "linked-docs: the base fragment merges into .prettierignore like the gitignore, once (#3417)" {
+  local merge="$REPO_ROOT/development/skills/bootstrap/scripts/merge-gitignore.sh"
+  local frag="$TEMPLATES/languages/javascript/prettierignore"
+  # a missing .prettierignore gets the fragment as-is
+  run bash "$merge" "$BATS_TEST_TMPDIR/absent" "$frag"
+  [ "$status" -eq 0 ]
+  [ "$output" = 'linked-docs/' ]
+  # an existing one keeps every line it had and gains only linked-docs/
+  printf 'dist/\nstyleguide/\n# custom\nvendor/\n' > "$BATS_TEST_TMPDIR/pi"
+  run bash "$merge" "$BATS_TEST_TMPDIR/pi" "$frag"
+  [ "$status" -eq 0 ]
+  [ "$output" = 'linked-docs/' ]
+  printf '%s\n' "$output" >> "$BATS_TEST_TMPDIR/pi"
+  [ "$(cat "$BATS_TEST_TMPDIR/pi")" = "$(printf 'dist/\nstyleguide/\n# custom\nvendor/\nlinked-docs/')" ]
+  # a re-run adds nothing
+  run bash "$merge" "$BATS_TEST_TMPDIR/pi" "$frag"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "linked-docs: SKILL.md states the exclusions, the merge and the custom --path mount (#3417)" {
+  local skill
+  skill="$(tr -s '[:space:]' ' ' < "$REPO_ROOT/development/skills/bootstrap/SKILL.md")"
+  contains "$skill" '**JavaScript linked docs exclusion (#3417):** the base `eslint.config.js` ignores `linked-docs/` in a global-ignores block, and the base `vitest.config.ts` excludes `linked-docs/**` on top of Vitest'"'"'s defaults, so the gate never lints, formats or collects the linked docs repository of §3a.1; every variant that supersedes them (§3k, §3k.5) keeps the same exclusion. The templates carry it whether or not a docs repository is linked.'
+  contains "$skill" 'Merge `languages/javascript/prettierignore` into `.prettierignore` on every JavaScript repo, with or without the React overlay, with the same helper as the `.gitignore` merge (see *`.gitignore` merging*): a missing `.prettierignore` gets the fragment as-is, and an existing one keeps every line it had and gains `linked-docs/` under §3d'"'"'s header only when it lacks it; when the helper prints nothing, append nothing.'
+  contains "$skill" 'A further docs repository mounted with `--path <mount>` is not excluded from the JavaScript gate automatically: the templates exclude only `linked-docs/` (§3d, #3417), so its owner adds the mount to `.prettierignore`, the eslint ignores and the vitest exclude.'
+}

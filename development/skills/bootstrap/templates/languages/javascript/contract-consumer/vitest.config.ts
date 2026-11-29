@@ -1,4 +1,4 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 // Vitest config — CONTRACT-CONSUMER variant (development-javascript #727). This
 // supersedes the base languages/javascript/vitest.config.ts when the repo
@@ -7,6 +7,8 @@ import { defineConfig } from "vitest/config";
 // generated MSW handlers are exempt from coverage (they are generated code).
 export default defineConfig({
   test: {
+    // linked-docs/ is the linked docs repository submodule (#3355, #3417): Vitest never collects its files.
+    exclude: [...configDefaults.exclude, "linked-docs/**"],
     setupFiles: ["./src/test/msw-setup.ts"],
     coverage: {
       provider: "v8",
