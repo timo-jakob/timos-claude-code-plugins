@@ -1450,6 +1450,9 @@ collect_from() {
 		rel="${tmpl_path#"$dir"/}"              # strip prefix
 		rel="${rel%.tmpl}"                      # strip .tmpl suffix if present
 		[[ "$rel" == "gitignore" ]] && continue # fragment, not a target file
+		# The JavaScript prettierignore fragment (#3417) is merged into
+		# .prettierignore by SKILL §3d, the same way — never a target file.
+		[[ "$rel" == "prettierignore" ]] && continue
 		# The multi-major anti-corruption adapter (#694) is a per-OLD-major
 		# scaffold seed (rendered to src/api/<vN>/… once per OLD major by SKILL
 		# §3j), not a fixed 1:1 artifact — never a gap-fill candidate.

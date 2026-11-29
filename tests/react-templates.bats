@@ -748,7 +748,7 @@ WQN="webui-quality-noop.yml.tmpl"
     # the styleguide/ ignore of #3016 stays beside it
     grep -qxF '  { ignores: ["styleguide/"] },' "$f"
   done
-  contains "$(react_step)" 'Both variants also keep §3d'"'"'s `linked-docs/` exclusion (#3417), so a React repo'"'"'s `.prettierignore` lists both `styleguide/` and `linked-docs/`.'
+  contains "$(react_step)" 'Both variants also keep §3d'"'"'s `linked-docs/` exclusion (#3417), and once §3d'"'"'s merge and the one below have both run, a React repo'"'"'s `.prettierignore` lists both `styleguide/` and `linked-docs/`.'
 }
 
 @test "linked-docs: merging the base and React fragments leaves .prettierignore listing both mounts (#3417)" {

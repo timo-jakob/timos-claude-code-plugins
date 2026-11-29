@@ -621,9 +621,10 @@ flow. Stop and ask for input wherever marked; do not guess.
    only — `detect-stack.sh` deliberately **holds out** files whose render is
    gated by a signal it can't observe (the `--claude-approver` Approver pair,
    the language-spec-gated `api-stability.yml`, the non-selected
-   `renovate.json`/`dependabot.yml`), so the list is safe to render blind except the cases called out below. Two
-   list members keep their existing special paths and are never in the list
-   anyway: `LICENSE` (ask which license) and `.gitignore` (merge, don't copy).
+   `renovate.json`/`dependabot.yml`), so the list is safe to render blind except the cases called out below. These
+   keep their existing special paths and are never in the list anyway: `LICENSE`
+   (ask which license), and `.gitignore` and a JavaScript repo's
+   `.prettierignore` (merge, don't copy: §3d's merges run in a State D run too).
 
    **One exception to "render blind": the acceptance stage (#714).** When
    `missing_artifacts` contains `.github/workflows/acceptance.yml` (and/or
@@ -2434,11 +2435,14 @@ For each detected language, merge in the appropriate config from
 - **JavaScript linked docs exclusion (#3417):** the base `eslint.config.js`
   ignores `linked-docs/` in a global-ignores block, and the base
   `vitest.config.ts` excludes `linked-docs/**` on top of Vitest's defaults, so
-  the gate never lints, formats or collects the linked docs repository of
-  §3a.1; every variant that supersedes them (§3k, §3k.5) keeps the same
-  exclusion. The templates carry it whether or not a docs repository is linked.
+  a gate that runs on these templates never lints or collects the linked docs
+  repository of §3a.1; every variant that supersedes them (§3k, §3k.5) keeps
+  the same exclusion. The templates carry it whether or not a docs repository
+  is linked. An on-disk `eslint.config.js` or `vitest.config.ts` that a run
+  does not re-render (State D, or a rule 3 skip) is not migrated: its owner
+  adds the exclusion.
   Merge `languages/javascript/prettierignore` into `.prettierignore` on every
-  JavaScript repo, with or without the React overlay, with the same helper as
+  JavaScript repo, in a State D run too, with or without the React overlay, with the same helper as
   the `.gitignore` merge (see *`.gitignore` merging*): a missing
   `.prettierignore` gets the fragment as-is, and an existing one keeps every
   line it had and gains `linked-docs/` under §3d's header only when it lacks
@@ -5233,8 +5237,9 @@ collects the Playwright spec, and `styleguide/**`, so it never collects the
 styleguide submodule's `node:test` suites; both eslint variants ignore
 `styleguide/` (#3016). The variants carry these exclusions whether or not
 §3k.5a mounts the submodule. Both variants also keep §3d's `linked-docs/`
-exclusion (#3417), so a React repo's `.prettierignore` lists both `styleguide/`
-and `linked-docs/`. The harness never writes into
+exclusion (#3417), and once §3d's merge and the one below have both run, a
+React repo's `.prettierignore` lists both `styleguide/` and `linked-docs/`.
+The harness never writes into
 `tests/acceptance/web/` (the deployed-UI spine, #702). **The two jobs are
 required contexts:** `branch-protection.sh` adds `e2e (playwright)` and
 `lighthouse (budgets)` whenever **both** `.github/workflows/webui-quality.yml` and
