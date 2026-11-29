@@ -140,24 +140,42 @@ to this panel's own entries.
    scope, so that entry is accounted for, exactly as a carried `react_idioms` entry launches
    `react-idioms-reviewer`.
 
-In every other case it is not launched, and the panel is unchanged: its report, its findings array and its
-carry accounting are what `react-idioms-reviewer` alone makes them, and the `react_styleguide` dimension adds
-no finding. Launched by its carry alone without the checklist (a fix pass removed the submodule, say), the
-agent accounts for its carried entries — confirmed, re-raised or unconfirmed — and raises no new finding; tell it
-so on its scope line. A stylesheet counts as in scope for this agent only: a round whose scope holds only
-stylesheets is not NOT APPLICABLE when this agent is launched, and `react-idioms-reviewer` then runs only when
-the scope holds a file of its own in-scope list above or the carry holds a `react_idioms` entry. A full round
-on which neither agent is launched is NOT APPLICABLE, as above. Beside a language panel that verdict is this
-panel's own: on a full round that the language panel reports NOT APPLICABLE (a stylesheet or `index.html` with
-no JavaScript or TypeScript file), its verdict decides the round and the driving session joins none of this
-panel's findings (#3372).
+In every other case it is not launched, and, but for the uninitialised submodule below, the panel is unchanged: its
+report, its findings array and its carry accounting are what `react-idioms-reviewer` alone makes them, and the
+`react_styleguide` dimension adds no finding. Launched by its carry alone without the checklist (a fix pass removed
+the submodule, say), the agent accounts for its carried entries — confirmed, re-raised or unconfirmed — and raises no
+new finding; tell it so on its scope line. A stylesheet counts as in scope for this agent only: a round whose scope
+holds only stylesheets is not NOT APPLICABLE when this agent is launched, and `react-idioms-reviewer` then runs only
+when the scope holds a file of its own in-scope list above or the carry holds a `react_idioms` entry. A full round on
+which neither agent is launched is NOT APPLICABLE, as above. Beside a language panel that verdict is this panel's
+own: on a full round that the language panel reports NOT APPLICABLE (a stylesheet or `index.html` with no JavaScript
+or TypeScript file), its verdict decides the round and the driving session joins none of this panel's findings
+(#3372).
 
 The reviewed tree of condition 1 is the dispatch descriptor's `worktree_root` (in hook mode, `$REVIEW_REPO`),
 never your cwd, and the project root on a standalone run. On a standalone run the scope of condition 1 is the
 effective one: the whole project when `$ARGUMENTS` is empty, and every file under a directory or area it names.
 A `styleguide` submodule that the reviewed tree's `.gitmodules` declares but whose directory is missing or empty
-is not an absent checklist. Condition 1 does not launch the agent on it, and your report says that the styleguide
-submodule is not initialised (`git submodule update --init`) and that `react_styleguide` was not reviewed.
+is not an absent checklist. Condition 1 does not launch the agent on it, and what you report depends on who
+drives the round (#3381):
+
+- **A loop-driven round fails.** A round is loop-driven when it has a dispatch descriptor, or when it runs in
+  hook mode with `$REVIEW_REPO` set. On such a round whose scope holds a UI file, report the round as
+  **failed**, exactly as Step 2's failed-agent arm reports one: name `react_styleguide` as the missing dimension
+  in the Overview and in Metrics, write no findings file and no `[]`, return no findings array, and report the
+  round as failed to the caller. Your report says that the `styleguide` submodule is not initialised and names
+  the `git submodule update --init` line. Neither agent runs: `react-idioms-reviewer` is not launched on that
+  round either, since its findings could not be used. This failed round is never the NOT APPLICABLE verdict a
+  full round with neither agent launched otherwise gets. A loop-driven round whose scope holds no UI file is not
+  failed by this rule, so a round on which only its carry launches the agent (condition 2) runs as it does today.
+- **A standalone run reports the dimension as not reviewed.** With no dispatch descriptor and `$REVIEW_REPO`
+  unset, your report says that the styleguide submodule is not initialised (`git submodule update --init`) and
+  that `react_styleguide` was not reviewed, and the rest of the review is unchanged.
+
+**The panel never initialises the submodule.** It never runs `git submodule update --init` or any other
+initialisation, on any kind of run. Submodules are readied by `/development:resolve-issue`'s
+`init-submodules.zsh` before a round starts. A loop-driven round that still reaches you with the submodule empty,
+for whatever reason, fails as above, never with a not-reviewed report that would let the round converge.
 
 **Where you write, beside another panel.** Every panel of a round shares one descriptor, so one `findings_path`
 — and in hook mode one `$REVIEW_FINDINGS` and one `$REVIEW_FINDINGS.carry.json` sidecar. **Every** rule in this
@@ -234,10 +252,12 @@ fenced `json` block, re-launch it once. If it fails again:
    that did not run.
 
 As a topic panel, a failed round fails the whole loop round, exactly as the language panel failing does. The
-driving session never consolidates the JavaScript panel's findings as if this one had reported clean. This gate
-applies only once an agent was launched: an empty-delta round that carries nothing launches none and still
-produces `[]` — written or returned exactly as *Where you write, beside another panel* says, and never to the
-round's shared `findings_path`, where a `[]` would replace the language panel's findings with a clean round.
+driving session never consolidates the JavaScript panel's findings as if this one had reported clean. The one
+failed round on which no agent was launched is the uninitialised-submodule round of *When the styleguide agent is
+launched*. Apart from it, this gate applies only once an agent was launched: an empty-delta round that carries
+nothing launches none and still produces `[]` — written or returned exactly as *Where you write, beside another
+panel* says, and never to the round's shared `findings_path`, where a `[]` would replace the language panel's
+findings with a clean round.
 
 ## Step 3: Synthesize the Review
 

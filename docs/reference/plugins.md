@@ -449,7 +449,13 @@ against each item tagged `[review]`, the rules no linter can decide, and against
 WCAG 2.2 AA. Each violation it can show in the source is a `WARNING` that quotes
 the item's text and names its `STYLEGUIDE.md` rule. `[design]` and `[mechanical]`
 items are left to the design step and to CI. Without the checklist the panel runs
-as before.
+as before. A `styleguide` submodule that `.gitmodules` declares but that is not
+initialised is not an absent checklist
+([#3381](https://github.com/timo-jakob/timos-claude-code-plugins/issues/3381)):
+on a round the review loop drives whose change touches a UI file, the panel
+fails the round, naming `react_styleguide` as the dimension that did not run, so
+the loop cannot converge on it. A standalone run reports `react_styleguide` as
+not reviewed instead. The panel never initialises the submodule itself.
 
 **Bootstrap overlay
 ([#957](https://github.com/timo-jakob/timos-claude-code-plugins/issues/957)).**
