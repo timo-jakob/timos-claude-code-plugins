@@ -170,6 +170,25 @@ tagged_commit() { git -C "$1" rev-parse "refs/tags/$2^{commit}"; }
   [ "$got" = "$want" ]
 }
 
+# The template's styleguide section with its lines joined, as skill_flat joins
+# SKILL.md's, so a sentence is pinned whole however the template wraps it (#3379).
+section_flat() {
+  awk '$0 == "## Read the styleguide before UI changes" {on=1} on && /^<!-- --- STYLEGUIDE-END/ {exit} on {print}' "$TMPL" \
+    | tr '\n' ' ' | tr -s ' '
+}
+
+@test "styleguide: the section's every instruction is pinned whole — read before, check before done, re-init off the pin, never stage" {
+  local s
+  s="$(section_flat)"
+  [ -n "$s" ]
+  contains "$s" 'This repository mounts the shared UI styleguide as the `styleguide/` git submodule, pinned to a released version.'
+  contains "$s" 'Before a UI change — a component, a page, a layout, a style — read `styleguide/STYLEGUIDE.md` and build to its rules.'
+  contains "$s" 'Before you declare UI work done, check the change against `styleguide/CHECKLIST.md` and fix every item it fails.'
+  contains "$s" 'If `styleguide/` is empty, or `git status` lists `styleguide` as modified, the checkout is not at the pinned commit: run `git submodule update --init styleguide` before you read it.'
+  contains "$s" 'The styleguide is read-only here — a change to it belongs in its own repository, and a new version reaches this one as a bump of the submodule'"'"'s pin.'
+  contains "$s" 'Never stage `styleguide` in a commit of your own: only a pin-bump PR moves it.'
+}
+
 @test "styleguide: with no CLAUDE.md the script writes none (the render carries the section)" {
   make_remote "$W/sg" v0.1.0
   make_app "$W/app"
