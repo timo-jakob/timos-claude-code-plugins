@@ -12,6 +12,10 @@
 #     not a red gate, quoting git's stderr.
 #   * WIRING — §1 runs it after the branch, the §0a --resume checkout and the
 #     checkpoint resume run it before §1b, and a chain step's worktree gets it.
+#   * REFINE-ISSUE (#3400) — refine-issue's Step 1 runs it before the
+#     readiness-stamp check, with one exit-3 ending per mode; on a fresh clone
+#     that links a docs submodule, the target-architecture lookup exits 4
+#     before the script and finds the linked file after it.
 
 bats_require_minimum_version 1.5.0
 
@@ -126,4 +130,55 @@ super_with_sub() {
   steps="$(tr '\n' ' ' < "$SKILL_DIR/reference/chain-steps.md" | tr -s ' ')"
   contains "$steps" 'Either way the step'"'"'s §1 runs `init-submodules.zsh` in that work tree before its first gate (#3080)'
   contains "$steps" 'a submodule initialisation that exits 3, an environment error (#3080);'
+}
+
+@test "#3400 refine-issue: Step 1 runs it before the stamp check, with an exit-3 ending per mode" {
+  local f="$REPO_ROOT/development/skills/refine-issue/SKILL.md" s1 cmd stamp s2 ri
+  s1=$(grep -n '^## Step 1 — diagnose' "$f" | cut -d: -f1)
+  cmd=$(grep -nF '"<skill-base-dir>/../resolve-issue/scripts/init-submodules.zsh" --repo-dir .' "$f" | head -1 | cut -d: -f1)
+  stamp=$(grep -nF '**First, reuse a still-valid readiness stamp (#2956).**' "$f" | cut -d: -f1)
+  s2=$(grep -n '^## Step 2 — the refinement loop' "$f" | cut -d: -f1)
+  [ -n "$s1" ] && [ -n "$cmd" ] && [ -n "$stamp" ] && [ -n "$s2" ]
+  [ "$s1" -lt "$cmd" ]
+  [ "$cmd" -lt "$stamp" ]
+  [ "$stamp" -lt "$s2" ]
+  ri="$(tr '\n' ' ' < "$f" | tr -s ' ')"
+  contains "$ri" '**Before the readiness-stamp check, ready the work tree'"'"'s submodules (#3400).**'
+  contains "$ri" 'When Step 0 found no git work tree (`REPO_ROOT` is empty), skip it.'
+  contains "$ri" 'In a repo without `.gitmodules` it runs no submodule command and changes nothing.'
+  contains "$ri" 'It runs wherever Step 1 runs as written: a direct run, each child of an epic walk, `--follow-up` mode and a chained first dispatch.'
+  contains "$ri" 'Step 4'"'"'s re-gate and a chained re-dispatch do not run it again.'
+  contains "$ri" 'stamps nothing. `STATE_OUTCOME` stays empty, so Step 7 skips the record.'
+  contains "$ri" '- **Exit 0** → go on to the stamp check below, unchanged.'
+  contains "$ri" '- **A direct run** relays the script'"'"'s stderr, runs no stamp check, spawns neither the gate nor the refiner, changes no label and stamps nothing. `STATE_OUTCOME` stays empty, so Step 7 skips the record. In an epic walk this ends that child'"'"'s flow the same way.'
+  contains "$ri" '- **A chained run** returns `stopped` through `chain-result.zsh emit`, with the reason `init-submodules.zsh exited 3: <the script'"'"'s stderr>`. It writes nothing to GitHub and emits no Step 7 record'
+  contains "$ri" '- **`--follow-up` mode** reports the script'"'"'s stderr and writes nothing: no refine-auto note, no label change, no record. The label stays.'
+  contains "$ri" '- **Exit 2** is your own malformed call: fix it and re-run once. A second exit 2 ends as exit 3 does in that mode.'
+  contains "$ri" 'Step 1'"'"'s `init-submodules.zsh` exit 3 is the other exception: its `stopped` records nothing, since an environment error is no refinement stall.'
+}
+
+@test "#3400 a fresh clone linking a docs submodule: the lookup exits 4 before the script, finds it linked after" {
+  local lookup="$REPO_ROOT/development/scripts/reference-docs/resolve-reference-doc.zsh"
+  local doc="docs/architecture/target-architecture.md"
+  git init -q "$T/docs"
+  mkdir -p "$T/docs/docs/architecture"
+  printf '# Target architecture\n\nServices talk gRPC inside, REST outside.\n' > "$T/docs/$doc"
+  git -C "$T/docs" add -- "$doc"
+  git -C "$T/docs" commit -q -m "target architecture v1"
+  new_repo "$T/super" top.txt
+  git -C "$T/super" submodule -q add "$T/docs" arch-docs 2>/dev/null
+  git -C "$T/super" commit -q -m "link the docs repository"
+  git clone -q "$T/super" "$T/clone" 2>/dev/null
+  # the clone has no target-architecture file of its own
+  [ ! -e "$T/clone/$doc" ]
+  run --separate-stderr zsh "$lookup" --repo-dir "$T/clone" "$doc"
+  [ "$status" -eq 4 ]
+  contains "$stderr" 'submodule not initialised: arch-docs'
+  run zsh "$S" --repo-dir "$T/clone"
+  [ "$status" -eq 0 ]
+  [ "$output" = '{"submodules":"initialised"}' ]
+  run --separate-stderr zsh "$lookup" --repo-dir "$T/clone" "$doc"
+  [ "$status" -eq 0 ]
+  jq -e --arg c "$(git -C "$T/docs" rev-parse HEAD)" \
+    '.origin == "linked" and .submodule == "arch-docs" and .pinned_commit == $c' <<<"$output"
 }

@@ -576,7 +576,9 @@ auto-accept threshold included.
     `split` and step 8's exit 5 record `parked` with `split-recommended`, and
     any other `stopped` records `parked` with `deferred`. An
     unreadable handoff stops before Step 0, so it is not a run and records
-    nothing.
+    nothing. Step 1's `init-submodules.zsh` exit 3 is the other exception: its
+    `stopped` records nothing, since an environment error is no refinement
+    stall.
 
 ## Defaults taken instead of asking (#2903)
 
@@ -724,6 +726,37 @@ gh issue view <N> --json number,title,body,state,labels,url,comments
   ```
 
 ## Step 1 — diagnose (fresh objections)
+
+**Before the readiness-stamp check, ready the work tree's submodules (#3400).**
+The gate and the refiner both run the target-architecture lookup, which stops
+on a declared submodule a fresh work tree has not initialised. So, when Step 0
+found a git work tree, run from the repository root:
+
+```bash
+"<skill-base-dir>/../resolve-issue/scripts/init-submodules.zsh" --repo-dir .
+```
+
+When Step 0 found no git work tree (`REPO_ROOT` is empty), skip it. In a repo
+without `.gitmodules` it runs no submodule command and changes nothing. It runs
+wherever Step 1 runs as written: a direct run, each child of an epic walk,
+`--follow-up` mode and a chained first dispatch. Step 4's re-gate and a chained
+re-dispatch do not run it again.
+
+- **Exit 0** → go on to the stamp check below, unchanged.
+- **Exit 3** is an environment error, not a judgment of the story. It ends this
+  issue's flow before the stamp check:
+  - **A direct run** relays the script's stderr, runs no stamp check, spawns
+    neither the gate nor the refiner, changes no label and stamps nothing.
+    `STATE_OUTCOME` stays empty, so Step 7 skips the record. In an epic walk
+    this ends that child's flow the same way.
+  - **A chained run** returns `stopped` through `chain-result.zsh emit`, with
+    the reason `init-submodules.zsh exited 3: <the script's stderr>`. It writes
+    nothing to GitHub and emits no Step 7 record (*Chained refinement mode*,
+    step 10).
+  - **`--follow-up` mode** reports the script's stderr and writes nothing: no
+    refine-auto note, no label change, no record. The label stays.
+- **Exit 2** is your own malformed call: fix it and re-run once. A second exit 2
+  ends as exit 3 does in that mode.
 
 **First, reuse a still-valid readiness stamp (#2956).** From the repository root:
 
