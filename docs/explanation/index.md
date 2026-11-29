@@ -27,6 +27,9 @@ behind the plugins. Read these to understand *why* things are the way they are.
 - [The C4 architecture docs](c4-architecture-docs.md) — the two-level C4 model
   this family keeps, and what the same-PR currency check does and does not
   verify.
+- [Linked reference documents](linked-reference-documents.md) — which document
+  decides once a repo links a docs repository, the pinned version a decision is
+  read from, and the stops a repo owner fixes.
 - [The target-repo docs stack](target-repo-docs-stack.md) — what bootstrap
   installs into every repo, the three publication channels, and the same-PR
   lifecycle that keeps target-repo docs from rotting.

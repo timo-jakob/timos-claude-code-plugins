@@ -97,6 +97,7 @@ nav:
       - Set up a composition repo: how-to/set-up-a-composition-repo.md
       - Adopt the API styleguide: how-to/adopt-the-api-styleguide.md
       - Include a UI styleguide: how-to/include-a-ui-styleguide.md
+      - Link your reference documents: how-to/link-your-reference-documents.md
       - Read your pipeline telemetry: how-to/read-pipeline-telemetry.md
       - Switch fable agents to opus: how-to/switch-fable-agents-to-opus.md
       - Set a corner-case risk threshold: how-to/set-a-corner-case-risk-threshold.md
@@ -114,6 +115,7 @@ nav:
       - Commands: reference/commands.md
       - Agents: reference/agents.md
       - API styleguide: reference/api-styleguide.md
+      - Target architecture format: reference/target-architecture.md
       - c4_drift findings: reference/c4-drift-findings.md
       - Grafana hand-off contract: reference/telemetry-grafana-handoff.md
       - Repo scripts: reference/repo-scripts.md
@@ -134,6 +136,7 @@ nav:
       - The delivery loop: explanation/delivery-loop.md
       - The Claude Approver: explanation/claude-approver.md
       - The C4 architecture docs: explanation/c4-architecture-docs.md
+      - Linked reference documents: explanation/linked-reference-documents.md
       - The target-repo docs stack: explanation/target-repo-docs-stack.md
       - The local review loop: explanation/review-loop.md
       - The IaC gate: explanation/iac-gate.md
