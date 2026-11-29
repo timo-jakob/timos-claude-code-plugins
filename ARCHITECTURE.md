@@ -202,6 +202,12 @@ is a supported setup, never an error:
 not installing the Approver App is the supported way to forbid AI approvals,
 and every flow then takes the human path without an error or a warning.
 
+**A repo may also declare scheduled maintenance (#3216).** The optional
+`schedule:` key — `true`, or a mapping of `days`, `concerns`, `caps` and
+`open_queue_cap`, never a time — is never written by bootstrap; its contract is
+*Scheduled maintenance declaration (`schedule:`)*, under the maintenance
+pipeline below.
+
 **Mechanism.** The orchestrator reads `.maintenance.yml` and tags each dispatch
 via the payload's `dispatch_mode` (`"primary"` | `"auxiliary"`). The language /
 topic plugin honors it — *auxiliary* means **delegate with a policy override**
@@ -9604,7 +9610,9 @@ Under `--scheduled` the same script checks each group again before it
 starts, so a group in progress always finishes and nothing new starts after
 the cutoff. A repo overrides the figures in the optional `budget:` block of
 `.maintenance.yml` (`caps.<concern>`, `queue_cap`); with no block every
-default holds. `--scheduled` also makes the run never ask: each prompt of the
+default holds. A run reads no other key for them: the `caps` and
+`open_queue_cap` of `schedule:` (#3216) are declared, not applied.
+`--scheduled` also makes the run never ask: each prompt of the
 skill has a scheduled path in `development/skills/maintenance/reference/scheduled.md`
 § 1, and `tests/maintenance-scheduled-prose.bats` sweeps the skill for a
 prompt without one. The maintenance telemetry record deliberately does not
@@ -9668,6 +9676,49 @@ comment render every repo the same way without guessing at missing keys, and
 the atomic rename means a wave killed mid-write never leaves a half record for
 the report to choke on. One standing issue, not one per run, keeps the history
 in one place without filling the repo's issue list.
+
+### Scheduled maintenance declaration (`schedule:`) (#3216)
+
+A repo says it wants scheduled maintenance with the optional `schedule:` key of
+`.maintenance.yml`. `development/skills/maintenance/scripts/read-schedule.zsh
+[--repo-dir <dir>]` reads it (yq v4, shaped with jq) and prints one object with
+every default filled in:
+
+```json
+{ "enabled": true, "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+  "concerns": ["security", "dependencies", "bugs", "codequality", "topic"],
+  "caps": { "security": 5, "dependencies": 5, "bugs": 5, "codequality": 10, "topic": 10 },
+  "open_queue_cap": 5 }
+```
+
+- **Two forms.** `schedule: true` turns it on with the defaults above. The long
+  form, `schedule: { days, concerns, caps, open_queue_cap }`, overrides each key
+  it names and keeps the default of every other; `caps` merges per concern.
+  `days` comes back in week order and `concerns` in the run's concern order,
+  without repeats.
+- **Off.** No `.maintenance.yml`, no `schedule:` key, an empty `schedule:` and
+  `schedule: false` each print `enabled: false` with the defaults, exit 0.
+- **Refused, exit 1**, with the first problem on stderr as
+  `schedule: <key>: <problem>`: an unknown day (`mon` … `sun`) or concern, an
+  empty `days` or `concerns` list, a cap or `open_queue_cap` that is not a
+  non-negative integer (0 is allowed), a cap for an unknown concern, any other
+  unknown key, and a `schedule:` value that is neither `true`, `false` nor a
+  mapping. A time-like key (`time`, `start`, `cutoff`, `window`) is refused
+  with a line saying working windows are set per Mac. A file that is not a YAML
+  mapping, or a missing yq or jq, also exits 1; exit 2 is a usage error.
+
+The declaration says only that the repo wants scheduled maintenance; it makes
+no machine run it, and nothing but `read-schedule.zsh` reads it yet. A run does
+not apply `schedule.caps` or `schedule.open_queue_cap`: the figures a run
+applies are the ones in the `budget:` block (`caps.<concern>`, `queue_cap`),
+which *The run budget and `--scheduled`* above states (#3214).
+
+*Rationale:* the repo is the one place every maintainer and every Mac can see,
+so the wish to be maintained on a schedule belongs there. The clock does not:
+one Mac works through all its repos in one wave, so a time per repo would have
+no meaning, and keeping times out of the file altogether leaves no second place
+to disagree with the Mac's own setting. Refusing a time key loudly, rather than
+ignoring it, keeps a maintainer from believing a window was set.
 
 ### From worktrees to PRs
 
