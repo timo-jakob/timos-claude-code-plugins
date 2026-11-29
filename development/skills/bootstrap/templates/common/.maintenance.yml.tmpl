@@ -22,6 +22,6 @@ tools:
   code_scanning: {{CODE_SCANNING}}
 # --- TOOLCHAIN-END ---
 # Scheduled maintenance is opt-in (#3249): add `schedule: true` for the defaults, or the long
-# form `schedule: { days, concerns, caps, open_queue_cap }`, and this repo asks to be maintained
-# on a schedule. The working window is set per Mac, never in this file. See ARCHITECTURE.md
+# form, and this repo asks to be maintained on a schedule. The working window is set per Mac,
+# never in this file, and a run's caps and queue cap in `budget:`, not `schedule:`. See ARCHITECTURE.md
 # "Scheduled maintenance declaration (`schedule:`)" in the development plugin family.

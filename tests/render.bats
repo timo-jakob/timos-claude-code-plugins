@@ -610,8 +610,8 @@ approval: human
 gate: make lint
 # --- GATE-END ---
 # Scheduled maintenance is opt-in (#3249): add \`schedule: true\` for the defaults, or the long
-# form \`schedule: { days, concerns, caps, open_queue_cap }\`, and this repo asks to be maintained
-# on a schedule. The working window is set per Mac, never in this file. See ARCHITECTURE.md
+# form, and this repo asks to be maintained on a schedule. The working window is set per Mac,
+# never in this file, and a run's caps and queue cap in \`budget:\`, not \`schedule:\`. See ARCHITECTURE.md
 # \"Scheduled maintenance declaration (\`schedule:\`)\" in the development plugin family." ]
   done
 }
@@ -631,10 +631,11 @@ gate: make lint
       common/.maintenance.yml.tmpl
     [ "$status" -eq 0 ]
     local m="$OUT/common/.maintenance.yml"
-    # the comment: both forms, the per-Mac window, and the contract it points to
+    # the comment: both forms, the per-Mac window, budget: as the run's figures, and the contract
     grep -qF '# Scheduled maintenance is opt-in (#3249): add `schedule: true` for the defaults' "$m"
-    grep -qF '# form `schedule: { days, concerns, caps, open_queue_cap }`' "$m"
-    grep -qF 'The working window is set per Mac, never in this file.' "$m"
+    grep -qF '# form, and this repo asks to be maintained on a schedule.' "$m"
+    grep -qF 'The working window is set per Mac,' "$m"
+    grep -qF "# never in this file, and a run's caps and queue cap in \`budget:\`, not \`schedule:\`." "$m"
     grep -qF "# \"$heading\" in the development plugin family." "$m"
     # ...and no schedule: key, so a bootstrapped repo is not scheduled until its maintainer opts in
     [ "$(yq -r '.schedule' "$m")" = null ]
@@ -739,8 +740,8 @@ tools:
   code_scanning: $cs
 # --- TOOLCHAIN-END ---
 # Scheduled maintenance is opt-in (#3249): add \`schedule: true\` for the defaults, or the long
-# form \`schedule: { days, concerns, caps, open_queue_cap }\`, and this repo asks to be maintained
-# on a schedule. The working window is set per Mac, never in this file. See ARCHITECTURE.md
+# form, and this repo asks to be maintained on a schedule. The working window is set per Mac,
+# never in this file, and a run's caps and queue cap in \`budget:\`, not \`schedule:\`. See ARCHITECTURE.md
 # \"Scheduled maintenance declaration (\`schedule:\`)\" in the development plugin family." ]
   done
 }
