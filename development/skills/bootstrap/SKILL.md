@@ -2438,17 +2438,13 @@ For each detected language, merge in the appropriate config from
   a gate that runs on these templates never lints or collects the linked docs
   repository of §3a.1; every variant that supersedes them (§3k, §3k.5) keeps
   the same exclusion. The templates carry it whether or not a docs repository
-  is linked. An on-disk `eslint.config.js` or `vitest.config.ts` that a run
-  does not re-render (State D, or a rule 3 skip) is not migrated: its owner
-  adds the exclusion.
+  is linked.
   Merge `languages/javascript/prettierignore` into `.prettierignore` on every
   JavaScript repo, with or without the React overlay, with the same helper as
   the `.gitignore` merge (see *`.gitignore` merging*): a missing
   `.prettierignore` gets the fragment as-is, and an existing one keeps every
   line it had and gains `linked-docs/` under §3d's header only when it lacks
-  it; when the helper prints nothing, append nothing. A State D run does not
-  run this merge: there the repo's owner adds `linked-docs/` to
-  `.prettierignore`.
+  it; when the helper prints nothing, append nothing.
 
 ### 3e. Claude Approver artifacts (when `--claude-approver true`)
 
