@@ -46,8 +46,9 @@
 #   exit 3 — the submodule is not marked `reference-docs`
 #   exit 4 — the tag does not exist in the remote
 #   exit 5 — the submodule has local changes: uncommitted or untracked files, a
-#            staged gitlink, a checkout that is not at the recorded pin, or no
-#            pin committed in HEAD at all
+#            staged gitlink, a checkout that is not at the recorded pin, an
+#            uninitialised mount that holds files, or no pin committed in HEAD
+#            at all
 #   exit 6 — the target architecture file at the new tag has no readable block;
 #            the pin is not moved
 #   exit 7 — the remote cannot be reached, credentials the session lacks
@@ -155,6 +156,11 @@ if ! initialised; then
   modules_dir="$(g rev-parse --path-format=absolute --git-path "modules/$name" 2>/dev/null || true)"
   [[ -n "$modules_dir" && -e "$modules_dir" ]] && had_modules=1
   [[ -e "$repo/$sub" ]] && had_mount=1
+  # Only an empty mount is initialised, so the cleanup below removes nothing
+  # but what this run created.
+  local -a pre
+  pre=( "$repo/$sub"/*(DN) )
+  (( ${#pre} == 0 )) || stop 5 "$sub is not initialised but its mount is not empty"
   if ! g submodule --quiet update --init -- "$sub" </dev/null >/dev/null 2>&1; then
     # The mount is left empty, as it was: a partial clone is removed.
     if (( had_mount )); then

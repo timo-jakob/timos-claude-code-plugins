@@ -45,8 +45,9 @@ ta_text() {
 
 # A bare docs repository at $1 tagged v1.2.0 then v1.10.0. $2 and $3 say what
 # each version's target architecture is: a space-separated id list, `none` for
-# no file, `broken` for a file whose block is not JSON, or `badid` for a block
-# whose one change id is free text. A commit after v1.10.0 stays untagged.
+# no file, `broken` for a file whose block is not JSON, `badid` for a block
+# whose one change id is free text, or `badschema` for a block of another
+# schema. A commit after v1.10.0 stays untagged.
 make_docs() {
   local bare="$1" work="$1.work" spec tag i=0
   git init -q "$work"
@@ -58,6 +59,7 @@ make_docs() {
       none) rm -f "$work/$TA"; printf 'release %s\n' "$tag" > "$work/README.md" ;;
       broken) printf '<!-- target-architecture:prose:end -->\n\n```json\n{ ZEPHYR-broken\n```\n' > "$work/$TA" ;;
       badid) ta_text "ZEPHYR free text" > "$work/$TA" ;;
+      badschema) ta_text TC-2026-11-2 | sed 's|"target-architecture/v1"|"target-architecture/v2"|' > "$work/$TA" ;;
       *) ta_text $spec > "$work/$TA" ;;
     esac
     git -C "$work" add -A
@@ -229,6 +231,15 @@ stopped_cleanly() {
   stopped_cleanly 6 "$W/before" "$W/app"
 }
 
+@test "exit 6: a new block whose schema is not target-architecture/v1 is unreadable and the pin is not moved" {
+  make_docs "$W/docs.git" "TC-2026-10-1" badschema
+  make_app "$W/app" "$W/docs.git"
+  snapshot "$W/app" "$W/before"
+  run --separate-stderr move "$W/app"
+  stopped_cleanly 6 "$W/before" "$W/app"
+  [ "$(git -C "$W/app/linked-docs" rev-parse HEAD)" = "$(tagged "$W/docs.git" v1.2.0)" ]
+}
+
 @test "no document text on stdout or stderr: not on a success, not on an exit 6" {
   make_docs "$W/docs.git" "TC-2026-10-1" "TC-2026-10-1 TC-2026-11-2"
   make_app "$W/app" "$W/docs.git"
@@ -330,6 +341,51 @@ stopped_cleanly() {
   run --separate-stderr move "$W/wt"
   stopped_cleanly 7 "$W/before" "$W/wt"
   [ -z "$(ls -A "$W/wt/linked-docs")" ]
+}
+
+@test "exit 5: an uninitialised mount that holds files is not initialised, and its files stay" {
+  make_docs "$W/docs.git" "TC-2026-10-1" "TC-2026-10-1 TC-2026-11-2"
+  make_app "$W/app" "$W/docs.git"
+  git -C "$W/app" worktree add -q --detach "$W/wt"
+  printf 'kept\n' > "$W/wt/linked-docs/leftover.txt"
+  mv "$W/docs.git" "$W/docs.gone"
+  snapshot "$W/wt" "$W/before"
+  run --separate-stderr move "$W/wt"
+  stopped_cleanly 5 "$W/before" "$W/wt"
+  [ "$(cat "$W/wt/linked-docs/leftover.txt")" = kept ]
+}
+
+@test "never prompts: ssh runs in batch mode with no terminal prompt and no askpass, core.sshCommand carried" {
+  make_docs "$W/docs.git" "TC-2026-10-1" "TC-2026-10-1 TC-2026-11-2"
+  make_app "$W/app" "$W/docs.git"
+  git -C "$W/app/linked-docs" config remote.origin.url ssh://fixture.invalid/docs.git
+  mkdir "$W/bin"
+  printf '#!/bin/sh\nprintf "%%s\\n" "args: $*" "GIT_TERMINAL_PROMPT=$GIT_TERMINAL_PROMPT" "GIT_ASKPASS=$GIT_ASKPASS" "SSH_ASKPASS=$SSH_ASKPASS" >> "$SSH_RECORD"\nexit 255\n' > "$W/bin/ssh"
+  chmod +x "$W/bin/ssh"
+  snapshot "$W/app" "$W/before"
+  run --separate-stderr env PATH="$W/bin:$PATH" SSH_RECORD="$W/ssh.log" zsh "$MOVE" --repo-dir "$W/app" --submodule linked-docs --to v1.10.0
+  stopped_cleanly 7 "$W/before" "$W/app"
+  contains "$(cat "$W/ssh.log")" 'args: -o BatchMode=yes'
+  contains "$(cat "$W/ssh.log")" 'GIT_TERMINAL_PROMPT=0'
+  contains "$(cat "$W/ssh.log")" 'GIT_ASKPASS=false'
+  contains "$(cat "$W/ssh.log")" 'SSH_ASKPASS=false'
+  git -C "$W/app" config core.sshCommand 'ssh -o FixtureOpt=1'
+  run --separate-stderr env PATH="$W/bin:$PATH" SSH_RECORD="$W/ssh2.log" zsh "$MOVE" --repo-dir "$W/app" --submodule linked-docs --to v1.10.0
+  stopped_cleanly 7 "$W/before" "$W/app"
+  contains "$(cat "$W/ssh2.log")" 'args: -o FixtureOpt=1 -o BatchMode=yes'
+}
+
+@test "exit 1: a stage that fails after the checkout is undone, the mount back at the pin and the index as it was" {
+  make_docs "$W/docs.git" "TC-2026-10-1" "TC-2026-10-1 TC-2026-11-2"
+  make_app "$W/app" "$W/docs.git"
+  mkdir "$W/bin"
+  # every call goes to the real git; the gitlink add runs too, then reports failure
+  printf '#!/bin/sh\ncase " $* " in *" --literal-pathspecs add -- linked-docs "*) "%s" "$@"; exit 1 ;; esac\nexec "%s" "$@"\n' "$(command -v git)" "$(command -v git)" > "$W/bin/git"
+  chmod +x "$W/bin/git"
+  snapshot "$W/app" "$W/before"
+  run --separate-stderr env PATH="$W/bin:$PATH" zsh "$MOVE" --repo-dir "$W/app" --submodule linked-docs --to v1.10.0
+  stopped_cleanly 1 "$W/before" "$W/app"
+  [ "$(git -C "$W/app/linked-docs" rev-parse HEAD)" = "$(tagged "$W/docs.git" v1.2.0)" ]
 }
 
 @test "exit 1: jq missing is an internal failure that changes nothing" {

@@ -131,6 +131,8 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
 @test "the agent's failure paths and its never-drop rule, as whole sentences" {
   local a
   a="$(flat "$AGENT")"
+  contains "$a" 'Otherwise the script staged the gitlink. Commit only what it staged, with the subject `docs(reference-docs): move <submodule> from <old> to <to_tag>`, where `<old>` is the finding'\''s `pinned_tag`, or the short form of `from_commit` (`git rev-parse --short <from_commit>`) when `pinned_tag` is null: `git commit -m "<subject>"`, never `git add -A`. Add one `actions_taken` entry.'
+  contains "$a" 'The script checks the submodule out; you only commit the gitlink it staged.'
   contains "$a" 'If the commit itself fails (a hook rejects it), unstage the gitlink with `git reset -q -- <submodule>`, check the submodule back out at `from_commit`, and put the finding in `unable_to_fix` with the hook'\''s first error line.'
   contains "$a" 'Whatever the exit, record it and go on to the next finding: one finding'\''s stop never ends the run.'
   contains "$a" 'Never move a pin the script did not move, never pass a tag other than the finding'\''s `newest_tag`, and never drop a finding: each one ends in `actions_taken`, `actions_requiring_review` or `unable_to_fix`, except a pin already at its tag.'
@@ -141,6 +143,7 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
 @test "the dispatcher's group-order and payload sentences, as whole sentences" {
   local s
   s="$(flat "$SKILL")"
+  contains "$s" 'For each handled tool with a **non-empty** finding list (and allowed by any `dispatch_filter`), emit **one group** — at most one per tool, so the plan holds zero, one or two groups.'
   contains "$s" 'A payload with only `c4_drift` findings plans exactly as it did before `linked_docs_pin` was routed.'
   contains "$s" '`group_id` is 1 when there is no `c4_drift` group.'
   contains "$s" '**#3357 routes its second tool, `linked_docs_pin`**, which the same gather emits since #3356.'
