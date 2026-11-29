@@ -36,6 +36,8 @@ A single bootstrap run writes `gate:` or `tools:`, never both.
 | `gate:` | the IaC path (`primary: kubernetes` or `primary: opentofu`) and `primary: go` | the repository's gate command; default `make lint`, or `make check` for Go | bootstrap, which renders it into two files |
 | `opentofu_plan_policy:` | never by bootstrap; you add it | `true` turns on the OpenTofu gate's credentialed `plan-policy` stage | `scripts/tofu-gate.zsh`, locally and in CI |
 | `tools:` | every path except the IaC path | the quality toolchain, in three categories | bootstrap re-runs |
+| `schedule:` | never by bootstrap; you add it | whether the repository wants scheduled maintenance, on which days, for which concerns and with which caps | `read-schedule.zsh` |
+| `budget:` | never by bootstrap; you add it | the caps a maintenance run applies: `caps.<concern>` and `queue_cap` | `/development:maintenance` |
 
 ## `primary:`
 
@@ -165,3 +167,50 @@ set of values:
   ([#1769](https://github.com/timo-jakob/timos-claude-code-plugins/issues/1769)).
 - **Current limits.** `/development:maintenance` does not read `tools:` yet
   ([#1672](https://github.com/timo-jakob/timos-claude-code-plugins/issues/1672)).
+
+## `schedule:`
+
+Whether the repository **wants scheduled maintenance**: on which days, for which
+concerns and with which caps. Bootstrap never writes it; you add it. A repository
+without it is never maintained on a schedule.
+
+The short form turns it on with every default:
+
+```yaml
+schedule: true
+```
+
+The long form overrides any of its four keys; every key you leave out keeps its
+default:
+
+```yaml
+schedule:
+  days: [mon, wed, fri]
+  concerns: [security, dependencies, bugs]
+  caps:
+    security: 3
+    bugs: 0
+  open_queue_cap: 3
+```
+
+| Key | Value | Default |
+| --- | --- | --- |
+| `days` | a non-empty list of `mon`, `tue`, `wed`, `thu`, `fri`, `sat`, `sun` | all seven days |
+| `concerns` | a non-empty list of `security`, `dependencies`, `bugs`, `codequality`, `topic` | all five |
+| `caps` | a mapping of a concern to a cap, a non-negative integer, 0 allowed; not applied by a run yet | security 5, dependencies 5, bugs 5, codequality 10, topic 10 |
+| `open_queue_cap` | the open-queue cap, a non-negative integer, 0 allowed; not applied by a run yet | 5 |
+
+- **Off.** `schedule: false`, an empty `schedule:` or no key at all means off.
+- **No times.** When the night's work starts and when it stops taking new work
+  are set per Mac, not here. A `time`, `start`, `cutoff` or `window` key is
+  refused with a line saying so.
+- **Checking it.** `development/skills/maintenance/scripts/read-schedule.zsh
+  [--repo-dir <dir>]` prints the declaration as JSON with every default filled
+  in, or exits 1 with `schedule: <key>: <problem>` on an invalid value: an
+  unknown day or concern, an empty `days` or `concerns` list, a negative or
+  non-integer cap, or any unknown key.
+- **Current limits.** The declaration says only that the repository wants
+  scheduled maintenance; it makes no machine run it, and nothing but
+  `read-schedule.zsh` reads it yet. A run does not apply `caps` or
+  `open_queue_cap`: to change the caps a run applies, set `budget:`
+  (`caps.<concern>` and `queue_cap`).
