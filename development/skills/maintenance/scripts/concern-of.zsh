@@ -58,7 +58,7 @@ typeset -a TOOL_ORDER=(snyk_prs code_scanning semgrep container_scan govulncheck
 typeset -a TOPIC_TOOLS=(
   skill_validation structure_validation reference_checking script_quality plugin_version_check
   tag_bump workspace_validation
-  c4_drift
+  c4_drift linked_docs_pin
   manifest_validation policy policy_tests
   format lint validate misconfiguration state_encryption
   a11y lighthouse_budget

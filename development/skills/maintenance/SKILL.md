@@ -625,7 +625,18 @@ widen the marker retroactively. `tooling_configured.c4_drift` is deliberately th
 **same** predicate — the presence of `docs/architecture/` — rather than a narrower
 "is there a diagram?" gate: when the directory exists but `c4-container.md` is absent
 or unparseable, the gather degrades to an empty finding list **plus a note**, never
-to `configured: false` (#793).
+to `configured: false` (#793). The docs topic's second tool is **`linked_docs_pin`**
+(#3356): a linked docs repository, a submodule marked `reference-docs = true`, whose
+pin is not at its remote's newest version tag. `tooling_configured.linked_docs_pin`
+is true exactly when `.gitmodules` marks at least one submodule; the topic marker
+stays `docs/architecture/`, so a repo without it is never gathered. No dispatcher
+routes the finding yet (#3357). **Until #3357**, a non-empty
+`findings_by_tool.linked_docs_pin` in the docs payload is listed in the Phase 9 docs
+block, one line per finding: its `submodule`, its `pinned_tag` (its `pinned_commit`
+where that is null), its `newest_tag`, and the words "gathered, not routed until #3357".
+The docs topic is never rendered "Clean" while that list is non-empty.
+The rule is ARCHITECTURE.md's *The `linked_docs_pin`
+maintenance source*.
 
 The `react` topic (#956) is **only meaningful when `javascript` is also
 detected** — require both before composing `development-react`, exactly as `spring`
@@ -1919,6 +1930,10 @@ topic `plan` depends first on `human_action_required`, then on
   routable groups return a real `plan` — `development-kubernetes`'s
   escalate-everything override retired with #1153, and `development-opentofu`'s
   with #1161.
+- else the docs payload's `findings_by_tool.linked_docs_pin` is **non-empty** →
+  the docs topic is not clean, although its plan is empty: until #3357 no dispatcher
+  routes that finding. Phase 9 lists each one in the docs block and never renders
+  "Clean" for the topic while that list is non-empty;
 - else `tooling_configured` **non-empty** → "this topic is clean — its tools ran
   and found nothing" — **except** for a dispatch in AUXILIARY mode whose topic
   SKILL.md declares keys it suppresses there (`development-opentofu` omits
@@ -3332,6 +3347,17 @@ pushed fixes for — detected, never dispatched:>
   <Else if tooling_configured is EMPTY (no tools registered for this topic yet):>
   No tools registered for this topic yet — nothing was inspected.
     <cite the topic's gather `notes` here>
+  <Else if the topic is docs AND the plan was empty AND its payload's
+   findings_by_tool.linked_docs_pin is non-empty — interim, until #3357 routes
+   the finding. This case comes BEFORE "Clean": no dispatcher routes the
+   finding, so the plan is empty although a tool found something:>
+  Not clean — <N> linked docs pin finding(s) gathered, not routed until #3357.
+    <one line per finding, from its own fields:>
+    <submodule>: pinned <pinned_tag, or pinned_commit when pinned_tag is null>,
+      newest <newest_tag> — gathered, not routed until #3357
+  <Print those finding lines under EVERY other docs verdict too — never
+   dispatched, halted, groups planned — whenever that list is non-empty, so a
+   planned c4_drift group cannot hide a stale pin.>
   <Else if the plan was empty AND missing_tooling is empty:>
   Clean — the topic's tools ran and found nothing.
     <cite any gather `note` that CONTRADICTS that reading — e.g. kubernetes'

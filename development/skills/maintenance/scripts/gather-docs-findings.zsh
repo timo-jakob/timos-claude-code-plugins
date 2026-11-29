@@ -28,6 +28,17 @@
 # home). When true but `c4-container.md` is absent or unparseable, the tool runs
 # and degrades to `[]` + a note — it never crashes the payload.
 #
+# The second tool is **linked_docs_pin** (#3356): a linked docs repository — a
+# submodule whose `.gitmodules` entry carries `reference-docs = true` (#3355) —
+# whose pin is not at the newest version tag of its remote. The pin is the
+# gitlink HEAD holds, never the mount's checkout; the remote's tags are listed by
+# `git ls-remote` inside the initialised submodule against its `origin`, without
+# ever prompting. `tooling_configured.linked_docs_pin` is true exactly when at
+# least one submodule is marked; when false the tool adds no key and no note. A
+# submodule that cannot be judged (remote unreachable, no version tag, not
+# initialised, pin not committed) degrades to no finding plus one note. A finding
+# carries tags and commits only, never the remote's URL.
+#
 # Usage: gather-docs-findings.zsh [<repo_path>]   (default: current directory)
 # Output: JSON on stdout (always exit 0 on a well-formed run).
 
@@ -137,6 +148,123 @@ else
   notes+=("c4_drift: no docs/architecture/ directory — the docs topic is not configured for this repo, skipped.")
 fi
 
+# --- linked_docs_pin (#3356) -------------------------------------------------------
+
+# The newest version tag among the tag names on stdin: the exact form vX.Y.Z or
+# X.Y.Z (no leading zeros), highest by the three numbers, the `v` form where both
+# name one version. The same pipeline as link-reference-docs.zsh (#3355); a bats
+# case links a repository with that script and expects no finding here.
+newest_version_tag() {
+  grep -E '^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' |
+    awk '{ t = $0; v = (substr(t, 1, 1) == "v"); if (v) t = substr(t, 2); split(t, p, ".");
+           print p[1] "\t" p[2] "\t" p[3] "\t" v "\t" $0 }' |
+    LC_ALL=C sort -t$'\t' -k1,1n -k2,2n -k3,3n -k4,4n | tail -n 1 | cut -f5
+}
+
+local has_pin="false"
+local pin_findings="[]"
+local -a marked=()   # "<path>\t<name>" per marked submodule
+
+if [[ -f "$repo/.gitmodules" ]] && git -C "$repo" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  # -z: each record is `<key>\n<value>\0`, so a path holding a space stays whole.
+  local rec key value sm_name lf=$'\n' tab=$'\t'
+  local entries
+  entries="$(git config -f "$repo/.gitmodules" -z --get-regexp '^submodule\..*\.path$' 2>/dev/null || true)"
+  for rec in "${(@0)entries}"; do
+    [[ -n "$rec" && "$rec" == *$lf* ]] || continue
+    key="${rec%%$lf*}" value="${rec#*$lf}"
+    while [[ "$value" == */ && "$value" != / ]]; do value="${value%/}"; done
+    [[ -n "$value" ]] || continue
+    sm_name="${key#submodule.}"; sm_name="${sm_name%.path}"
+    [[ "$(git config -f "$repo/.gitmodules" --type=bool --get "submodule.$sm_name.reference-docs" 2>/dev/null || true)" == true ]] ||
+      continue
+    marked+=("$value$tab$sm_name")
+  done
+fi
+
+if (( ${#marked[@]} > 0 )); then
+  has_pin="true"
+  marked=("${(@f)$(printf '%s\n' "${marked[@]}" | LC_ALL=C sort -t$'\t' -k1,1)}")
+
+  # Never prompt: no terminal prompt, no askpass helper, ssh in batch mode, no
+  # stdin. A caller's own GIT_SSH_COMMAND / GIT_SSH is kept.
+  export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=false SSH_ASKPASS=false
+
+  local -a pin_objs=()
+  local entry sub mount_dir lsline pinned refs line sha ref t newest newest_commit pinned_tag ssh_cmd top
+  local -i rc=0
+  local peel='^{}' vre='^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+  local -A tag_commit
+  for entry in "${marked[@]}"; do
+    sub="${entry%%$tab*}"
+
+    # The pin: the gitlink HEAD holds for the submodule (mode 160000).
+    lsline="$(git -C "$repo" --literal-pathspecs ls-tree HEAD -- "$sub" 2>/dev/null || true)"
+    if [[ "$lsline" != 160000\ commit\ * ]]; then
+      notes+=("linked_docs_pin: $sub: its pin is not committed yet — skipped.")
+      continue
+    fi
+    pinned="${${lsline#160000 commit }%%$tab*}"
+
+    # Initialised: the mount is the top of a work tree of its own.
+    mount_dir="$repo/$sub"
+    top="$(git -C "$mount_dir" rev-parse --show-toplevel 2>/dev/null || true)"
+    if [[ ! -d "$mount_dir" || -z "$top" || "${top:A}" != "${mount_dir:A}" ]]; then
+      notes+=("linked_docs_pin: $sub: the submodule is not initialised (git submodule update --init) — skipped.")
+      continue
+    fi
+
+    if [[ -z "${GIT_SSH_COMMAND-}" && -z "${GIT_SSH-}" ]]; then
+      ssh_cmd="$(git -C "$mount_dir" config --get core.sshCommand 2>/dev/null || true)"
+      refs="$(GIT_SSH_COMMAND="${ssh_cmd:-ssh} -o BatchMode=yes" \
+        git -C "$mount_dir" ls-remote --tags origin </dev/null 2>/dev/null)" && rc=0 || rc=$?
+    else
+      refs="$(git -C "$mount_dir" ls-remote --tags origin </dev/null 2>/dev/null)" && rc=0 || rc=$?
+    fi
+    if (( rc != 0 )); then
+      notes+=("linked_docs_pin: $sub: the remote cannot be reached — skipped.")
+      continue
+    fi
+
+    # tag -> commit, peeled: an annotated tag's `^{}` line names its commit.
+    # Only version tags enter the map, so no other tag name is ever a key.
+    tag_commit=()
+    for line in ${(f)refs}; do
+      sha="${line%%$tab*}" ref="${line#*$tab}"
+      [[ "$ref" == refs/tags/* ]] || continue
+      t="${ref#refs/tags/}"
+      if [[ "$t" == *"$peel" ]]; then
+        t="${t%"$peel"}"
+        [[ "$t" =~ $vre ]] && tag_commit[$t]="$sha"
+      elif [[ "$t" =~ $vre ]]; then
+        [[ -n "${tag_commit[$t]-}" ]] || tag_commit[$t]="$sha"
+      fi
+    done
+
+    newest="$( (( ${#tag_commit[@]} > 0 )) && printf '%s\n' "${(@k)tag_commit}" | newest_version_tag || true)"
+    if [[ -z "$newest" ]]; then
+      notes+=("linked_docs_pin: $sub: the remote has no version tag (vX.Y.Z or X.Y.Z) — skipped.")
+      continue
+    fi
+    newest_commit="${tag_commit[$newest]}"
+    [[ "$pinned" != "$newest_commit" ]] || continue
+
+    pinned_tag="$(for t in "${(@k)tag_commit}"; do [[ "${tag_commit[$t]}" == "$pinned" ]] && print -r -- "$t"; done |
+      newest_version_tag || true)"
+
+    pin_objs+=("$(jq -n --arg s "$sub" --arg pc "$pinned" --arg pt "$pinned_tag" --arg nt "$newest" --arg nc "$newest_commit" '
+      ($pt | if . == "" then null else . end) as $ptag | {
+      id: ("linked_docs_pin:not_at_newest_tag:" + $s), tool: "linked_docs_pin",
+      type: "not_at_newest_tag", severity: "MINOR",
+      message: ("Linked docs repository `" + $s + "` is pinned at " + ($ptag // ("untagged commit " + $pc[0:12]))
+        + "; its newest version tag is " + $nt + "."),
+      fix: ("The pin of `" + $s + "` moves to " + $nt + " (commit " + $nc[0:12] + ") by a maintenance PR, never by hand."),
+      files: [$s],
+      submodule: $s, pinned_commit: $pc, pinned_tag: $ptag, newest_tag: $nt, newest_commit: $nc}')")
+  done
+  (( ${#pin_objs[@]} > 0 )) && pin_findings="$(printf '%s\n' "${pin_objs[@]}" | jq -s '.')"
+fi
+
 local notes_json
 if (( ${#notes[@]} > 0 )); then
   notes_json="$(printf '%s\n' "${notes[@]}" | jq -R . | jq -s '.')"
@@ -147,10 +275,14 @@ fi
 jq -n \
   --argjson c4_cfg "$has_c4_drift" \
   --argjson c4_findings "$findings" \
+  --argjson pin_cfg "$has_pin" \
+  --argjson pin_findings "$pin_findings" \
   --argjson notes "$notes_json" '
 {
-  tooling_configured: { c4_drift: $c4_cfg },
-  findings_by_tool: ( {} + (if $c4_cfg then {c4_drift: $c4_findings} else {} end) ),
+  tooling_configured: { c4_drift: $c4_cfg, linked_docs_pin: $pin_cfg },
+  findings_by_tool: ( {}
+    + (if $c4_cfg then {c4_drift: $c4_findings} else {} end)
+    + (if $pin_cfg then {linked_docs_pin: $pin_findings} else {} end) ),
   coverage: null,
   notes: $notes
 }
