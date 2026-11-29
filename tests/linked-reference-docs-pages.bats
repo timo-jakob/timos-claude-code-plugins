@@ -127,6 +127,19 @@ validator_rules() {
   contains "$page" 'docs/architecture/target-architecture.md'
 }
 
+@test "the reference page's worked example follows the contract the page describes" {
+  local example="$BATS_TEST_TMPDIR/example.json"
+  sed -n '/^```json$/,/^```$/p' "$REFERENCE" | sed -e '1d' -e '$d' > "$example"
+  run jq -e '.schema == "target-architecture/v1" and (.clauses | length) >= 2 and ([.changes[].affects[]] | length) >= 1' "$example"
+  [ "$status" -eq 0 ]
+  run jq -e 'all(.clauses[]; (.id | test("^TA-[0-9]+$")) and (has("statement") != has("ref")))' "$example"
+  [ "$status" -eq 0 ]
+  run jq -e 'all(.changes[]; (.id | test("^TC-[0-9]{4}-[0-9]{2}-[0-9]+$")) and .id[3:10] == .date[0:7])' "$example"
+  [ "$status" -eq 0 ]
+  run jq -e '[.clauses[].id] as $ids | all(.changes[].affects[]; IN($ids[]))' "$example"
+  [ "$status" -eq 0 ]
+}
+
 @test "the how-to names the flag, the mount, the marker, the CLAUDE.md section and the init line" {
   contains "$(cat "$HOWTO")" '--docs-repo'
   contains "$(cat "$HOWTO")" 'linked-docs/'

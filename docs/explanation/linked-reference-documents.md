@@ -69,8 +69,8 @@ absent. Three of these stops are ones a repo owner causes and fixes:
 | The stop | Its fix |
 | --- | --- |
 | a linked repository is not initialised: its mount is missing or empty, as in a fresh clone | `git submodule update --init`, the line the stop names |
-| a linked repository is checked out at a commit other than its pin | `git submodule update --init` puts it back at the pin; if you staged a different pin on purpose, commit it or unstage it |
-| the target architecture is rejected by the validator | fix each violation the validator prints, by its rule name ([Target architecture format](../reference/target-architecture.md)), and commit the fix to the repository that holds the file |
+| a linked repository is checked out at a commit other than its pin | `git submodule update --init` puts it back at the pin; if a different pin is staged, unstage it first with `git restore --staged -- linked-docs`. A pin moves only through the pull request maintenance opens |
+| the target architecture is rejected by the validator | fix each violation the validator prints, by its rule name ([Target architecture format](../reference/target-architecture.md)). For the repo's own file, commit the fix in the repo. For a file in a linked docs repository, commit the fix there and tag a new version: the stop clears when the pull request maintenance then opens to move the pin is merged ([How the pin moves](../how-to/link-your-reference-documents.md#how-the-pin-moves)), never by updating the mount by hand |
 
 The other stops are usage errors and internal failures, which a repo owner does
 not fix in their repo. The full list of exits is in
