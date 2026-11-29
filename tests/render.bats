@@ -594,6 +594,7 @@ EOF
       --languages "" common/.maintenance.yml.tmpl
     [ "$status" -eq 0 ]
     # the pre-#2425 kubernetes render, byte for byte, but for the reworded gate: comment
+    # and the #3249 scheduled-maintenance comment
     [ "$(cat "$OUT/common/.maintenance.yml")" = "# Declares this repo's PRIMARY type for /development:maintenance.
 # The primary stack gets the full pipeline (its app-grade gates: coverage floor,
 # dependency upgrades, ...); everything else detected is AUXILIARY and gets a
@@ -607,7 +608,37 @@ approval: human
 # The repository's gate COMMAND: what the gate workflow's \`gate\` job and hooks/pre-push run. A re-run of
 # bootstrap keeps a recorded value and renders it into both.
 gate: make lint
-# --- GATE-END ---" ]
+# --- GATE-END ---
+# Scheduled maintenance is opt-in (#3249): add \`schedule: true\` for the defaults, or the long
+# form \`schedule: { days, concerns, caps, open_queue_cap }\`, and this repo asks to be maintained
+# on a schedule. The working window is set per Mac, never in this file. See ARCHITECTURE.md
+# \"Scheduled maintenance declaration (\`schedule:\`)\" in the development plugin family." ]
+  done
+}
+
+@test "render: #3249 the .maintenance.yml template mentions schedule: in a comment and renders no schedule: key" {
+  local arch="$REPO_ROOT/ARCHITECTURE.md" heading='Scheduled maintenance declaration (`schedule:`)'
+  # the heading the comment names is ARCHITECTURE.md's .maintenance.yml schedule contract
+  grep -qF "### $heading" "$arch"
+  local -a lang=(--primary python --languages python --static-analysis sonarcloud --vulnerabilities snyk
+    --code-scanning codeql)
+  local -a iac=(--primary kubernetes --languages "")
+  local -a flags
+  local which
+  for which in lang iac; do
+    if [ "$which" = lang ]; then flags=("${lang[@]}"); else flags=("${iac[@]}"); fi
+    run zsh "$SCRIPT" --templates "$REAL_TEMPLATES" --out "$OUT" --approval human "${flags[@]}" \
+      common/.maintenance.yml.tmpl
+    [ "$status" -eq 0 ]
+    local m="$OUT/common/.maintenance.yml"
+    # the comment: both forms, the per-Mac window, and the contract it points to
+    grep -qF '# Scheduled maintenance is opt-in (#3249): add `schedule: true` for the defaults' "$m"
+    grep -qF '# form `schedule: { days, concerns, caps, open_queue_cap }`' "$m"
+    grep -qF 'The working window is set per Mac, never in this file.' "$m"
+    grep -qF "# \"$heading\" in the development plugin family." "$m"
+    # ...and no schedule: key, so a bootstrapped repo is not scheduled until its maintainer opts in
+    [ "$(yq -r '.schedule' "$m")" = null ]
+    run ! grep -qE '^[[:space:]]*schedule:' "$m"
   done
 }
 
@@ -688,6 +719,7 @@ gate: make lint
       common/.maintenance.yml.tmpl
     [ "$status" -eq 0 ]
     # the pre-#1651 render, byte for byte, then the block holding the visibility default
+    # and the #3249 scheduled-maintenance comment
     [ "$(cat "$OUT/common/.maintenance.yml")" = "# Declares this repo's PRIMARY type for /development:maintenance.
 # The primary stack gets the full pipeline (its app-grade gates: coverage floor,
 # dependency upgrades, ...); everything else detected is AUXILIARY and gets a
@@ -705,7 +737,11 @@ tools:
   static_analysis: $sa
   vulnerabilities: $v
   code_scanning: $cs
-# --- TOOLCHAIN-END ---" ]
+# --- TOOLCHAIN-END ---
+# Scheduled maintenance is opt-in (#3249): add \`schedule: true\` for the defaults, or the long
+# form \`schedule: { days, concerns, caps, open_queue_cap }\`, and this repo asks to be maintained
+# on a schedule. The working window is set per Mac, never in this file. See ARCHITECTURE.md
+# \"Scheduled maintenance declaration (\`schedule:\`)\" in the development plugin family." ]
   done
 }
 
