@@ -13,7 +13,7 @@ how the family decides with it is
 | --- | --- |
 | Path | `docs/architecture/target-architecture.md` |
 | Found by | the reference-document lookup: the repo's own file wins; otherwise the first submodule declared in `.gitmodules` that holds the file at the same relative path |
-| Checked by | `development/scripts/reference-docs/validate-target-architecture.zsh <file>` |
+| Checked by | `scripts/reference-docs/validate-target-architecture.zsh <file>`, under the installed `development` plugin's directory (see [The validator](#the-validator)) |
 
 So the file may be the code repo's own, or one in a linked docs repository
 (see [Link your reference documents](../how-to/link-your-reference-documents.md)),
@@ -102,8 +102,14 @@ introduces the second (`prose_sha256` is an illustrative digest):
 
 ## The validator
 
+The script ships in the `development` plugin, at
+`scripts/reference-docs/validate-target-architecture.zsh` under the installed
+plugin's directory. Run it from the root of the repository that holds the file,
+with `<development-plugin-dir>` replaced by that directory:
+
 ```bash
-development/scripts/reference-docs/validate-target-architecture.zsh docs/architecture/target-architecture.md
+"<development-plugin-dir>/scripts/reference-docs/validate-target-architecture.zsh" \
+  docs/architecture/target-architecture.md
 ```
 
 It checks one file and reports every violation, not only the first, as one
