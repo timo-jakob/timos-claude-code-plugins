@@ -360,8 +360,8 @@ The `development` side finds one in two steps (#3351).
   submodule's entry. The lookup reads every declared submodule and ignores the
   key; it tells maintenance which pins are its to move, so a code submodule
   is never touched. The docs gather reads the key to report a pin behind its
-  newest version tag ([The `linked_docs_pin` maintenance source](#the-linked_docs_pin-maintenance-source-3356));
-  no pin is moved for you until #3357.
+  newest version tag ([The `linked_docs_pin` maintenance source](#the-linked_docs_pin-maintenance-source-3356)),
+  and the docs dispatcher routes that finding to `docs-pin-mover`, which moves the pin by PR (#3357).
 - **The interface.** `development/scripts/reference-docs/resolve-reference-doc.zsh [--repo-dir <dir>] <relative-path>`
   prints one JSON object: `path` (absolute), `origin` (`own` or `linked`),
   `submodule` and `pinned_commit`, both null for the repo's own file and, for a
@@ -10170,8 +10170,8 @@ diagram.
 The docs topic's second tool reports a linked docs repository
 ([Linked reference documents](#linked-reference-documents)) whose pin has fallen
 behind the newest version tag of its remote, so that maintenance can move it by PR.
-`gather-docs-findings.zsh` gathers it beside `c4_drift`; no dispatcher routes it
-until #3357, which also moves the pin.
+`gather-docs-findings.zsh` gathers it beside `c4_drift`, and the docs dispatcher
+routes it to `docs-pin-mover` (#3357; *Moving the pin* below).
 
 - **The predicate.** `tooling_configured.linked_docs_pin` is true exactly when
   `.gitmodules` declares at least one submodule whose `reference-docs` key git
@@ -10209,6 +10209,20 @@ until #3357, which also moves the pin.
   the submodule is not initialised, or its pin is not committed yet.
 - **Read-only.** The gather changes nothing in the work tree and nothing in the
   submodule.
+- **Moving the pin (#3357).** `development-docs:maintenance` plans one
+  `linked_docs_pin` group, after the `c4_drift` group, for the `docs-pin-mover`
+  agent in a worktree. The agent runs
+  `development-docs/scripts/move-docs-pin.zsh --repo-dir <worktree> --submodule <path> --to <newest_tag>`
+  once per finding and commits each move. The script initialises an empty mount
+  at its recorded pin, checks the submodule out at the tag's commit, stages the
+  gitlink and commits nothing. It prints `submodule`, `from_commit`, `to_commit`,
+  `to_tag`, `from_block` and `changes_crossed`: the change ids of the target
+  architecture at the new tag that the old one does not have, read from git
+  objects with the script's own reading of the block, since a plugin calls no
+  script of another. Its exits 1 to 7 are stated in the script's header; a
+  non-zero exit leaves the work tree, the index and an initialised mount's
+  `HEAD` as they were. The script and the agent carry ids, tags, commits and
+  paths only, never a linked document's text.
 
 ## Shared helpers — kept canonical in `development`
 
