@@ -2041,8 +2041,8 @@ A further docs repository is linked by running `link-reference-docs.zsh apply` w
 a linked docs repository: the `## Linked reference documents` section does not cover it.
 
 A further docs repository mounted with `--path <mount>` is not excluded from the JavaScript gate automatically: the
-templates exclude only `linked-docs/` (§3d, #3417), so its owner adds the mount to `.prettierignore`, the eslint
-ignores and the vitest exclude.
+templates exclude only `linked-docs/` (§3d, #3417). Bootstrap never passes `--path`, so its owner runs that `apply`
+by hand and, in the same change, adds the mount to `.prettierignore`, the eslint ignores and the vitest exclude.
 
 **Dependabot.** Where `.github/dependabot.yml` carries a `gitsubmodule` entry, Dependabot may propose a move of a
 linked docs repository's pin, and such a PR is closed, not merged, because the pin moves to version tags only.
