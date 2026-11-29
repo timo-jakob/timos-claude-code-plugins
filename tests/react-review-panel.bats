@@ -380,7 +380,7 @@ react-styleguide-reviewer|opus|react_styleguide" ]
   contains "$w" 'the round'"'"'s carry holds a `react_styleguide` entry — on either kind of round, whatever the checklist and the scope'
   contains "$w" 'exactly as a carried `react_idioms` entry launches `react-idioms-reviewer`'
   # otherwise the panel is what it is today
-  contains "$w" 'In every other case it is not launched, and the panel is unchanged: its report, its findings array and its carry accounting are what `react-idioms-reviewer` alone makes them'
+  contains "$w" 'In every other case it is not launched, and, but for the uninitialised submodule below, the panel is unchanged: its report, its findings array and its carry accounting are what `react-idioms-reviewer` alone makes them'
   contains "$w" 'the `react_styleguide` dimension adds no finding'
   # a stylesheet-only scope is the styleguide agent's alone
   contains "$w" 'A stylesheet counts as in scope for this agent only: a round whose scope holds only stylesheets is not NOT APPLICABLE when this agent is launched'
@@ -586,4 +586,61 @@ react-styleguide-reviewer|opus|react_styleguide" ]
   contains "$s4" 'take each launched agent'"'"'s fenced `json` block'
   contains "$s4" 'and concatenate them as this round'"'"'s findings array'
   contains "$s4" 'every launched agent (Step 2 owns the failed case'
+}
+
+# --- an uninitialised styleguide submodule (#3381) ---------------------------
+
+@test "#3381 a loop-driven round with a declared but uninitialised styleguide submodule and a UI file fails" {
+  local w
+  w="$(section "$PANEL" '^\*\*When the styleguide agent is launched' '^\*\*Where you write, beside another panel')"
+  [ -n "$w" ]
+  # both triggers of a loop-driven round
+  contains "$w" 'A round is loop-driven when it has a dispatch descriptor, or when it runs in hook mode with `$REVIEW_REPO` set.'
+  contains "$w" 'On such a round whose scope holds a UI file, report the round as **failed**, exactly as Step 2'"'"'s failed-agent arm reports one'
+  # the named dimension, and no findings file, no [] and no array
+  contains "$w" 'name `react_styleguide` as the missing dimension in the Overview and in Metrics'
+  contains "$w" 'write no findings file and no `[]`, return no findings array, and report the round as failed to the caller'
+  contains "$w" 'Your report says that the `styleguide` submodule is not initialised and names the `git submodule update --init` line.'
+  # neither agent runs
+  contains "$w" 'Neither agent runs: `react-idioms-reviewer` is not launched on that round either, since its findings could not be used.'
+  # it is a failure, never the NOT APPLICABLE verdict
+  contains "$w" 'This failed round is never the NOT APPLICABLE verdict a full round with neither agent launched otherwise gets.'
+  # the rule's limits: no UI file in scope, and the carry-only launch
+  contains "$w" 'A loop-driven round whose scope holds no UI file is not failed by this rule'
+  contains "$w" 'a round on which only its carry launches the agent (condition 2) runs as it does today'
+}
+
+@test "#3381 the panel never initialises the submodule and points at init-submodules.zsh" {
+  local w
+  w="$(section "$PANEL" '^\*\*When the styleguide agent is launched' '^\*\*Where you write, beside another panel')"
+  [ -n "$w" ]
+  contains "$w" '**The panel never initialises the submodule.** It never runs `git submodule update --init` or any other initialisation, on any kind of run.'
+  contains "$w" 'Submodules are readied by `/development:resolve-issue`'"'"'s `init-submodules.zsh` before a round starts.'
+  contains "$w" 'fails as above, never with a not-reviewed report that would let the round converge'
+}
+
+@test "#3381 a standalone run keeps the not-reviewed report" {
+  local w
+  w="$(section "$PANEL" '^\*\*When the styleguide agent is launched' '^\*\*Where you write, beside another panel')"
+  [ -n "$w" ]
+  contains "$w" '**A standalone run reports the dimension as not reviewed.** With no dispatch descriptor and `$REVIEW_REPO` unset, your report says that the styleguide submodule is not initialised (`git submodule update --init`) and that `react_styleguide` was not reviewed, and the rest of the review is unchanged.'
+}
+
+@test "#3381 Step 2's launched-agent gate names the uninitialised-submodule round as its one exception" {
+  local s2
+  s2="$(section "$PANEL" '^## Step 2' '^## Step 3')"
+  [ -n "$s2" ]
+  contains "$s2" 'The one failed round on which no agent was launched is the uninitialised-submodule round of *When the styleguide agent is launched*.'
+  contains "$s2" 'Apart from it, this gate applies only once an agent was launched'
+  lacks "$s2" 'This gate applies only once an agent was launched'
+}
+
+@test "#3381 docs/reference/plugins.md states the loop-driven failure and the standalone not-reviewed report" {
+  local p
+  p="$(section "$PLUGINS" '^\*\*The styleguide check' '^\*\*Bootstrap overlay')"
+  [ -n "$p" ]
+  contains "$p" 'A `styleguide` submodule that `.gitmodules` declares but that is not initialised is not an absent checklist'
+  contains "$p" 'on a round the review loop drives whose change touches a UI file, the panel fails the round, naming `react_styleguide` as the dimension that did not run'
+  contains "$p" 'A standalone run reports `react_styleguide` as not reviewed instead.'
+  contains "$p" 'The panel never initialises the submodule itself.'
 }
