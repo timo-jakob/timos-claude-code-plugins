@@ -216,7 +216,6 @@ gather() { zsh "$GATHER" "$1" </dev/null; }
   make_docs "$W/docs.git" v1.2.0 v1.10.0
   make_app "$W/app"
   link_at "$W/app" linked-docs "$W/docs.git" v1.2.0
-  git -C "$W/app/linked-docs" config core.sshCommand "ssh -i k"
   local real
   real="$(command -v git)"
   mkdir -p "$W/bin"
@@ -224,6 +223,10 @@ gather() { zsh "$GATHER" "$1" </dev/null; }
   # that call can still read the gather's stdin, then runs the real one
   printf '#!/bin/sh\ncase "$*" in *ls-remote*) if read -r x; then s=open; else s=closed; fi; printf "%%s|%%s|%%s|%%s|%%s\\n" "$GIT_TERMINAL_PROMPT" "$GIT_ASKPASS" "$SSH_ASKPASS" "$GIT_SSH_COMMAND" "$s" > "%s/env" ;; esac\nexec "%s" "$@"\n' "$W" "$real" > "$W/bin/git"
   chmod +x "$W/bin/git"
+  PATH="$W/bin:$PATH" run zsh "$GATHER" "$W/app" <<<"typed"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$W/env")" = "0|false|false|ssh -o BatchMode=yes|closed" ]
+  git -C "$W/app/linked-docs" config core.sshCommand "ssh -i k"
   PATH="$W/bin:$PATH" run zsh "$GATHER" "$W/app" <<<"typed"
   [ "$status" -eq 0 ]
   [ "$(cat "$W/env")" = "0|false|false|ssh -i k -o BatchMode=yes|closed" ]
