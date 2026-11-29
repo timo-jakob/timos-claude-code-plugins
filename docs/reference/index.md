@@ -11,6 +11,9 @@ when you already know what you're looking for.
   agent frontmatter**.
 - [API styleguide](api-styleguide.md) — the org API conventions and the Spectral
   rules that enforce them, plus the ruleset's own versioning policy.
+- [Target architecture format](target-architecture.md) — the
+  `target-architecture/v1` file: its path, its two layers, the clause and
+  change fields, and the validator's rules and exit codes.
 - [`c4_drift` findings](c4-drift-findings.md) — the finding shape the docs topic
   plugin emits when the Container diagram and detection disagree.
 - [Grafana hand-off contract](telemetry-grafana-handoff.md) — what the separate
