@@ -338,13 +338,20 @@ land as *one tool* rather than a whole plugin. Its gather
 (`gather-docs-findings.zsh`) and that first tool landed in
 [#793](https://github.com/timo-jakob/timos-claude-code-plugins/issues/793), so
 `docs` is now a **supported** topic and the dispatcher is on the dispatch path.
+Its second tool, `linked_docs_pin` (a linked docs repository pinned behind its
+newest version tag), is gathered since
+[#3356](https://github.com/timo-jakob/timos-claude-code-plugins/issues/3356) and
+routed to `docs-pin-mover` since
+[#3357](https://github.com/timo-jakob/timos-claude-code-plugins/issues/3357): the
+agent moves the pin with `development-docs/scripts/move-docs-pin.zsh`, one commit
+per submodule, and lists the target-architecture change ids the move crosses.
 Future docs-site and docs-freshness tooling will live under this one topic.
 
 **Skills:**
 
 | Skill | Command | Description |
 | ------- | --------- | ------------- |
-| Maintenance dispatcher | (dispatch target of `/development:maintenance`) | Topic dispatcher for documentation findings. Validates the v2 payload and returns a plan routing each finding group to a docs agent. Routes `c4_drift` to `docs-c4-drift-advisor` ([#793](https://github.com/timo-jakob/timos-claude-code-plugins/issues/793)). |
+| Maintenance dispatcher | (dispatch target of `/development:maintenance`) | Topic dispatcher for documentation findings. Validates the v2 payload and returns a plan routing each finding group to a docs agent. Routes `c4_drift` to `docs-c4-drift-advisor` ([#793](https://github.com/timo-jakob/timos-claude-code-plugins/issues/793)) and `linked_docs_pin` to `docs-pin-mover` ([#3357](https://github.com/timo-jakob/timos-claude-code-plugins/issues/3357)). |
 
 ## development-javascript
 

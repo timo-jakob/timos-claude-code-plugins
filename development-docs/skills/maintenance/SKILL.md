@@ -6,8 +6,10 @@ description: >
   topic gather (gather-docs-findings.zsh), validates it, and returns a plan
   routing each finding group to a documentation agent. A TOPIC plugin: it composes
   alongside the language plugin, not instead of it, triggered by the
-  docs/architecture/ marker. v1 handles one tool — c4_drift (C4 container-diagram
-  drift, declared vs detected) → docs-c4-drift-advisor. A single invocation returns
+  docs/architecture/ marker. It handles two tools — c4_drift (C4 container-diagram
+  drift, declared vs detected) → docs-c4-drift-advisor, and linked_docs_pin (a
+  linked docs repository pinned behind its newest version tag) → docs-pin-mover.
+  A single invocation returns
   the plan. The per-group work agents are the orchestrator's job, not the
   dispatcher's. Pure function of its JSON input; does not run its own detection or
   validation. See ARCHITECTURE.md for the schema and dispatch contract.
@@ -31,8 +33,10 @@ returning one `plan`.
 This plugin was stood up (#801) to own the docs-maintenance dispatch path before
 it had any tool; **#793 registered its first tool, `c4_drift`** — the docs gather
 (`gather-docs-findings.zsh`) now emits it, so the orchestrator lists `docs` as a
-supported topic and dispatches here. A repo with `docs/architecture/` but no
-findings (a diagram that matches reality, or no `c4-container.md` yet) yields an
+supported topic and dispatches here. **#3357 routes its second tool,
+`linked_docs_pin`**, which the same gather emits since #3356. A repo with
+`docs/architecture/` but no findings (a diagram that matches reality, or no
+`c4-container.md` yet, and every linked docs pin at its newest tag) yields an
 **empty plan** — a dispatcher with nothing to dispatch is a valid, testable state,
 not an error.
 
@@ -70,10 +74,18 @@ The tools this plugin handles live under `findings_by_tool`:
 | Tool | Routed to | Character |
 | --- | --- | --- |
 | `c4_drift` | `docs-c4-drift-advisor` (opus) | triage / judgment |
+| `linked_docs_pin` | `docs-pin-mover` (sonnet) | mechanical: a script moves the pin |
 
 ```bash
-jq '{c4_drift: (.findings_by_tool.c4_drift // [])}' "$ARGUMENTS"
+jq '{c4_drift: (.findings_by_tool.c4_drift // []),
+     linked_docs_pin: (.findings_by_tool.linked_docs_pin // [])}' "$ARGUMENTS"
 ```
+
+The second tool (#3356, #3357) is a linked docs repository — a submodule marked
+`reference-docs = true` — whose pin is behind its remote's newest version tag.
+Each finding carries `submodule`, `pinned_commit`, `pinned_tag` (or null),
+`newest_tag` and `newest_commit` beside the convention keys; ARCHITECTURE.md's
+*The `linked_docs_pin` maintenance source* is the contract.
 
 Respect `dispatch_filter` if present: only build groups for tools listed in
 `.dispatch_filter.only_tools`. In practice the orchestrator **omits
@@ -85,10 +97,13 @@ did arrive, an empty plan is the correct result.
 ## Step 3 — build the plan
 
 For each handled tool with a **non-empty** finding list (and allowed by any
-`dispatch_filter`), emit **one group** — at most one per tool. In v1 the only
-tool is `c4_drift`, so the plan is either one group (findings present) or `[]`
-(none). A `claude-plugin-maintenance-planner`-style planner is only warranted if
-grouping ever grows beyond one-group-per-tool.
+`dispatch_filter`), emit **one group** — at most one per tool, so the plan holds
+zero, one or two groups. When both tools have findings, the `c4_drift` group
+comes first, `group_id` 1, and the `linked_docs_pin` group second, `group_id` 2;
+a payload with findings of one tool alone gets that tool's group as
+`group_id` 1. A payload with only `c4_drift` findings plans exactly as it did
+before `linked_docs_pin` was routed. A `claude-plugin-maintenance-planner`-style planner
+is only warranted if grouping ever grows beyond one-group-per-tool.
 
 Group for `c4_drift` (emit **only** when `findings_by_tool.c4_drift` is non-empty):
 
@@ -110,6 +125,30 @@ Group for `c4_drift` (emit **only** when `findings_by_tool.c4_drift` is non-empt
 `isolation: true` — the agent edits `docs/architecture/c4-container.md`, so it
 runs in a worktree. Pass the finding ids through faithfully (no trimming).
 
+Group for `linked_docs_pin` (emit **only** when `findings_by_tool.linked_docs_pin`
+is non-empty), after the `c4_drift` group:
+
+```json
+{
+  "group_id": 2,
+  "tool": "linked_docs_pin",
+  "description": "Move <N> linked docs pin(s) to the newest version tag",
+  "findings": ["<finding id>", "..."],
+  "files": ["<the submodule path of each finding>", "..."],
+  "rationale": "linked docs repositories pinned behind their newest version tag, each moved by move-docs-pin.zsh in one commit",
+  "agent": "docs-pin-mover",
+  "isolation": true,
+  "suggested_pr_title": "docs(reference-docs): move the linked docs pin to the newest version tag",
+  "priority_score": 0.5
+}
+```
+
+`group_id` is 1 when there is no `c4_drift` group. `files` is the mount path of
+each finding, its `submodule`, in the findings' order. `isolation: true` — the
+agent moves gitlinks and commits, so it runs in a worktree, and each moved
+submodule is one commit on the group's one branch. Pass the finding ids through
+unchanged.
+
 ## Step 4 — return the response
 
 Return this JSON inline (NOT via a file). No `improver_result` — there is no
@@ -119,7 +158,7 @@ coverage pre-flight.
 {
   "schema_version": "2",
   "ci_fixer_agent": null,
-  "plan": [ /* the group(s) from Step 3 — the c4_drift group, or [] when no findings */ ],
+  "plan": [ /* the group(s) from Step 3 — c4_drift first, then linked_docs_pin; [] when no findings */ ],
   "missing_tooling": []
 }
 ```
@@ -130,7 +169,8 @@ Notes on the fields:
   topic PR's CI fails, the orchestrator escalates to the user rather than
   auto-fixing. A `docs-ci-fixer` can be added later.
 - **Empty `plan`** — a repo whose C4 diagram matches reality (or has no
-  `c4-container.md` yet) returns `"plan": []`, and the orchestrator simply records
+  `c4-container.md` yet) and whose linked docs pins are all at their newest
+  version tag returns `"plan": []`, and the orchestrator simply records
   "nothing to do" for this topic.
 - **`missing_tooling`** — reserved for when a validator's prerequisite is absent
   (none in v1).

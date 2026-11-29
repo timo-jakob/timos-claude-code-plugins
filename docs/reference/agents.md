@@ -54,6 +54,7 @@ Every plugin's agents. Generated from each agent `.md`'s frontmatter
 | Agent | Model | Tools | Description |
 | --- | --- | --- | --- |
 | `docs-c4-drift-advisor` | `opus` | Read, Edit, Bash, Grep | For each c4_drift finding (a container the C4 Container diagram declares but detection doesn't find, or detection finds but the diagram doesn't declare), reconcile docs/architecture/c4-container.md with reality — apply the mechanical, unambiguous edit and escalate the rest, since a drift can mean the diagram is stale, the container was renamed, or detection is incomplete, and which one it is needs judgment. Used by development-docs:maintenance. |
+| `docs-pin-mover` | `sonnet` | Read, Bash, Grep | For each linked_docs_pin finding (a linked docs repository, a submodule marked reference-docs = true, pinned behind its remote's newest version tag), move the pin to that tag with move-docs-pin.zsh in the worktree, commit each move, and list the target-architecture change ids the move crosses for the PR's reviewer — ids only, never document text. Retries nothing; a stop the script reports goes to review or to unable_to_fix. Used by development-docs:maintenance. |
 
 ## development-go
 
