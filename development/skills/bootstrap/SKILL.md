@@ -623,8 +623,8 @@ flow. Stop and ask for input wherever marked; do not guess.
    the language-spec-gated `api-stability.yml`, the non-selected
    `renovate.json`/`dependabot.yml`), so the list is safe to render blind except the cases called out below. These
    keep their existing special paths and are never in the list anyway: `LICENSE`
-   (ask which license), and `.gitignore` and a JavaScript repo's
-   `.prettierignore` (merge, don't copy: §3d's merges run in a State D run too).
+   (ask which license), `.gitignore` (merge, don't copy), and the JavaScript
+   `prettierignore` fragment (the input of §3d's merge, never a file to render).
 
    **One exception to "render blind": the acceptance stage (#714).** When
    `missing_artifacts` contains `.github/workflows/acceptance.yml` (and/or
@@ -2442,11 +2442,13 @@ For each detected language, merge in the appropriate config from
   does not re-render (State D, or a rule 3 skip) is not migrated: its owner
   adds the exclusion.
   Merge `languages/javascript/prettierignore` into `.prettierignore` on every
-  JavaScript repo, in a State D run too, with or without the React overlay, with the same helper as
+  JavaScript repo, with or without the React overlay, with the same helper as
   the `.gitignore` merge (see *`.gitignore` merging*): a missing
   `.prettierignore` gets the fragment as-is, and an existing one keeps every
   line it had and gains `linked-docs/` under §3d's header only when it lacks
-  it; when the helper prints nothing, append nothing.
+  it; when the helper prints nothing, append nothing. A State D run does not
+  run this merge: there the repo's owner adds `linked-docs/` to
+  `.prettierignore`.
 
 ### 3e. Claude Approver artifacts (when `--claude-approver true`)
 
