@@ -672,7 +672,7 @@ _assert_3308_wait_rule() {
   # the wait ends the turn with a bounded loop armed, never with nothing armed
   contains "$t" 'Before that turn ends, arm one background Bash until loop that only sleeps out a stall bound, generous enough for that subagent'"'"'s whole job, and prints `subagent-stalled <subagent>` when it passes, so your turn ends with a loop armed and returns nothing to the root mid-wait.' || return 1
   # each wait arms its own loop, nothing stops it early, and a stale stall line is ignored
-  contains "$t" 'Each wait arms its own loop. Ignore a `subagent-stalled` line naming a subagent that has completed.' || return 1
+  contains "$t" 'Each wait arms its own loop. Ignore a `subagent-stalled` line from a loop armed for a dispatch that has completed, even while a later dispatch of that subagent runs.' || return 1
   lacks "$t" 'stop that loop' || return 1
   lacks "$t" '.done' || return 1
   lacks "$t" 'exits early' || return 1
@@ -728,6 +728,12 @@ _assert_3308_wait_rule() {
   # re-adding the could-not-be-stopped verdict alone reds it too
   cp "$FSTEP" "$rf"
   printf 'write verdict `stopped` with the reason "background subagent could not be stopped".\n' >> "$rf"
+  run _assert_3308_wait_rule "$rf" "$R3308_FSTOP"
+  [ "$status" -ne 0 ]
+  # keying the ignore rule on the subagent's name, not its dispatch, reds it too
+  perl -0pe 's/line from a\s+loop armed for a dispatch that has completed, even while a later dispatch of\s+that subagent runs\./line naming a subagent that has completed./' "$FSTEP" > "$rf"
+  run cmp -s "$rf" "$FSTEP"
+  [ "$status" -ne 0 ]
   run _assert_3308_wait_rule "$rf" "$R3308_FSTOP"
   [ "$status" -ne 0 ]
   # …and the unmutated originals pass, so the red is the mutation's

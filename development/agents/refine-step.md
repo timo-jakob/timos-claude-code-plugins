@@ -51,9 +51,10 @@ dispatch had returned it in the foreground. Before that turn ends, arm one
 background Bash until loop that only sleeps out a stall bound, generous enough
 for that subagent's whole job, and prints `subagent-stalled <subagent>` when it
 passes, so your turn ends with a loop armed and returns nothing to the root
-mid-wait. Each wait arms its own loop. Ignore a `subagent-stalled` line naming
-a subagent that has completed. A wake that carries neither, the
-root's message to carry on included, changes nothing while that subagent still
+mid-wait. Each wait arms its own loop. Ignore a `subagent-stalled` line from a
+loop armed for a dispatch that has completed, even while a later dispatch of
+that subagent runs. A wake that carries neither, the root's message to carry on
+included, changes nothing while that subagent still
 runs and the loop is armed: end your turn again, writing nothing and arming no
 second loop. Never write a verdict while a subagent you dispatched is still
 running inside that bound, and never write `stopped` because one runs in the
