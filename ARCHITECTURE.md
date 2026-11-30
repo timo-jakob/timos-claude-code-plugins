@@ -4116,7 +4116,8 @@ has no other check. `react_styleguide` runs only when the reviewed repo has
 `styleguide/CHECKLIST.md` at its root and the round's scope holds a UI file, or
 when the carry holds one of its entries. On a full round that the language
 panel reports NOT APPLICABLE, the loop keeps the dimension's findings, joined
-with the fallback panel's (#3427). Its bar is
+in step mode with the fallback panel's (#3427); in hook mode such a round
+already has a findings file and engages no fallback. Its bar is
 one row: a violated
 `[review]` item of that checklist, read from the file on every run and quoted
 verbatim with its `STYLEGUIDE.md#<anchor>` rule, and a WCAG 2.2 AA violation the

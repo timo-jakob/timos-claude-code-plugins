@@ -77,8 +77,8 @@ modes* names.
    PR. On the round it engages,
    return to the conductor, beside the verdict, one line naming the repo-type
    panel and the fallback. Return `not_applicable` / `not-applicable` only
-   when no topic panel returned a findings array and the fallback is NOT
-   APPLICABLE or unavailable, or the repo-type panel's NOT APPLICABLE falls on
+   when no topic panel returned a findings array and either the fallback is NOT
+   APPLICABLE or unavailable or the repo-type panel's NOT APPLICABLE falls on
    a round that never engages the fallback: the language panel, the fallback
    panel and every topic panel reviewed nothing. It is unavailable when
    its `SKILL.md` is not in the plugin cache because `development-claude-plugin`

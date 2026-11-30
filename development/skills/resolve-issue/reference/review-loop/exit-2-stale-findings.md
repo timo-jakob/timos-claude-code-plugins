@@ -216,8 +216,8 @@ panel plus the repo-type plan's topic panels, in both wirings.
 Step 2's arm, its autonomous stop and its three interactive options, applies
 only when the fallback is NOT APPLICABLE or unavailable
 (`development-claude-plugin` not installed), or on a round that never engages
-it (a carried round, or a repo whose own panel is the fallback), and no topic
-panel reviewed anything. Engaging the
+it (a carried round, or a repo whose own panel is the fallback), and in either
+case only when no topic panel reviewed anything. Engaging the
 fallback asks nothing; for the default and its record,
 see `reference/ask-branches.md` § RS-06a — the fallback review panel default (#2909)
 

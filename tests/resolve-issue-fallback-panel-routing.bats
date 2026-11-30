@@ -47,7 +47,7 @@ setup() {
 
 @test "the panel brief returns not-applicable only when the fallback is NOT APPLICABLE or unavailable (#2909)" {
   local t; t="$(flat "$BRIEF")"
-  contains "$t" 'Return `not_applicable` / `not-applicable` only when no topic panel returned a findings array and the fallback is NOT APPLICABLE or unavailable, or the repo-type panel'"'"'s NOT APPLICABLE falls on a round that never engages the fallback: the language panel, the fallback panel and every topic panel reviewed nothing.'
+  contains "$t" 'Return `not_applicable` / `not-applicable` only when no topic panel returned a findings array and either the fallback is NOT APPLICABLE or unavailable or the repo-type panel'"'"'s NOT APPLICABLE falls on a round that never engages the fallback: the language panel, the fallback panel and every topic panel reviewed nothing.'
   contains "$t" 'an unresolvable fallback `review_skill` is never `render-failed`.'
   contains "$t" 'It is unavailable when its `SKILL.md` is not in the plugin cache because `development-claude-plugin` is not installed;'
   contains "$t" 'On the round it engages, return to the conductor, beside the verdict, one line naming the repo-type panel and the fallback.'
@@ -61,7 +61,7 @@ setup() {
   run grep -F '| `not-applicable` | `not_applicable` |' "$SUB"
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 1 ]
-  contains "$output" 'fires only when the fallback panel is NOT APPLICABLE or unavailable, or on a round that never engages it (#2909), and no topic panel returned a findings array (#3427)'
+  contains "$output" 'fires only when the fallback panel is NOT APPLICABLE or unavailable, or on a round that never engages it (#2909), and in either case only when no topic panel returned a findings array (#3427)'
   contains "$output" 'autonomous, stop with no commit and no PR; interactive, its three options, none taken without an explicit choice.'
 }
 
@@ -106,7 +106,7 @@ setup() {
   contains "$after" 'and records the same marker once that re-run wrote a findings file.'
   contains "$after" '`REVIEW_SKILL=development-claude-plugin:review` and the repo-type plan'"'"'s `REVIEW_TOPIC_SKILLS`, and records the same marker'
   lacks "$after" "REVIEW_TOPIC_SKILLS='[]'"
-  contains "$after" 'Step 2'"'"'s arm, its autonomous stop and its three interactive options, applies only when the fallback is NOT APPLICABLE or unavailable (`development-claude-plugin` not installed), or on a round that never engages it (a carried round, or a repo whose own panel is the fallback), and no topic panel reviewed anything. Engaging the fallback asks nothing;'
+  contains "$after" 'Step 2'"'"'s arm, its autonomous stop and its three interactive options, applies only when the fallback is NOT APPLICABLE or unavailable (`development-claude-plugin` not installed), or on a round that never engages it (a carried round, or a repo whose own panel is the fallback), and in either case only when no topic panel reviewed anything. Engaging the fallback asks nothing;'
 }
 
 @test "the exit-2 round-protocol-recover frozen span is byte-unchanged (#2909)" {
@@ -165,7 +165,7 @@ setup() {
 
 @test "ARCHITECTURE.md's react_styleguide sentence keeps the dimension's findings on a NOT APPLICABLE round (#3427)" {
   local t; t="$(tr '\n' ' ' < "$REPO_ROOT/ARCHITECTURE.md" | tr -s ' ')"
-  contains "$t" 'On a full round that the language panel reports NOT APPLICABLE, the loop keeps the dimension'"'"'s findings, joined with the fallback panel'"'"'s (#3427).'
+  contains "$t" 'On a full round that the language panel reports NOT APPLICABLE, the loop keeps the dimension'"'"'s findings, joined in step mode with the fallback panel'"'"'s (#3427); in hook mode such a round already has a findings file and engages no fallback.'
   lacks "$t" 'the loop joins none of its findings'
 }
 
