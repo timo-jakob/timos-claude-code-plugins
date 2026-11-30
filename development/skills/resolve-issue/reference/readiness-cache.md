@@ -25,6 +25,11 @@ From the repository root:
 
 ```bash
 "<skill-base-dir>/scripts/init-submodules.zsh" --repo-dir .
+```
+
+Go on only when that exits 0:
+
+```bash
 "<skill-base-dir>/scripts/readiness-stamp.zsh" check --repo "$REPO" --issue <N> \
   > <scratch>/stamp-check.json
 rc=$?
@@ -59,12 +64,17 @@ A child whose read fails gets no line, and the planner then gates it fresh. From
 the repository root:
 
 ```bash
+"<skill-base-dir>/scripts/init-submodules.zsh" --repo-dir .
+```
+
+Go on only when that exits 0:
+
+```bash
 : > <scratch>/deps.jsonl
 for child in <the open leaves>; do
   "<skill-base-dir>/scripts/read-dependencies.zsh" --repo "$REPO" --issue "$child" \
     >> <scratch>/deps.jsonl || true
 done
-"<skill-base-dir>/scripts/init-submodules.zsh" --repo-dir .
 "<skill-base-dir>/scripts/readiness-stamp.zsh" check --repo "$REPO" --epic <N> \
   > <scratch>/stamp-check.json
 rc=$?

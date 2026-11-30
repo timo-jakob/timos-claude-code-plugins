@@ -277,6 +277,41 @@ $(fsha "$WORK/docs/api-styleguide.md")  docs/api-styleguide.md"
   [ ! -e "$FIX/calls.log" ]
 }
 
+@test "target architecture: a submodule checked out off its pin (lookup exit 6) makes key, check and write exit 3, never null" {
+  mk_issue 7 "T" "B" '[]' '[]'
+  g() { git -c user.name=t -c user.email=t@example.com -c protocol.file.allow=always -c commit.gpgsign=false "$@"; }
+  DOCS="$BATS_TEST_TMPDIR/docs-repo"
+  mkdir -p "$DOCS"; ta_write "$DOCS"
+  g -C "$DOCS" init -q; g -C "$DOCS" add -A; g -C "$DOCS" commit -qm docs
+  printf 'more\n' > "$DOCS/README.md"; g -C "$DOCS" add -A; g -C "$DOCS" commit -qm more
+  g -C "$WORK" init -q
+  g -C "$WORK" submodule add -q "$DOCS" linked-docs
+  g -C "$WORK" commit -qm link
+  g -C "$WORK/linked-docs" checkout -q HEAD~1
+  echo "$PASS_VERDICT" > "$FIX/v.json"
+  for args in "key --repo owner/repo --issue 7" "check --repo owner/repo --issue 7" \
+              "write --repo owner/repo --issue 7 --verdict-file $FIX/v.json"; do
+    run env GH_BIN="$STUB" FIX="$FIX" bash -c 'cd "$1" && zsh "$2" $3 2>"$4"' _ "$WORK" "$S" "$args" "$FIX/err"
+    [ "$status" -eq 3 ]
+    [ -z "$output" ]
+    contains "$(cat "$FIX/err")" "reference-doc: submodule linked-docs is checked out at"
+    contains "$(cat "$FIX/err")" "the target-architecture lookup of docs/architecture/target-architecture.md failed (exit 6)"
+  done
+  [ ! -e "$FIX/calls.log" ]
+}
+
+@test "target architecture: a padded end sentinel and an indented fence still read the block, so an active ref page moves the key" {
+  ta_write "$WORK"
+  ta="$WORK/docs/architecture/target-architecture.md"
+  sed -i.bak -e 's/^<!-- target-architecture:prose:end -->$/&  /' -e 's/^```json$/  &/' -e 's/^```$/  &/' "$ta"; rm -f "$ta.bak"
+  grep -q '^<!-- target-architecture:prose:end -->  $' "$ta"
+  grep -q '^  ```json$' "$ta"
+  mk_issue 7 "T" "B" '[]' '[]'; key_of 7; stamp7 "$KEY"
+  check7; [ "$(miss_reason)" = HIT ]
+  printf 'changed\n' >> "$WORK/docs/api-styleguide.md"
+  check7; [ "$(miss_reason)" = key_changed ]
+}
+
 @test "target architecture: write --expect-key is skipped_stale when it changed during the gate run" {
   ta_write "$WORK"
   mk_issue 7 "T" "B" '[]' '[]'; key_of 7; before="$KEY"

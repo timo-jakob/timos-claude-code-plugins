@@ -194,6 +194,7 @@ local -r gate_version="$(cat -- "$agent_file" "$size_check" | _sha256)"
 # The JSON block of the entry file $1: the first ```json fence after the prose
 # end sentinel, up to its closing fence. Prints nothing when there is none.
 _ta_block() {
+  setopt local_options extended_glob   # the `#` in the trim below
   local -a lines
   lines=( "${(@f)$(tr -d '\r' < "$1")}" )
   local -i i n=${#lines} after=0 open=0
