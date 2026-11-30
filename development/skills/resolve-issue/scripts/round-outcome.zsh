@@ -92,7 +92,7 @@ command -v jq >/dev/null 2>&1 || { print -u2 -r -- "round-outcome.zsh: jq not fo
 # earlier one established. The verdict_file's directory is checked by the
 # shell below, after :A resolution.
 local -r VALIDATOR='
-def isint: type == "number" and . == floor;
+def isint: type == "number" and (tostring | test("^-?[0-9]+$"));
 def nonblank: type == "string" and test("\\S");
 def keys_exact($ks; $what):
   . as $o

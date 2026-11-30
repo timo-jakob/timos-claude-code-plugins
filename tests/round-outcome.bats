@@ -121,6 +121,8 @@ round_trip() {
 @test "rejects a round that is not a positive integer" {
   write_outcome "$(outcome_ok | jq '.round = 0')"
   rejected "round is not an integer >= 1"
+  write_outcome "$(outcome_ok | jq '.round = 2.0')"
+  rejected "round is not an integer >= 1"
 }
 
 @test "rejects a kind outside the list" {

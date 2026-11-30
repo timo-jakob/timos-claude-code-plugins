@@ -90,7 +90,10 @@ when it is non-null, its `carry_accounting_file` as `--carry-accounting`. It
 opens neither file. It narrates the round from the verdict's `findings_count`,
 the status JSON and the loop's progress block. When the line naming both
 panels arrives in the `notices` of the panel's outcome document beside an `ok`
-verdict, the fallback engaged this round (#2909): print that line first, as
+verdict — the returned object, or on a background dispatch
+`<work-dir>/outcome-<R>-panel.json`, written after the verdict, waited for as
+the verdict file is and read with `round-outcome.zsh validate` — the fallback
+engaged this round (#2909): print that line first, as
 `reference/ask-branches.md` § RS-06a
 says. A non-`ok` panel verdict takes *Verdict recovery arms (#1937)* below.
 

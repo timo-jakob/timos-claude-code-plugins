@@ -6001,8 +6001,9 @@ more non-blank strings), `recommendation` (equal to one of the options) and
 missing or blank field, fewer than two options, a recommendation that is not an
 option, or an `id` used twice is invalid. A subagent records one only where it
 would otherwise have had to guess a human's answer, and it still finishes every
-item the decision does not block; an open decision never replaces or changes
-its verdict.
+item the decision does not block, and, until #3445 reads open decisions, what
+it blocks too, by its `recommendation`; an open decision never replaces or
+changes its verdict.
 
 **Notices.** `notices` is a required array of one-line strings, which may be
 empty. It carries what the subagent has to tell the conductor beside its

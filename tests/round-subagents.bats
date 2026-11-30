@@ -1017,7 +1017,8 @@ load_risk_pass() {
   for b in "$panel" "$fix" "$decide" "$riskb"; do
     contains "$b" '**The outcome document (#3443).** Once your verdict is written as above, write your `round-outcome/v1` document (ARCHITECTURE.md, *Round outcome contract*) with `round-outcome.zsh write --work-dir <work_dir>`, and return the same JSON object as the whole of your result.'
     contains "$b" 'You never put a question to a human.'
-    contains "$b" 'Record an open decision only where you would otherwise have had to guess a human'"'"'s answer, and still finish every item the decision does not block: an open decision is never an occasion to stop, and it never replaces or changes your verdict.'
+    contains "$b" 'When that write rejects the object (exit 3), correct it from the `round-outcome:` reason and re-run it once; if it fails again, or exits 1, return the object as it stands: never write the outcome file yourself, and never change your verdict for it.'
+    contains "$b" 'Record an open decision only where you would otherwise have had to guess a human'"'"'s answer, and still finish every item the decision does not block, and, until #3445 reads open decisions, what it blocks too, by its `recommendation`: an open decision is never an occasion to stop, and it never replaces or changes your verdict.'
     contains "$b" 'Then return the outcome document below as the whole of your result.'
     lacks "$b" 'Return to the conductor only that the verdict was written'
   done
@@ -1025,15 +1026,15 @@ load_risk_pass() {
 
 @test "#3443 AC9: fix, decide and risk return empty notices; decide's no-verdict arm is status no_verdict" {
   load_fix_brief; load_decide_brief; load_risk_brief
-  contains "$fix" 'Its `status` is `verdict_written`, with `verdict_file` the path `write-verdict` printed, and its `notices` is an empty array.'
-  contains "$riskb" 'Its `status` is `verdict_written`, with `verdict_file` the path `write-verdict` printed, `failed` verdicts included, and its `notices` is an empty array.'
+  contains "$fix" 'Its `status` is `verdict_written`, with `verdict_file` the path `write-verdict` printed, once `write-verdict` exits 0. When reading the handoff or `write-verdict` fails, you write no verdict: its `status` is `no_verdict` and its `verdict_file` is null, written to the handoff'"'"'s `work_dir`, or, when the handoff could not be read, to the directory your handoff path names. Its `notices` is an empty array.'
+  contains "$riskb" 'Its `status` is `verdict_written`, with `verdict_file` the path `write-verdict` printed, once `write-verdict` exits 0, `failed` verdicts included. When reading the handoff or `write-verdict` fails, you write no verdict: its `status` is `no_verdict` and its `verdict_file` is null, written to the handoff'"'"'s `work_dir`, or, when the handoff could not be read, to the directory your handoff path names. Its `notices` is an empty array.'
   contains "$decide" 'Its `notices` is an empty array.'
-  contains "$decide" 'Where *Any other failure writes no verdict* ends the pass, you return that you failed by this document: its `status` is `no_verdict` and its `verdict_file` is null, written to the handoff'"'"'s `work_dir`, or, when the handoff could not be read, to the directory your handoff path names.'
+  contains "$decide" 'Where *Any other failure writes no verdict* ends the pass, or `write-verdict` fails, you return that you failed by this document: its `status` is `no_verdict` and its `verdict_file` is null, written to the handoff'"'"'s `work_dir`, or, when the handoff could not be read, to the directory your handoff path names.'
   contains "$decide" 'Otherwise its `status` is `verdict_written`, with `verdict_file` the path `write-verdict` printed.'
 }
 
 @test "#3443 AC10: the panel's outcome document carries the fallback line in notices" {
   load_panel_brief
-  contains "$panel" 'Its `status` is `verdict_written`, with `verdict_file` the path `write-verdict` printed, non-`ok` verdicts included.'
+  contains "$panel" 'Its `status` is `verdict_written`, with `verdict_file` the path `write-verdict` printed, once `write-verdict` exits 0, non-`ok` verdicts included. When reading the handoff or `write-verdict` fails, you write no verdict: its `status` is `no_verdict` and its `verdict_file` is null, written to the handoff'"'"'s `work_dir`, or, when the handoff could not be read, to the directory your handoff path names.'
   contains "$panel" 'On the round the fallback panel engages, the one line naming both panels (#2909) goes in the document'"'"'s `notices`; on every other round, `notices` is an empty array.'
 }

@@ -66,13 +66,20 @@ subagent edits no repository file, and never commits, pushes or runs the gate.
 **The outcome document (#3443).** Once your verdict is written as above,
 write your `round-outcome/v1` document (ARCHITECTURE.md, *Round outcome
 contract*) with `round-outcome.zsh write --work-dir <work_dir>`, and return the
-same JSON object as the whole of your result. You never put a question to a
-human. Record an open decision only where you would otherwise have had to guess
-a human's answer, and still finish every item the decision does not block: an
-open decision is never an occasion to stop, and it never replaces or changes
-your verdict. Its `status` is `verdict_written`, with `verdict_file` the path
-`write-verdict` printed, `failed` verdicts included, and its `notices` is an
-empty array.
+same JSON object as the whole of your result. When that write rejects the
+object (exit 3), correct it from the `round-outcome:` reason and re-run it
+once; if it fails again, or exits 1, return the object as it stands: never
+write the outcome file yourself, and never change your verdict for it. You
+never put a question to a human. Record an open decision only where you would
+otherwise have had to guess a human's answer, and still finish every item the
+decision does not block, and, until #3445 reads open decisions, what it blocks
+too, by its `recommendation`: an open decision is never an occasion to stop,
+and it never replaces or changes your verdict. Its `status` is `verdict_written`, with `verdict_file` the path
+`write-verdict` printed, once `write-verdict` exits 0, `failed` verdicts
+included. When reading the handoff or `write-verdict` fails, you write no verdict: its
+`status` is `no_verdict` and its `verdict_file` is null, written to the
+handoff's `work_dir`, or, when the handoff could not be read, to the directory
+your handoff path names. Its `notices` is an empty array.
 
 **The conductor, after the verdict.**
 
