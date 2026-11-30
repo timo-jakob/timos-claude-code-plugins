@@ -59,14 +59,28 @@ decide subagent dispatches nothing.
    `green`, and named malformed) and `ran_commands_file` =
    `<work-dir>/decides-ran-<R>.txt`; or, from step 1, `failed` /
    `wrong-worktree-root` with `decided_red`, `decided_green`, `malformed` and
-   `ran_commands_file` all `null`. Return to the conductor only that the
-   verdict was written.
+   `ran_commands_file` all `null`. Then return the outcome document below as
+   the whole of your result.
 
 **Any other failure writes no verdict.** If reading the handoff, reading
 `retired_file` or the aggregate, an append, or the aggregate write or `mv` of
 this brief's step 5 fails, write no verdict and return that you failed: the
 conductor's stall retry takes it from there. Never write `ok` unless that `mv`
 succeeded.
+
+**The outcome document (#3443).** Once your verdict is written as above,
+write your `round-outcome/v1` document (ARCHITECTURE.md, *Round outcome
+contract*) with `round-outcome.zsh write --work-dir <work_dir>`, and return the
+same JSON object as the whole of your result. You never put a question to a
+human. Record an open decision only where you would otherwise have had to guess
+a human's answer, and still finish every item the decision does not block: an
+open decision is never an occasion to stop, and it never replaces or changes
+your verdict. Its `notices` is an empty array. Where *Any other failure writes
+no verdict* ends the pass, you return that you failed by this document: its
+`status` is `no_verdict` and its `verdict_file` is null, written to the
+handoff's `work_dir`, or, when the handoff could not be read, to the directory
+your handoff path names. Otherwise its `status` is `verdict_written`, with
+`verdict_file` the path `write-verdict` printed.
 
 **The conductor, after the verdict.**
 

@@ -94,5 +94,15 @@ rules* when the prompt carries them. Then write a `fix` verdict with
 `fix_applied`, `files_changed` (the number of distinct files you edited),
 `parked` and `base_checks`, or
 `failed` / `cannot-fix` with `fix_applied: false` and `files_changed: 0` when
-you could not fix it, and `parked: []` and `base_checks: []`. Return to the
-conductor only that the verdict was written.
+you could not fix it, and `parked: []` and `base_checks: []`. Then return
+the outcome document below as the whole of your result.
+
+**The outcome document (#3443).** Once your verdict is written as above,
+write your `round-outcome/v1` document (ARCHITECTURE.md, *Round outcome
+contract*) with `round-outcome.zsh write --work-dir <work_dir>`, and return the
+same JSON object as the whole of your result. You never put a question to a
+human. Record an open decision only where you would otherwise have had to guess
+a human's answer, and still finish every item the decision does not block: an
+open decision is never an occasion to stop, and it never replaces or changes
+your verdict. Its `status` is `verdict_written`, with `verdict_file` the path
+`write-verdict` printed, and its `notices` is an empty array.

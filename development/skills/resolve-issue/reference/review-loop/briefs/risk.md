@@ -55,13 +55,24 @@ dispatches nothing.
    into place.
 4. **Write a `risk` verdict** with `round-handoff.zsh write-verdict --work-dir
    <work_dir>`: `ok` with `cause: null`, `risk_file` = `<work-dir>/risk-<R>.json`
-   and `assessed_count` the number of entries in it. Return to the conductor
-   only that the verdict was written.
+   and `assessed_count` the number of entries in it. Then return the outcome
+   document below as the whole of your result.
 
 When you cannot read or parse the aggregate, or cannot assess an eligible
 finding, write no risk file and return `failed` / `assessment-failed`. A
 `failed` verdict carries `risk_file` and `assessed_count` both `null`. The risk
 subagent edits no repository file, and never commits, pushes or runs the gate.
+
+**The outcome document (#3443).** Once your verdict is written as above,
+write your `round-outcome/v1` document (ARCHITECTURE.md, *Round outcome
+contract*) with `round-outcome.zsh write --work-dir <work_dir>`, and return the
+same JSON object as the whole of your result. You never put a question to a
+human. Record an open decision only where you would otherwise have had to guess
+a human's answer, and still finish every item the decision does not block: an
+open decision is never an occasion to stop, and it never replaces or changes
+your verdict. Its `status` is `verdict_written`, with `verdict_file` the path
+`write-verdict` printed, `failed` verdicts included, and its `notices` is an
+empty array.
 
 **The conductor, after the verdict.**
 

@@ -75,9 +75,9 @@ modes* names.
    gap: a later round stays on the fallback even for files a fix pass adds that
    the repo-type panel could review, and the Approver still reviews the whole
    PR. On the round it engages,
-   return to the conductor, beside the verdict, one line naming the repo-type
-   panel and the fallback. Return `not_applicable` / `not-applicable` only
-   when no topic panel returned a findings array and either the fallback is NOT
+   put one line naming the repo-type panel and the fallback in the outcome
+   document's `notices` (*The outcome document*, below). Return
+   `not_applicable` / `not-applicable` only when no topic panel returned a findings array and either the fallback is NOT
    APPLICABLE or unavailable or the repo-type panel's NOT APPLICABLE falls on
    a round that never engages the fallback: the language panel, the fallback
    panel and every topic panel reviewed nothing. It is unavailable when
@@ -111,9 +111,8 @@ modes* names.
    lands unchanged.
 5. **Write a `panel` verdict** with `round-handoff.zsh write-verdict --work-dir
    <work_dir>`: on success, `ok` with the aggregate's path and length and the two
-   carry files (both `null` on round 1 or an empty carry). Return to the
-   conductor only that the verdict was written, plus, on the round the
-   fallback engages, the one line naming both panels (#2909).
+   carry files (both `null` on round 1 or an empty carry). Then return the
+   outcome document below as the whole of your result.
 
 **Recover inside the dispatch before returning a non-`ok` verdict.** Three
 arms are yours, not the conductor's:
@@ -184,3 +183,15 @@ dimension skipped on delta rounds comes back by *Carry-driven dispatch
 (#2008)*. `round-verdict/v1` and the cause vocabulary above are unchanged.
 
 Never author a finding, edit one, or write `[]` on a reviewer's behalf.
+
+**The outcome document (#3443).** Once your verdict is written as above,
+write your `round-outcome/v1` document (ARCHITECTURE.md, *Round outcome
+contract*) with `round-outcome.zsh write --work-dir <work_dir>`, and return the
+same JSON object as the whole of your result. You never put a question to a
+human. Record an open decision only where you would otherwise have had to guess
+a human's answer, and still finish every item the decision does not block: an
+open decision is never an occasion to stop, and it never replaces or changes
+your verdict. Its `status` is `verdict_written`, with `verdict_file` the path
+`write-verdict` printed, non-`ok` verdicts included. On the round the fallback
+panel engages, the one line naming both panels (#2909) goes in the document's
+`notices`; on every other round, `notices` is an empty array.

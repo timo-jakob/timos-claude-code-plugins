@@ -5955,6 +5955,78 @@ is the round protocol's concern (#1937), not the validator's: the validator
 checks only that a cause is in its kind's closed set and present exactly when
 the outcome is not `ok`.
 
+## Round outcome contract (`round-outcome/v1`)
+
+Epic #3441 runs a review round as a workflow, and a workflow script can only
+branch on a result it can validate. Before #3443 the four round subagents each
+reported in their own shape, and none could say in a form code acts on that a
+decision was a human's to make. `round-outcome/v1` is the one document every
+round subagent — `panel`, `fix`, `decide` and `risk` — returns: its questions
+are returned as data, never asked. The document is additional: it points at the
+step's `round-verdict/v1` file and never restates its result, and until #3445
+nothing reads its open decisions.
+
+At `<work-dir>/outcome-<N>-<kind>.json`. A document carries exactly these keys,
+each required; a key the contract does not list is rejected:
+
+| Field | Type |
+|---|---|
+| `schema` | `"round-outcome/v1"` |
+| `round` | int ≥ 1 |
+| `kind` | `panel` \| `fix` \| `decide` \| `risk` |
+| `status` | `verdict_written` \| `no_verdict` |
+| `verdict_file` | absolute path under `verdict_written`; null under `no_verdict` |
+| `open_decisions` | [`{id, question, options, recommendation, blocks}`], which may be empty |
+| `notices` | [string], each one non-blank line, which may be empty |
+
+**Status.** `status` is one of two values. `verdict_written`: the step wrote
+its `round-verdict/v1` file and `verdict_file` is that file's absolute path.
+`no_verdict`: the step ended without writing a verdict, `verdict_file` is null,
+and the consumer treats the step as failed. Open decisions are not a status:
+`open_decisions` may be non-empty under either value.
+
+**A pointer, never a restatement.** A `round-outcome/v1` document never
+restates the verdict's `outcome` or `cause`: the `round-verdict/v1` file stays
+the single source of a step's result. `verdict_file` is the absolute path of
+`verdict-<N>-<kind>.json`, with N and kind equal to the document's `round` and
+`kind`, exactly when `status` is `verdict_written`, and null otherwise. The
+validator checks the document alone and does not open the verdict file. It
+checks the path only: the name, and that the path resolves (zsh `:A`) into the
+directory the outcome file is written to or read from.
+
+**An open decision is complete.** Each `open_decisions` entry carries exactly
+`id` (unique within the document), `question`, `options` (an array of two or
+more non-blank strings), `recommendation` (equal to one of the options) and
+`blocks` (a non-blank string saying what is blocked until it is answered). A
+missing or blank field, fewer than two options, a recommendation that is not an
+option, or an `id` used twice is invalid. A subagent records one only where it
+would otherwise have had to guess a human's answer, and it still finishes every
+item the decision does not block; an open decision never replaces or changes
+its verdict.
+
+**Notices.** `notices` is a required array of one-line strings, which may be
+empty. It carries what the subagent has to tell the conductor beside its
+verdict; the panel puts its fallback line (#2909) there on the round the
+fallback engages. A subagent's returned result holds nothing outside the
+document.
+
+**One door.** A round subagent writes its document with `round-outcome.zsh
+write --work-dir DIR`, which validates it and writes
+`<work-dir>/outcome-<N>-<kind>.json` atomically, and then returns the same JSON
+object as the whole of its result. `round-handoff.zsh` remains the only door
+for the handoff and verdict files; `round-outcome.zsh` is the only door for the
+outcome file.
+
+`development/skills/resolve-issue/scripts/round-outcome.zsh` has two
+subcommands: `write --work-dir DIR` reads one JSON object on stdin, validates
+it, writes `<DIR>/outcome-<N>-<kind>.json` atomically (overwriting an existing
+file) and prints its absolute path; `validate --file FILE` validates an
+existing document, whose file name must be the one its `round` and `kind`
+give, and prints it. Exit codes: 0 ok · 2 usage · 3 contract rejection — a
+missing or unreadable file and invalid input included — with exactly one
+`round-outcome:` reason on stderr naming the first violation and nothing
+written or printed · 1 internal.
+
 ## The telemetry/v1 contract (#740)
 
 Two telemetry streams predate this contract — review-loop (#566) and

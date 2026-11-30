@@ -320,7 +320,7 @@ _background_wait_pins() {
 @test "AC7: the panel writes a panel verdict" {
   load_panel_brief
   contains "$panel" 'Write a `panel` verdict'
-  contains "$panel" 'Return to the conductor only that the verdict was written, plus, on the round the fallback engages, the one line naming both panels (#2909).'
+  contains "$panel" 'Then return the outcome document below as the whole of your result.'
 }
 
 @test "AC7: the panel works in worktree_root and plans against it" {
@@ -423,7 +423,7 @@ _background_wait_pins() {
   load_fix_brief
   contains "$fix" 'prints that path, and if it does not, edit nothing and return `failed` / `cannot-fix`'
   contains "$fix" 'never commits, pushes, or runs the gate'
-  contains "$fix" 'Return to the conductor only that the verdict was written.'
+  contains "$fix" 'Then return the outcome document below as the whole of your result.'
   contains "$fix" 'sibling-sweep each pattern, and subtract rather than add (*A fix pass subtracts*), parking — and filing — what rule 1 refuses'
   contains "$fix" '`failed` / `cannot-fix` with `fix_applied: false` and `files_changed: 0`'
 }
@@ -619,7 +619,7 @@ load_decided_pass() {
   contains "$decide" '**Any other failure writes no verdict.** If reading the handoff, reading `retired_file` or the aggregate, an append, or the aggregate write or `mv` of this brief'"'"'s step 5 fails, write no verdict and return that you failed: the conductor'"'"'s stall retry takes it from there.'
   contains "$decide" 'Never write `ok` unless that `mv` succeeded.'
   contains "$decide" '`ran_commands_file` = `<work-dir>/decides-ran-<R>.txt`'
-  contains "$decide" 'Return to the conductor only that the verdict was written.'
+  contains "$decide" 'Then return the outcome document below as the whole of your result.'
 }
 
 @test "#1936 AC5: the file lifecycle" {
@@ -1007,4 +1007,33 @@ load_risk_pass() {
   contains "$(squeeze < "$SUBS")" '**zero** → the closing-sweep promotion (step 3).'
   contains "$(squeeze < "$BRIEFS/decide.md")" 'the closing-sweep promotion and the findings-file recovery re-invokes'
   contains "$(squeeze < "$RL/risk-pass.md")" 'That includes a finding the decided pass promoted: it is exempt from demotion'
+}
+
+# --- #3443: every round subagent returns a round-outcome/v1 document ----------
+
+@test "#3443 AC9/AC11: each brief writes its verdict, then writes and returns its outcome document, and never asks a human" {
+  load_panel_brief; load_fix_brief; load_decide_brief; load_risk_brief
+  local b
+  for b in "$panel" "$fix" "$decide" "$riskb"; do
+    contains "$b" '**The outcome document (#3443).** Once your verdict is written as above, write your `round-outcome/v1` document (ARCHITECTURE.md, *Round outcome contract*) with `round-outcome.zsh write --work-dir <work_dir>`, and return the same JSON object as the whole of your result.'
+    contains "$b" 'You never put a question to a human.'
+    contains "$b" 'Record an open decision only where you would otherwise have had to guess a human'"'"'s answer, and still finish every item the decision does not block: an open decision is never an occasion to stop, and it never replaces or changes your verdict.'
+    contains "$b" 'Then return the outcome document below as the whole of your result.'
+    lacks "$b" 'Return to the conductor only that the verdict was written'
+  done
+}
+
+@test "#3443 AC9: fix, decide and risk return empty notices; decide's no-verdict arm is status no_verdict" {
+  load_fix_brief; load_decide_brief; load_risk_brief
+  contains "$fix" 'Its `status` is `verdict_written`, with `verdict_file` the path `write-verdict` printed, and its `notices` is an empty array.'
+  contains "$riskb" 'Its `status` is `verdict_written`, with `verdict_file` the path `write-verdict` printed, `failed` verdicts included, and its `notices` is an empty array.'
+  contains "$decide" 'Its `notices` is an empty array.'
+  contains "$decide" 'Where *Any other failure writes no verdict* ends the pass, you return that you failed by this document: its `status` is `no_verdict` and its `verdict_file` is null, written to the handoff'"'"'s `work_dir`, or, when the handoff could not be read, to the directory your handoff path names.'
+  contains "$decide" 'Otherwise its `status` is `verdict_written`, with `verdict_file` the path `write-verdict` printed.'
+}
+
+@test "#3443 AC10: the panel's outcome document carries the fallback line in notices" {
+  load_panel_brief
+  contains "$panel" 'Its `status` is `verdict_written`, with `verdict_file` the path `write-verdict` printed, non-`ok` verdicts included.'
+  contains "$panel" 'On the round the fallback panel engages, the one line naming both panels (#2909) goes in the document'"'"'s `notices`; on every other round, `notices` is an empty array.'
 }
