@@ -520,6 +520,11 @@ auto-accept threshold included.
    emit --issue <N> --outcome stopped --reason "target-architecture tooling
    stop: <the verdict's summary>"`. It spawns no refiner and writes nothing to
    GitHub: no stamp, no label change, no comment.
+   The summary is never typed into the command, here or at the re-gate stop
+   (step 7): save the whole reason to `<scratch_dir>/refine-<N>-stop-reason.txt`
+   with the Write tool and pass it as `--reason "$(<
+   <scratch_dir>/refine-<N>-stop-reason.txt)"`, so no shell expands a backtick
+   or a `$` in it.
 3. **A follow-up keeps its seed (#2588).** When the issue carries a
    `follow-up-origin/v1` record (`follow-up-auto-refine.zsh origin` exits 0),
    run `seed` as the unattended follow-up mode does and pass it as the `seed`
