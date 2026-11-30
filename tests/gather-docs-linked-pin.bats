@@ -375,29 +375,21 @@ gather() { zsh "$GATHER" "$1" </dev/null; }
   contains "$skill" '| `docs` | a `docs/architecture/` **directory**'
 }
 
-@test "until #3357 the maintenance skill lists a gathered linked_docs_pin finding and never renders the docs topic Clean" {
+@test "the maintenance skill routes a linked_docs_pin finding to docs-pin-mover and keeps no interim not-routed rule" {
   local skill phase6 phase9
   skill="$(cat "$REPO_ROOT/development/skills/maintenance/SKILL.md")"
-  contains "$skill" 'routes the finding yet (#3357). **Until #3357**, a non-empty'
-  contains "$skill" '`findings_by_tool.linked_docs_pin` in the docs payload is listed in the Phase 9 docs'
-  contains "$skill" 'block, one line per finding: its `submodule`, its `pinned_tag` (its `pinned_commit`'
-  contains "$skill" 'where that is null), its `newest_tag`, and the words "gathered, not routed until #3357".'
-  contains "$skill" 'The docs topic is never rendered "Clean" while that list is non-empty.'
+  contains "$skill" 'so a repo without it is never gathered. The docs'
+  contains "$skill" 'dispatcher routes the finding to `docs-pin-mover` as a `linked_docs_pin` group'
+  contains "$skill" '(#3357), which joins the Phase 8 queue like any other planned group;'
+  contains "$skill" '`docs-pin-mover` can end without a commit when a move needs a person, and how'
+  contains "$skill" 'Phase 8 surfaces a stage that opened nothing is #3471.'
+  lacks "$skill" 'until #3357'
+  lacks "$skill" 'Until #3357'
   phase6="$(sed -n '/^## Phase 6 /,/^## Phase 7 /p' "$REPO_ROOT/development/skills/maintenance/SKILL.md")"
   [ -n "$phase6" ]
-  contains "$phase6" '- else the docs payload'"'"'s `findings_by_tool.linked_docs_pin` is **non-empty** →'
-  contains "$phase6" 'the docs topic is not clean, although its plan is empty: until #3357 no dispatcher'
-  contains "$phase6" 'routes that finding. Phase 9 lists each one in the docs block and never renders'
-  contains "$phase6" '"Clean" for the topic while that list is non-empty;'
+  lacks "$phase6" 'findings_by_tool.linked_docs_pin'
   phase9="$(sed -n '/^## Phase 9 /,$p' "$REPO_ROOT/development/skills/maintenance/SKILL.md")"
   [ -n "$phase9" ]
-  contains "$phase9" '<Else if the topic is docs AND the plan was empty AND its payload'"'"'s'
-  contains "$phase9" 'findings_by_tool.linked_docs_pin is non-empty — interim, until #3357 routes'
-  contains "$phase9" 'Not clean — <N> linked docs pin finding(s) gathered, not routed until #3357.'
-  contains "$phase9" '<submodule>: pinned <pinned_tag, or pinned_commit when pinned_tag is null>,'
-  contains "$phase9" 'newest <newest_tag> — gathered, not routed until #3357'
-  contains "$phase9" '<Print those finding lines under EVERY other docs verdict too — never'
-  # the interim case is ahead of "Clean" in the verdict list, and the Phase 6 exception ahead of its clean branch
-  [ "$(grep -n -F -e 'Not clean — <N> linked docs pin finding(s)' -e 'Clean — the topic'"'"'s tools ran and found nothing.' <<<"$phase9" | head -n 1 | grep -c -F 'Not clean')" = 1 ]
-  [ "$(grep -n -F -e 'findings_by_tool.linked_docs_pin` is **non-empty**' -e '- else `tooling_configured` **non-empty**' <<<"$phase6" | head -n 1 | grep -c -F 'linked_docs_pin')" = 1 ]
+  lacks "$phase9" 'linked docs pin finding(s)'
+  lacks "$phase9" 'findings_by_tool.linked_docs_pin'
 }
