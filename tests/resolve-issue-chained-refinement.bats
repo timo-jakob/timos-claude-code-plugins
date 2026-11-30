@@ -696,7 +696,9 @@ _assert_3308_wait_rule() {
   contains "$(flat "$RSTEP")" 'When the loop prints `subagent-stalled` first, the run has stopped: write a stopped verdict, cause tooling, with a reason naming the subagent still running, and end your turn.'
   contains "$(flat "$RSTEP")" 'wait for its completion notification the same way, then write a stopped verdict, cause tooling. Its bound passing first writes that verdict too.'
   # the root's one-message rule names the waiting step as the case it does not cover
-  contains "$(flat "$STEPS")" 'A step waiting on its own background subagent is not such a step: it waits with a bounded loop armed (#3308).'
+  contains "$(flat "$STEPS")" 'A step waiting on its own background subagent is not such a step (#3308).'
+  # the stalled verdict's cause tooling is on chain-steps' closed tooling list too
+  contains "$(flat "$STEPS")" 'an environment error (#3080); a stalled or unstoppable background subagent (#3308);'
 }
 
 @test "#3308 non-vacuity: the pre-#3308 stop-it rule reds the wait-rule check" {

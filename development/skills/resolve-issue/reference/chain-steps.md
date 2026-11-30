@@ -130,8 +130,8 @@ then stops the chain. In an epic, the root treats it as a tooling failure of
 that child: it parks the child, quotes the failure in the epic summary, and
 continues E3. That message is not a retry or a recovery: the same agent finishes
 its own unfinished work, and nothing is run again. Any retry after it is a new
-dispatch. A step waiting on its own background subagent is not such a step: it
-waits with a bounded loop armed (#3308).
+dispatch. A step waiting on its own background subagent is not such a step
+(#3308).
 
 **A retry or a recovery is a new dispatch, never a resumed agent.** A step
 dispatches no further step, so the depth stays root (0) → step (1) → panel or
@@ -195,7 +195,8 @@ The step ends with one of these verdicts:
   - `clean-stop`: #2579's clean stop;
   - `tooling`: a precheck exit 1, or an exit 2 that recurs after the fixed
     re-run; a size pre-flight error; an unreadable step handoff; a submodule
-    initialisation that exits 3, an environment error (#3080);
+    initialisation that exits 3, an environment error (#3080); a stalled or
+    unstoppable background subagent (#3308);
   - `failed`: any other ending `reference/telemetry.md` step 4 records `failed`,
     such as an abandoned red gate, a gate or loop error, or a round protocol
     that stopped before any loop ran.
