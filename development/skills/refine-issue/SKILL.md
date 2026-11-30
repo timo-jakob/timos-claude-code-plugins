@@ -413,6 +413,10 @@ has a fixed unattended answer:**
 
 - Step 0's precondition — a follow-up without `needs-refinement` is not
   refined: stop, writing nothing;
+- Step 1's tooling stop, a verdict carrying `tooling_stop: true` (#3416) —
+  report its `summary` to the calling run and write nothing: no refine-auto
+  note, no label change, no record. The label stays and the calling run goes
+  on;
 - Step 1's shortcut confirmation — clear the label;
 - Step 2's relay and its answers — `decide`;
 - Step 2's approval — `accept`;
@@ -470,7 +474,13 @@ that round once; a second one stops the mode the same way.
    comment on the follow-up, whatever the outcome: `accept` on accept, `ready`
    on Step 1's shortcut, else `park-needs-decision` or `park-deferred` by the
    park's type. Its marker is
-   what makes a second run refuse `already-attempted`.
+   what makes a second run refuse `already-attempted`. **A tooling stop at
+   Step 4's re-gate (#3416)** is the one ending after a write-back that posts
+   no note: the run reports the verdict's `summary` and that the rewrite is
+   already written back. It posts no refine-auto note, stamps nothing, changes
+   no label, posts no Step 6 trail and emits no record. A later unattended run
+   is therefore not refused `already-attempted`, and its Step 1 judges the
+   rewritten body.
 5. **Telemetry.** Step 7 emits one ordinary record, with `auto_refinement` — the
    same call with `--format json` — added to its state.
 
@@ -504,7 +514,17 @@ auto-accept threshold included.
 2. **A first dispatch** is one with no `<scratch_dir>/refine-<N>-resume.json`.
    It runs Steps 0 and 1 as written. **A re-dispatch** finds that file: it
    skips Steps 0 and 1, restores the state the file holds, and continues
-   Step 2 with no new Step 1 diagnosis (step 5 below).
+   Step 2 with no new Step 1 diagnosis (step 5 below). **A tooling stop at
+   Step 1 (#3416):** when a first dispatch's Step 1 verdict carries
+   `tooling_stop: true`, the run returns `stopped` through `chain-result.zsh
+   emit --issue <N> --outcome stopped --reason "target-architecture tooling
+   stop: <the verdict's summary>"`. It spawns no refiner and writes nothing to
+   GitHub: no stamp, no label change, no comment.
+   The summary is never typed into the command, here or at the re-gate stop
+   (step 7): save the whole reason to `<scratch_dir>/refine-<N>-stop-reason.txt`
+   with the Write tool and pass it as `--reason "$(<
+   <scratch_dir>/refine-<N>-stop-reason.txt)"`, so no shell expands a backtick
+   or a `$` in it.
 3. **A follow-up keeps its seed (#2588).** When the issue carries a
    `follow-up-origin/v1` record (`follow-up-auto-refine.zsh origin` exits 0),
    run `seed` as the unattended follow-up mode does and pass it as the `seed`
@@ -554,7 +574,14 @@ auto-accept threshold included.
    `provenance.generated_by` set to `issue-refiner via
    /development:resolve-issue`. Then Steps 4 to 6; a still-rejected re-gate
    loops back to Step 2 within the same cap. The all-auto check does not run:
-   no chained run has an approval to skip.
+   no chained run has an approval to skip. **A tooling stop at the re-gate
+   (#3416):** when Step 4's re-gate verdict carries `tooling_stop: true`, the
+   run returns `stopped` through `chain-result.zsh emit`, with the reason
+   `target-architecture tooling stop at the re-gate, after the rewrite was
+   written back: <the verdict's summary>`. What Step 3 wrote stays: the
+   rewritten body, the `story-spec` block, the test-case issues and the
+   `blockedBy` edges. The verdict is not stamped, Steps 5 and 6 do not run,
+   and the run never loops back to Step 2.
 8. **A split is filed and handed back.** A size-check stop whose
    `proposed_split` names its children is filed without asking (Step 2), and the
    run returns `split` with the `filed` children: the caller walks them, each
@@ -578,7 +605,9 @@ auto-accept threshold included.
     unreadable handoff stops before Step 0, so it is not a run and records
     nothing. Step 1's `init-submodules.zsh` exit 3 is the other exception: its
     `stopped` records nothing, since an environment error is no refinement
-    stall.
+    stall. A target-architecture tooling stop is a third exception, at Step 1
+    (step 2 above) or at Step 4's re-gate (step 7 above): its `stopped` emits
+    no Step 7 record either, and `STATE_OUTCOME` stays empty (#3416).
 
 ## Defaults taken instead of asking (#2903)
 
@@ -799,7 +828,10 @@ own target-architecture lookup failing (`development/agents/story-readiness.md`,
 Never stamp it, never take its `refinement_questions` as objections and never
 loop back on it: relay its `summary` to the human, change no label and end this
 issue's flow. `STATE_OUTCOME` stays empty, so Step 7 skips the record. A stamp
-hit that carries it is a miss: spawn the gate.
+hit that carries it is a miss: spawn the gate. A chained run and `--follow-up`
+mode have no human to relay to: they end a tooling stop, at Step 1 or at Step
+4's re-gate, as *Chained refinement mode* and *Unattended follow-up mode* say
+(#3416).
 
 **Record the verdict's `size` object too** (#2589), into Step 7's
 `SIZE_PREFLIGHT` as `{"verdict", "triggers", "children_filed": 0}` — for example
@@ -1443,6 +1475,7 @@ this exact prose).
 
 A re-gate verdict carrying `tooling_stop: true` ends here, as Step 1's *A
 tooling stop is no diagnosis* says: it is not stamped and Step 5 does not run.
+A chained run and `--follow-up` mode end it as their own sections say (#3416).
 
 **Stamp the re-gate verdict**, `READY` and `NEEDS_REFINEMENT` alike, so the next
 resolve-issue run reuses it: write the verdict JSON exactly as returned to
