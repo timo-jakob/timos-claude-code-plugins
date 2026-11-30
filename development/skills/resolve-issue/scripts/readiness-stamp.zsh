@@ -46,7 +46,9 @@
 #       pinned commit are not part of it, so the same bytes give the same
 #       fingerprint wherever the file lives. None of these is a nonzero exit:
 #       the file is not validated here, since an invalid file's bytes differ
-#       from any stamped one. Any other lookup exit (1, 2, 4, 5 or 6) makes
+#       from any stamped one. The one exception is a retired clause whose ref
+#       page is deleted: the file is invalid and the key has not moved.
+#       Any other lookup exit (1, 2, 4, 5 or 6) makes
 #       key, check and write exit 3 with the lookup's stderr repeated and
 #       nothing on stdout, never read as "no target architecture".
 #

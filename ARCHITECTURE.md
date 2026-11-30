@@ -8882,7 +8882,10 @@ No stamp is written, so the next `check` misses and gates fresh. Without
   architecture". A caller gates every target fresh on that exit and writes no
   stamp. The stamp script does not run `validate-target-architecture.zsh`: an
   invalid file has different bytes from any stamped one, so it misses, and the
-  gate's tooling stop is never stamped.
+  gate's tooling stop is never stamped. The one exception is a retired clause
+  whose `ref` page is deleted: the file is invalid, the key has not moved, and
+  the stamp still hits. The resolve-issue conductor's own validator run
+  (*Which document decides*) stops that run.
 - **Forcing a fresh gate needs no flag.** Deleting the stamp comment is the
   documented way.
 
