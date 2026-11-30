@@ -1,0 +1,66 @@
+---
+name: schedule-maintenance
+description: >
+  Make this Mac run /development:maintenance --scheduled every night for the
+  repos that ask for it. enable registers the current checkout and installs one
+  launchd agent per Mac; disable unregisters it and removes the agent with the
+  last repo; status shows each day's working window and its source, each repo's
+  last outcome, and whether the installed agent still matches the windows. The
+  working window is per Mac and per day — 02:00 to 07:00 by default, overridden
+  by CLAUDE_MAINTENANCE_WINDOWS. A repo opts in with `schedule:` in its
+  .maintenance.yml; with none, enable offers the short form and installs nothing.
+disable-model-invocation: false
+---
+
+You are a thin conductor over four scripts in this skill's `scripts/`
+directory. They do all the work and their headers are the contract: run them,
+relay what they print, and never edit the registry, the plist or a record by
+hand.
+
+**User input:** $ARGUMENTS — `enable`, `disable` or `status`. Anything else:
+print `/development:schedule-maintenance enable|disable|status` and stop.
+
+Run every action from the root of the repo checkout this Mac should maintain.
+
+## enable
+
+1. `scripts/registry.zsh add .`
+   - **Exit 3 on a repo with no schedule declared**: relay the line, and offer
+     the short form — `schedule: true` in `.maintenance.yml`, which means every
+     night, every concern, the default caps. Install nothing and stop. Never
+     add the key yourself unless the user asks you to; the declaration is the
+     repo's decision, not this Mac's.
+   - Exit 3 for any other reason, or exit 1: relay the line and stop.
+2. `scripts/launchd-agent.zsh install` — run it on every `enable`, so a
+   changed `CLAUDE_MAINTENANCE_WINDOWS` takes effect. Exit 1 relays the
+   `windows: <day>: <problem>` line and stops; exit 3 says every day is off.
+3. Show each day's window from its output, with whether it is the default or
+   an override.
+
+## disable
+
+1. `scripts/registry.zsh remove .`
+2. When `scripts/registry.zsh list` prints `[]`, run
+   `scripts/launchd-agent.zsh remove` and say the agent is gone. Otherwise say
+   which repos still keep it.
+
+## status
+
+1. `scripts/parse-windows.zsh` — show each day's window and its source,
+   `default` or `override`. An exit 1 relays the refused day.
+2. `scripts/launchd-agent.zsh status` — exit 3: no agent is installed. Exit 4:
+   **the installed agent and the variable disagree**; show both and say that
+   `enable` must run again for the variable to take effect.
+3. `scripts/registry.zsh list` — for each repo, its last outcome: the newest
+   `maintenance-run/v1` record for it under
+   `~/.claude/maintenance-schedule/runs/<date>/<owner>__<name>.json`, with its
+   `outcome` and `reason`, or `no run yet`. The wave's log is
+   `~/.claude/maintenance-schedule/logs/<date>.log`.
+
+## How a night runs
+
+The agent starts `scripts/run-wave.zsh` at each enabled day's start time; its
+header states what a night does: due repos one after another, each as a
+headless Claude Code session running `/development:maintenance --scheduled`.
+The Mac needs a logged-in user session, the Keychain unlocked and sleep
+disabled, since launchd runs the agent inside that session.
