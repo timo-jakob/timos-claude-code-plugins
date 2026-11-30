@@ -31,9 +31,13 @@ Otherwise:
   NOT APPLICABLE with no file or wrote an empty array. You join nothing for it,
   and joining nothing is not authoring a findings file on its behalf: step 2's
   rule against writing `[]` for a panel is about the round's file, which the
-  language panel's output still fills. Step 2's NOT APPLICABLE arm fires on the
-  **language** panel's verdict alone; a topic panel's never triggers it, so a
-  story outside the topic's subject is neither stopped nor re-run over it.
+  language panel's output still fills. A topic panel that reported NOT
+  APPLICABLE adds nothing and never decides the round, so a story outside the
+  topic's subject is neither stopped nor re-run over it. A topic panel that
+  returned a findings array keeps it when the language panel reports NOT
+  APPLICABLE: the panel brief's step 2 joins it unchanged with the fallback
+  panel's, or returns `ok` on the topic findings alone when the fallback
+  reviews nothing (#3427).
   **Unless the round's carry holds entries of that panel's dimensions**: then it
   still owes a per-entry line for each of them (confirmed / re-raised /
   unconfirmed), exactly as any panel does on a carried round. A bare NOT

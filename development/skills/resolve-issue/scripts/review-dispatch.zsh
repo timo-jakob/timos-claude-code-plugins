@@ -149,8 +149,10 @@
 #       the descriptor is the round's normal one with review_skill
 #       "development-claude-plugin:review", two added keys — review_mode
 #       "fallback" and fallback_for, the repo-type review_skill it stands in
-#       for — and topic_review_skills `[]`. Without --fallback the descriptor is
-#       unchanged: neither key is present. Whether the fallback skill is
+#       for. topic_review_skills stays the repo-type plan's (#3427): the
+#       fallback replaces only the language panel, and the topic panels keep
+#       reviewing beside it. Without --fallback the descriptor is unchanged:
+#       neither key is present. Whether the fallback skill is
 #       installed is the caller's to resolve; an unresolvable one is "fallback
 #       unavailable", never a render failure.
 #       `--max-rounds` is deliberately NOT a flag here: finality is the
@@ -1493,7 +1495,6 @@ cmd_plan() {
          .fallback_for = .review_skill
          | .review_skill = "development-claude-plugin:review"
          | .review_mode = "fallback"
-         | .topic_review_skills = []
        else . end' || {
     print -u2 -- "plan: could not emit the dispatch descriptor"; exit 1
   }

@@ -341,7 +341,9 @@
 #                 $REVIEW_SKILL, $REVIEW_MODE (#2909 — "fallback" once the
 #                 fallback panel is engaged, else the empty string; it then
 #                 comes with REVIEW_SKILL=development-claude-plugin:review and
-#                 REVIEW_TOPIC_SKILLS='[]'. A FULL round over a non-empty diff
+#                 the repo-type plan's REVIEW_TOPIC_SKILLS (#3427: the fallback
+#                 replaces only the language panel, and the topic panels keep
+#                 reviewing beside it). A FULL round over a non-empty diff
 #                 whose hook wrote no findings file engages it — unless the
 #                 round carries entries or the repo-type panel is
 #                 development-claude-plugin:review itself: the loop
@@ -2598,7 +2600,9 @@ local -a consolidate_args=() plan_args=()
 _run_review_hook() {
   hook_review_skill="$review_skill" hook_topic_skills="$topic_review_skills" hook_review_mode=""
   if (( fallback_engaged )); then
-    hook_review_skill="development-claude-plugin:review" hook_topic_skills='[]' hook_review_mode="fallback"
+    # the fallback replaces only the language panel: the topic panels keep
+    # the repo-type plan's list (#3427)
+    hook_review_skill="development-claude-plugin:review" hook_review_mode="fallback"
   fi
   ( export REVIEW_ROUND="$round" REVIEW_FINDINGS="$findings_path" \
            REVIEW_SKILL="$hook_review_skill" REVIEW_TOPIC_SKILLS="$hook_topic_skills" \
