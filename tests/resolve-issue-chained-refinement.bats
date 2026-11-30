@@ -667,8 +667,12 @@ _assert_3308_wait_rule() {
   local t; t="$(flat "$1")"
   contains "$t" 'has no loop to wait on: wait for its completion notification instead (#3308).' || return 1
   contains "$t" 'End your turn with no verdict file written. The harness re-invokes you when that subagent completes, and you go on with the result its notification carries, as if the dispatch had returned it in the foreground.' || return 1
-  contains "$t" 'Never write a verdict while a subagent you dispatched is still running' || return 1
+  contains "$t" 'Never write a verdict while a subagent you dispatched is still running inside that bound' || return 1
   contains "$t" "$2" || return 1
+  # the wait ends the turn with a bounded loop armed, never with nothing armed
+  contains "$t" 'Before that turn ends, arm one background Bash until loop that only sleeps out a stall bound, generous enough for that subagent'"'"'s whole job, and prints `subagent-stalled` when it passes, so your turn ends with a loop armed and returns nothing to the root mid-wait.' || return 1
+  contains "$t" 'On the completion notification, stop that loop.' || return 1
+  contains "$t" 'A wake that carries neither, the root'"'"'s message to carry on included, changes nothing while that subagent still runs and the loop is armed: end your turn again, writing nothing and arming no second loop.' || return 1
   # the rule that produced the failure is gone: no stop-it arm, no could-not-be-stopped verdict
   lacks "$t" 'has no loop to wait on: stop it' || return 1
   lacks "$t" 'could not be stopped' || return 1
@@ -682,6 +686,13 @@ _assert_3308_wait_rule() {
   # the turn ended to wait is the one exception to ending with a verdict file
   contains "$(flat "$FSTEP")" 'never end it without a verdict file, except to wait for a subagent below.'
   contains "$(flat "$RSTEP")" 'Before your last turn ends, write <scratch_dir>/step-<N>-verdict.json'
+  # each agent's stalled verdict, and the verdict its stall arm writes, word for word
+  contains "$(flat "$FSTEP")" 'When the loop prints `subagent-stalled` first, the refinement has stopped: write verdict `stopped` with the reason `"background subagent stalled: <subagent>"`, naming the one still running, and end your turn.'
+  contains "$(flat "$FSTEP")" 'wait for its completion notification the same way, then write the "no chain-result document" verdict above. Its bound passing first writes the stalled verdict instead.'
+  contains "$(flat "$RSTEP")" 'When the loop prints `subagent-stalled` first, the run has stopped: write a stopped verdict, cause tooling, with a reason naming the subagent still running, and end your turn.'
+  contains "$(flat "$RSTEP")" 'wait for its completion notification the same way, then write a stopped verdict, cause tooling. Its bound passing first writes that verdict too.'
+  # the root's one-message rule names the waiting step as the case it does not cover
+  contains "$(flat "$STEPS")" 'A step waiting on its own background subagent is not such a step: it waits with a bounded loop armed (#3308).'
 }
 
 @test "#3308 non-vacuity: the pre-#3308 stop-it rule reds the wait-rule check" {
@@ -698,6 +709,12 @@ _assert_3308_wait_rule() {
   run _assert_3308_wait_rule "$rf" "$R3308_FSTOP"
   [ "$status" -ne 0 ]
   run _assert_3308_wait_rule "$rs" "$R3308_RSTOP"
+  [ "$status" -ne 0 ]
+  # dropping the bounded loop alone reds it too: a wait with nothing armed returns to the root
+  perl -0pe 's/Before that turn ends, arm one\s+background/Before that turn ends, launch nothing in the\nbackground/' "$FSTEP" > "$rf"
+  run cmp -s "$rf" "$FSTEP"
+  [ "$status" -ne 0 ]
+  run _assert_3308_wait_rule "$rf" "$R3308_FSTOP"
   [ "$status" -ne 0 ]
   # re-adding the could-not-be-stopped verdict alone reds it too
   cp "$FSTEP" "$rf"

@@ -130,7 +130,8 @@ then stops the chain. In an epic, the root treats it as a tooling failure of
 that child: it parks the child, quotes the failure in the epic summary, and
 continues E3. That message is not a retry or a recovery: the same agent finishes
 its own unfinished work, and nothing is run again. Any retry after it is a new
-dispatch.
+dispatch. A step waiting on its own background subagent is not such a step: it
+waits with a bounded loop armed (#3308).
 
 **A retry or a recovery is a new dispatch, never a resumed agent.** A step
 dispatches no further step, so the depth stays root (0) → step (1) → panel or

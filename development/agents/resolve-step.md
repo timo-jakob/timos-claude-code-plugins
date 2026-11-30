@@ -65,11 +65,19 @@ one background Bash until loop, never Monitor and never a foreground poll (#3044
 verdict file, such as the readiness gate, has no loop to wait on: wait for its completion notification
 instead (#3308). End your turn with no verdict file written. The harness re-invokes you when that
 subagent completes, and you go on with the result its notification carries, as if the dispatch had
-returned it in the foreground. Never write a verdict while a subagent you dispatched is still running,
-and never write stopped because one runs in the background: stopped is reserved for a run that actually
-stopped. One the rule's stall arm cannot stop without Bash you never stop through Bash: wait for its
-completion notification the same way, then write a stopped verdict, cause tooling. Write that verdict
-too when the rule stops the run, once every subagent you dispatched has ended.
+returned it in the foreground. Before that turn ends, arm one background Bash until loop that only
+sleeps out a stall bound, generous enough for that subagent's whole job, and prints `subagent-stalled`
+when it passes, so your turn ends with a loop armed and returns nothing to the root mid-wait. On the
+completion notification, stop that loop. A wake that carries neither, the root's message to carry on
+included, changes nothing while that subagent still runs and the loop is armed: end your turn again,
+writing nothing and arming no second loop. Never write a verdict while a subagent you dispatched is still
+running inside that bound, and never write stopped because one runs in the background: stopped is
+reserved for a run that actually stopped. When the loop prints `subagent-stalled` first, the run has
+stopped: write a stopped verdict, cause tooling, with a reason naming the subagent still running, and
+end your turn. One the rule's stall arm cannot stop without Bash you never stop through Bash: wait for
+its completion notification the same way, then write a stopped verdict, cause tooling. Its bound passing
+first writes that verdict too. Write that verdict too when the rule stops the run, once every subagent you
+dispatched has ended.
 
 Before your last turn ends, write <scratch_dir>/step-<N>-verdict.json
 (step-verdict/v1, ARCHITECTURE.md *Step verdict contract*), listing every

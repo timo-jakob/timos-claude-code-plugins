@@ -47,13 +47,23 @@ no verdict file, such as the issue-refiner or the readiness gate, has no loop to
 wait on: wait for its completion notification instead (#3308). End your turn
 with no verdict file written. The harness re-invokes you when that subagent
 completes, and you go on with the result its notification carries, as if the
-dispatch had returned it in the foreground. Never write a verdict while a
-subagent you dispatched is still running, and never write `stopped` because one
-runs in the background: `stopped` is reserved for a refinement that actually
-stopped. One the rule's stall arm cannot stop without Bash you never stop
-through Bash: wait for its completion notification the same way, then write the
-"no chain-result document" verdict above. Write the "no chain-result document"
-verdict too when the rule stops the skill, once every subagent you dispatched
-has ended. Which verdict each outcome writes, and what
+dispatch had returned it in the foreground. Before that turn ends, arm one
+background Bash until loop that only sleeps out a stall bound, generous enough
+for that subagent's whole job, and prints `subagent-stalled` when it passes, so
+your turn ends with a loop armed and returns nothing to the root mid-wait. On
+the completion notification, stop that loop. A wake that carries neither, the
+root's message to carry on included, changes nothing while that subagent still
+runs and the loop is armed: end your turn again, writing nothing and arming no
+second loop. Never write a verdict while a subagent you dispatched is still
+running inside that bound, and never write `stopped` because one runs in the
+background: `stopped` is reserved for a refinement that actually stopped. When
+the loop prints `subagent-stalled` first, the refinement has stopped: write
+verdict `stopped` with the reason `"background subagent stalled: <subagent>"`,
+naming the one still running, and end your turn. One the rule's stall arm
+cannot stop without Bash you never stop through Bash: wait for its completion
+notification the same way, then write the "no chain-result document" verdict
+above. Its bound passing first writes the stalled verdict instead. Write the
+"no chain-result document" verdict too when the rule stops the skill, once
+every subagent you dispatched has ended. Which verdict each outcome writes, and what
 the root does with it, is the resolve-issue skill's `reference/chain-steps.md`
 § The chained refinement step (#2940).
