@@ -62,12 +62,16 @@ each in the foreground (`run_in_background: false`). When one runs in the backgr
 resolve-issue skill's `reference/review-loop/subagents.md` rule *A background round dispatch is waited on
 in-turn* says; follow it as written, its turn ending and its retry included. Wait on its verdict file with
 one background Bash until loop, never Monitor and never a foreground poll (#3044). One that writes no
-verdict file, such as the readiness gate, has no loop to wait on: stop it, and once it has ended write a
-stopped verdict, cause tooling. One you cannot stop without Bash you never stop through
-Bash: write a stopped verdict, cause tooling, and end your turn. Write that verdict too when the rule
-stops the run.
+verdict file, such as the readiness gate, has no loop to wait on: wait for its completion notification
+instead (#3308). End your turn with no verdict file written. The harness re-invokes you when that
+subagent completes, and you go on with the result its notification carries, as if the dispatch had
+returned it in the foreground. Never write a verdict while a subagent you dispatched is still running,
+and never write stopped because one runs in the background: stopped is reserved for a run that actually
+stopped. One the rule's stall arm cannot stop without Bash you never stop through Bash: wait for its
+completion notification the same way, then write a stopped verdict, cause tooling. Write that verdict
+too when the rule stops the run, once every subagent you dispatched has ended.
 
-Before you end your turn, write <scratch_dir>/step-<N>-verdict.json
+Before your last turn ends, write <scratch_dir>/step-<N>-verdict.json
 (step-verdict/v1, ARCHITECTURE.md *Step verdict contract*), listing every
 follow-up issue you filed in follow_ups and your run's run_id in run_id. A
 stopped verdict carries its cause: escalation, clean-stop, tooling or failed.

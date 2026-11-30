@@ -592,7 +592,7 @@ fm() { awk -v k="$2" 'NR == 1 && /^---$/ { f = 1; next } f && /^---$/ { exit } f
   lacks "$(flat "$STEPS")" 'You are a step of a human-started'
   lacks "$(flat "$STEPS")" 'You are a chained refinement step'
   contains "$(flat "$RSTEP")" 'Invoke the development:resolve-issue skill with "<N>" plus the root'"'"'s telemetry flags and its --no-review when given'
-  contains "$(flat "$RSTEP")" 'Before you end your turn, write <scratch_dir>/step-<N>-verdict.json (step-verdict/v1, ARCHITECTURE.md *Step verdict contract*)'
+  contains "$(flat "$RSTEP")" 'Before your last turn ends, write <scratch_dir>/step-<N>-verdict.json (step-verdict/v1, ARCHITECTURE.md *Step verdict contract*)'
 }
 
 @test "#3014 the refine-step agent's unreadable-handoff verdict passes the root's verdict check" {
@@ -608,7 +608,7 @@ fm() { awk -v k="$2" 'NR == 1 && /^---$/ { f = 1; next } f && /^---$/ { exit } f
 @test "#3014 the refine-step agent feeds its conversion a saved document and writes a verdict when none is printed" {
   local t; t="$(flat "$FSTEP")"
   contains "$t" 'save that document verbatim to `<scratch_dir>/chain-result-<N>.json` with the Write tool, never through a shell string'
-  contains "$t" 'never end it without a verdict file. Never dispatch a step'
+  contains "$t" 'never end it without a verdict file, except to wait for a subagent below. Never dispatch a step'
   local doc
   doc="$(perl -0ne 'print $1 if /`(\{"schema": "step-verdict\/v1", "issue": <N>, "verdict": "stopped", "follow_ups": \[\], "reason": "no chain-result document"\})`/s' "$FSTEP")"
   [ -n "$doc" ]
@@ -624,8 +624,8 @@ fm() { awk -v k="$2" 'NR == 1 && /^---$/ { f = 1; next } f && /^---$/ { exit } f
   contains "$t" 'Never write the "no chain-result document" verdict before it has ended.'
   contains "$t" 'Wait on its verdict file with one background Bash until loop, never Monitor and never a foreground poll (#3044).'
   lacks "$t" 'Wait with one bounded Monitor call'
-  contains "$t" 'One that writes no verdict file, such as the issue-refiner, has no loop to wait on: stop it, and once it has ended write the "no chain-result document" verdict above.'
-  contains "$t" 'Write the "no chain-result document" verdict too when the rule stops the skill.'
+  contains "$t" 'One that writes no verdict file, such as the issue-refiner or the readiness gate, has no loop to wait on: wait for its completion notification instead (#3308).'
+  contains "$t" 'Write the "no chain-result document" verdict too when the rule stops the skill, once every subagent you dispatched has ended.'
   contains "$t" 'Which verdict each outcome writes, and what the root does with it, is the resolve-issue skill'"'"'s `reference/chain-steps.md` § The chained refinement step (#2940).'
   # the section it points at exists
   grep -qxF '## The chained refinement step (#2940)' "$STEPS"
@@ -643,8 +643,8 @@ fm() { awk -v k="$2" 'NR == 1 && /^---$/ { f = 1; next } f && /^---$/ { exit } f
   contains "$t" 'Dispatch each in the foreground (`run_in_background: false`). When one runs in the background, wait for it as the resolve-issue skill'"'"'s `reference/review-loop/subagents.md` rule *A background round dispatch is waited on in-turn* says; follow it as written, its turn ending and its retry included.'
   contains "$t" 'Wait on its verdict file with one background Bash until loop, never Monitor and never a foreground poll (#3044).'
   lacks "$t" 'Wait with one bounded Monitor call'
-  contains "$t" 'One that writes no verdict file, such as the readiness gate, has no loop to wait on: stop it, and once it has ended write a stopped verdict, cause tooling.'
-  contains "$t" 'Write that verdict too when the rule stops the run.'
+  contains "$t" 'One that writes no verdict file, such as the readiness gate, has no loop to wait on: wait for its completion notification instead (#3308).'
+  contains "$t" 'Write that verdict too when the rule stops the run, once every subagent you dispatched has ended.'
   # the turn ending is the rule's own: the agent points at it and carries no exception of its own
   lacks "$t" 'never end your turn'
   lacks "$t" 'arms no loop'
@@ -655,6 +655,58 @@ fm() { awk -v k="$2" 'NR == 1 && /^---$/ { f = 1; next } f && /^---$/ { exit } f
   grep -qxF '## The issue step (#2940)' "$STEPS"
   t="$(flat "$STEPS")"
   contains "$t" 'The root dispatches a chained refinement step with `subagent_type: development:refine-step`.'
+}
+
+# --- #3308: a step waits for its background subagent, never writes stopped over it ---
+
+# The #3308 rule, as both step agents state it. $1 is the agent file, $2 the
+# agent's own sentence reserving `stopped` for an ending that actually stopped.
+R3308_FSTOP='never write `stopped` because one runs in the background: `stopped` is reserved for a refinement that actually stopped.'
+R3308_RSTOP='never write stopped because one runs in the background: stopped is reserved for a run that actually stopped.'
+_assert_3308_wait_rule() {
+  local t; t="$(flat "$1")"
+  contains "$t" 'has no loop to wait on: wait for its completion notification instead (#3308).' || return 1
+  contains "$t" 'End your turn with no verdict file written. The harness re-invokes you when that subagent completes, and you go on with the result its notification carries, as if the dispatch had returned it in the foreground.' || return 1
+  contains "$t" 'Never write a verdict while a subagent you dispatched is still running' || return 1
+  contains "$t" "$2" || return 1
+  # the rule that produced the failure is gone: no stop-it arm, no could-not-be-stopped verdict
+  lacks "$t" 'has no loop to wait on: stop it' || return 1
+  lacks "$t" 'could not be stopped' || return 1
+}
+
+@test "#3308 both step agents wait for a background subagent's completion notification, never writing a verdict over it" {
+  _assert_3308_wait_rule "$FSTEP" "$R3308_FSTOP"
+  _assert_3308_wait_rule "$RSTEP" "$R3308_RSTOP"
+  # the refine-step names both of its skill's verdict-less dispatches
+  contains "$(flat "$FSTEP")" 'such as the issue-refiner or the readiness gate, has no loop to wait on'
+  # the turn ended to wait is the one exception to ending with a verdict file
+  contains "$(flat "$FSTEP")" 'never end it without a verdict file, except to wait for a subagent below.'
+  contains "$(flat "$RSTEP")" 'Before your last turn ends, write <scratch_dir>/step-<N>-verdict.json'
+}
+
+@test "#3308 non-vacuity: the pre-#3308 stop-it rule reds the wait-rule check" {
+  local D="$BATS_TEST_TMPDIR/3308-mutants"; mkdir -p "$D"
+  # restore the old sentence in each agent: the check must fail on it
+  local rf="$D/refine-step.md" rs="$D/resolve-step.md"
+  sed 's/wait for its completion notification instead (#3308)\./stop it, and once it has ended write the verdict./' "$FSTEP" > "$rf"
+  sed 's/wait for its completion notification$/stop it, and once it has ended write a/' "$RSTEP" > "$rs"
+  # each sed must have rewritten its sentence, or the mutants below test nothing
+  run cmp -s "$rf" "$FSTEP"
+  [ "$status" -ne 0 ]
+  run cmp -s "$rs" "$RSTEP"
+  [ "$status" -ne 0 ]
+  run _assert_3308_wait_rule "$rf" "$R3308_FSTOP"
+  [ "$status" -ne 0 ]
+  run _assert_3308_wait_rule "$rs" "$R3308_RSTOP"
+  [ "$status" -ne 0 ]
+  # re-adding the could-not-be-stopped verdict alone reds it too
+  cp "$FSTEP" "$rf"
+  printf 'write verdict `stopped` with the reason "background subagent could not be stopped".\n' >> "$rf"
+  run _assert_3308_wait_rule "$rf" "$R3308_FSTOP"
+  [ "$status" -ne 0 ]
+  # …and the unmutated originals pass, so the red is the mutation's
+  _assert_3308_wait_rule "$FSTEP" "$R3308_FSTOP"
+  _assert_3308_wait_rule "$RSTEP" "$R3308_RSTOP"
 }
 
 # --- #3077: what a step hands back to its root ----------------------------------
