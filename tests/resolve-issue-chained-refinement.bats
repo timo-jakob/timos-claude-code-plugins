@@ -670,8 +670,10 @@ _assert_3308_wait_rule() {
   contains "$t" 'Never write a verdict while a subagent you dispatched is still running inside that bound' || return 1
   contains "$t" "$2" || return 1
   # the wait ends the turn with a bounded loop armed, never with nothing armed
-  contains "$t" 'Before that turn ends, arm one background Bash until loop that only sleeps out a stall bound, generous enough for that subagent'"'"'s whole job, and prints `subagent-stalled` when it passes, so your turn ends with a loop armed and returns nothing to the root mid-wait.' || return 1
-  contains "$t" 'On the completion notification, stop that loop.' || return 1
+  contains "$t" 'Before that turn ends, arm one background Bash until loop that only sleeps out a stall bound, generous enough for that subagent'"'"'s whole job, and prints `subagent-stalled <subagent>` when it passes, so your turn ends with a loop armed and returns nothing to the root mid-wait.' || return 1
+  # the loop is stopped through a sentinel the step writes, and a stale stall line is ignored
+  contains "$t" 'It exits early once `<scratch_dir>/step-<N>-wait-<subagent>.done` exists: on the completion notification, write that file with the Write tool, and ignore a `subagent-stalled` line naming a subagent that has completed.' || return 1
+  lacks "$t" 'stop that loop' || return 1
   contains "$t" 'A wake that carries neither, the root'"'"'s message to carry on included, changes nothing while that subagent still runs and the loop is armed: end your turn again, writing nothing and arming no second loop.' || return 1
   # the rule that produced the failure is gone: no stop-it arm, no could-not-be-stopped verdict
   lacks "$t" 'has no loop to wait on: stop it' || return 1
@@ -712,6 +714,12 @@ _assert_3308_wait_rule() {
   [ "$status" -ne 0 ]
   # dropping the bounded loop alone reds it too: a wait with nothing armed returns to the root
   perl -0pe 's/Before that turn ends, arm one\s+background/Before that turn ends, launch nothing in the\nbackground/' "$FSTEP" > "$rf"
+  run cmp -s "$rf" "$FSTEP"
+  [ "$status" -ne 0 ]
+  run _assert_3308_wait_rule "$rf" "$R3308_FSTOP"
+  [ "$status" -ne 0 ]
+  # a loop the step cannot stop (no sentinel) reds it too
+  perl -0pe 's/It exits early once\s+`/It never exits early, whatever `/' "$FSTEP" > "$rf"
   run cmp -s "$rf" "$FSTEP"
   [ "$status" -ne 0 ]
   run _assert_3308_wait_rule "$rf" "$R3308_FSTOP"

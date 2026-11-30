@@ -49,9 +49,11 @@ with no verdict file written. The harness re-invokes you when that subagent
 completes, and you go on with the result its notification carries, as if the
 dispatch had returned it in the foreground. Before that turn ends, arm one
 background Bash until loop that only sleeps out a stall bound, generous enough
-for that subagent's whole job, and prints `subagent-stalled` when it passes, so
-your turn ends with a loop armed and returns nothing to the root mid-wait. On
-the completion notification, stop that loop. A wake that carries neither, the
+for that subagent's whole job, and prints `subagent-stalled <subagent>` when it
+passes, so your turn ends with a loop armed and returns nothing to the root
+mid-wait. It exits early once `<scratch_dir>/step-<N>-wait-<subagent>.done`
+exists: on the completion notification, write that file with the Write tool,
+and ignore a `subagent-stalled` line naming a subagent that has completed. A wake that carries neither, the
 root's message to carry on included, changes nothing while that subagent still
 runs and the loop is armed: end your turn again, writing nothing and arming no
 second loop. Never write a verdict while a subagent you dispatched is still
