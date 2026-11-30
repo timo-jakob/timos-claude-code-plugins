@@ -8,9 +8,26 @@ writes the stamps, and `readiness-cache-plan.zsh` turns its `check` into one
 decision; each script's header states its document and exit codes, and this
 file is only the procedure that consumes them (#2955).
 
+Run `key`, `check` and `write` from the repository root: `check` re-runs the
+size check there, and all three read the target architecture from there, since
+the key fingerprints it (#3415). Before `check`, at step 0b and at E1b alike,
+make the work tree's submodules ready: run
+`"<skill-base-dir>/scripts/init-submodules.zsh" --repo-dir .` (#3080). The key's
+target-architecture lookup, and the gate's own, may read a linked docs
+repository, and step 1 has not readied it yet (#3354). The script only checks
+out the recorded commits, so it is safe before the branch is cut. Its exit 3 is
+the environment error step 1 names: report it, emit the run's record as
+`failed` and stop.
+
 ## Step 0b — gate only a stamp miss
 
-From the repository root (`check` re-runs the size check there):
+From the repository root:
+
+```bash
+"<skill-base-dir>/scripts/init-submodules.zsh" --repo-dir .
+```
+
+Go on only when that exits 0:
 
 ```bash
 "<skill-base-dir>/scripts/readiness-stamp.zsh" check --repo "$REPO" --issue <N> \
@@ -45,6 +62,12 @@ record per child to it, then read the stamps and plan. Only this run's records m
 earlier run's line would stand in for a read that failed or a cycle since broken.
 A child whose read fails gets no line, and the planner then gates it fresh. From
 the repository root:
+
+```bash
+"<skill-base-dir>/scripts/init-submodules.zsh" --repo-dir .
+```
+
+Go on only when that exits 0:
 
 ```bash
 : > <scratch>/deps.jsonl
@@ -87,14 +110,6 @@ Keep the plan's `readiness_cache` for the epic record
 
 ## Stamping a fresh verdict
 
-On a miss, at step 0b and at E1b alike, make the work tree's submodules ready
-before spawning the gate: run
-`"<skill-base-dir>/scripts/init-submodules.zsh" --repo-dir .` (#3080). The
-gate's target-architecture lookup may read a linked docs repository, and step 1
-has not readied it yet (#3354). The script only checks out the recorded
-commits, so it is safe before the branch is cut. Its exit 3 is the environment
-error step 1 names: report it, emit the run's record as `failed` and stop.
-
 Before spawning the gate on a miss, read the issue's key:
 `"<skill-base-dir>/scripts/readiness-stamp.zsh" key --repo "$REPO" --issue <N>`
 prints it. **Stamp every fresh verdict, `READY` and `NEEDS_REFINEMENT` alike**,
@@ -107,7 +122,8 @@ verdict JSON exactly as returned to a scratch file and record it:
 ```
 
 An `action` of `skipped_stale` means the issue changed while the gate ran:
-nothing is stamped, so the next run gates it fresh. Proceed with this verdict all
+nothing is stamped, so the next run gates it fresh. A target architecture that
+changed while the gate ran gives the same action. Proceed with this verdict all
 the same. When `key` failed, run `write` without `--expect-key`. Neither a failed
 `key` nor a `write` that exits nonzero is fatal: report it and go on, since the
 next run simply misses. A cached hit is never re-stamped.
