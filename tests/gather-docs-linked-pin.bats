@@ -378,8 +378,11 @@ gather() { zsh "$GATHER" "$1" </dev/null; }
 @test "the maintenance skill routes a linked_docs_pin finding to docs-pin-mover and keeps no interim not-routed rule" {
   local skill phase6 phase9
   skill="$(cat "$REPO_ROOT/development/skills/maintenance/SKILL.md")"
+  contains "$skill" 'so a repo without it is never gathered. The docs'
   contains "$skill" 'dispatcher routes the finding to `docs-pin-mover` as a `linked_docs_pin` group'
-  contains "$skill" '(#3357), which joins the Phase 8 queue like any other planned group.'
+  contains "$skill" '(#3357), which joins the Phase 8 queue like any other planned group;'
+  contains "$skill" '`docs-pin-mover` can end without a commit when a move needs a person, and how'
+  contains "$skill" 'Phase 8 surfaces a stage that opened nothing is #3471.'
   lacks "$skill" 'until #3357'
   lacks "$skill" 'Until #3357'
   phase6="$(sed -n '/^## Phase 6 /,/^## Phase 7 /p' "$REPO_ROOT/development/skills/maintenance/SKILL.md")"

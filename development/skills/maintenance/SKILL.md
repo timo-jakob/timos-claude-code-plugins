@@ -631,7 +631,9 @@ pin is not at its remote's newest version tag. `tooling_configured.linked_docs_p
 is true exactly when `.gitmodules` marks at least one submodule; the topic marker
 stays `docs/architecture/`, so a repo without it is never gathered. The docs
 dispatcher routes the finding to `docs-pin-mover` as a `linked_docs_pin` group
-(#3357), which joins the Phase 8 queue like any other planned group.
+(#3357), which joins the Phase 8 queue like any other planned group;
+`docs-pin-mover` can end without a commit when a move needs a person, and how
+Phase 8 surfaces a stage that opened nothing is #3471.
 The rule is ARCHITECTURE.md's *The `linked_docs_pin`
 maintenance source*.
 
