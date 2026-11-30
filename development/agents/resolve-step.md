@@ -62,12 +62,25 @@ each in the foreground (`run_in_background: false`). When one runs in the backgr
 resolve-issue skill's `reference/review-loop/subagents.md` rule *A background round dispatch is waited on
 in-turn* says; follow it as written, its turn ending and its retry included. Wait on its verdict file with
 one background Bash until loop, never Monitor and never a foreground poll (#3044). One that writes no
-verdict file, such as the readiness gate, has no loop to wait on: stop it, and once it has ended write a
-stopped verdict, cause tooling. One you cannot stop without Bash you never stop through
-Bash: write a stopped verdict, cause tooling, and end your turn. Write that verdict too when the rule
-stops the run.
+verdict file, such as the readiness gate, has no loop to wait on: wait for its completion notification
+instead (#3308). End your turn with no verdict file written. The harness re-invokes you when that
+subagent completes, and you go on with the result its notification carries, as if the dispatch had
+returned it in the foreground. Before that turn ends, arm one background Bash until loop that only
+sleeps out a stall bound, generous enough for that subagent's whole job, and prints
+`subagent-stalled <subagent>` when it passes, so your turn ends with a loop armed and returns nothing to
+the root mid-wait. Each wait arms its own loop. Ignore a `subagent-stalled` line from a loop armed for a
+dispatch that has completed, even while a later dispatch of that subagent runs. A wake that carries
+neither, the root's message to carry on included, changes nothing while that subagent still runs and the
+loop is armed: end your turn again, writing nothing and arming no second loop. Never write a verdict
+while a subagent you dispatched is still running inside that bound, and never write stopped because one
+runs in the background: stopped is reserved for a run that actually stopped. When the loop prints
+`subagent-stalled` first, the run has stopped: write a stopped verdict, cause tooling, with a reason
+naming the subagent still running, and end your turn. One the rule's stall arm cannot stop without Bash
+you never stop through Bash: wait for its completion notification the same way, then write a stopped
+verdict, cause tooling. Its bound passing first writes that verdict too. Write that verdict too when the
+rule stops the run, once every subagent you dispatched has ended.
 
-Before you end your turn, write <scratch_dir>/step-<N>-verdict.json
+Before your last turn ends, write <scratch_dir>/step-<N>-verdict.json
 (step-verdict/v1, ARCHITECTURE.md *Step verdict contract*), listing every
 follow-up issue you filed in follow_ups and your run's run_id in run_id. A
 stopped verdict carries its cause: escalation, clean-stop, tooling or failed.

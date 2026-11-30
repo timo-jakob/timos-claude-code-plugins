@@ -194,7 +194,8 @@ The step ends with one of these verdicts:
   - `clean-stop`: #2579's clean stop;
   - `tooling`: a precheck exit 1, or an exit 2 that recurs after the fixed
     re-run; a size pre-flight error; an unreadable step handoff; a submodule
-    initialisation that exits 3, an environment error (#3080);
+    initialisation that exits 3, an environment error (#3080); a stalled or
+    unstoppable background subagent (#3308);
   - `failed`: any other ending `reference/telemetry.md` step 4 records `failed`,
     such as an abandoned red gate, a gate or loop error, or a round protocol
     that stopped before any loop ran.

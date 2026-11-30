@@ -1108,18 +1108,17 @@ _verdict_loop() {
     contains "$(prose_body "$f")" 'is waited on in-turn says; follow it as written, its turn ending and its retry included.'
     lacks "$(prose_body "$f")" 'The ending forbidden above'
     lacks "$(prose_body "$f")" 'end your turn, and the harness'
-    # a dispatch with no verdict file has no loop to wait on: it is stopped, never left running unarmed
-    contains "$(prose_body "$f")" 'has no loop to wait on: stop it, and once it has ended write'
-    # one it cannot stop: report-and-stop with a stopped verdict, never a Bash kill, never an unarmed wait
-    lacks "$(prose_body "$f")" 'The harness re-invokes you when that subagent ends'
+    # #3308: a dispatch with no verdict file is waited on through its completion notification, never stopped
+    contains "$(prose_body "$f")" 'has no loop to wait on: wait for its completion notification instead (#3308).'
+    lacks "$(prose_body "$f")" 'has no loop to wait on: stop it'
+    # one the stall arm cannot stop: never a Bash kill; its notification is waited on before the stopped verdict
+    contains "$(prose_body "$f")" "One the rule's stall arm cannot stop without Bash you never stop through Bash: wait for its completion notification the same way, then write"
     lacks "$(prose_body "$f")" 'save for th'
   done
-  contains "$(prose_body "$REPO_ROOT/development/agents/refine-step.md")" 'One you cannot stop without Bash you never stop through Bash: write verdict stopped with the reason "background subagent could not be stopped" as <scratch_dir>/step-<N>-verdict.json and end your turn.'
-  contains "$(prose_body "$REPO_ROOT/development/agents/resolve-step.md")" 'One you cannot stop without Bash you never stop through Bash: write a stopped verdict, cause tooling, and end your turn.'
   # the root keeps no unbounded wait arm beside its one-message rule
   local steps; steps="$(prose_body "$REPO_ROOT/development/skills/resolve-issue/reference/chain-steps.md")"
   lacks "$steps" 'waiting on <subagent>'
-  contains "$(prose_body "$REPO_ROOT/development/agents/refine-step.md")" 'such as the issue-refiner, has no loop to wait on'
+  contains "$(prose_body "$REPO_ROOT/development/agents/refine-step.md")" 'such as the issue-refiner or the readiness gate, has no loop to wait on'
   contains "$(prose_body "$REPO_ROOT/development/agents/resolve-step.md")" 'such as the readiness gate, has no loop to wait on'
 }
 
