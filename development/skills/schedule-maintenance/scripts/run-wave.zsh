@@ -7,16 +7,15 @@
 #    yesterday's (crossing midnight, or a start missed in sleep). Its cutoff is
 #    computed once, as an absolute instant. A window a wave already started is
 #    never started again, so a daylight-saving night runs exactly once.
-# 2. The lock wave.lock ({"pid", "started_at"}): held by a live pid, every due
-#    repo is `skipped-running`; left by a dead pid, it is taken over.
-# 3. The registry, in order, one repo at a time. Due: `schedule:` enabled and
-#    listing the window's day. Reached at or after the cutoff: `outside-window`.
-#    A dirty checkout, a default branch that cannot fast-forward or a failed
-#    token mint: `could-not-start`. Otherwise a headless Claude Code session
-#    runs `/development:maintenance --scheduled` in the checkout, with
-#    MAINTENANCE_CUTOFF_EPOCH and MAINTENANCE_RUN_DIR (runs/<window date>/)
-#    exported; ending without its record is `could-not-start`. Records go
-#    through write-run-record.zsh; the log is logs/<date>.log.
+# 2. The lock wave.lock ({"pid", "started_at"}): held by a live pid for under a
+#    day, every due repo is `skipped-running`; otherwise it is taken over.
+# 3. The registry, in order, one repo at a time. Due: `schedule:` enabled and listing the window's
+#    day, read before the checkout is updated. Reached at or after the cutoff: `outside-window`. A
+#    gone or dirty checkout, one not on its default branch or unable to fast-forward it, or a failed
+#    token mint: `could-not-start`. Otherwise a headless Claude Code session runs
+#    `/development:maintenance --scheduled` in the checkout, with MAINTENANCE_CUTOFF_EPOCH and
+#    MAINTENANCE_RUN_DIR (runs/<window date>/) exported; ending without writing its record is
+#    `could-not-start`. Records go through write-run-record.zsh; the log is logs/<date>.log.
 #
 # Usage: run-wave.zsh   (no arguments). Environment: CLAUDE_MAINTENANCE_WINDOWS;
 #   MAINTENANCE_NOW_EPOCH, a fixed clock for tests; MAINTENANCE_MINT_TOKEN, the
@@ -82,10 +81,10 @@ registry="$(zsh "$here/registry.zsh" list 2>&1)" || { say "no wave: $registry"; 
 due=()
 while IFS=$'\t' read -r dir repo; do
   [[ -n "$dir" ]] || continue
+  [[ -d "$dir" ]] || { due+=("$dir" "$repo" "the checkout $dir is gone"); continue; }
   if ! schedule="$(zsh "$maint/read-schedule.zsh" --repo-dir "$dir" 2>&1)"; then
     due+=("$dir" "$repo" "the schedule could not be read: ${schedule//$'\n'/ }")
-  elif [[ "$(print -r -- "$schedule" | jq --arg d "$wday" '.enabled and (.days | index([$d]) != null)')" == true ]]
-  then
+  elif jq -e --arg d "$wday" '.enabled and (.days | index([$d]) != null)' <<<"$schedule" >/dev/null; then
     due+=("$dir" "$repo" "")
   fi
 done < <(print -r -- "$registry" | jq -r '.[] | [.dir, .repo] | @tsv')
@@ -93,8 +92,8 @@ done < <(print -r -- "$registry" | jq -r '.[] | [.dir, .repo] | @tsv')
 # 3. the lock
 take_lock() { ( set -o noclobber; print -r -- "{\"pid\":$$,\"started_at\":$now}" > "$lock" ) 2>/dev/null; }
 if ! take_lock; then
-  holder="$(jq -r '.pid // empty' "$lock" 2>/dev/null)"
-  if [[ "$holder" == <-> ]] && kill -0 "$holder" 2>/dev/null; then
+  read -r holder since < <(jq -r '"\(.pid) \(.started_at)"' "$lock" 2>/dev/null)
+  if [[ "$holder" == <-> && "$since" == <-> ]] && (( now - since < 86400 )) && kill -0 "$holder" 2>/dev/null; then
     for dir repo problem in "${due[@]}"; do
       record "$repo" skipped-running "the wave of pid $holder is still running"
     done
@@ -111,15 +110,14 @@ say "wave for the $wdate window ($wday $start-$cut), $(( ${#due} / 3 )) repo(s) 
 # 4. the repos, one after another
 preflight() {  # <dir>; prints the reason it cannot start
   local dir="$1" out branch tokfile
-  [[ -d "$dir" ]] || { print -r -- "the checkout $dir is gone"; return 1; }
   out="$(git -C "$dir" status --porcelain 2>/dev/null)" || { print -r -- "git status failed in $dir"; return 1; }
   [[ -z "$out" ]] || { print -r -- "the checkout has uncommitted changes"; return 1; }
   branch="$(git -C "$dir" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null)"
   branch="${branch#origin/}"
   [[ -n "$branch" ]] || { print -r -- "the default branch is unknown: origin/HEAD is not set"; return 1; }
-  { git -C "$dir" fetch --quiet origin "$branch" && git -C "$dir" checkout --quiet "$branch" &&
-    git -C "$dir" merge --quiet --ff-only "origin/$branch"; } >/dev/null 2>&1 ||
-    { print -r -- "the default branch $branch could not be updated"; return 1; }
+  { [[ "$(git -C "$dir" symbolic-ref --short -q HEAD)" == "$branch" ]] && git -C "$dir" fetch origin "$branch" &&
+    git -C "$dir" merge --ff-only "origin/$branch"; } >/dev/null 2>&1 ||
+    { print -r -- "the checkout is not on $branch or cannot fast-forward it"; return 1; }
   tokfile="$(cd -- "$dir" && zsh "$mint" 2>"$state/.mint.err")" || {
     print -r -- "the token mint failed: $(head -n 1 "$state/.mint.err")"; return 1; }
   rm -f -- "$tokfile" "$state/.mint.err"
@@ -133,12 +131,12 @@ for dir repo problem in "${due[@]}"; do
   elif ! problem="$(preflight "$dir")"; then
     record "$repo" could-not-start "$problem"
   else
+    rm -f -- "${rf::=$MAINTENANCE_RUN_DIR/${repo%%/*}__${repo#*/}.json}"  # only this session's record counts
     say "$repo: starting the scheduled maintenance session"
     ( cd -- "$dir" && MAINTENANCE_CUTOFF_EPOCH="$cutoff" \
         claude -p "/development:maintenance --scheduled" ) >> "$log" 2>&1
     rc=$?
-    [[ -f "$MAINTENANCE_RUN_DIR/${repo%%/*}__${repo#*/}.json" ]] ||
-      record "$repo" could-not-start "the session ended (exit $rc) without writing its record"
+    [[ -f "$rf" ]] || record "$repo" could-not-start "the session ended (exit $rc) without writing its record"
   fi
 done
 say "wave for the $wdate window done"

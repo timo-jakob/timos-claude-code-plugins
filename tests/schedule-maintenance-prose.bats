@@ -23,6 +23,7 @@ setup() {
   contains "$FLAT" 'Exit 3 on a repo with no schedule declared'
   contains "$FLAT" 'offer the short form — `schedule: true` in `.maintenance.yml`'
   contains "$FLAT" 'Install nothing and stop.'
+  contains "$FLAT" "A non-zero exit a step does not handle is a failure: relay the script's line and stop."
 }
 
 @test "the skill never writes the declaration or the scripts' files itself" {
@@ -32,16 +33,20 @@ setup() {
 
 @test "enable re-installs the agent every time, so a changed variable takes effect" {
   contains "$FLAT" '`scripts/launchd-agent.zsh install` — run it on every `enable`'
+  contains "$FLAT" "Show each day's window from its output, with whether it is the default or an override."
 }
 
 @test "disable removes the agent only with the last repo" {
   contains "$FLAT" 'When `scripts/registry.zsh list` prints `[]`, run `scripts/launchd-agent.zsh remove`'
+  contains "$FLAT" 'and say the agent is gone. Otherwise say which repos still keep it.'
 }
 
 @test "status shows each day's window and its source, each repo's last outcome, and a disagreement" {
   contains "$FLAT" "show each day's window and its source, \`default\` or \`override\`"
   contains "$FLAT" 'for each repo, its last outcome'
   contains "$FLAT" 'Exit 4: **the installed agent and the variable disagree**'
+  contains "$FLAT" 'show both and say that `enable` must run again for the variable to take effect'
+  contains "$FLAT" 'schedule/runs/<date>/<owner>__<name>.json`, with its `outcome` and `reason`, or `no run yet`'
 }
 
 @test "every script the skill names exists and is executable" {

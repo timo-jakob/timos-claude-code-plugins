@@ -210,7 +210,7 @@ schedule:
   unknown day or concern, an empty `days` or `concerns` list, a negative or
   non-integer cap, or any unknown key.
 - **Current limits.** The declaration says only that the repository wants
-  scheduled maintenance; it makes no machine run it, and nothing but
-  `read-schedule.zsh` reads it yet. A run does not apply `caps` or
-  `open_queue_cap`: to change the caps a run applies, set `budget:`
-  (`caps.<concern>` and `queue_cap`).
+  scheduled maintenance; a Mac runs it only once
+  [`/development:schedule-maintenance enable`](commands.md) registers a checkout
+  there. A run does not apply `caps` or `open_queue_cap`: to change the caps a
+  run applies, set `budget:` (`caps.<concern>` and `queue_cap`).

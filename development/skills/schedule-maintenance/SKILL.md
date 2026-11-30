@@ -20,7 +20,9 @@ hand.
 **User input:** $ARGUMENTS — `enable`, `disable` or `status`. Anything else:
 print `/development:schedule-maintenance enable|disable|status` and stop.
 
-Run every action from the root of the repo checkout this Mac should maintain.
+Run every action from the root of the repo checkout this Mac should maintain, calling each
+`scripts/…` by its absolute path under this skill's base directory, so `.` stays that checkout.
+A non-zero exit a step does not handle is a failure: relay the script's line and stop.
 
 ## enable
 
@@ -30,10 +32,8 @@ Run every action from the root of the repo checkout this Mac should maintain.
      night, every concern, the default caps. Install nothing and stop. Never
      add the key yourself unless the user asks you to; the declaration is the
      repo's decision, not this Mac's.
-   - Exit 3 for any other reason, or exit 1: relay the line and stop.
-2. `scripts/launchd-agent.zsh install` — run it on every `enable`, so a
-   changed `CLAUDE_MAINTENANCE_WINDOWS` takes effect. Exit 1 relays the
-   `windows: <day>: <problem>` line and stops; exit 3 says every day is off.
+2. `scripts/launchd-agent.zsh install` — run it on every `enable`, so a changed `CLAUDE_MAINTENANCE_WINDOWS`
+   takes effect. Exit 3: say every day is off, so no agent is installed, though the repo stays registered.
 3. Show each day's window from its output, with whether it is the default or
    an override.
 
@@ -47,7 +47,7 @@ Run every action from the root of the repo checkout this Mac should maintain.
 ## status
 
 1. `scripts/parse-windows.zsh` — show each day's window and its source,
-   `default` or `override`. An exit 1 relays the refused day.
+   `default` or `override`.
 2. `scripts/launchd-agent.zsh status` — exit 3: no agent is installed. Exit 4:
    **the installed agent and the variable disagree**; show both and say that
    `enable` must run again for the variable to take effect.

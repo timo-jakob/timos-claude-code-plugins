@@ -6,8 +6,8 @@
 #
 # Usage: registry.zsh add <checkout-dir> | remove <checkout-dir> | list
 # add and remove are idempotent; stdout is the registry after the action. `add`
-# stores the checkout's top level, with owner/name from its `origin` remote,
-# only when maintenance/scripts/read-schedule.zsh says `enabled: true`.
+# stores one main checkout per owner/name (from its `origin` remote), by its top
+# level, only when maintenance/scripts/read-schedule.zsh says `enabled: true`.
 #
 # Exit codes: 0 done · 1 jq missing, an unreadable registry, a failed write, or
 # read-schedule.zsh refusing the declaration (its stderr kept) · 2 usage ·
@@ -25,6 +25,7 @@ state="$HOME/.claude/maintenance-schedule"
 file="$state/registry.json"
 
 command -v jq >/dev/null 2>&1 || die "jq not found"
+main_top() { git -C "$1" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p'; }
 
 current() {
   if [[ -f "$file" ]]; then
@@ -50,7 +51,7 @@ case "${1:-}" in
     ;;
   add)
     (( $# == 2 )) || usage
-    top="$(git -C "$2" rev-parse --show-toplevel 2>/dev/null)" || refuse "$2 is not a git checkout"
+    top="$(main_top "$2")" || refuse "$2 is not a git checkout"
     top="${top:A}"
     url="$(git -C "$top" remote get-url origin 2>/dev/null)" || refuse "$top has no origin remote"
     url="${url%.git}"
@@ -60,7 +61,7 @@ case "${1:-}" in
     [[ "$(print -r -- "$schedule" | jq -r .enabled)" == true ]] ||
       refuse "$repo declares no schedule — add the short form \`schedule: true\` to its .maintenance.yml"
     registry="$(current)" || exit 1
-    if [[ "$(print -r -- "$registry" | jq --arg d "$top" 'any(.[]; .dir == $d)')" == true ]]; then
+    if jq -e --arg d "$top" --arg r "$repo" 'any(.[]; .dir == $d or .repo == $r)' <<<"$registry" >/dev/null; then
       print -r -- "$registry"
     else
       save "$(print -r -- "$registry" | jq -c --arg d "$top" --arg r "$repo" \
@@ -69,8 +70,8 @@ case "${1:-}" in
     ;;
   remove)
     (( $# == 2 )) || usage
-    # a checkout that still exists is matched by its top level, as `add` stored it
-    dir="$(git -C "$2" rev-parse --show-toplevel 2>/dev/null)" || dir="$2"
+    # a checkout that still exists is matched by its main top level, as `add` stored it
+    dir="$(main_top "$2")" || dir="$2"
     registry="$(current)" || exit 1
     save "$(print -r -- "$registry" | jq -c --arg d "${dir:A}" 'map(select(.dir != $d))')"
     ;;
