@@ -4115,7 +4115,8 @@ fetching, or an alternative server-state library) is `WARNING`; the reviewer
 has no other check. `react_styleguide` runs only when the reviewed repo has
 `styleguide/CHECKLIST.md` at its root and the round's scope holds a UI file, or
 when the carry holds one of its entries. On a full round that the language
-panel reports NOT APPLICABLE, the loop joins none of its findings (#3372). Its bar is
+panel reports NOT APPLICABLE, the loop keeps the dimension's findings, joined
+with the fallback panel's (#3427). Its bar is
 one row: a violated
 `[review]` item of that checklist, read from the file on every run and quoted
 verbatim with its `STYLEGUIDE.md#<anchor>` rule, and a WCAG 2.2 AA violation the
@@ -4904,8 +4905,10 @@ fallback mode (#2908): with `review_mode: "fallback"` in its descriptor, or
 files of any repo. `plan --fallback` plans it: the round's normal descriptor
 with `review_skill` `"development-claude-plugin:review"`, `review_mode`
 `"fallback"`, `fallback_for` naming the repo-type `review_skill` it stands in
-for, and `topic_review_skills` `[]`; without `--fallback` the descriptor is
-unchanged, with neither added key. The loop engages it when the repo-type
+for, and `topic_review_skills` kept as the repo-type plan's (#3427): the
+fallback replaces only the language panel, and a topic panel that reviewed
+keeps its findings; without `--fallback` the descriptor is unchanged, with
+neither added key. The loop engages it when the repo-type
 panel reports NOT APPLICABLE on a full round over a non-empty story diff — in
 step mode the panel brief, in hook mode `resolve-story-loop.zsh` on a
 `--review-cmd` that wrote no findings file — records the engagement in
@@ -4917,7 +4920,7 @@ fallback, so a repo whose own panel is `development-claude-plugin:review`
 never engages it, and neither does a carried round, whose entries the
 fallback's dimensions cannot own. Hook mode exports `$REVIEW_MODE` beside `$REVIEW_SCOPE_MODE`:
 `fallback` once engaged, with `REVIEW_SKILL=development-claude-plugin:review`
-and `REVIEW_TOPIC_SKILLS='[]'`, and the empty string before, so a caller's
+and the repo-type plan's `REVIEW_TOPIC_SKILLS`, and the empty string before, so a caller's
 environment never engages it. **Fallback unavailable** — `development-claude-plugin`
 not installed, so the fallback `review_skill` cannot be resolved — is treated
 exactly like the fallback reporting NOT APPLICABLE: the `not_applicable` /

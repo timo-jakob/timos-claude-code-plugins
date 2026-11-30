@@ -50,25 +50,37 @@ modes* names.
    round: re-plan with step 1's flags plus `--fallback`, and dispatch that
    descriptor's `review_skill`, `development-claude-plugin:review`, as this
    step says. Its descriptor carries `review_mode: "fallback"`, which puts that
-   skill into its fallback mode, and no topic panels. The fallback reviews the
-   whole round alone: drop every topic panel's findings from this round, and
-   join only the fallback's in step 4. Three rounds never engage it, and their
-   NOT APPLICABLE stays the stop below: a round whose repo-type panel is
+   skill into its fallback mode, and the repo-type plan's
+   `topic_review_skills`. The topic panels have already run in this round, so
+   dispatch only the fallback panel: never dispatch a topic panel a second
+   time in the round the fallback engages. Every topic panel that returned a
+   findings array keeps it, and step 4 joins those arrays unchanged with the
+   fallback panel's (#3427). A topic panel that reported NOT APPLICABLE adds
+   nothing and never decides the round. Three rounds never engage the
+   fallback: a round whose repo-type panel is
    `development-claude-plugin:review` itself, a carried round (the fallback's
    dimensions cannot own the repo-type panel's carried entries), and a delta
    round. If the fallback reviewed something — it did not itself report NOT
    APPLICABLE — record the engagement with `printf '%s\n' <round> >
    <work_dir>/.fallback-engaged` and go on to steps 3–5; the verdict is `ok`,
-   and the marker records that the fallback is engaged. Once engaged, the fallback stays for the rest of the run: every
-   later round plans with `--fallback` and dispatches only the fallback, and a
-   fallback is never followed by another fallback. That is intended, not a gap:
-   a later round stays on the fallback even for files a fix pass adds that the
-   repo-type panel could review, and the Approver still reviews the whole PR.
-   On the round it engages,
+   and the marker records that the fallback is engaged. `.fallback-engaged` is
+   written only once the fallback reviewed something. When the fallback is NOT
+   APPLICABLE or unavailable, or the round never engages it, and at least one
+   topic panel returned a findings array, go on to steps 3–5 with the topic
+   findings alone: the verdict is `ok`, and the round records no engagement
+   (#3427). Once engaged, the fallback stays for the rest of the run: every
+   later round plans with `--fallback` and dispatches the fallback panel plus
+   the plan's topic panels. The fallback replaces only the language panel, and
+   a fallback is never followed by another fallback. That is intended, not a
+   gap: a later round stays on the fallback even for files a fix pass adds that
+   the repo-type panel could review, and the Approver still reviews the whole
+   PR. On the round it engages,
    return to the conductor, beside the verdict, one line naming the repo-type
    panel and the fallback. Return `not_applicable` / `not-applicable` only
-   when the fallback is NOT APPLICABLE or unavailable, or when the repo-type
-   panel's NOT APPLICABLE falls on a round that never engages the fallback. It is unavailable when
+   when no topic panel returned a findings array and the fallback is NOT
+   APPLICABLE or unavailable, or the repo-type panel's NOT APPLICABLE falls on
+   a round that never engages the fallback: the language panel, the fallback
+   panel and every topic panel reviewed nothing. It is unavailable when
    its `SKILL.md` is not in the plugin cache because `development-claude-plugin`
    is not installed; an unresolvable fallback `review_skill` is never
    `render-failed`.
@@ -160,7 +172,7 @@ non-`ok` verdict instead, and write no findings file:
 | `worktree_root` is not the implementation worktree | `failed` / `wrong-worktree-root` |
 | a `[DELETED by this story]` excerpt came back empty | `failed` / `empty-excerpt` |
 | a full round whose story diff is empty | `not_applicable` / `story-diff-empty` |
-| the repo-type panel reported NOT APPLICABLE, and the fallback panel is NOT APPLICABLE or unavailable or the round never engages it | `not_applicable` / `not-applicable` |
+| the repo-type panel reported NOT APPLICABLE, the fallback panel is NOT APPLICABLE or unavailable or the round never engages it, and no topic panel returned a findings array | `not_applicable` / `not-applicable` |
 | you have no `Agent` tool | `failed` / `no-agent-tool` |
 
 **Planned** is the review skill's own Step 1 table, read for this round (#2008).

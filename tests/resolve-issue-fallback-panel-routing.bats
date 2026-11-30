@@ -27,28 +27,33 @@ setup() {
   local t; t="$(flat "$BRIEF")"
   contains "$t" '**Route a full-round NOT APPLICABLE to the fallback panel (#2909).** When the plan'"'"'s `review_skill` panel reports NOT APPLICABLE on a full round whose story diff is not empty, dispatch the fallback panel in the same round:'
   contains "$t" 're-plan with step 1'"'"'s flags plus `--fallback`, and dispatch that descriptor'"'"'s `review_skill`, `development-claude-plugin:review`'
-  contains "$t" 'Its descriptor carries `review_mode: "fallback"`, which puts that skill into its fallback mode, and no topic panels.'
+  contains "$t" 'Its descriptor carries `review_mode: "fallback"`, which puts that skill into its fallback mode, and the repo-type plan'"'"'s `topic_review_skills`.'
   contains "$t" 'If the fallback reviewed something — it did not itself report NOT APPLICABLE — record the engagement with `printf '"'"'%s\n'"'"' <round> > <work_dir>/.fallback-engaged` and go on to steps 3–5; the verdict is `ok`, and the marker records that the fallback is engaged.'
-  contains "$t" 'The fallback reviews the whole round alone: drop every topic panel'"'"'s findings from this round, and join only the fallback'"'"'s in step 4.'
-  contains "$t" 'Three rounds never engage it, and their NOT APPLICABLE stays the stop below: a round whose repo-type panel is `development-claude-plugin:review` itself, a carried round (the fallback'"'"'s dimensions cannot own the repo-type panel'"'"'s carried entries), and a delta round.'
+  contains "$t" 'Three rounds never engage the fallback: a round whose repo-type panel is `development-claude-plugin:review` itself, a carried round (the fallback'"'"'s dimensions cannot own the repo-type panel'"'"'s carried entries), and a delta round.'
+  # the replaced #2909 wording, which dropped the topic panels' findings, is gone (#3427)
+  lacks "$t" 'The fallback reviews the whole round alone'
+  lacks "$t" 'drop every topic panel'"'"'s findings'
+  lacks "$t" 'and no topic panels.'
 }
 
 @test "the panel brief keeps the fallback engaged for the rest of the run (#2909)" {
   local t; t="$(flat "$BRIEF")"
   contains "$t" 'On round 1, first `rm -f <work_dir>/.fallback-engaged`, which an earlier run may have left: round 1 never inherits an engagement.'
   contains "$t" 'While `<work_dir>/.fallback-engaged` exists, add `--fallback` on every round (#2909, below).'
-  contains "$t" 'Once engaged, the fallback stays for the rest of the run: every later round plans with `--fallback` and dispatches only the fallback, and a fallback is never followed by another fallback.'
+  contains "$t" 'Once engaged, the fallback stays for the rest of the run: every later round plans with `--fallback` and dispatches the fallback panel plus the plan'"'"'s topic panels. The fallback replaces only the language panel, and a fallback is never followed by another fallback.'
+  lacks "$t" 'dispatches only the fallback,'
   contains "$t" 'That is intended, not a gap: a later round stays on the fallback even for files a fix pass adds that the repo-type panel could review, and the Approver still reviews the whole PR.'
 }
 
 @test "the panel brief returns not-applicable only when the fallback is NOT APPLICABLE or unavailable (#2909)" {
   local t; t="$(flat "$BRIEF")"
-  contains "$t" 'Return `not_applicable` / `not-applicable` only when the fallback is NOT APPLICABLE or unavailable, or when the repo-type panel'"'"'s NOT APPLICABLE falls on a round that never engages the fallback.'
+  contains "$t" 'Return `not_applicable` / `not-applicable` only when no topic panel returned a findings array and the fallback is NOT APPLICABLE or unavailable, or the repo-type panel'"'"'s NOT APPLICABLE falls on a round that never engages the fallback: the language panel, the fallback panel and every topic panel reviewed nothing.'
   contains "$t" 'an unresolvable fallback `review_skill` is never `render-failed`.'
   contains "$t" 'It is unavailable when its `SKILL.md` is not in the plugin cache because `development-claude-plugin` is not installed;'
   contains "$t" 'On the round it engages, return to the conductor, beside the verdict, one line naming the repo-type panel and the fallback.'
   contains "$t" 'Return to the conductor only that the verdict was written, plus, on the round the fallback engages, the one line naming both panels (#2909).'
-  contains "$t" '| the repo-type panel reported NOT APPLICABLE, and the fallback panel is NOT APPLICABLE or unavailable or the round never engages it | `not_applicable` / `not-applicable` |'
+  contains "$t" '| the repo-type panel reported NOT APPLICABLE, the fallback panel is NOT APPLICABLE or unavailable or the round never engages it, and no topic panel returned a findings array | `not_applicable` / `not-applicable` |'
+  lacks "$t" '| the repo-type panel reported NOT APPLICABLE, and the fallback panel is NOT APPLICABLE or unavailable or the round never engages it |'
   lacks "$t" '| the language panel reported NOT APPLICABLE on a full round |'
 }
 
@@ -56,7 +61,7 @@ setup() {
   run grep -F '| `not-applicable` | `not_applicable` |' "$SUB"
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 1 ]
-  contains "$output" 'fires only when the fallback panel is NOT APPLICABLE or unavailable, or on a round that never engages it (#2909)'
+  contains "$output" 'fires only when the fallback panel is NOT APPLICABLE or unavailable, or on a round that never engages it (#2909), and no topic panel returned a findings array (#3427)'
   contains "$output" 'autonomous, stop with no commit and no PR; interactive, its three options, none taken without an explicit choice.'
 }
 
@@ -99,7 +104,9 @@ setup() {
   contains "$after" '- **step mode** — the panel brief re-plans with `review-dispatch.zsh plan --fallback`'
   contains "$after" '- **hook mode** — `resolve-story-loop.zsh` sees a `--review-cmd` that wrote no findings file'
   contains "$after" 'and records the same marker once that re-run wrote a findings file.'
-  contains "$after" 'Step 2'"'"'s arm, its autonomous stop and its three interactive options, applies only when the fallback is NOT APPLICABLE or unavailable (`development-claude-plugin` not installed), or on a round that never engages it (a carried round, or a repo whose own panel is the fallback). Engaging the fallback asks nothing;'
+  contains "$after" '`REVIEW_SKILL=development-claude-plugin:review` and the repo-type plan'"'"'s `REVIEW_TOPIC_SKILLS`, and records the same marker'
+  lacks "$after" "REVIEW_TOPIC_SKILLS='[]'"
+  contains "$after" 'Step 2'"'"'s arm, its autonomous stop and its three interactive options, applies only when the fallback is NOT APPLICABLE or unavailable (`development-claude-plugin` not installed), or on a round that never engages it (a carried round, or a repo whose own panel is the fallback), and no topic panel reviewed anything. Engaging the fallback asks nothing;'
 }
 
 @test "the exit-2 round-protocol-recover frozen span is byte-unchanged (#2909)" {
@@ -114,7 +121,10 @@ setup() {
 @test "ARCHITECTURE.md's review-panel contract states the fallback panel (#2909)" {
   local t; t="$(awk '/^## Review-panel invocation contract/{on=1} on && /^## Review-findings consolidator/{exit} on' "$REPO_ROOT/ARCHITECTURE.md" | tr '\n' ' ' | tr -s ' ')"
   contains "$t" '**The fallback review panel (#2909).**'
-  contains "$t" '`plan --fallback` plans it: the round'"'"'s normal descriptor with `review_skill` `"development-claude-plugin:review"`, `review_mode` `"fallback"`, `fallback_for` naming the repo-type `review_skill` it stands in for, and `topic_review_skills` `[]`'
+  contains "$t" '`plan --fallback` plans it: the round'"'"'s normal descriptor with `review_skill` `"development-claude-plugin:review"`, `review_mode` `"fallback"`, `fallback_for` naming the repo-type `review_skill` it stands in for, and `topic_review_skills` kept as the repo-type plan'"'"'s (#3427): the fallback replaces only the language panel, and a topic panel that reviewed keeps its findings;'
+  contains "$t" 'and the repo-type plan'"'"'s `REVIEW_TOPIC_SKILLS`, and the empty string before'
+  lacks "$t" 'and `topic_review_skills` `[]`'
+  lacks "$t" "REVIEW_TOPIC_SKILLS='[]'"
   contains "$t" 'Hook mode exports `$REVIEW_MODE` beside `$REVIEW_SCOPE_MODE`'
   contains "$t" 'records the engagement in `<work-dir>/.fallback-engaged` once the fallback has reviewed something, and plans every later round of the run with `--fallback`, `--resume` included; a fresh run'"'"'s round 1 never inherits the marker — hook mode'"'"'s loop and step mode'"'"'s panel brief clear it there.'
   contains "$t" 'recorded in the PR'"'"'s *Decisions taken* only by a run whose review loop ran, never by a `--no-review` run'
@@ -126,4 +136,40 @@ setup() {
   local t; t="$(flat "$REPO_ROOT/docs/explanation/review-loop.md")"
   contains "$t" 'goes to the **fallback panel** first (#2909): `/development-claude-plugin:review` in its fallback mode reviews the shell, bats and Markdown files in the same round'
   contains "$t" 'Only when the fallback cannot review the diff either, or `development-claude-plugin` is not installed, is it a decision for you'
+}
+
+@test "the panel brief keeps a topic panel's findings when the language panel is NOT APPLICABLE (#3427)" {
+  local t; t="$(flat "$BRIEF")"
+  contains "$t" 'Every topic panel that returned a findings array keeps it, and step 4 joins those arrays unchanged with the fallback panel'"'"'s (#3427).'
+  contains "$t" 'The topic panels have already run in this round, so dispatch only the fallback panel: never dispatch a topic panel a second time in the round the fallback engages.'
+  contains "$t" 'A topic panel that reported NOT APPLICABLE adds nothing and never decides the round.'
+  contains "$t" '`.fallback-engaged` is written only once the fallback reviewed something.'
+  contains "$t" 'When the fallback is NOT APPLICABLE or unavailable, or the round never engages it, and at least one topic panel returned a findings array, go on to steps 3–5 with the topic findings alone: the verdict is `ok`, and the round records no engagement (#3427).'
+}
+
+@test "topic-panels.md: a NOT APPLICABLE topic panel adds nothing, a reviewing one keeps its findings (#3427)" {
+  local t; t="$(flat "$REF/review-loop/topic-panels.md")"
+  contains "$t" 'A topic panel that reported NOT APPLICABLE adds nothing and never decides the round, so a story outside the topic'"'"'s subject is neither stopped nor re-run over it.'
+  contains "$t" 'A topic panel that returned a findings array keeps it when the language panel reports NOT APPLICABLE: the panel brief'"'"'s step 2 joins it unchanged with the fallback panel'"'"'s, or returns `ok` on the topic findings alone when the fallback reviews nothing (#3427).'
+  lacks "$t" 'fires on the **language** panel'"'"'s verdict alone'
+}
+
+@test "the note after the exit-2 frozen span keeps a reviewing topic panel's findings in both wirings (#3427)" {
+  local after
+  after="$(sed -n '/^<!-- \/moved: round-protocol-recover -->$/,$p' "$EXIT2" | tr '\n' ' ' | tr -s ' ')"
+  contains "$after" '**A topic panel that reviewed keeps its findings (#3427).** The fallback replaces only the language panel.'
+  contains "$after" 'In step mode, every topic panel that returned a findings array on such a round keeps it, joined unchanged with the fallback panel'"'"'s, and the round is `ok` on the topic findings alone when the fallback reviews nothing; a topic panel that reported NOT APPLICABLE adds nothing.'
+  contains "$after" 'In hook mode, the hook joins every panel'"'"'s array itself, so a round on which a topic panel wrote findings already has a findings file and engages nothing.'
+  contains "$after" 'Once the fallback is engaged, every later round runs the fallback panel plus the repo-type plan'"'"'s topic panels, in both wirings.'
+}
+
+@test "ARCHITECTURE.md's react_styleguide sentence keeps the dimension's findings on a NOT APPLICABLE round (#3427)" {
+  local t; t="$(tr '\n' ' ' < "$REPO_ROOT/ARCHITECTURE.md" | tr -s ' ')"
+  contains "$t" 'On a full round that the language panel reports NOT APPLICABLE, the loop keeps the dimension'"'"'s findings, joined with the fallback panel'"'"'s (#3427).'
+  lacks "$t" 'the loop joins none of its findings'
+}
+
+@test "the user-facing review-loop explanation says topic panels keep reviewing beside the fallback (#3427)" {
+  local t; t="$(flat "$REPO_ROOT/docs/explanation/review-loop.md")"
+  contains "$t" 'Topic panels keep reviewing beside the fallback panel, such as the React panel on a stylesheet, and their findings count.'
 }

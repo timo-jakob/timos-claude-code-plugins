@@ -155,15 +155,26 @@ fallback_review() {
   [ "${#lines[@]}" -eq 1 ]
 }
 
-@test "#2909 hook mode: the fallback re-run drops the repo-type panel's topic panels" {
+@test "#3427 hook mode: the fallback re-run and every later round keep the repo-type plan's topic panels" {
   rm -f "$R/app.py"; echo "x" > "$R/app.js"
+  # round 1's fallback raises a blocker on app.js, so a delta round and the
+  # closing sweep follow
+  local crit_js="${CRIT//app.py/app.js}"
   run env DETECT_STACK_BIN="$STUB" DETECT_LANGS_JSON='{"languages":["javascript"],"is_react":true}' \
     zsh "$S" --repo "$R" --base main --work-dir "$BATS_TEST_TMPDIR/wd" \
-    --review-cmd "$(fallback_review)" --fix-cmd 'true'
+    --review-cmd "$(fallback_review 'if [ "$REVIEW_ROUND" = 1 ]; then printf "%s" '"'"$crit_js"'"' > "$REVIEW_FINDINGS"; else printf "[]" > "$REVIEW_FINDINGS"; fi')" \
+    --fix-cmd 'echo "y" > "$REVIEW_REPO/app.js"'
   [ "$status" -eq 0 ]
+  [ "$(echo "$output" | grep '^{' | jq -r '.status')" = "CONVERGED" ]
+  # the status JSON keeps naming the repo-type plan
+  [ "$(echo "$output" | grep '^{' | jq -r '.review_skill')" = "development-javascript:review" ]
+  [ "$(echo "$output" | grep '^{' | jq -c '.topic_review_skills')" = '["development-react:review"]' ]
   run cat "$BATS_TEST_TMPDIR/hook.log"
+  [ "${#lines[@]}" -eq 4 ]
   [ "${lines[0]}" = '1||development-javascript:review|full|["development-react:review"]' ]
-  [ "${lines[1]}" = "1|fallback|development-claude-plugin:review|full|[]" ]
+  [ "${lines[1]}" = '1|fallback|development-claude-plugin:review|full|["development-react:review"]' ]
+  [ "${lines[2]}" = '2|fallback|development-claude-plugin:review|delta|["development-react:review"]' ]
+  [ "${lines[3]}" = '3|fallback|development-claude-plugin:review|full|["development-react:review"]' ]
 }
 
 @test "#2909 hook mode: an empty fallback round leaves no engagement marker behind" {

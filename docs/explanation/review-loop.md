@@ -300,7 +300,8 @@ repository type's panel cannot review — a `.bats`-only change on a Kubernetes
 repo, a docs-only change on a JavaScript repo — goes to the **fallback panel**
 first (#2909): `/development-claude-plugin:review` in its fallback mode reviews
 the shell, bats and Markdown files in the same round, and keeps reviewing the
-rest of the run. The run asks nothing, prints one line naming both panels, and
+rest of the run. Topic panels keep reviewing beside the fallback panel, such as
+the React panel on a stylesheet, and their findings count. The run asks nothing, prints one line naming both panels, and
 records the choice under the PR's *Decisions taken*. Only when the fallback
 cannot review the diff either, or `development-claude-plugin` is not installed,
 is it a decision for you: skip the review deliberately and ship, review the

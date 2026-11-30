@@ -197,15 +197,27 @@ same round, and it stays engaged for the rest of the run:
 - **hook mode** — `resolve-story-loop.zsh` sees a `--review-cmd` that wrote no
   findings file on such a round, re-plans with `--fallback`, re-runs the hook
   once with `REVIEW_MODE=fallback`,
-  `REVIEW_SKILL=development-claude-plugin:review` and `REVIEW_TOPIC_SKILLS='[]'`,
-  and records the same marker once that re-run wrote a findings file.
+  `REVIEW_SKILL=development-claude-plugin:review` and the repo-type plan's
+  `REVIEW_TOPIC_SKILLS`, and records the same marker once that re-run wrote a
+  findings file.
   A re-run that writes no findings file either is refused as `STALE_FINDINGS`
   as before, and the refusal says the fallback wrote no findings.
+
+**A topic panel that reviewed keeps its findings (#3427).** The fallback
+replaces only the language panel. In step mode, every topic panel that
+returned a findings array on such a round keeps it, joined unchanged with the
+fallback panel's, and the round is `ok` on the topic findings alone when the
+fallback reviews nothing; a topic panel that reported NOT APPLICABLE adds
+nothing. In hook mode, the hook joins every panel's array itself, so a round on
+which a topic panel wrote findings already has a findings file and engages
+nothing. Once the fallback is engaged, every later round runs the fallback
+panel plus the repo-type plan's topic panels, in both wirings.
 
 Step 2's arm, its autonomous stop and its three interactive options, applies
 only when the fallback is NOT APPLICABLE or unavailable
 (`development-claude-plugin` not installed), or on a round that never engages
-it (a carried round, or a repo whose own panel is the fallback). Engaging the
+it (a carried round, or a repo whose own panel is the fallback), and no topic
+panel reviewed anything. Engaging the
 fallback asks nothing; for the default and its record,
 see `reference/ask-branches.md` § RS-06a — the fallback review panel default (#2909)
 

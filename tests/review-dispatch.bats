@@ -3748,12 +3748,13 @@ tplan() {  # $1 = topic table ; $2 = detect json ; rest = extra flags
   [ "$(echo "$output" | jq -r .review_skill)" = "development-claude-plugin:review" ]
   [ "$(echo "$output" | jq -r .review_mode)" = "fallback" ]
   [ "$(echo "$output" | jq -r .fallback_for)" = "development-javascript:review" ]
-  # the react topic panel fires without --fallback; the fallback runs alone
-  [ "$(echo "$output" | jq -c .topic_review_skills)" = "[]" ]
+  # the fallback replaces only the language panel: the react topic panel keeps
+  # reviewing beside it (#3427)
+  [ "$(echo "$output" | jq -c .topic_review_skills)" = '["development-react:review"]' ]
   [ "$(echo "$output" | jq -c .changed_files)" = '["app.js"]' ]
 }
 
-@test "#2909 plan --fallback is the normal descriptor plus the fallback fields, nothing else changed" {
+@test "#2909 #3427 plan --fallback differs from the normal descriptor only in review_skill, review_mode and fallback_for" {
   echo "x" > "$R/app.js"
   local normal fb
   run --separate-stderr env -u REVIEW_TOPIC_TABLE DETECT_STACK_BIN="$STUB" \
@@ -3764,8 +3765,10 @@ tplan() {  # $1 = topic table ; $2 = detect json ; rest = extra flags
     DETECT_LANGS_JSON='{"languages":["javascript"],"is_react":true}' zsh "$S" plan --repo "$R" --base main --fallback
   [ "$status" -eq 0 ]
   fb="$output"
-  [ "$(jq -c 'del(.review_skill, .topic_review_skills)' <<<"$normal")" = \
-    "$(jq -c 'del(.review_skill, .topic_review_skills, .review_mode, .fallback_for)' <<<"$fb")" ]
+  # topic_review_skills is compared, not deleted: --fallback keeps it (#3427)
+  [ "$(jq -c .topic_review_skills <<<"$fb")" = '["development-react:review"]' ]
+  [ "$(jq -c 'del(.review_skill)' <<<"$normal")" = \
+    "$(jq -c 'del(.review_skill, .review_mode, .fallback_for)' <<<"$fb")" ]
 }
 
 @test "#2909 plan without --fallback is unchanged: no review_mode, no fallback_for" {
