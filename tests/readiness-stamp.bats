@@ -5,8 +5,9 @@
 #
 # The script resolves gate_version from its OWN plugin, so each test copies it
 # with the files it hashes and calls (story-readiness.md, size-check.zsh,
-# size-preflight.zsh, read-sub-issues.zsh) into a scratch plugin tree; changing
-# the copied agent file is how a test moves gate_version. gh is stubbed via the
+# size-preflight.zsh, read-sub-issues.zsh, and scripts/reference-docs/ for the
+# target-architecture lookup) into a scratch plugin tree; changing the copied
+# agent file is how a test moves gate_version. gh is stubbed via the
 # GH_BIN seam: a GraphQL call with `-F number=N` is read-sub-issues.zsh's tree
 # read and serves tree-N.json, one with `-F num=N` is a comment page and serves
 # page-N.json, and any other GraphQL call is the batched issue read and serves
@@ -26,6 +27,8 @@ setup() {
   for f in readiness-stamp.zsh size-preflight.zsh read-sub-issues.zsh; do
     cp "$REPO_ROOT/development/skills/resolve-issue/scripts/$f" "$PLUG/skills/resolve-issue/scripts/"
   done
+  mkdir -p "$PLUG/scripts"
+  cp -R "$REPO_ROOT/development/scripts/reference-docs" "$PLUG/scripts/"
   S="$PLUG/skills/resolve-issue/scripts/readiness-stamp.zsh"
 
   # The repo the script runs in: one local plugin, so size-check judges paths.
@@ -145,7 +148,7 @@ miss_reason() { echo "$output" | jq -r '.misses[0].reason // "HIT"'; }
 @test "key: equals sha256 of the documented key-sorted document" {
   mk_issue 7 "T" "B" '["enhancement","blocked"]' '[[3],[4,"other/repo"]]'
   key_of 7
-  [ "$KEY" = "$(jq -cnS --arg g "$(gate_now)" '{gate_version:$g,title:"T",body:"B",blocked_by:[3,"other/repo#4"],labels:["enhancement"]}' | shasum -a 256 | awk '{print $1}')" ]
+  [ "$KEY" = "$(jq -cnS --arg g "$(gate_now)" '{gate_version:$g,title:"T",body:"B",blocked_by:[3,"other/repo#4"],labels:["enhancement"],target_architecture:null}' | shasum -a 256 | awk '{print $1}')" ]
 }
 
 @test "key: a gate_version change (the agent file) changes the key" {
@@ -162,6 +165,153 @@ miss_reason() { echo "$output" | jq -r '.misses[0].reason // "HIT"'; }
   echo "# comment" >> "$PLUG/skills/refine-issue/scripts/size-check.zsh"
   run_s check --repo owner/repo --issue 7; g2="$(echo "$output" | jq -r .gate_version)"
   [ "$g2" != "$g1" ]
+}
+
+# ---- the target architecture (#3415) ---------------------------------------
+
+# ta_write <root> [clauses-json] — a target architecture under <root> holding
+# TA-1 (a statement), TA-3 (active, ref docs/api-styleguide.md) and TA-2
+# (retired, ref docs/old.md), plus the two cited pages.
+TA_CLAUSES='[{"id":"TA-1","status":"active","statement":"Services talk gRPC inside."},
+  {"id":"TA-2","status":"retired","ref":{"path":"docs/old.md"}},
+  {"id":"TA-3","status":"active","ref":{"path":"docs/api-styleguide.md"}}]'
+ta_write() {
+  mkdir -p "$1/docs/architecture"
+  printf '%s\n' '# Target architecture' '<!-- target-architecture:prose:start -->' 'Prose.' \
+    '<!-- target-architecture:prose:end -->' '' '<details>' '<summary>target-architecture/v1</summary>' '' \
+    '```json' "$(jq -c --argjson c "${2:-$TA_CLAUSES}" '{schema:"target-architecture/v1",clauses:$c,changes:[]}' <<<'null')" \
+    '```' '' '</details>' > "$1/docs/architecture/target-architecture.md"
+  printf 'Use REST outside.\n' > "$1/docs/api-styleguide.md"
+  printf 'An old page.\n' > "$1/docs/old.md"
+}
+
+# key_doc <target_architecture-json> — the key of issue 7 ("T", "B", no labels or edges)
+key_doc() {
+  jq -cnS --arg g "$(gate_now)" --argjson ta "$1" \
+    '{gate_version:$g,title:"T",body:"B",blocked_by:[],labels:[],target_architecture:$ta}' \
+    | shasum -a 256 | awk '{print $1}'
+}
+fsha() { shasum -a 256 < "$1" | awk '{print $1}'; }
+
+# stamp7 <key> — issue 7 ("T", "B") with one trusted stamp under <key>
+stamp7() {
+  mk_issue 7 "T" "B" '[]' '[]' \
+    "[$(comment 501 2026-10-30T00:00:00Z OWNER User timo "$(stamp_body "$1" "$(gate_now)" "$PASS_VERDICT")")]"
+}
+
+@test "target architecture: key equals the documented manifest digest, entry first then sorted active refs" {
+  ta_write "$WORK"
+  mk_issue 7 "T" "B" '[]' '[]'
+  key_of 7
+  manifest="$(fsha "$WORK/docs/architecture/target-architecture.md")  docs/architecture/target-architecture.md
+$(fsha "$WORK/docs/api-styleguide.md")  docs/api-styleguide.md"
+  fp="$(printf '%s\n' "$manifest" | shasum -a 256 | awk '{print $1}')"
+  [ "$KEY" = "$(key_doc "\"$fp\"")" ]
+}
+
+@test "target architecture: unchanged is a hit, one changed byte is key_changed" {
+  ta_write "$WORK"
+  mk_issue 7 "T" "B" '[]' '[]'; key_of 7; stamp7 "$KEY"
+  check7; [ "$(miss_reason)" = HIT ]
+  printf 'x' >> "$WORK/docs/architecture/target-architecture.md"
+  check7; [ "$(miss_reason)" = key_changed ]
+}
+
+@test "target architecture: an active clause's ref page moves the key, a retired clause's does not" {
+  ta_write "$WORK"
+  mk_issue 7 "T" "B" '[]' '[]'; key_of 7; stamp7 "$KEY"
+  printf 'changed\n' >> "$WORK/docs/old.md"
+  check7; [ "$(miss_reason)" = HIT ]
+  printf 'changed\n' >> "$WORK/docs/api-styleguide.md"
+  check7; [ "$(miss_reason)" = key_changed ]
+}
+
+@test "target architecture: none (lookup exit 3) keys as null; adding one misses every stamp" {
+  mk_issue 7 "T" "B" '[]' '[]'; key_of 7
+  [ "$KEY" = "$(key_doc null)" ]
+  stamp7 "$KEY"
+  check7; [ "$(miss_reason)" = HIT ]
+  ta_write "$WORK"
+  check7; [ "$(miss_reason)" = key_changed ]
+}
+
+@test "target architecture: a stamp under the old five-input key misses once as key_changed" {
+  old="$(jq -cnS --arg g "$(gate_now)" '{gate_version:$g,title:"T",body:"B",blocked_by:[],labels:[]}' | shasum -a 256 | awk '{print $1}')"
+  stamp7 "$old"
+  check7; [ "$(miss_reason)" = key_changed ]
+}
+
+@test "target architecture: own and linked copies of the same bytes key alike; a pin bump that leaves them alone moves nothing" {
+  ta_write "$WORK"
+  mk_issue 7 "T" "B" '[]' '[]'; key_of 7; own="$KEY"
+  g() { git -c user.name=t -c user.email=t@example.com -c protocol.file.allow=always -c commit.gpgsign=false "$@"; }
+  DOCS="$BATS_TEST_TMPDIR/docs-repo"
+  mkdir -p "$DOCS"; ta_write "$DOCS"
+  g -C "$DOCS" init -q; g -C "$DOCS" add -A; g -C "$DOCS" commit -qm docs
+  rm -rf "$WORK/docs"
+  g -C "$WORK" init -q
+  g -C "$WORK" submodule add -q "$DOCS" linked-docs
+  g -C "$WORK" commit -qm link
+  key_of 7
+  [ "$KEY" = "$own" ]
+  printf 'unrelated\n' > "$DOCS/README.md"; g -C "$DOCS" add -A; g -C "$DOCS" commit -qm more
+  g -C "$WORK/linked-docs" pull -q origin HEAD
+  g -C "$WORK" add linked-docs; g -C "$WORK" commit -qm bump
+  key_of 7
+  [ "$KEY" = "$own" ]
+}
+
+@test "target architecture: a failed lookup (uninitialised submodule) makes key, check and write exit 3, stdout empty, no gh call" {
+  mk_issue 7 "T" "B" '[]' '[]'
+  printf '[submodule "linked-docs"]\n\tpath = linked-docs\n\turl = ../docs\n' > "$WORK/.gitmodules"
+  mkdir -p "$WORK/linked-docs"
+  echo "$PASS_VERDICT" > "$FIX/v.json"
+  for args in "key --repo owner/repo --issue 7" "check --repo owner/repo --issue 7" \
+              "write --repo owner/repo --issue 7 --verdict-file $FIX/v.json"; do
+    run env GH_BIN="$STUB" FIX="$FIX" bash -c 'cd "$1" && zsh "$2" $3 2>"$4"' _ "$WORK" "$S" "$args" "$FIX/err"
+    [ "$status" -eq 3 ]
+    [ -z "$output" ]
+    contains "$(cat "$FIX/err")" "product-doc: submodule not initialised: linked-docs"
+    contains "$(cat "$FIX/err")" "the target-architecture lookup of docs/architecture/target-architecture.md failed (exit 4)"
+  done
+  [ ! -e "$FIX/calls.log" ]
+}
+
+@test "target architecture: write --expect-key is skipped_stale when it changed during the gate run" {
+  ta_write "$WORK"
+  mk_issue 7 "T" "B" '[]' '[]'; key_of 7; before="$KEY"
+  printf 'changed\n' >> "$WORK/docs/api-styleguide.md"
+  key_of 7; after="$KEY"
+  [ "$after" != "$before" ]
+  rm -f "$FIX/calls.log"
+  echo "$PASS_VERDICT" > "$FIX/v.json"
+  run_s write --repo owner/repo --issue 7 --verdict-file "$FIX/v.json" --expect-key "$before"
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -c '[.action, .key, .expected_key]')" = "[\"skipped_stale\",\"$after\",\"$before\"]" ]
+  [ "$(grep -cv '^batch$' "$FIX/calls.log")" -eq 0 ]
+}
+
+@test "target architecture: an unparseable block keys the entry file alone" {
+  ta_write "$WORK"
+  sed -i.bak 's/"clauses"/clauses/' "$WORK/docs/architecture/target-architecture.md"; rm -f "$WORK/docs/architecture/target-architecture.md.bak"
+  mk_issue 7 "T" "B" '[]' '[]'
+  key_of 7
+  fp="$(printf '%s  docs/architecture/target-architecture.md\n' "$(fsha "$WORK/docs/architecture/target-architecture.md")" | shasum -a 256 | awk '{print $1}')"
+  [ "$KEY" = "$(key_doc "\"$fp\"")" ]
+}
+
+@test "target architecture: a missing, absolute or .. ref path is never opened and gives an absent line, exit 0" {
+  ta_write "$WORK" '[{"id":"TA-1","status":"active","ref":{"path":"docs/missing.md"}},
+    {"id":"TA-2","status":"active","ref":{"path":"/etc/hosts"}},
+    {"id":"TA-3","status":"active","ref":{"path":"docs/../docs/api-styleguide.md"}}]'
+  mk_issue 7 "T" "B" '[]' '[]'
+  key_of 7
+  manifest="$(fsha "$WORK/docs/architecture/target-architecture.md")  docs/architecture/target-architecture.md
+absent  /etc/hosts
+absent  docs/../docs/api-styleguide.md
+absent  docs/missing.md"
+  fp="$(printf '%s\n' "$manifest" | shasum -a 256 | awk '{print $1}')"
+  [ "$KEY" = "$(key_doc "\"$fp\"")" ]
 }
 
 # ---- check: hits ------------------------------------------------------------
@@ -530,4 +680,38 @@ $b")]"
   stamped OWNER User timo '{"verdict": READY'
   check7
   [ "$(miss_reason)" = malformed ]
+}
+
+@test "prose: ARCHITECTURE.md records the target_architecture input, its fingerprint, null and exit 3 (#3415)" {
+  local a
+  a="$(awk '/^## Readiness stamp contract/ { on = 1; next } on && /^## / { on = 0 } on' "$REPO_ROOT/ARCHITECTURE.md" | sed -e 's/^ *//' | tr '\n' ' ')"
+  contains "$a" '`{gate_version, title, body, blocked_by, labels, target_architecture}`:'
+  contains "$a" 'The key document has a sixth input, `target_architecture`: `{gate_version, title, body, blocked_by, labels, target_architecture}`. A changed target architecture is a `key_changed` miss. The marker line, the reason table and its order are unchanged, and `write --expect-key` also catches a target architecture that changes while the gate runs.'
+  contains "$a" '`target_architecture` is a content fingerprint: one sha256 over the bytes of the file the lookup resolves for `docs/architecture/target-architecture.md` and the bytes of every file an active clause names in `ref.path`, in sorted path order. Neither the origin (own or linked) nor the pinned commit is part of it, so the same bytes give the same fingerprint wherever the file lives, and a pin bump that touches none of those files invalidates nothing.'
+  contains "$a" '`target_architecture` is always present and is `null` when the lookup exits 3, which means the repo has no target architecture. Every stamp written before the input existed misses once as `key_changed` and is gated fresh, in every repo. Adding a target architecture later turns `null` into a digest, so every stamp misses then too.'
+  contains "$a" 'When the target-architecture lookup fails in any way other than exit 3 (its exits 1, 2, 4, 5 or 6), `key`, `check` and `write` exit 3 with the lookup'"'"'s stderr repeated and nothing on stdout, and never read the failure as "no target architecture". A caller gates every target fresh on that exit and writes no stamp. The stamp script does not run `validate-target-architecture.zsh`: an invalid file has different bytes from any stamped one, so it misses, and the gate'"'"'s tooling stop is never stamped.'
+  contains "$a" 'its labels minus `needs-refinement` and `blocked`, the repo'"'"'s target architecture (`target_architecture`), and `gate_version`.'
+  contains "$a" 'taken over a manifest with one line per file, `<sha256 of its bytes>  <path>`:'
+  contains "$a" 'A path that is absolute or has a `..` segment is never opened; it, and a missing or unreadable file, give the line `absent  <path>`. When the entry file'"'"'s JSON block does not parse, the manifest holds the entry file alone. A retired clause'"'"'s `ref` is not read.'
+}
+
+@test "prose: the script header names target_architecture, its null case and its exit 3 (#3415)" {
+  local hdr="$REPO_ROOT/development/skills/resolve-issue/scripts/readiness-stamp.zsh"
+  grep -qF '#         {gate_version, title, body, blocked_by, labels, target_architecture}' "$hdr"
+  grep -qF '#       directory. Its exit 3 (no such file) makes target_architecture null.' "$hdr"
+  grep -qF '#       key, check and write exit 3 with the lookup'"'"'s stderr repeated and' "$hdr"
+  grep -qF '#       nothing on stdout, never read as "no target architecture".' "$hdr"
+  grep -qF '#         <sha256 of the file'"'"'s bytes>  <path>' "$hdr"
+  grep -qF '#      exited other than 0 or 3. Nothing on stdout.' "$hdr"
+}
+
+@test "prose: readiness-cache.md readies submodules before readiness-stamp.zsh check at step 0b and E1b (#3415)" {
+  local cache="$REPO_ROOT/development/skills/resolve-issue/reference/readiness-cache.md" sec i c
+  for sec in '## Step 0b' '## E1b'; do
+    i="$(awk -v h="$sec" 'index($0, h) == 1 { on = 1; next } on && /^## / { on = 0 } on && index($0, "init-submodules.zsh\" --repo-dir .") { print NR; exit }' "$cache")"
+    c="$(awk -v h="$sec" 'index($0, h) == 1 { on = 1; next } on && /^## / { on = 0 } on && index($0, "readiness-stamp.zsh\" check") { print NR; exit }' "$cache")"
+    [ -n "$i" ] && [ -n "$c" ] && [ "$i" -lt "$c" ] || { echo "$sec: init=$i check=$c" >&2; return 1; }
+  done
+  grep -qF 'Run `key`, `check` and `write` from the repository root: `check` re-runs the' "$cache"
+  grep -qF 'A target architecture that' "$cache"
 }

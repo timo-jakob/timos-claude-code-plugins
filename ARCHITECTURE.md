@@ -8740,7 +8740,7 @@ lacks `verdict`, `size.verdict`, `size.triggers` or `size.inventory`.
 ### The key and `gate_version`
 
 `key` is sha256 over the compact, key-sorted JSON document
-`{gate_version, title, body, blocked_by, labels}`:
+`{gate_version, title, body, blocked_by, labels, target_architecture}`:
 
 - **`title` and `body`** are normalized: CRLF becomes LF, trailing whitespace is
   stripped from each line, and trailing blank lines are dropped. A cosmetic
@@ -8752,6 +8752,35 @@ lacks `verdict`, `size.verdict`, `size.triggers` or `size.inventory`.
   so an edge change elsewhere invalidates nothing here.
 - **`labels`** are the sorted label names minus `needs-refinement` and `blocked`.
   Those two are the gate's and the precheck's own outputs, never its inputs.
+- **`target_architecture`** is the repo's target architecture, which the gate
+  decides from first (#3354), as a fingerprint (#3415). The key document has a
+  sixth input, `target_architecture`:
+  `{gate_version, title, body, blocked_by, labels, target_architecture}`.
+  A changed target architecture is a `key_changed` miss. The marker line, the
+  reason table and its order are unchanged, and `write --expect-key` also catches
+  a target architecture that changes while the gate runs.
+
+  `target_architecture` is a content fingerprint: one sha256 over the bytes of the
+  file the lookup resolves for `docs/architecture/target-architecture.md` and the
+  bytes of every file an active clause names in `ref.path`, in sorted path order.
+  Neither the origin (own or linked) nor the pinned commit is part of it, so the
+  same bytes give the same fingerprint wherever the file lives, and a pin bump
+  that touches none of those files invalidates nothing. The lookup is
+  `development/scripts/reference-docs/resolve-reference-doc.zsh`, run in the
+  current directory, so every mode runs from the repository root. The sha256 is
+  taken over a manifest with one line per file, `<sha256 of its bytes>  <path>`:
+  the entry file first under its fixed name, then each distinct active `ref.path`
+  byte-sorted, resolved against the work tree that holds the entry file. A path
+  that is absolute or has a `..` segment is never opened; it, and a missing or
+  unreadable file, give the line `absent  <path>`. When the entry file's JSON
+  block does not parse, the manifest holds the entry file alone. A retired
+  clause's `ref` is not read.
+
+  `target_architecture` is always present and is `null` when the lookup exits 3,
+  which means the repo has no target architecture. Every stamp written before the
+  input existed misses once as `key_changed` and is gated fresh, in every repo.
+  Adding a target architecture later turns `null` into a digest, so every stamp
+  misses then too.
 
 `updatedAt` is not an input, because any comment or label bumps it. Neither is the
 personas registry: its findings are advisories that never move the verdict
@@ -8830,7 +8859,8 @@ No stamp is written, so the next `check` misses and gates fresh. Without
 - **A hit is only as fresh as its key.** A hit returns exactly the verdict a
   gate produced for the same key and the same `gate_version`. Anything else is a
   miss. The key covers only its declared input set: the title, the body, the
-  issue's own `blockedBy`, its labels minus `needs-refinement` and `blocked`, and
+  issue's own `blockedBy`, its labels minus `needs-refinement` and `blocked`, the
+  repo's target architecture (`target_architecture`), and
   `gate_version`. The gate also reads two inputs that are deliberately **not** key
   inputs: the repo code a story references, and the state of its linked issues,
   such as whether a linked test-case issue is still open and labelled
@@ -8841,9 +8871,18 @@ No stamp is written, so the next `check` misses and gates fresh. Without
   returning as a hit.
 - **A stamp problem is never an error.** Exit codes are 0 ok, 2 usage (an
   unreadable or invalid `--verdict-file` included), and 3 runtime: a gh, GraphQL
-  or jq failure, a missing issue, or an unreadable sub-issue tree. An
+  or jq failure, a missing issue, an unreadable sub-issue tree, or a failed
+  target-architecture lookup (below). An
   unreadable, malformed, untrusted or foreign-version stamp, and a failed size
   re-check, are misses with exit 0. A caller seeing exit 3 gates every target.
+- **A failed target-architecture lookup is exit 3, never "none".** When the
+  target-architecture lookup fails in any way other than exit 3 (its exits 1,
+  2, 4, 5 or 6), `key`, `check` and `write` exit 3 with the lookup's stderr
+  repeated and nothing on stdout, and never read the failure as "no target
+  architecture". A caller gates every target fresh on that exit and writes no
+  stamp. The stamp script does not run `validate-target-architecture.zsh`: an
+  invalid file has different bytes from any stamped one, so it misses, and the
+  gate's tooling stop is never stamped.
 - **Forcing a fresh gate needs no flag.** Deleting the stamp comment is the
   documented way.
 

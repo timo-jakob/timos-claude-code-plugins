@@ -11,20 +11,44 @@
 # gate for misses only. The contract is ARCHITECTURE.md's "Readiness stamp
 # contract (`readiness-stamp/v1`)"; this header states only the mechanics.
 #
-# Usage (run from the repository root: `check` re-runs size-check.zsh, which
-# reads the plugin roster from `.claude-plugin/marketplace.json` there):
+# Usage (run every mode from the repository root: `check` re-runs
+# size-check.zsh, which reads the plugin roster from
+# `.claude-plugin/marketplace.json` there, and `key`, `check` and `write` all
+# hand the current directory to the target-architecture lookup as the repo):
 #   readiness-stamp.zsh key   --repo OWNER/NAME --issue N
 #   readiness-stamp.zsh check --repo OWNER/NAME (--epic N | --issue N)
 #   readiness-stamp.zsh write --repo OWNER/NAME --issue N --verdict-file F
 #                             [--expect-key K]
 #
 # key   prints the key: sha256 over the compact, key-sorted JSON document
-#         {gate_version, title, body, blocked_by, labels}
+#         {gate_version, title, body, blocked_by, labels, target_architecture}
 #       where title and body are normalized (CRLF -> LF, trailing whitespace
 #       stripped per line, trailing blank lines dropped), blocked_by is the
 #       sorted list of the issue's own native blockedBy edges (a bare number for
 #       a same-repo blocker, "owner/name#N" for a foreign one), and labels is the
 #       sorted label names minus `needs-refinement` and `blocked`.
+#
+# target_architecture is a content fingerprint of the repo's target
+#       architecture (#3415), computed once per invocation before any issue is
+#       read. The scripts/reference-docs/resolve-reference-doc.zsh lookup of
+#       docs/architecture/target-architecture.md is run in the current
+#       directory. Its exit 3 (no such file) makes target_architecture null.
+#       Otherwise it is the sha256 of a manifest with one line per file,
+#         <sha256 of the file's bytes>  <path>
+#       the entry file first under its fixed name
+#       docs/architecture/target-architecture.md, then each distinct `ref.path`
+#       of an active clause in the entry file's JSON block, byte-sorted. A
+#       retired clause's ref is not read. A ref path is resolved against the
+#       work tree that holds the entry file; one that is absolute or has a `..`
+#       segment is never opened, and it and a missing or unreadable file give
+#       the line `absent  <path>`. When the JSON block cannot be parsed, the
+#       manifest holds the entry file alone. The origin (own or linked) and the
+#       pinned commit are not part of it, so the same bytes give the same
+#       fingerprint wherever the file lives. None of these is a nonzero exit:
+#       the file is not validated here, since an invalid file's bytes differ
+#       from any stamped one. Any other lookup exit (1, 2, 4, 5 or 6) makes
+#       key, check and write exit 3 with the lookup's stderr repeated and
+#       nothing on stdout, never read as "no target architecture".
 #
 # check reads every target with one batched GraphQL query (100 targets per
 #       query; an issue's comments are paged past 100) and prints
@@ -58,7 +82,8 @@
 #       --expect-key K is the opt-in race guard: K is the key the caller read
 #       (from `key`) before it ran the gate. When the key computed at write time
 #       differs from K, the issue changed while the gate ran, so write creates,
-#       edits and deletes nothing, exits 0 and prints
+#       edits and deletes nothing, exits 0 and prints (a target architecture
+#       that changed while the gate ran moves the key the same way)
 #         {"issue": N, "key": K', "expected_key": K, "gate_version": G,
 #          "action": "skipped_stale"}
 #       and the next check misses and gates fresh. Without --expect-key, write
@@ -76,8 +101,9 @@
 #   0  ok — a stamp problem, a failed size re-check included, is a miss, never
 #      an exit: the caller fails toward gating
 #   2  usage error, or an unreadable / invalid --verdict-file
-#   3  runtime error: gh, GraphQL or jq failed, an issue does not exist, or the
-#      sub-issue tree could not be read. Nothing on stdout.
+#   3  runtime error: gh, GraphQL or jq failed, an issue does not exist, the
+#      sub-issue tree could not be read, or the target-architecture lookup
+#      exited other than 0 or 3. Nothing on stdout.
 
 emulate -L zsh
 setopt nounset pipefail
@@ -88,6 +114,8 @@ local -r plugin_root="${self_dir:h:h:h}"
 local -r agent_file="$plugin_root/agents/story-readiness.md"
 local -r size_check="$plugin_root/skills/refine-issue/scripts/size-check.zsh"
 local -r tree_reader="$self_dir/read-sub-issues.zsh"
+local -r ta_lookup="$plugin_root/scripts/reference-docs/resolve-reference-doc.zsh"
+local -r ta_rel="docs/architecture/target-architecture.md"
 local -r marker_re='^<!-- readiness-stamp/v1 key=([0-9a-f]{64}) gate=([0-9a-f]{64}) at=([^ ]+) -->$'
 
 _usage() { print -u2 -r -- "readiness-stamp.zsh: $*"; exit 2; }
@@ -161,6 +189,76 @@ command -v jq >/dev/null 2>&1 || _fail "jq not found on PATH"
 local -r gate_version="$(cat -- "$agent_file" "$size_check" | _sha256)"
 [[ "$gate_version" =~ '^[0-9a-f]{64}$' ]] || _fail "could not hash the gate files"
 
+# ---- the target-architecture fingerprint (#3415) ----------------------------
+
+# The JSON block of the entry file $1: the first ```json fence after the prose
+# end sentinel, up to its closing fence. Prints nothing when there is none.
+_ta_block() {
+  local -a lines
+  lines=( "${(@f)$(tr -d '\r' < "$1")}" )
+  local -i i n=${#lines} after=0 open=0
+  local line
+  for (( i = 1; i <= n; i++ )); do
+    line="${${lines[i]##[[:space:]]#}%%[[:space:]]#}"
+    if (( after == 0 )); then
+      [[ "$line" == '<!-- target-architecture:prose:end -->' ]] && after=1
+    elif (( open == 0 )); then
+      [[ "$line" == '```json' ]] && open=i
+    elif [[ "$line" == '```' ]]; then
+      print -rl -- "${(@)lines[open+1,i-1]}"
+      return 0
+    fi
+  done
+}
+
+# Prints the fingerprint, or `null` when the repo has no target architecture.
+_ta_fingerprint() {
+  [[ -r "$ta_lookup" ]] || _fail "the target-architecture lookup is missing: $ta_lookup"
+  local LC_ALL=C
+  local hit err_file
+  err_file="$(mktemp "${TMPDIR:-/tmp}/readiness-stamp-ta.XXXXXX")" || _fail "mktemp failed"
+  local -i rc=0
+  hit="$(zsh "$ta_lookup" "$ta_rel" 2>"$err_file")" || rc=$?
+  if (( rc == 3 )); then rm -f -- "$err_file"; print -r -- null; return 0; fi
+  if (( rc != 0 )); then
+    [[ -s "$err_file" ]] && cat -- "$err_file" >&2
+    rm -f -- "$err_file"
+    _fail "the target-architecture lookup of $ta_rel failed (exit $rc)"
+  fi
+  rm -f -- "$err_file"
+  local entry
+  entry="$(jq -er '.path | select(type == "string" and . != "")' <<<"$hit" 2>/dev/null)" \
+    || _fail "the target-architecture lookup gave no path: $hit"
+  [[ -f "$entry" && -r "$entry" ]] || _fail "cannot read the target architecture: $entry"
+  local root
+  root="$(git -C "${entry:h}" rev-parse --show-toplevel 2>/dev/null)" || root=""
+  [[ -n "$root" ]] || root="$PWD"
+  local -a manifest refs
+  manifest=( "$(_sha256 < "$entry")  $ta_rel" )
+  local block
+  block="$(_ta_block "$entry")"
+  if [[ -n "$block" ]] && print -r -- "$block" | jq -e 'type == "object"' >/dev/null 2>&1; then
+    refs=( ${(0)"$(print -r -- "$block" | jq -j '
+      (.clauses // []) | if type == "array" then .[] else empty end
+      | select(type == "object" and .status == "active" and (.ref | type == "object"))
+      | .ref.path | select(type == "string" and . != "") | gsub("\u0000"; ""), "\u0000"')"} )
+    local p
+    for p in ${(ou)refs}; do
+      if [[ "$p" == /* || "/$p/" == */../* ]] || [[ ! -f "$root/$p" || ! -r "$root/$p" ]]; then
+        manifest+=( "absent  $p" )
+      else
+        manifest+=( "$(_sha256 < "$root/$p")  $p" )
+      fi
+    done
+  fi
+  print -rl -- "${manifest[@]}" | _sha256
+}
+
+local ta_fp
+ta_fp="$(_ta_fingerprint)" || exit 3
+[[ "$ta_fp" == null || "$ta_fp" =~ '^[0-9a-f]{64}$' ]] || _fail "could not fingerprint the target architecture"
+local -r target_architecture="$ta_fp"
+
 # ---- reading issues ---------------------------------------------------------
 
 # The fields every mode reads, per issue. Labels and blockedBy take the first
@@ -223,7 +321,7 @@ _page_comments() {   # $1 = number, $2 = node JSON
 
 # The key of one issue node (stdin).
 _key_of() {
-  jq -cS --arg g "$gate_version" --arg repo "$repo" '
+  jq -cS --arg g "$gate_version" --arg repo "$repo" --arg ta "$target_architecture" '
     def norm: gsub("\r\n"; "\n") | split("\n") | map(sub("\\s+$"; ""))
               | until(length == 0 or .[-1] != ""; .[:-1]) | join("\n");
     { gate_version: $g,
@@ -233,7 +331,8 @@ _key_of() {
                     | if (.repository.nameWithOwner | ascii_downcase) == ($repo | ascii_downcase)
                       then .number
                       else "\(.repository.nameWithOwner)#\(.number)" end] | sort),
-      labels: ([.labels.nodes[].name | select(. != "needs-refinement" and . != "blocked")] | sort) }' \
+      labels: ([.labels.nodes[].name | select(. != "needs-refinement" and . != "blocked")] | sort),
+      target_architecture: (if $ta == "null" then null else $ta end) }' \
     | _sha256
 }
 
