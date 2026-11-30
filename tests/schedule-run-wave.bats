@@ -23,6 +23,7 @@ setup() {
 #!/bin/sh
 printf 'start %s %s|%s|%s|%s\n' "\$(basename "\$PWD")" "\$1" "\$2" \
   "\$MAINTENANCE_CUTOFF_EPOCH" "\$MAINTENANCE_RUN_DIR" >> "$CALLS"
+kill -0 "\$(jq -r .pid "$STATE/wave.lock")" 2>/dev/null && cp "$STATE/wave.lock" "$BATS_TEST_TMPDIR/lock-seen"
 sleep 0.2
 [ -n "\${NO_RECORD:-}" ] || zsh "$ROOT/development/skills/maintenance/scripts/write-run-record.zsh" \
   --repo "acme/\$(basename "\$PWD")" --outcome completed >/dev/null
@@ -80,21 +81,22 @@ outcome() {
     "-p|/development:maintenance --scheduled|$(epoch '2026-11-30 07:00')|$STATE/runs/2026-11-30" ]
   [ "$(outcome alpha)" = "completed: null" ]
   [ "$(outcome beta)" = "completed: null" ]
+  [ "$(jq -r .started_at "$BATS_TEST_TMPDIR/lock-seen")" = "$(epoch '2026-11-30 02:00')" ]
   [ ! -e "$STATE/wave.lock" ]
 }
 
 @test "dirty, not updatable, failed mint: each could-not-start with its reason, and the wave continues" {
-  repo alpha 'schedule: true'
-  repo beta 'schedule: true'
-  repo gamma 'schedule: true'
-  repo delta 'schedule: true'
+  local r o="$BATS_TEST_TMPDIR/origin/beta.git"
+  for r in alpha beta gamma delta; do repo "$r" 'schedule: true'; done
   printf 'work in progress\n' > "$BATS_TEST_TMPDIR/alpha/notes.txt"
-  rm -rf "$BATS_TEST_TMPDIR/origin/beta.git"
+  export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@x GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@x
+  git -C "$o" update-ref refs/heads/main "$(git -C "$o" commit-tree -p main -m up 'main^{tree}')"
+  git -C "$BATS_TEST_TMPDIR/beta" commit -q --allow-empty -m local  # beta and its origin diverge
   printf 'gamma' > "$BATS_TEST_TMPDIR/mint-fails"
   wave "$(epoch '2026-11-30 02:00')"
   [ "$status" -eq 0 ]
   [ "$(outcome alpha)" = "could-not-start: the checkout has uncommitted changes" ]
-  [ "$(outcome beta)" = "could-not-start: the default branch main could not be updated" ]
+  [ "$(outcome beta)" = "could-not-start: the checkout is not on main or cannot fast-forward it" ]
   [ "$(outcome gamma)" = "could-not-start: the token mint failed: Keychain is locked" ]
   [ "$(cut -d' ' -f1,2 "$CALLS" | paste -sd, -)" = "start delta,end delta" ]
 }
@@ -165,7 +167,7 @@ outcome() {
 @test "a lock held by a live wave: every due repo is skipped-running and nothing starts" {
   repo alpha 'schedule: true'
   repo beta $'schedule:\n  days: [tue]'
-  printf '{"pid":%s,"started_at":1}' "$$" > "$STATE/wave.lock"
+  printf '{"pid":%s,"started_at":%s}' "$$" "$(epoch '2026-11-30 01:00')" > "$STATE/wave.lock"
   wave "$(epoch '2026-11-30 02:00')"
   [ "$status" -eq 0 ]
   [ "$(outcome alpha)" = "skipped-running: the wave of pid $$ is still running" ]

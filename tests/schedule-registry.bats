@@ -17,7 +17,8 @@ setup() {
   REG="$HOME/.claude/maintenance-schedule/registry.json"
   PLIST="$HOME/Library/LaunchAgents/com.claude-plugins.development.maintenance.plist"
   LAUNCHCTL_LOG="$BATS_TEST_TMPDIR/launchctl.log"
-  printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\n' "$LAUNCHCTL_LOG" > "$BATS_TEST_TMPDIR/bin/launchctl"
+  printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\n[ "$1" != bootstrap ] || [ ! -e "%s-fails" ]\n' \
+    "$LAUNCHCTL_LOG" "$LAUNCHCTL_LOG" > "$BATS_TEST_TMPDIR/bin/launchctl"
   chmod +x "$BATS_TEST_TMPDIR/bin/launchctl"
   export PATH="$BATS_TEST_TMPDIR/bin:$PATH"
 }
@@ -56,13 +57,13 @@ agent() { run --separate-stderr zsh "$SCRIPTS/launchd-agent.zsh" "$@"; }
   registry add "$BATS_TEST_TMPDIR/a"
   registry add "$BATS_TEST_TMPDIR/b"
   registry add "$BATS_TEST_TMPDIR/a"
-  [ "$status" -eq 0 ]
+  [ "$status$output" = "0$(jq -c . "$REG")" ]
   [ "$(jq -c 'map(.repo)' "$REG")" = '["acme/alpha","acme/beta"]' ]
   registry remove "$BATS_TEST_TMPDIR/a"
-  [ "$status" -eq 0 ]
+  [ "$status$output" = "0$(jq -c . "$REG")" ]
   [ "$(jq -c 'map(.repo)' "$REG")" = '["acme/beta"]' ]
   registry remove "$BATS_TEST_TMPDIR/a"
-  [ "$status" -eq 0 ]
+  [ "$status$output" = "0$(jq -c . "$REG")" ]
   [ "$(jq -c 'map(.repo)' "$REG")" = '["acme/beta"]' ]
 }
 
@@ -116,17 +117,21 @@ agent() { run --separate-stderr zsh "$SCRIPTS/launchd-agent.zsh" "$@"; }
   lacks "$p" "<key>Weekday</key><integer>0</integer>"
   contains "$p" "/schedule-maintenance/scripts/run-wave.zsh</string>"
   contains "$p" "<key>CLAUDE_MAINTENANCE_WINDOWS</key><string>mon-fri=02:00-07:00,sat=03:30-12:00,sun=off<"
+  contains "$p" "<key>PATH</key><string>$PATH</string>"
   [ "$(sed -n 2p "$LAUNCHCTL_LOG")" = "bootstrap gui/$(id -u) $PLIST" ]
 }
 
-@test "install installs nothing with every day off (exit 3) or invalid windows (exit 1, naming the day)" {
-  CLAUDE_MAINTENANCE_WINDOWS='mon-sun=off' agent install
-  [ "$status" -eq 3 ]
+@test "install installs nothing on invalid windows (exit 1, naming the day), every day off (exit 3) or a failed load" {
   CLAUDE_MAINTENANCE_WINDOWS='tue=05:00-05:00' agent install
   [ "$status" -eq 1 ]
   [ "$stderr" = "windows: tue: the cutoff equals the start" ]
-  [ ! -e "$PLIST" ]
   [ ! -e "$LAUNCHCTL_LOG" ]
+  CLAUDE_MAINTENANCE_WINDOWS='mon-sun=off' agent install
+  [ "$status" -eq 3 ]
+  touch "$LAUNCHCTL_LOG-fails"
+  agent install
+  [ "$status" -eq 1 ]
+  [ ! -e "$PLIST" ]
 }
 
 @test "status: no agent exits 3; agreeing exits 0; a changed variable exits 4 and shows both" {
@@ -141,6 +146,8 @@ agent() { run --separate-stderr zsh "$SCRIPTS/launchd-agent.zsh" "$@"; }
   [ "$status" -eq 4 ]
   [ "$(printf '%s' "$output" | jq -r '"\(.agree) \(.installed_windows[5].start) \(.current_windows[5].start)"')" = \
     "false 03:00 02:00" ]
+  CLAUDE_MAINTENANCE_WINDOWS='tue=05:00-05:00' agent status
+  [ "$status$stderr" = "1windows: tue: the cutoff equals the start" ]
   # only the source differs: an override equal to the installed default agrees
   agent install
   CLAUDE_MAINTENANCE_WINDOWS='mon=02:00-07:00' agent status
@@ -158,12 +165,7 @@ agent() { run --separate-stderr zsh "$SCRIPTS/launchd-agent.zsh" "$@"; }
 }
 
 @test "a usage error exits 2 for both scripts" {
-  registry frobnicate
-  [ "$status" -eq 2 ]
-  registry add
-  [ "$status" -eq 2 ]
-  agent
-  [ "$status" -eq 2 ]
-  agent restart
-  [ "$status" -eq 2 ]
+  local a
+  for a in frobnicate add 'list extra' remove 'remove a b'; do registry $a; [ "$status" -eq 2 ]; done
+  for a in '' restart; do agent $a; [ "$status" -eq 2 ]; done
 }
