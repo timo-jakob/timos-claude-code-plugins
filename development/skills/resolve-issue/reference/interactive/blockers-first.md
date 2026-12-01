@@ -104,6 +104,9 @@ named issue, whatever the target.
        blocker, so the blocker is cleared when that run ends: never dispatch
        its step a second time.
      - `stopped` → stop the run (step 6).
+     - `round-requested` → not an ending: take the issue step's own
+       `round-requested` arm (#3493), and read the re-dispatched step's verdict
+       here.
 4. **Merge each blocker before the next one branches.** A blocker PR advances
    by itself only where it merges without a human. In an Approver repo, armed
    auto-merge merges it on green. In a claude-plugin repo whose
@@ -127,7 +130,9 @@ named issue, whatever the target.
    issue's `done`, `needs-refinement` and `stopped` take the issue step's own
    arms, never step 4 or step 6: `done` takes the chain queue's step 3
    (`reference/checkpoint.md`), `needs-refinement` dispatches #2940's chained
-   refinement step on it, and `stopped` keeps that step's own ending. A
+   refinement step on it, and `stopped` keeps that step's own ending. Its
+   `round-requested` is not an ending either: it takes the issue step's own
+   arm, and the re-dispatched step's verdict comes back here. A
    rejection here, or a `blocked` verdict from that step, stops the run (step
    6). Never clear the chain a second time, because that loop has no bound.
 6. **Every stop posts one comment and applies the label.** When this

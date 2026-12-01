@@ -13,9 +13,14 @@ The workflow is launched as it is checked in, never written or changed at run
 time.
 
 1. **The step prepares the round and ends.** At each §3.5 round boundary, round
-   1's included, the step runs the round protocol's steps 1 and 2 itself: it
-   mints `T` and starts the detached gate, the gate's directory under the
-   work-dir. It writes the round's panel handoff, then the workflow's launch
+   1's included, the step runs the round protocol's boundary itself, as that
+   protocol states it for that kind of round. On most rounds that is its steps
+   1 and 2: it mints `T` and starts the detached gate, the gate's directory
+   under the work-dir. On a boundary with no fix pass since the last one it
+   mints nothing and starts no gate, and the launch input carries `gate: null`
+   and the attestation it holds as `held_gate_attest`. On a `<full gate>` suite
+   that writes into the tree it starts the gate first and mints `T` once the
+   gate settles. It writes the round's panel handoff, then the workflow's launch
    input, the `args` object `review-round.js` documents, to
    `<work_dir>/round-<R>-launch.json` in the run's durable work-dir. Before it
    writes the launch input, it deletes any `<work_dir>/round-<R>-result.json`
@@ -34,14 +39,24 @@ time.
    `<skill-base-dir>/workflows/review-round.js` with the Workflow tool, its
    `args` the launch input's object unchanged, and writes the workflow's
    returned document to `<work_dir>/round-<R>-result.json` before it does
-   anything else.
+   anything else. When the launch input cannot be read as one JSON object, or
+   the launch throws or returns no JSON object with `round` and `clean`, the
+   root writes `{round: R, clean: false, stopped_at: "launch", failed_steps:
+   ["launch"], open_decisions: [], error: <message>}` to that file in its
+   place and goes on as below. The root stops nothing itself: the fresh step
+   reads that result and stops the run.
 3. **The root asks each open decision.** It sorts every entry of the result's
    `open_decisions` by ARCHITECTURE.md's *Decision rights* contract (#2898) and
    asks only the kinds that contract puts to a human, with AskUserQuestion, the
-   entry's `options` as the choices and its `recommendation` marked. An
+   entry's `options` as the choices and its `recommendation` marked. The root
+   classifies each entry's question itself as `intent`, `gap` or
+   `implementation`, by that contract's tie-break: an entry's own `kind` field
+   names the round step that raised it, never that classification. An
    unattended root, by the root mode it resolved with
    `scripts/resolve-session.zsh`, asks nothing. Every entry not asked takes its
-   `recommendation` as its answer. Each answer goes into the next handoff's
+   `recommendation` as its answer. The root prints the one-line notice for each
+   `implementation` entry, and the re-dispatched step, classifying the same
+   way, records it under *Decisions taken*. Each answer goes into the next handoff's
    `answers` as `{issue, question, answer}`, with `question` the entry's
    `question` verbatim.
 4. **The root re-dispatches a fresh step.** It dispatches a fresh
@@ -59,8 +74,24 @@ step from the loop status alone, as the round protocol's terminal arms say, and
 never re-launches the round itself: every round it needs, the next one
 included, is a new `round-requested` verdict. A fix pass the result's
 `outcomes.fix` records is never run again: on `AWAITING_FIX` the step then goes
-straight to the next round boundary. `development/agents/resolve-step.md`
-states the step's side.
+straight to the next round boundary. A result whose `stopped_at` is `launch`
+means the round never ran: the step stops the gate the work-dir records with
+its handle and writes verdict `stopped`, cause `tooling`, with a reason naming
+the round, and never asks for that round again. A recovery that resumes or
+restarts round R, such as a re-run panel, a restarted boundary, or a
+findings-file or loop re-invoke, is a new `round-requested` for that same R,
+its launch input re-written as the recovery says. Only a recovery that reports
+and stops, or fixes a red gate or suite in-session, runs in the step's own
+dispatch. `development/agents/resolve-step.md` states the step's side.
+
+**An answer that differs from its recommendation is kept until a fix pass
+takes it.** The resumed step adds each such answer to
+`<work_dir>/pending-answers.json` and passes every pending answer to the next
+round's fix pass as the launch input's `fix.guidance`. A result whose
+`outcomes.fix` records a fix pass clears the file. When the run ends with any
+verdict but `round-requested` and answers are still pending, CONVERGED, a
+clean stop and `stopped` included, the step files each one as a follow-up
+issue listed in `follow_ups`.
 
 **A run stopped at a boundary resumes with no repeated round.** A run stopped
 between the root's launch of round R and the step's re-dispatch resumes with

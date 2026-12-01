@@ -39,8 +39,8 @@ Take its origin and parent_run_id. Unless its resume names a round's result,
 in place of Step 0's start, run
 story-telemetry.zsh start --run-file <scratch_dir>/story-run-<N>.json
 --parent-run-id <parent_run_id> --origin <origin> with the telemetry flags,
-then start at its start_at. When the handoff's after is not null, branch with
-step 1's script plus --after <after>. When its resume is "clean_stop", resume
+then start at its start_at. When the handoff's after is not null and its resume
+names no round's result, branch with step 1's script plus --after <after>. When its resume is "clean_stop", resume
 the kept clean stop the root granted more rounds on, as reference/escalation.md
 says, in place of a fresh run. When its resume is an absolute path, it names a
 review round's result the root wrote: resume from it as below, in place of a
@@ -78,16 +78,21 @@ status file the launch input names, as #3449's root does. Never run a fix pass
 the result's outcomes.fix records again: on AWAITING_FIX, go straight to the
 next round boundary. When the result's clean is false, take the round protocol's
 recovery for the failed step its stopped_at names, stopping a gate or loop still
-running with the handle the work-dir records. Never re-launch the round
+running with the handle the work-dir records. When its stopped_at is launch,
+the round never ran: write verdict stopped, cause tooling, with a reason naming
+the round, and never ask for that round again. A recovery that resumes or
+restarts round R is a new round-requested for that same R, its launch input
+re-written as the recovery says; only one that reports and stops, or fixes a red
+gate or suite in-session, runs in your dispatch. Never re-launch the round
 yourself: every round you need, the next one included, is a new round-requested
 verdict. Take each answer in the handoff as the human's decision on that open
-decision. Give the next fix pass every answer that differs from its
-recommendation as guidance. When the round ended CONVERGED, there is no next fix
-pass: file each such answer as a follow-up issue instead.
+decision. Keep every answer that differs from its recommendation pending until a
+fix pass takes it as guidance, and file each one still pending when the run
+ends as a follow-up issue, as the round hand-off says.
 
 Never ask the human anything, never dispatch a step, and never launch a
-headless claude. A subagent the flow itself dispatches — the readiness gate, a
-review round's panel, fix, decide or risk subagent — is not a step. Dispatch
+headless claude. A subagent the flow itself dispatches — the readiness gate, or
+the fix subagent a red gate or red suite takes in-session — is not a step. Dispatch
 each in the foreground (`run_in_background: false`). When one runs in the background, wait for it as the
 resolve-issue skill's `reference/review-loop/subagents.md` rule *A background round dispatch is waited on
 in-turn* says; follow it as written, its turn ending and its retry included. Wait on its verdict file with

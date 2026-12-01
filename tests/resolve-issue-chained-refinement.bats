@@ -370,7 +370,7 @@ esc() {  # [jq update] -> a clean stop's escalation payload (#3077)
   contains "$(section "$STEPS" 'The issue step (#2940)' | tr '\n' ' ' | tr -s ' ')" 'STEP_HANDOFF=<scratch_dir>/step-<N>-handoff.json'
   contains "$issue" '"<skill-base-dir>/../refine-issue/scripts/chain-result.zsh" read-handoff --file "$STEP_HANDOFF"'
   contains "$issue" 'On its exit 1 or 2, write verdict stopped with the reason "unreadable step handoff" and cause "tooling".'
-  contains "$issue" 'When the handoff'"'"'s after is not null, branch with step 1'"'"'s script plus --after <after>.'
+  contains "$issue" 'When the handoff'"'"'s after is not null and its resume names no round'"'"'s result, branch with step 1'"'"'s script plus --after <after>.'
   contains "$issue" 'A stopped verdict carries its cause: escalation, clean-stop, tooling or failed.'
   contains "$issue" 'plus the root'"'"'s telemetry flags and its --no-review when given'
   contains "$issue" 'in place of Step 0'"'"'s start, run story-telemetry.zsh start --run-file <scratch_dir>/story-run-<N>.json --parent-run-id <parent_run_id> --origin <origin>'
