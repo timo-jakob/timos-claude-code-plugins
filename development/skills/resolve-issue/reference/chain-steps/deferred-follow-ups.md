@@ -23,9 +23,9 @@ arm, except on an attended clean stop:
   and never decided for the human. On a clean stop it asks after the
   extension's answer, Stop included. On a grant it asks about this verdict's
   items before it deletes the verdict file and re-dispatches, and asks about the
-  re-dispatched step's verdict only for the items not in that answered list: the
-  step resumes on the same status file, so its verdict names the earlier items
-  again.
+  run's next verdict that is not `round-requested`, whichever fresh step writes
+  it, only for the items not in that answered list: the step resumes on the same
+  status file, so that verdict names the earlier items again.
 - **An unattended root files every suggested follow-up.**
 - **Each filed item** is read from the step's verdict file, never retyped, so
   no shell expands its title. `<k>` is the item's 0-based index, its list

@@ -32,7 +32,9 @@ time.
    noted so far, the state `reference/telemetry.md` step 4 describes with its
    `outcome` left `null`, to `<work_dir>/story-state.json`; a resumed step
    reads them back, so the record its run ends with keeps the first dispatch's
-   facts.
+   facts. It also appends each implementation decision it took in that
+   dispatch, §2's included, to `<work_dir>/decisions-taken.json` in the
+   four-field form *An answer that differs from its recommendation* gives.
 2. **The root launches the round.** When `<work_dir>/round-<R>-result.json`
    already exists beside the launch input, the round ran: the root launches
    nothing and goes to step 3. Otherwise it launches
@@ -94,13 +96,16 @@ runs in the step's own dispatch.
 
 **A relaunch keeps each recovery's one-retry cap.** The step first reads
 `<work_dir>/round-<R>-attempts.json`, before it records anything and before the
-relaunch's boundary mints `T` or starts a gate. When that file already holds the
-result's `stopped_at` for round R, the same cause has come back: the step takes
-the recovery's report-and-stop instead, writing verdict `stopped`, cause
-`failed`, with a reason naming the round and its `stopped_at`, and never asks for
-round R again. Only once it has decided to relaunch does it append
-`{round, stopped_at}` from the result to that file, which no step deletes, and
-then run the relaunch's boundary. A red gate or red suite the step fixes
+relaunch's boundary mints `T` or starts a gate. A result's cause is its failed
+step's own ground: that step's verdict `cause` in `verdicts`, the result's
+`gate.state`, or its `loop.status`, else `null`. When that file already holds an
+entry with the result's `stopped_at` and cause, the same cause has come back:
+the step takes the recovery's report-and-stop instead, writing verdict
+`stopped`, cause `failed`, with a reason naming the round and its `stopped_at`,
+and never asks for round R again. Only once it has decided to relaunch does it
+append `{round, stopped_at, cause}`, `round` being the round it relaunches, to
+that round's attempts file, which no step deletes, and then run the relaunch's
+boundary. A red gate or red suite the step fixes
 in-session is kept off that one-retry cap but has its own counter in the same
 file: for each one, the step appends `{round, stopped_at, red: true}`, and the
 one-retry check ignores every `red: true` entry, so a second red after a drift

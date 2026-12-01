@@ -65,7 +65,8 @@ round hand-off (#3493) says, write its launch input to
 <work_dir>/round-<R>-launch.json and write verdict round-requested with round
 and launch_input and no deferred, then end. That verdict ends your dispatch, not
 the run: emit no story record, and write the record facts so far to
-<work_dir>/story-state.json first.
+<work_dir>/story-state.json first, and append each implementation decision you
+took in this dispatch, §2's included, to <work_dir>/decisions-taken.json.
 
 A step dispatched with a round's result resumes the same issue from the durable
 work-dir. Read the handoff, re-read <scratch_dir>/story-run-<N>.json and never
@@ -87,11 +88,12 @@ launch input, relaunch every recovery that would resume mid-round as a whole new
 round starting at the panel: a new round-requested, for the round the loop's
 status expects next. First read <work_dir>/round-<R>-attempts.json, before
 you record anything and before the relaunch's boundary mints T or starts a
-gate; when it already holds this stopped_at for round R, write verdict stopped,
-cause failed, naming the round and its stopped_at, in place of a new
-round-requested. Only once you have decided to relaunch, append the result's
-round and stopped_at to that file, which you never delete, then run the
-relaunch's boundary. A red gate or red suite you fix in-session is kept off
+gate; when it already holds this stopped_at with this cause, the failed step's
+own ground as the round hand-off defines it, write verdict stopped, cause
+failed, naming the round and its stopped_at, in place of a new round-requested.
+Only once you have decided to relaunch, append {round, stopped_at, cause}, round
+being the round you relaunch, to that round's attempts file, which you never
+delete, then run the relaunch's boundary. A red gate or red suite you fix in-session is kept off
 that one-retry cap but has its own counter in the same file: for each one,
 append {round, stopped_at, red: true}, and ignore every red: true entry in the
 one-retry check, so a second red after a drift restart still gets its fix. Once
