@@ -9743,6 +9743,9 @@ window on it. The declaration is read each night from the checkout before the
 wave updates it, so a changed `schedule:` needs no `enable` and counts from the
 night after it reaches the checkout; a changed window does, since launchd sees
 no Claude Code `env` and the agent carries the windows it was installed with.
+A plugin update does too: the agent starts the `run-wave.zsh` of the plugin
+version that installed it, and `status` says so when that is not the current
+version's.
 
 *Rationale:* launchd is the macOS scheduler that survives a reboot, runs a
 missed start once on wake and runs inside the logged-in session, where the

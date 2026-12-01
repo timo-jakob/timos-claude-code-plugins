@@ -1,7 +1,8 @@
 #!/usr/bin/env bats
 #
 # #3217: the /development:schedule-maintenance skill's rules, pinned. The
-# scripts carry the behaviour; these pins keep the conductor saying what they do.
+# scripts carry the behaviour; these pins keep the conductor saying what they do,
+# and every rule on what to do on a script's exit code has a needle here.
 
 bats_require_minimum_version 1.5.0
 
@@ -19,11 +20,21 @@ setup() {
   [ "$(printf '%s\n' "$SKILL" | grep -c '^## \(enable\|disable\|status\)$')" -eq 3 ]
 }
 
-@test "enable on a repo with no declaration offers the short form and installs nothing" {
-  contains "$FLAT" 'Exit 3 on a repo with no schedule declared'
+@test "every action runs from the checkout's root, calling each script by its absolute path" {
+  contains "$FLAT" 'Run every action from the root of the repo checkout this Mac should maintain'
+  contains "$FLAT" "by its absolute path under this skill's base directory, so \`.\` stays that checkout."
+  contains "$FLAT" "A non-zero exit a step does not handle is a failure: relay the script's line and stop."
+}
+
+@test "enable registers the checkout; with no declaration it offers the short form and installs nothing" {
+  contains "$FLAT" '## enable 1. `scripts/registry.zsh add .` - **Exit 3 on a repo with no schedule declared**'
   contains "$FLAT" 'offer the short form — `schedule: true` in `.maintenance.yml`'
   contains "$FLAT" 'Install nothing and stop.'
-  contains "$FLAT" "A non-zero exit a step does not handle is a failure: relay the script's line and stop."
+}
+
+@test "enable on a repo maintained from another checkout relays the line and installs nothing" {
+  contains "$FLAT" '- **Exit 3 on a repo already maintained from another checkout**: relay the line, which names that checkout.'
+  contains "$FLAT" 'the user runs `disable`, then `enable` again; install nothing and stop.'
 }
 
 @test "the skill never writes the declaration or the scripts' files itself" {
@@ -31,22 +42,28 @@ setup() {
   contains "$FLAT" 'never edit the registry, the plist or a record by hand'
 }
 
-@test "enable re-installs the agent every time, so a changed variable takes effect" {
-  contains "$FLAT" '`scripts/launchd-agent.zsh install` — run it on every `enable`'
+@test "enable re-installs the agent every time; every day off keeps the repo registered" {
+  contains "$FLAT" '2. `scripts/launchd-agent.zsh install` — run it on every `enable`'
+  contains "$FLAT" 'Exit 3: say every day is off, so no agent is installed, though the repo stays registered.'
   contains "$FLAT" "Show each day's window from its output, with whether it is the default or an override."
 }
 
-@test "disable removes the agent only with the last repo" {
+@test "disable unregisters the checkout and removes the agent only with the last repo" {
+  contains "$FLAT" '## disable 1. `scripts/registry.zsh remove .` 2.'
   contains "$FLAT" 'When `scripts/registry.zsh list` prints `[]`, run `scripts/launchd-agent.zsh remove`'
   contains "$FLAT" 'and say the agent is gone. Otherwise say which repos still keep it.'
 }
 
-@test "status shows each day's window and its source, each repo's last outcome, and a disagreement" {
+@test "status shows each day's window and its source, each repo's last outcome, and a stale agent" {
   contains "$FLAT" "show each day's window and its source, \`default\` or \`override\`"
-  contains "$FLAT" 'for each repo, its last outcome'
+  contains "$FLAT" '`scripts/launchd-agent.zsh status` — exit 3: no agent is installed.'
   contains "$FLAT" 'Exit 4: **the installed agent and the variable disagree**'
   contains "$FLAT" 'show both and say that `enable` must run again for the variable to take effect'
+  contains "$FLAT" 'When its line says the agent runs another `run-wave.zsh`'
+  contains "$FLAT" 'relay it: `enable` must run again for the agent to run this version.'
+  contains "$FLAT" 'for each repo, its last outcome'
   contains "$FLAT" 'schedule/runs/<date>/<owner>__<name>.json`, with its `outcome` and `reason`, or `no run yet`'
+  contains "$FLAT" "The wave's log is \`~/.claude/maintenance-schedule/logs/<date>.log\`."
 }
 
 @test "every script the skill names exists and is executable" {

@@ -67,7 +67,7 @@ day() {
   [ "$(day fri)" = "22:00-06:00-false-override" ]
 }
 
-@test "refused, exit 1, naming the day: each problem; any argument is a usage error, exit 2" {
+@test "refused, exit 1, naming the day: each problem; jq missing exits 1; any argument is a usage error, exit 2" {
   local spec want
   while IFS='|' read -r spec want; do
     windows "$spec"
@@ -85,6 +85,9 @@ tue=24:00-07:00|windows: tue: 24:00 is not a time HH:MM
 tue=02:00|windows: tue: 02:00 is not HH:MM-HH:MM or off
 nightly|windows: nightly: cannot read the entry — use <days>=HH:MM-HH:MM or <days>=off
 EOF
+  mkdir -p "$BATS_TEST_TMPDIR/no-jq"
+  run --separate-stderr env PATH="$BATS_TEST_TMPDIR/no-jq" "$(command -v zsh)" "$PARSE"
+  [ "$status$stderr" = "1parse-windows.zsh: jq not found" ]
   run --separate-stderr zsh "$PARSE" --windows x
   [ "$status" -eq 2 ]
 }

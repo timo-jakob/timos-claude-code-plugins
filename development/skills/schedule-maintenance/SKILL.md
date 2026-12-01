@@ -32,6 +32,9 @@ A non-zero exit a step does not handle is a failure: relay the script's line and
      night, every concern, the default caps. Install nothing and stop. Never
      add the key yourself unless the user asks you to; the declaration is the
      repo's decision, not this Mac's.
+   - **Exit 3 on a repo already maintained from another checkout**: relay the
+     line, which names that checkout. To maintain it from here instead, the
+     user runs `disable`, then `enable` again; install nothing and stop.
 2. `scripts/launchd-agent.zsh install` — run it on every `enable`, so a changed `CLAUDE_MAINTENANCE_WINDOWS`
    takes effect. Exit 3: say every day is off, so no agent is installed, though the repo stays registered.
 3. Show each day's window from its output, with whether it is the default or
@@ -50,7 +53,9 @@ A non-zero exit a step does not handle is a failure: relay the script's line and
    `default` or `override`.
 2. `scripts/launchd-agent.zsh status` — exit 3: no agent is installed. Exit 4:
    **the installed agent and the variable disagree**; show both and say that
-   `enable` must run again for the variable to take effect.
+   `enable` must run again for the variable to take effect. When its line says
+   the agent runs another `run-wave.zsh` — one an earlier plugin version left —
+   relay it: `enable` must run again for the agent to run this version.
 3. `scripts/registry.zsh list` — for each repo, its last outcome: the newest
    `maintenance-run/v1` record for it under
    `~/.claude/maintenance-schedule/runs/<date>/<owner>__<name>.json`, with its
