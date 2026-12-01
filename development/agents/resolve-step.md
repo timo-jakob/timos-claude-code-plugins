@@ -102,9 +102,16 @@ fix: write verdict stopped, cause failed, naming the round. Only one that report
 stops, or fixes a red gate or suite in-session, runs in your dispatch. Never re-launch the round
 yourself: every round you need, the next one included, is a new round-requested
 verdict. Take each answer in the handoff as the human's decision on that open
-decision. On every resume, before the round's next step, append the result's
-implementation decisions to <work_dir>/decisions-taken.json as question, choice,
-evidence and how_to_overrule, and keep every answer that differs from its
+decision. On every resume, before the round's next step, record each answer as
+it is given, as question, kind and choice, in <work_dir>/decisions-asked.json,
+and never re-classify an entry the root asked: the root's kind is final.
+Classify on your own only the result's open decisions no answer names by
+question, which are implementation, and append them to
+<work_dir>/decisions-taken.json as question, choice, evidence and
+how_to_overrule. For each answer whose kind is gap, make the document change
+that answer implies on the story's branch, as an attended direct run does under
+ARCHITECTURE.md's Decision rights, and record it as a gap with the changed
+file's path as doc_change. Keep every answer that differs from its
 recommendation pending in <work_dir>/pending-answers.json until a fix pass takes
 it as guidance, in the order and form the round hand-off's paragraph *An answer
 that differs from its recommendation* gives, and file each one still pending

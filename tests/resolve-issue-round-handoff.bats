@@ -124,7 +124,7 @@ refuse() {  # <issue|refinement> <doc>: the check must answer false (1), never b
     'When the launch input cannot be read as one JSON object, or the launch throws or returns no JSON object with `round` and `clean`, the root writes `{round: R, clean: false, stopped_at: "launch", failed_steps: ["launch"], open_decisions: [], error: <message>}` to that file in its place and goes on as below.' \
     'The root stops nothing itself: the fresh step reads that result and stops the run.' \
     'The root classifies each entry'"'"'s question itself as `intent`, `gap` or `implementation`, by that contract'"'"'s tie-break: an entry'"'"'s own `kind` field names the round step that raised it, never that classification.' \
-    'The root prints the one-line notice for each `implementation` entry. Each answer goes into' \
+    'The root prints the one-line notice for each `implementation` entry. **The root classifies each open decision once, and that classification is final.**' \
     'It writes the round'"'"'s panel handoff, then the workflow'"'"'s launch input, the `args` object `review-round.js` documents, to `<work_dir>/round-<R>-launch.json` in the run'"'"'s durable work-dir.' \
     'Before it writes the launch input, it deletes any `<work_dir>/round-<R>-result.json` an earlier launch of round R left, so a round asked for again is launched again.' \
     'It ends with verdict `round-requested`, carrying `round` (R) and `launch_input`, that file'"'"'s absolute path, and no `deferred`: the run'"'"'s deferred follow-ups go on the verdict that ends it. It emits no story record, since the run has not ended.' \
@@ -135,7 +135,8 @@ refuse() {  # <issue|refinement> <doc>: the check must answer false (1), never b
     'Otherwise it launches `<skill-base-dir>/workflows/review-round.js` with the Workflow tool, its `args` the launch input'"'"'s object unchanged, and writes the workflow'"'"'s returned document to `<work_dir>/round-<R>-result.json` before it does anything else.' \
     'It sorts every entry of the result'"'"'s `open_decisions` by ARCHITECTURE.md'"'"'s *Decision rights* contract (#2898) and asks only the kinds that contract puts to a human, with AskUserQuestion, the entry'"'"'s `options` as the choices and its `recommendation` marked.' \
     'An unattended root, by the root mode it resolved with `scripts/resolve-session.zsh`, asks nothing. Every entry not asked takes its `recommendation` as its answer.' \
-    'Each answer goes into the next handoff'"'"'s `answers` as `{issue, question, answer}`, with `question` the entry'"'"'s `question` verbatim.' \
+    'Each entry it asks goes into the next handoff'"'"'s `answers` as `{issue, question, kind, answer}`: `question` the entry'"'"'s `question` verbatim, `kind` the class it asked the entry as, and `answer` the human'"'"'s choice, in the field step-handoff/v1 requires.' \
+    'An entry the root does not ask goes into no `answers` entry.' \
     'It dispatches a fresh `development:resolve-step`, never the agent that asked for the round, with the same handoff but `resume` set to the result file'"'"'s absolute path and `answers` holding step 3'"'"'s answers.' \
     '**A step'"'"'s run state survives between dispatches only in its durable work-dir, never in a step'"'"'s context.**' \
     'The launch input, the round'"'"'s result, the loop'"'"'s status file and the gate'"'"'s directory with its handle all live there, so a fresh step needs nothing a previous one remembered.'
@@ -172,8 +173,8 @@ refuse() {  # <issue|refinement> <doc>: the check must answer false (1), never b
     'Only a recovery that reports and stops, or fixes a red gate or suite in-session, runs in the step'"'"'s own dispatch.' \
     '**An answer that differs from its recommendation is kept until a fix pass takes it.**' \
     'The resumed step handles the result'"'"'s decisions first, in this order. When the result'"'"'s `verdicts.fix` is set and its `stopped_at` is not `fix`, it removes from `<work_dir>/pending-answers.json` the answers that round'"'"'s launch input carried in `fix.guidance`; an answer given after a round'"'"'s fix pass is never removed by that round'"'"'s result.' \
-    'Then it classifies each entry of the result'"'"'s `open_decisions` as step 3 says and appends each `implementation` entry to `<work_dir>/decisions-taken.json`, a JSON array of the *Decisions-taken record*'"'"'s four fields as `{question, choice, evidence, how_to_overrule}` objects.' \
-    '`choice` is the handoff'"'"'s answer, matched to its entry by `question`.' \
+    'Then it records each of the handoff'"'"'s `answers` as it is given, as a `{question, kind, choice}` object whose `choice` is its `answer`, in the JSON array `<work_dir>/decisions-asked.json`, and never re-classifies an entry the root asked.' \
+    'It classifies on its own only the entries of the result'"'"'s `open_decisions` that no answer names by `question`, the entries the root did not ask: each is `implementation`, and the step appends it to `<work_dir>/decisions-taken.json`, a JSON array of the *Decisions-taken record*'"'"'s four fields as `{question, choice, evidence, how_to_overrule}` objects, its `choice` the entry'"'"'s `recommendation`.' \
     'The step writes `evidence` and `how_to_overrule` itself when it appends the entry, since an `open_decisions` entry carries neither.' \
     'Last, it adds each answer that differs from its entry'"'"'s `recommendation` to `<work_dir>/pending-answers.json`.' \
     'Each entry'"'"'s four fields are written as they are.' \
@@ -213,7 +214,10 @@ refuse() {  # <issue|refinement> <doc>: the check must answer false (1), never b
     'When clean is false, take the round protocol'"'"'s recovery for the failed step its stopped_at names, stopping a gate or loop still running with the handle the work-dir records.' \
     'Never re-launch the round yourself: every round you need, the next one included, is a new round-requested verdict.' \
     'Take each answer in the handoff as the human'"'"'s decision on that open decision.' \
-    'On every resume, before the round'"'"'s next step, append the result'"'"'s implementation decisions to <work_dir>/decisions-taken.json as question, choice, evidence and how_to_overrule, and keep every answer that differs from its recommendation pending in <work_dir>/pending-answers.json until a fix pass takes it as guidance, in the order and form the round hand-off'"'"'s paragraph *An answer that differs from its recommendation* gives, and file each one still pending when the run ends as a follow-up issue.' \
+    'On every resume, before the round'"'"'s next step, record each answer as it is given, as question, kind and choice, in <work_dir>/decisions-asked.json, and never re-classify an entry the root asked: the root'"'"'s kind is final.' \
+    'Classify on your own only the result'"'"'s open decisions no answer names by question, which are implementation, and append them to <work_dir>/decisions-taken.json as question, choice, evidence and how_to_overrule.' \
+    'For each answer whose kind is gap, make the document change that answer implies on the story'"'"'s branch, as an attended direct run does under ARCHITECTURE.md'"'"'s Decision rights, and record it as a gap with the changed file'"'"'s path as doc_change.' \
+    'Keep every answer that differs from its recommendation pending in <work_dir>/pending-answers.json until a fix pass takes it as guidance, in the order and form the round hand-off'"'"'s paragraph *An answer that differs from its recommendation* gives, and file each one still pending when the run ends as a follow-up issue.' \
     'First read <work_dir>/round-<R>-attempts.json, before you record anything and before the relaunch'"'"'s boundary mints T or starts a gate; when it already holds this stopped_at with this cause, the failed step'"'"'s own ground as the round hand-off defines it, write verdict stopped, cause failed, naming the round and its stopped_at, in place of a new round-requested.' \
     'Only once you have decided to relaunch, append {round, stopped_at, cause}, round being the round you relaunch, to that round'"'"'s attempts file, which you never delete, then run the relaunch'"'"'s boundary.' \
     'A red gate or red suite you fix in-session is kept off that one-retry cap but has its own counter in the same file: for each one, append {round, stopped_at, red: true}, and ignore every red: true entry in the one-retry check, so a second red after a drift restart still gets its fix.' \
@@ -241,6 +245,27 @@ refuse() {  # <issue|refinement> <doc>: the check must answer false (1), never b
   local t; t="$(flat "$REPO_ROOT/development/skills/resolve-issue/reference/interactive/blockers-first.md")"
   contains "$t" '- `round-requested` → not an ending: take the issue step'"'"'s own `round-requested` arm (#3493), and read the re-dispatched step'"'"'s verdict here.'
   contains "$t" 'Its `round-requested` is not an ending either: it takes the issue step'"'"'s own arm, and the re-dispatched step'"'"'s verdict comes back here.'
+}
+
+@test "#3493 decision 5: the root classifies each open decision once and the resumed step never re-classifies it" {
+  local t; t="$(steps_section)"
+  contains "$t" '**The root classifies each open decision once, and that classification is final.**'
+  contains "$t" 'Each entry it asks goes into the next handoff'"'"'s `answers` as `{issue, question, kind, answer}`'
+  contains "$t" 'and never re-classifies an entry the root asked.'
+  contains "$t" 'It classifies on its own only the entries of the result'"'"'s `open_decisions` that no answer names by `question`, the entries the root did not ask: each is `implementation`'
+  # the step no longer classifies the result's entries a second time
+  lacks "$t" 'Then it classifies each entry of the result'"'"'s `open_decisions` as step 3 says'
+  local r; r="$(flat "$RSTEP")"
+  contains "$r" 'and never re-classify an entry the root asked: the root'"'"'s kind is final.'
+  contains "$r" 'Classify on your own only the result'"'"'s open decisions no answer names by question, which are implementation,'
+}
+
+@test "#3493 decision 6: a gap answer becomes a document change in this story's PR" {
+  local t; t="$(steps_section)"
+  contains "$t" '**A gap answer becomes a document change in this story'"'"'s PR.** For each answer whose `kind` is `gap`, the resumed step makes the document change that answer implies on the story'"'"'s branch, before the round'"'"'s next step, as an attended direct run does under ARCHITECTURE.md'"'"'s *Decision rights* `gap` row, so the change lands in the story PR.'
+  contains "$t" 'It records the decision as a gap: its `<work_dir>/decisions-asked.json` entry keeps `kind` `gap` and names the changed file'"'"'s repo-relative path as `doc_change`.'
+  local r; r="$(flat "$RSTEP")"
+  contains "$r" 'For each answer whose kind is gap, make the document change that answer implies on the story'"'"'s branch, as an attended direct run does under ARCHITECTURE.md'"'"'s Decision rights, and record it as a gap'
 }
 
 # --- AC4 and the decision's point 4: resumable, and who hands off ------------------

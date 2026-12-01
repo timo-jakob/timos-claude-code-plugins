@@ -57,9 +57,12 @@ time.
    unattended root, by the root mode it resolved with
    `scripts/resolve-session.zsh`, asks nothing. Every entry not asked takes its
    `recommendation` as its answer. The root prints the one-line notice for each
-   `implementation` entry. Each answer goes into the next handoff's `answers`
-   as `{issue, question, answer}`, with `question` the entry's `question`
-   verbatim.
+   `implementation` entry. **The root classifies each open decision once, and
+   that classification is final.** Each entry it asks goes into the next
+   handoff's `answers` as `{issue, question, kind, answer}`: `question` the
+   entry's `question` verbatim, `kind` the class it asked the entry as, and
+   `answer` the human's choice, in the field step-handoff/v1 requires. An entry
+   the root does not ask goes into no `answers` entry.
 4. **The root re-dispatches a fresh step.** It dispatches a fresh
    `development:resolve-step`, never the agent that asked for the round, with
    the same handoff but `resume` set to the result file's absolute path and
@@ -118,12 +121,16 @@ takes it.** The resumed step handles the result's decisions first, in this
 order. When the result's `verdicts.fix` is set and its `stopped_at` is not
 `fix`, it removes from `<work_dir>/pending-answers.json` the answers that
 round's launch input carried in `fix.guidance`; an answer given after a round's
-fix pass is never removed by that round's result. Then it classifies each entry
-of the result's `open_decisions` as step 3 says and appends each
-`implementation` entry to `<work_dir>/decisions-taken.json`, a JSON array of
-the *Decisions-taken record*'s four fields as
-`{question, choice, evidence, how_to_overrule}` objects. `choice` is the
-handoff's answer, matched to its entry by `question`. The step writes
+fix pass is never removed by that round's result. Then it records each of the
+handoff's `answers` as it is given, as a `{question, kind, choice}` object whose
+`choice` is its `answer`, in the JSON array `<work_dir>/decisions-asked.json`,
+and never re-classifies an entry the root asked. It classifies on its own only
+the entries of the result's `open_decisions` that no answer names by
+`question`, the entries the root did not ask: each is `implementation`, and the
+step appends it to `<work_dir>/decisions-taken.json`, a JSON array of the
+*Decisions-taken record*'s four fields as
+`{question, choice, evidence, how_to_overrule}` objects, its `choice` the
+entry's `recommendation`. The step writes
 `evidence` and `how_to_overrule` itself when it appends the entry, since an
 `open_decisions` entry carries neither. Last, it adds each answer that differs
 from its entry's `recommendation` to `<work_dir>/pending-answers.json`.
@@ -133,6 +140,14 @@ chose: <answer>`, and `null` only when both are empty. When the run ends with
 any verdict but `round-requested` and answers are still pending, CONVERGED, a
 clean stop and `stopped` included, the step files each one as a follow-up
 issue listed in `follow_ups`.
+
+**A gap answer becomes a document change in this story's PR.** For each answer
+whose `kind` is `gap`, the resumed step makes the document change that answer
+implies on the story's branch, before the round's next step, as an attended
+direct run does under ARCHITECTURE.md's *Decision rights* `gap` row, so the
+change lands in the story PR. It records the decision as a gap: its
+`<work_dir>/decisions-asked.json` entry keeps `kind` `gap` and names the
+changed file's repo-relative path as `doc_change`.
 
 **The decisions taken are durable.** §6's PR body builds its
 `## Decisions taken` section from `<work_dir>/decisions-taken.json`, and a run
