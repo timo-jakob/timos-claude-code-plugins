@@ -428,6 +428,22 @@ EOF
   [ "$(res .clean)" = false ]
 }
 
+@test "#3444 an ok fix that changed nothing stops at fix unless it parked every blocker" {
+  scenario '.stubs.loop = [.library.loop_awaiting_fix]
+            | .stubs["fix-handoff"] = [.library.fix_handoff] | .stubs.fix = [.library.fix]
+            | .stubs["fix-result"] = [.library.fix_result | .stdout.verdict |= (.fix_applied = false | .files_changed = 0)]'
+  round
+  [ "$(res .stopped_at)" = '"fix"' ]
+  [ "$(res .clean)" = false ]
+  scenario '.stubs.loop = [.library.loop_awaiting_fix]
+            | .stubs["fix-handoff"] = [.library.fix_handoff] | .stubs.fix = [.library.fix]
+            | .stubs["fix-result"] = [.library.fix_result | .stdout.verdict |= (.fix_applied = false | .files_changed = 0
+                | .parked = [{issue: 1, ac_check: "checked"}, {issue: 2, ac_check: "checked"}])]'
+  round
+  [ "$(res .stopped_at)" = null ]
+  [ "$(res .clean)" = true ]
+}
+
 @test "#3444 the fix prompt carries the profile's Fix-pass rules; a missing body is a failed step, never a dispatch" {
   scenario '.stubs.loop = [.library.loop_awaiting_fix]
             | .stubs["fix-handoff"] = [.library.fix_handoff]

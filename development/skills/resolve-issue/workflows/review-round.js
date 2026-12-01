@@ -400,6 +400,12 @@ if (result.loop.status === 'AWAITING_FIX' && result.loop.blocking > 0) {
   const v = await subagent('fix', 'Fix', A.work_dir + `/handoff-${R}-fix.json`, rules)
   if (!v) return result
   if (v.outcome !== 'ok') return stop('fix', `the fix verdict is ${v.outcome} / ${v.cause}`)
+  // A fix that changed nothing is report-and-stop too, unless it parked every
+  // blocker (reference/review-loop/subagents.md).
+  const allParked = Array.isArray(v.parked) && v.parked.length >= result.loop.blocking
+  if ((v.fix_applied === false || v.files_changed === 0) && !allParked) {
+    return stop('fix', 'the fix changed nothing and parked fewer than every blocker')
+  }
 }
 
 result.clean = result.failed_steps.length === 0 && result.stopped_at === null
