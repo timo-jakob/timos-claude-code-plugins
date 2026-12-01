@@ -52,8 +52,12 @@
 #       {"state": "loop-pending" | "loop-gone"} while it runs or when its group
 #       ended without loop.done, else {"state": "loop-done", "exit_code",
 #       "stderr_reason", "status", "next_ref", "blocking", "rule2_mandatory",
-#       "status_file"}: stderr_reason is the loop's last stderr line, the rest
-#       projected from S, which stays the loop's JSON exactly as emitted.
+#       "status_file", "suite_red"}: stderr_reason is the loop's last stderr
+#       line; suite_red is true when its stderr holds the loop's #2926 line
+#       for a red whole-suite run ("resolve-story-loop: --test-cmd red on
+#       round"), the one mark of a zero-blocker AWAITING_FIX that is a red
+#       suite, not the closing-sweep promotion; the rest is projected from S,
+#       which stays the loop's JSON exactly as emitted.
 #       rule2_mandatory is the fix-pass histogram trigger of
 #       exit-20-awaiting-fix.md: over the last two round_changelists, summed,
 #       incomplete_propagation + under_assertion >= new_defect, false when
@@ -252,9 +256,12 @@ case "$op" in
         -- "$status_file" 2>/dev/null)" && [[ -n "$p" ]]; then
       proj="$p"
     fi
+    local suite_red=false
+    grep -q -- '^resolve-story-loop: --test-cmd red on round ' "$run_dir/loop.err" 2>/dev/null && suite_red=true
     jq -cn --argjson rc "$rc" --arg r "$reason" --argjson p "$proj" --arg sf "$status_file" \
+      --argjson red "$suite_red" \
       '{state: "loop-done", exit_code: $rc, stderr_reason: (if $r == "" then null else $r end)}
-       + $p + {status_file: $sf}'
+       + $p + {status_file: $sf, suite_red: $red}'
     ;;
 
   -h|--help) usage; exit 0 ;;

@@ -129,12 +129,29 @@ res() { jq -c ".result$1" <<<"$OUT"; }
     = '["fix","awaiting-fix","/wd/changelist-1.json",true,"/wd/acceptance-criteria.md"]' ]
 }
 
-@test "#3444 awaiting fix with zero blockers: no fix pass, the closing sweep is the root's next boundary" {
+@test "#3444 awaiting fix with zero blockers and a green suite: no fix pass, the closing sweep is the root's next boundary" {
   scenario '.stubs.loop = [.library.loop_awaiting_fix_zero]'
   round
   lacks "$(labels)" '"fix'
   [ "$(res .loop.status)" = '"AWAITING_FIX"' ]
   [ "$(res .clean)" = true ]
+}
+
+@test "#3444 awaiting fix with zero blockers on a red whole suite (#2926) is not clean and stops at red-suite" {
+  scenario '.stubs.loop = [.library.loop_awaiting_fix_zero | .stdout.suite_red = true]'
+  round
+  lacks "$(labels)" '"fix'
+  [ "$(res .clean)" = false ]
+  [ "$(res .stopped_at)" = '"red-suite"' ]
+  [ "$(res .failed_steps)" = '[]' ]
+}
+
+@test "#3444 awaiting fix without an integer blocking count is a failed loop step, never a clean round" {
+  scenario '.stubs.loop = [.library.loop_awaiting_fix_zero | .stdout.blocking = null]'
+  round
+  lacks "$(labels)" '"fix'
+  [ "$(res .clean)" = false ]
+  [ "$(res '.failed_steps[0].step')" = '"loop"' ]
 }
 
 @test "#3444 stale findings: the round returns the loop status and runs no fix" {
@@ -521,9 +538,21 @@ EOF
                        {blocking:[{class:"incomplete_propagation"},{class:"under_assertion"}]}]}' > "$st"
   out="$(STUB_STATUS="$st" STUB_EXIT=20 STUB_ERR="last reason" "$OP" loop --status-file "$sf" \
     --run-dir "$BATS_TEST_TMPDIR/run" --max-s 30 --start -- "$STUB" --status-file "$sf")"
-  [ "$(jq -c '[.state, .exit_code, .stderr_reason, .status, .blocking, .rule2_mandatory, .status_file]' <<<"$out")" \
-    = "[\"loop-done\",20,\"last reason\",\"AWAITING_FIX\",2,true,\"$sf\"]" ]
+  [ "$(jq -c '[.state, .exit_code, .stderr_reason, .status, .blocking, .rule2_mandatory, .status_file, .suite_red]' <<<"$out")" \
+    = "[\"loop-done\",20,\"last reason\",\"AWAITING_FIX\",2,true,\"$sf\",false]" ]
   cmp -s "$st" "$sf"
+}
+
+@test "#3444 round-op loop marks suite_red from the loop's own #2926 red whole-suite line" {
+  local line='resolve-story-loop: --test-cmd red on round '
+  # the needle is the loop's own line, so a reworded loop reds this case
+  contains "$(cat "$SCRIPTS/resolve-story-loop.zsh")" "print -u2 -- \"$line"
+  stub_loop
+  local sf="$BATS_TEST_TMPDIR/status.json" st="$BATS_TEST_TMPDIR/st.json"
+  jq -n '{status:"AWAITING_FIX",final_changelist:{summary:{blocking:0}}}' > "$st"
+  out="$(STUB_STATUS="$st" STUB_EXIT=20 STUB_ERR="${line}3's tree (#2926)" "$OP" loop --status-file "$sf" \
+    --run-dir "$BATS_TEST_TMPDIR/run" --max-s 30 --start -- "$STUB" --status-file "$sf")"
+  [ "$(jq -c '[.status, .blocking, .suite_red]' <<<"$out")" = '["AWAITING_FIX",0,true]' ]
 }
 
 @test "#3444 round-op loop never reports an earlier run's status when this run writes none" {

@@ -365,6 +365,18 @@ if (!lr.ok || state(lr) !== 'loop-done' || typeof lr.out.status !== 'string') {
 }
 
 // ---- Fix: taken from the loop's status alone ----
+// An AWAITING_FIX with zero blockers is the closing-sweep promotion, unless
+// the loop's whole-suite run was red (#2926, suite_red): that one is the
+// root's in-session red-gate fix, never the zero arm, so the round is not clean.
+if (result.loop.status === 'AWAITING_FIX') {
+  if (!Number.isInteger(result.loop.blocking)) {
+    return fail('loop', `AWAITING_FIX without a blocking count (${JSON.stringify(result.loop.blocking)})`)
+  }
+  if (result.loop.blocking === 0 && result.loop.suite_red === true) {
+    return stop('red-suite', 'no blockers, but the whole suite is red (#2926): fix it in-session, ' +
+      'never re-pass the held --gate-attest')
+  }
+}
 if (result.loop.status === 'AWAITING_FIX' && result.loop.blocking > 0) {
   phase('Fix')
   const f = A.fix || {}
