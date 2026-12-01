@@ -85,16 +85,21 @@ run a fix pass the result's outcomes.fix records again: on AWAITING_FIX, go
 straight to the next round boundary. Until #3452 adds a resume point to the
 launch input, relaunch every recovery that would resume mid-round as a whole new
 round starting at the panel: a new round-requested, for the round the loop's
-status expects next. Only one that reports and stops, or fixes a red gate or
+status expects next. Before each relaunch, append the result's round and
+stopped_at to <work_dir>/round-<R>-attempts.json, which you never delete; when
+that file already holds this stopped_at for round R, write verdict stopped,
+cause failed, naming the round and its stopped_at, in place of a new
+round-requested. Only one that reports and stops, or fixes a red gate or
 suite in-session, runs in your dispatch. Never re-launch the round
 yourself: every round you need, the next one included, is a new round-requested
 verdict. Take each answer in the handoff as the human's decision on that open
 decision. On every resume, before the round's next step, append the result's
-implementation decisions to <work_dir>/decisions-taken.json and keep every answer that
-differs from its recommendation pending until a fix pass takes it as guidance,
-in the order and form the round hand-off's paragraph *An answer that differs
-from its recommendation* gives, and file each one still pending when the run
-ends as a follow-up issue. Build §6's Decisions taken section, or the
+implementation decisions to <work_dir>/decisions-taken.json as question, choice,
+evidence and how_to_overrule, and keep every answer that differs from its
+recommendation pending in <work_dir>/pending-answers.json until a fix pass takes
+it as guidance, in the order and form the round hand-off's paragraph *An answer
+that differs from its recommendation* gives, and file each one still pending
+when the run ends as a follow-up issue. Build §6's Decisions taken section, or the
 report of a run that ends with no PR, from <work_dir>/decisions-taken.json,
 never from your own dispatch's context alone.
 

@@ -92,16 +92,29 @@ tree, which is always correct there, at the cost of one more panel.
 Only a recovery that reports and stops, or fixes a red gate or suite in-session,
 runs in the step's own dispatch.
 
+**A relaunch keeps each recovery's one-retry cap.** Before it writes a
+relaunch's `round-requested`, the step appends `{round, stopped_at}` from the
+result to `<work_dir>/round-<R>-attempts.json`, which no step deletes. When that
+file already holds the result's `stopped_at` for round R, the same cause has
+come back: the step takes the recovery's report-and-stop instead, writing
+verdict `stopped`, cause `failed`, with a reason naming the round and its
+`stopped_at`, and never asks for round R again.
+
 **An answer that differs from its recommendation is kept until a fix pass
 takes it.** The resumed step handles the result's decisions first, in this
 order. When the result's `verdicts.fix` is set and its `stopped_at` is not
 `fix`, it removes from `<work_dir>/pending-answers.json` the answers that
 round's launch input carried in `fix.guidance`; an answer given after a round's
-fix pass is never removed by that round's result. Then it classifies each entry of the result's
-`open_decisions` as step 3 says, appends each `implementation` entry to
-`<work_dir>/decisions-taken.json`, a JSON array of `{question, answer}` objects,
-matching the handoff's answer to its entry by `question`, and adds each answer
-that differs from its entry's `recommendation` to the file. The next launch input's `fix.guidance` is one string: any granted-round
+fix pass is never removed by that round's result. Then it classifies each entry
+of the result's `open_decisions` as step 3 says and appends each
+`implementation` entry to `<work_dir>/decisions-taken.json`, a JSON array of
+the *Decisions-taken record*'s four fields as
+`{question, choice, evidence, how_to_overrule}` objects. `choice` is the
+handoff's answer, matched to its entry by `question`. The step writes
+`evidence` and `how_to_overrule` itself when it appends the entry, since an
+`open_decisions` entry carries neither. Last, it adds each answer that differs
+from its entry's `recommendation` to `<work_dir>/pending-answers.json`.
+The next launch input's `fix.guidance` is one string: any granted-round
 guidance, then one line per pending answer, `Decision: <question> — the human
 chose: <answer>`, and `null` only when both are empty. When the run ends with
 any verdict but `round-requested` and answers are still pending, CONVERGED, a
@@ -111,7 +124,7 @@ issue listed in `follow_ups`.
 **The decisions taken are durable.** §6's PR body builds its
 `## Decisions taken` section from `<work_dir>/decisions-taken.json`, and a run
 that ends with no PR reports that file's entries, never only the entries of the
-dispatch that ends it.
+dispatch that ends it. Each entry's four fields are written as they are.
 
 **A run stopped at a boundary resumes with no repeated round.** A run stopped
 between the root's launch of round R and the step's re-dispatch resumes with
