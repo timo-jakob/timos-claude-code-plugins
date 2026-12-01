@@ -92,13 +92,15 @@ tree, which is always correct there, at the cost of one more panel.
 Only a recovery that reports and stops, or fixes a red gate or suite in-session,
 runs in the step's own dispatch.
 
-**A relaunch keeps each recovery's one-retry cap.** Before it writes a
-relaunch's `round-requested`, the step appends `{round, stopped_at}` from the
-result to `<work_dir>/round-<R>-attempts.json`, which no step deletes. When that
-file already holds the result's `stopped_at` for round R, the same cause has
-come back: the step takes the recovery's report-and-stop instead, writing
-verdict `stopped`, cause `failed`, with a reason naming the round and its
-`stopped_at`, and never asks for round R again.
+**A relaunch keeps each recovery's one-retry cap.** The step first reads
+`<work_dir>/round-<R>-attempts.json`, before it records anything and before the
+relaunch's boundary mints `T` or starts a gate. When that file already holds the
+result's `stopped_at` for round R, the same cause has come back: the step takes
+the recovery's report-and-stop instead, writing verdict `stopped`, cause
+`failed`, with a reason naming the round and its `stopped_at`, and never asks for
+round R again. Only once it has decided to relaunch does it append
+`{round, stopped_at}` from the result to that file, which no step deletes, and
+then run the relaunch's boundary.
 
 **An answer that differs from its recommendation is kept until a fix pass
 takes it.** The resumed step handles the result's decisions first, in this

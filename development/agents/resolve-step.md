@@ -85,11 +85,13 @@ run a fix pass the result's outcomes.fix records again: on AWAITING_FIX, go
 straight to the next round boundary. Until #3452 adds a resume point to the
 launch input, relaunch every recovery that would resume mid-round as a whole new
 round starting at the panel: a new round-requested, for the round the loop's
-status expects next. Before each relaunch, append the result's round and
-stopped_at to <work_dir>/round-<R>-attempts.json, which you never delete; when
-that file already holds this stopped_at for round R, write verdict stopped,
+status expects next. First read <work_dir>/round-<R>-attempts.json, before
+you record anything and before the relaunch's boundary mints T or starts a
+gate; when it already holds this stopped_at for round R, write verdict stopped,
 cause failed, naming the round and its stopped_at, in place of a new
-round-requested. Only one that reports and stops, or fixes a red gate or
+round-requested. Only once you have decided to relaunch, append the result's
+round and stopped_at to that file, which you never delete, then run the
+relaunch's boundary. Only one that reports and stops, or fixes a red gate or
 suite in-session, runs in your dispatch. Never re-launch the round
 yourself: every round you need, the next one included, is a new round-requested
 verdict. Take each answer in the handoff as the human's decision on that open
