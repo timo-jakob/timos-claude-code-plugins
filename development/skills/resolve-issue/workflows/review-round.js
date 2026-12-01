@@ -365,6 +365,16 @@ if (!lr.ok || state(lr) !== 'loop-done' || typeof lr.out.status !== 'string') {
 }
 
 // ---- Fix: taken from the loop's status alone ----
+// Only these statuses hand the root a finished round. Every other one, ERROR,
+// STALE_FINDINGS or a status not on the list, needs a recovery and stops the
+// round here, before the fix section, so it is never reported clean.
+const FINISHED_STATUSES = [
+  'CONVERGED', 'AWAITING_FIX', 'BUDGET_EXHAUSTED',
+  'ESCALATE_CONFLICT', 'ESCALATE_NO_CONVERGENCE', 'ESCALATE_AMBIGUOUS',
+]
+if (!FINISHED_STATUSES.includes(result.loop.status)) {
+  return stop('loop', `the loop status is ${result.loop.status}`)
+}
 // An AWAITING_FIX with zero blockers is the closing-sweep promotion, unless
 // the loop's whole-suite run was red (#2926, suite_red): that one is the
 // root's in-session red-gate fix, never the zero arm, so the round is not clean.

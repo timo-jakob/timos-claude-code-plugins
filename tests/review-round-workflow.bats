@@ -168,6 +168,30 @@ res() { jq -c ".result$1" <<<"$OUT"; }
   [ "$(res .loop.exit_code)" = 2 ]
 }
 
+@test "#3444 loop status allow-list: each finished status is clean, ERROR, STALE_FINDINGS and an unknown status stop at loop" {
+  # One row per status: <status> <expected clean> <expected stopped_at>.
+  # AWAITING_FIX runs on its zero-blocker green arm, so no fix pass is stubbed.
+  local row st want_clean want_stop
+  for row in \
+    'CONVERGED true null' \
+    'AWAITING_FIX true null' \
+    'BUDGET_EXHAUSTED true null' \
+    'ESCALATE_CONFLICT true null' \
+    'ESCALATE_NO_CONVERGENCE true null' \
+    'ESCALATE_AMBIGUOUS true null' \
+    'ERROR false "loop"' \
+    'STALE_FINDINGS false "loop"' \
+    'NOT_A_LOOP_STATUS false "loop"'; do
+    read -r st want_clean want_stop <<<"$row"
+    scenario ".stubs.loop = [.library.loop_awaiting_fix_zero | .stdout.status = \"$st\"]"
+    round
+    [ "$(res .clean)" = "$want_clean" ] || { printf '%s: clean is %s\n' "$st" "$(res .clean)" >&2; return 1; }
+    [ "$(res .stopped_at)" = "$want_stop" ] || { printf '%s: stopped_at is %s\n' "$st" "$(res .stopped_at)" >&2; return 1; }
+    [ "$(res .failed_steps)" = '[]' ] || { printf '%s: failed_steps %s\n' "$st" "$(res .failed_steps)" >&2; return 1; }
+    [ "$(labels | jq -r 'last')" = loop ] || { printf '%s: ran past the loop\n' "$st" >&2; return 1; }
+  done
+}
+
 @test "#3444 a panel that returns nothing is a failed step: no gate wait, no loop, not clean" {
   scenario '.stubs.panel = [null]'
   round
