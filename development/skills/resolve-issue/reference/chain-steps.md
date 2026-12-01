@@ -70,7 +70,8 @@ which a reader that does not read them ignores:
 ```
 
 `resume` is `null`, or `"clean_stop"` on a step an attended root re-dispatches
-to resume a granted clean stop (`reference/escalation.md`, #3077).
+to resume a granted clean stop (`reference/escalation.md`, #3077), or the
+absolute path of a review round's result (#3493).
 
 `start_at` is `"0a"` for a first run, a leaf refined `ready` at E1b included.
 It is `"1"` only for the issue step re-dispatched after a refinement's `ready`
@@ -91,11 +92,11 @@ plain step-handoff/v1 object plus `"kind": "refinement"`.
 jq -e -s --argjson n <N> --arg kind <issue|refinement> 'length == 1 and (.[0] | (.schema == "step-verdict/v1")
   and (.issue == $n)
   and ($kind | IN("issue", "refinement"))
-  and (.verdict | IN(if $kind == "issue" then ("done", "needs-refinement", "blocked", "stopped")
+  and (.verdict | IN(if $kind == "issue" then ("done", "needs-refinement", "blocked", "round-requested", "stopped")
        else ("ready", "split", "questions-pending", "stopped") end))
   and (.follow_ups | type == "array" and all(type == "number" and . >= 1 and . == floor))
   and ((has("run_id") | not) or (.run_id | type == "string" or . == null))
-  and ((has("deferred") | not) or ($kind == "issue" and (.deferred | type == "object" and keys == ["suggested_follow_ups"]
+  and ((has("deferred") | not) or ($kind == "issue" and .verdict != "round-requested" and (.deferred | type == "object" and keys == ["suggested_follow_ups"]
     and (.suggested_follow_ups | type == "array" and all(type == "object" and (.title | type == "string" and test("\\S")) and (.body | type == "string"))))))
   and (if $kind == "issue" and .verdict == "stopped" and .cause == "clean-stop" then (.escalation | type == "object"
     and (.status | IN("BUDGET_EXHAUSTED", "ESCALATE_NO_CONVERGENCE")) and (.trigger | type == "array" and length > 0 and all(type == "string"))
@@ -108,6 +109,7 @@ jq -e -s --argjson n <N> --arg kind <issue|refinement> 'length == 1 and (.[0] | 
        elif .verdict == "ready" then (.risk | IN("low", "normal", "elevated")) and (.auto_accepted | type == "array")
        elif .verdict == "split" then (.children | type == "array" and length > 0 and all(type == "object"))
        elif .verdict == "blocked" then (.blockers | type == "array")
+       elif .verdict == "round-requested" then (.round | type == "number" and . >= 1 and . == floor) and (.launch_input | type == "string" and startswith("/"))
        elif .verdict == "questions-pending" then (.questions | type == "array" and length > 0 and all(type == "object")) and (.resume | type == "string") and (.round | type == "number" and . >= 1 and . == floor)
        elif .verdict == "stopped" then (.reason | type == "string" and test("\\S"))
          and (if $kind == "issue" then (.cause | IN("escalation", "clean-stop", "tooling", "failed"))
@@ -116,9 +118,10 @@ jq -e -s --argjson n <N> --arg kind <issue|refinement> 'length == 1 and (.[0] | 
 ```
 
 `kind` is the step's handoff `kind`, `issue` or `refinement`. An issue-run
-step ends only `done`, `needs-refinement`, `blocked` or `stopped`, a refinement
-step only `ready`, `split`, `questions-pending` or `stopped`, so the root never
-holds a verdict it has no arm for. An issue-run step's `stopped` must carry its
+step ends only `done`, `needs-refinement`, `blocked` or `stopped`, or hands a
+review round to the root with `round-requested`, a refinement step only `ready`,
+`split`, `questions-pending` or `stopped`, so the root never holds a verdict it
+has no arm for. An issue-run step's `stopped` must carry its
 `cause`, a refinement step's never does.
 
 **A step that ends its turn with no verdict file is messaged to carry on, not
@@ -141,28 +144,8 @@ against a headless `claude` still holds: a step is an Agent-tool subagent, never
 a separate `claude` process.
 
 **Each step emits its own story record**, parented to the root run.
-
-- **The root stamps the chain.** It runs `story-telemetry.zsh start --run-file
-  <scratch_dir>/chain-run-<N>.json --origin human` once, with the sink flags it
-  was given, and passes its `run_id` as every handoff's `parent_run_id`. For an
-  epic entry, that run is the epic run `reference/epic-telemetry.md` step 1
-  stamps, in `epic-run-<N>.json`.
-- **Each issue-run step stamps its own run.** It runs `start --parent-run-id
-  <parent_run_id> --origin <origin>` and emits its record at its ending.
-- **What the root emits.** For an epic entry, the root emits the epic record.
-  For a single-issue entry, it emits no story record of its own: its `run_id`
-  is a correlation key that groups the chain's step records, with no record of
-  its own. The root never stamps or emits `story-run-<N>.json`: that file is the
-  issue step's (`reference/telemetry.md` step 2).
-- **A single-issue entry that splits.** When a refinement `split`s the named
-  issue, the chain run becomes the epic run. The root stamps no
-  `epic-run-<N>.json`, and uses `chain-run-<N>.json` wherever
-  `reference/epic-telemetry.md` names the epic run file: its `child_start_args`,
-  and its `run_id` as each child handoff's `parent_run_id`. It emits the epic
-  record from it when the walk ends. `child_run_ids` lists only the children's
-  runs, in start order, as the epic record's contract defines it: the named
-  issue's own step runs are not children, and their records reach the run
-  through their `parent_run_id`.
+Who stamps and emits which record:
+see `reference/chain-steps/step-records.md` § Step records (#2940)
 
 ## The issue step (#2940)
 
@@ -188,6 +171,7 @@ The step ends with one of these verdicts:
 - `needs-refinement`, with `reason: "gate"` after §0b's park or
   `reason: "size"` after §2's park.
 - `blocked`, with the blockers §0a found.
+- `round-requested` at each review round boundary, which is not an ending.
 - `stopped`, with the reason, for any other ending: an escalation, a clean
   stop, a red gate or a failure. Its `cause` names which, for E3's triage:
   - `escalation`: a typed escalation other than the clean stop;
@@ -219,6 +203,10 @@ see `reference/chain-steps/deferred-follow-ups.md` § A step's deferred follow-u
   step, the root adds each open local blocker `--before` the follow-up,
   deepest first, and takes `next`; the re-run follow-up's §0a clears its label.
   A cycle or an open foreign blocker parks it (queue step 5).
+- **`round-requested`** → the root launches the round with the checked-in
+  workflow, asks each open decision and re-dispatches a fresh step whose
+  `resume` names the round's result. The run goes on, so nothing is counted:
+  see `reference/chain-steps/round-handoff.md` § The round hand-off (#3493)
 - **`stopped` with cause `clean-stop`, in an attended root (#3077)** → the
   extension on the step's kept state (`reference/escalation.md`); only **Stop**
   takes the `stopped` arm below, as an unattended root does.

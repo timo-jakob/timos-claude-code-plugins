@@ -1,0 +1,209 @@
+#!/usr/bin/env bats
+#
+# The round hand-off in a human-started resolve-issue run (#3493, epic #3441).
+#
+# Only the root session can launch a workflow, so in a human-started run the
+# root launches every review round and the issue step it dispatched hands the
+# round over at each boundary: the step ends with a `round-requested` verdict
+# naming the round and its launch input, the root launches the checked-in
+# workflow, writes the round's result to the durable work-dir and re-dispatches
+# a fresh step whose handoff's `resume` names that result.
+#
+# The verdict check is extracted from reference/chain-steps.md and RUN, so the
+# new arm's field rules red here rather than in a live chain. The prose pins are
+# anchored by content, never by line number (#1189).
+
+bats_require_minimum_version 1.5.0
+
+load assertions
+
+setup() {
+  export HOME="$BATS_TEST_TMPDIR/home"
+  REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
+  STEPS="$REPO_ROOT/development/skills/resolve-issue/reference/chain-steps.md"
+  HANDOFF="$REPO_ROOT/development/skills/resolve-issue/reference/chain-steps/round-handoff.md"
+  RSTEP="$REPO_ROOT/development/agents/resolve-step.md"
+  ARCH="$REPO_ROOT/ARCHITECTURE.md"
+}
+
+# A file's text on one line, whitespace squeezed, so a wrapped phrase matches.
+flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
+
+# The ARCHITECTURE.md section from a `### ` heading to the next `##`/`###`.
+arch_section() {
+  awk -v h="$1" 'index($0, "### " h) == 1 { f = 1; print; next } f && /^##/ { exit } f' "$ARCH"
+}
+
+# The round hand-off shard, on one line (#3493).
+steps_section() { flat "$HANDOFF"; }
+
+verdict_filter() {
+  perl -0ne "print \$1 if /jq -e -s --argjson n <N> --arg kind <issue\\|refinement> '(length == 1 and .*?)' <scratch_dir>\\/step-<N>-verdict\\.json/s" "$STEPS"
+}
+
+check() {  # <verdict json> [issue|refinement] -> exit status of the documented check
+  local f; f="$(verdict_filter)"
+  [ -n "$f" ] || { echo "could not extract the verdict check from $STEPS" >&2; return 99; }
+  printf '%s' "$1" | jq -e -s --argjson n 3493 --arg kind "${2:-issue}" "$f" >/dev/null
+}
+
+rr() {  # <jq object of fields> -> a round-requested verdict document
+  jq -cn --argjson x "$1" \
+    '{schema: "step-verdict/v1", issue: 3493, verdict: "round-requested", follow_ups: []} + $x'
+}
+
+refuse() {  # <issue|refinement> <doc>: the check must answer false (1), never break
+  run check "$2" "$1"
+  [ "$status" -eq 1 ] || { echo "accepted or broke on ($1): $2 (status $status)"; return 1; }
+}
+
+# --- AC1: the verdict arm --------------------------------------------------------
+
+@test "#3493 the verdict check accepts a well-formed round-requested verdict from an issue step" {
+  check "$(rr '{"round": 1, "launch_input": "/h/.claude/resolve-issue/r/3493/work-dir/round-1-launch.json"}')"
+  check "$(rr '{"round": 7, "launch_input": "/w/round-7-launch.json", "run_id": "resolve-issue-1-abcd"}')"
+}
+
+@test "#3493 the verdict check rejects round-requested with a field missing or malformed" {
+  local doc
+  for doc in \
+    "$(rr '{"launch_input": "/w/round-1-launch.json"}')" \
+    "$(rr '{"round": 1}')" \
+    "$(rr '{}')" \
+    "$(rr '{"round": 0, "launch_input": "/w/round-0-launch.json"}')" \
+    "$(rr '{"round": 1.5, "launch_input": "/w/round-1-launch.json"}')" \
+    "$(rr '{"round": "1", "launch_input": "/w/round-1-launch.json"}')" \
+    "$(rr '{"round": null, "launch_input": "/w/round-1-launch.json"}')" \
+    "$(rr '{"round": 1, "launch_input": "w/round-1-launch.json"}')" \
+    "$(rr '{"round": 1, "launch_input": ""}')" \
+    "$(rr '{"round": 1, "launch_input": null}')" \
+    "$(rr '{"round": 1, "launch_input": 7}')" \
+    "$(rr '{"round": 1, "launch_input": "/w/round-1-launch.json", "deferred": {"suggested_follow_ups": []}}')"
+  do
+    refuse issue "$doc"
+  done
+}
+
+@test "#3493 a refinement step never ends round-requested" {
+  refuse refinement "$(rr '{"round": 1, "launch_input": "/w/round-1-launch.json"}')"
+}
+
+@test "#3493 ARCHITECTURE.md's step verdict contract carries the round-requested arm" {
+  local t; t="$(arch_section 'Step verdict contract (#2940)' | tr '\n' ' ' | tr -s ' ')"
+  contains "$t" '| `round-requested` | `round` (int ≥ 1), the review round the step asks the root to launch, and `launch_input`, the absolute path of that round'"'"'s launch input (#3493) |'
+  contains "$t" 'An issue-run step hands each review round to the root with round-requested, which ends its dispatch but not its run (#3493): only the root session can launch a workflow, so the root launches the round, writes its result to the run'"'"'s durable work-dir and re-dispatches a fresh step whose handoff'"'"'s resume is that result'"'"'s absolute path.'
+  contains "$t" 'A refinement step never ends round-requested.'
+}
+
+# --- AC2: the root launches the round and relays ----------------------------------
+
+@test "#3493 chain-steps.md § The issue step routes round-requested to the hand-off shard" {
+  local t; t="$(flat "$STEPS")"
+  contains "$t" '`round-requested` at each review round boundary, which is not an ending.'
+  contains "$t" '**`round-requested`** → the root launches the round with the checked-in workflow, asks each open decision and re-dispatches a fresh step whose `resume` names the round'"'"'s result. The run goes on, so nothing is counted: see `reference/chain-steps/round-handoff.md` § The round hand-off (#3493)'
+  # the pointer sits inside § The issue step, and its target heading exists
+  local i h r
+  i="$(grep -n '^## The issue step (#2940)' "$STEPS" | cut -d: -f1)"
+  h="$(grep -n 'reference/chain-steps/round-handoff.md' "$STEPS" | head -1 | cut -d: -f1)"
+  r="$(grep -n '^## The chained refinement step (#2940)' "$STEPS" | cut -d: -f1)"
+  [ -n "$i" ] && [ -n "$h" ] && [ -n "$r" ]
+  [ "$i" -lt "$h" ]
+  [ "$h" -lt "$r" ]
+  grep -qx '## The round hand-off (#3493)' "$HANDOFF"
+}
+
+@test "#3493 the root launches the checked-in workflow, asks each open decision and re-dispatches a fresh step" {
+  local t; t="$(steps_section 'The round hand-off (#3493)')"
+  local needle
+  for needle in \
+    '**In a human-started run, the root launches every review round, and the step it dispatched hands the round over at each boundary.**' \
+    'Only the root session can launch a workflow: a subagent is never given the Workflow tool, so a step cannot run the checked-in round workflow (`development/skills/resolve-issue/workflows/review-round.js`, #3444) itself.' \
+    'the step runs the round protocol'"'"'s steps 1 and 2 itself: it mints `T` and starts the detached gate, the gate'"'"'s directory under the work-dir.' \
+    'It writes the round'"'"'s panel handoff, then the workflow'"'"'s launch input, the `args` object `review-round.js` documents, to `<work_dir>/round-<R>-launch.json` in the run'"'"'s durable work-dir.' \
+    'Before it writes the launch input, it deletes any `<work_dir>/round-<R>-result.json` an earlier launch of round R left, so a round asked for again is launched again.' \
+    'It ends with verdict `round-requested`, carrying `round` (R) and `launch_input`, that file'"'"'s absolute path, and no `deferred`: the run'"'"'s deferred follow-ups go on the verdict that ends it. It emits no story record, since the run has not ended.' \
+    'It first writes the record facts it noted so far, the state `reference/telemetry.md` step 4 describes with its `outcome` left `null`, to `<work_dir>/story-state.json`; a resumed step reads them back, so the record its run ends with keeps the first dispatch'"'"'s facts.' \
+    'The workflow is launched as it is checked in, never written or changed at run time.' \
+    'When `<work_dir>/round-<R>-result.json` already exists beside the launch input, the round ran: the root launches nothing and goes to step 3.' \
+    'Otherwise it launches `<skill-base-dir>/workflows/review-round.js` with the Workflow tool, its `args` the launch input'"'"'s object unchanged, and writes the workflow'"'"'s returned document to `<work_dir>/round-<R>-result.json` before it does anything else.' \
+    'It sorts every entry of the result'"'"'s `open_decisions` by ARCHITECTURE.md'"'"'s *Decision rights* contract (#2898) and asks only the kinds that contract puts to a human, with AskUserQuestion, the entry'"'"'s `options` as the choices and its `recommendation` marked.' \
+    'An unattended root, by the root mode it resolved with `scripts/resolve-session.zsh`, asks nothing. Every entry not asked takes its `recommendation` as its answer.' \
+    'Each answer goes into the next handoff'"'"'s `answers` as `{issue, question, answer}`, with `question` the entry'"'"'s `question` verbatim.' \
+    'It dispatches a fresh `development:resolve-step`, never the agent that asked for the round, with the same handoff but `resume` set to the result file'"'"'s absolute path and `answers` holding step 3'"'"'s answers.' \
+    '**A step'"'"'s run state survives between dispatches only in its durable work-dir, never in a step'"'"'s context.**' \
+    'The launch input, the round'"'"'s result, the loop'"'"'s status file and the gate'"'"'s directory with its handle all live there, so a fresh step needs nothing a previous one remembered.'
+  do
+    contains "$t" "$needle"
+  done
+}
+
+@test "#3493 the handoff's resume may name a round's result" {
+  local t; t="$(flat "$STEPS")"
+  contains "$t" '`resume` is `null`, or `"clean_stop"` on a step an attended root re-dispatches to resume a granted clean stop (`reference/escalation.md`, #3077), or the absolute path of a review round'"'"'s result (#3493).'
+}
+
+# --- AC3: the step resumes from the result ----------------------------------------
+
+@test "#3493 chain-steps.md: the re-dispatched step takes its next step from the loop status and never re-launches the round" {
+  local t; t="$(steps_section 'The round hand-off (#3493)')"
+  contains "$t" '**The re-dispatched step resumes from the result.** It takes the round'"'"'s next step from the loop status alone, as the round protocol'"'"'s terminal arms say, and never re-launches the round itself: every round it needs, the next one included, is a new `round-requested` verdict.'
+  contains "$t" 'A fix pass the result'"'"'s `outcomes.fix` records is never run again: on `AWAITING_FIX` the step then goes straight to the next round boundary.'
+  contains "$t" '`development/agents/resolve-step.md` states the step'"'"'s side.'
+}
+
+@test "#3493 resolve-step.md hands every round to the root and resumes from a round's result" {
+  local t; t="$(flat "$RSTEP")"
+  local needle
+  for needle in \
+    'When its resume is an absolute path, it names a review round'"'"'s result the root wrote: resume from it as below, in place of a fresh run.' \
+    'Hand every review round to the root (#3493): you are never given the Workflow tool, so you never run a round yourself.' \
+    'At each round boundary, round 1'"'"'s included, prepare the round as reference/chain-steps/round-handoff.md § The round hand-off (#3493) says, write its launch input to <work_dir>/round-<R>-launch.json and write verdict round-requested with round and launch_input and no deferred, then end.' \
+    'That verdict ends your dispatch, not the run: emit no story record, and write the record facts so far to <work_dir>/story-state.json first.' \
+    'A step dispatched with a round'"'"'s result resumes the same issue from the durable work-dir.' \
+    'Read the handoff, re-read <scratch_dir>/story-run-<N>.json and never run start again, and take the record facts back from <work_dir>/story-state.json, so the run keeps one record across its dispatches.' \
+    'Take its origin and parent_run_id. Unless its resume names a round'"'"'s result, in place of Step 0'"'"'s start, run' \
+    'a run whose review loop ran also carries deferred on every verdict but round-requested:' \
+    'Work in the launch input'"'"'s worktree_root, on the branch the round ran on, run init-submodules.zsh, §1b and §1'"'"'s target-architecture lookup, and skip §0a, §0b, §1, §2 and §3.' \
+    'Then take the round'"'"'s next step from the loop status alone, the status file the launch input names, as #3449'"'"'s root does.' \
+    'Never run a fix pass the result'"'"'s outcomes.fix records again: on AWAITING_FIX, go straight to the next round boundary.' \
+    'When the result'"'"'s clean is false, take the round protocol'"'"'s recovery for the failed step its stopped_at names, stopping a gate or loop still running with the handle the work-dir records.' \
+    'Never re-launch the round yourself: every round you need, the next one included, is a new round-requested verdict.' \
+    'Take each answer in the handoff as the human'"'"'s decision on that open decision. Give the next fix pass every answer that differs from its recommendation as guidance.' \
+    'When the round ended CONVERGED, there is no next fix pass: file each such answer as a follow-up issue instead.' \
+    '(step-verdict/v1, ARCHITECTURE.md *Step verdict contract*), round-requested at a round boundary included,' \
+    'When its resume is null, move any kept state aside without --resume, deleting nothing, as an attended run does.'
+  do
+    contains "$t" "$needle"
+  done
+  # a round-result resume must never move the run's kept state aside
+  lacks "$t" 'Unless its resume is "clean_stop", move any kept state aside'
+}
+
+# --- AC4 and the decision's point 4: resumable, and who hands off ------------------
+
+@test "#3493 a run stopped at a boundary resumes from the work-dir with no repeated round" {
+  local t; t="$(steps_section 'The round hand-off (#3493)')"
+  contains "$t" '**A run stopped at a boundary resumes with no repeated round.** A run stopped between the root'"'"'s launch of round R and the step'"'"'s re-dispatch resumes with `--resume`, in the root session.'
+  contains "$t" 'The loop checkpoints every round it consolidates, so a round R the workflow consolidated is `last_round: R` in the restored work-dir, and `reference/checkpoint.md` § Resuming from a checkpoint takes round R'"'"'s exit from the status file and never launches round R again.'
+  contains "$t" 'A round stopped before its loop consolidated left no checkpoint; relaunching it is #3452'"'"'s, not this hand-off'"'"'s.'
+  # the section it names states that resume
+  local c; c="$(flat "$REPO_ROOT/development/skills/resolve-issue/reference/checkpoint.md")"
+  contains "$c" '## Resuming from a checkpoint (#2920)'
+  contains "$c" 'round k ended on the restored status file'"'"'s `status`.'
+}
+
+@test "#3493 a pipeline-started run and an attended --resume run launch the round directly" {
+  local t; t="$(steps_section 'The round hand-off (#3493)')"
+  contains "$t" '**A pipeline-started run, and an attended `--resume` run in the root session, launch the round directly. They hand nothing off.** Each runs its rounds in its own session, as §3.5 says, since neither has a root above it to launch them.'
+}
+
+@test "#3493 each round hand-off rule sentence is pinned on its own" {
+  local t; t="$(steps_section)"
+  local needle
+  for needle in \
+    'Every entry not asked takes its `recommendation` as its answer.' \
+    '**A pipeline-started run, and an attended `--resume` run in the root session, launch the round directly.'
+  do
+    contains "$t" "$needle"
+  done
+}

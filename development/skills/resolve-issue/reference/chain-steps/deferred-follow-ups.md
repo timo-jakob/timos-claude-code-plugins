@@ -5,7 +5,7 @@
 ## A step's deferred follow-ups (#3077)
 
 A step of a human-started run never asks. Its verdict carries `deferred`
-instead, on any verdict of a run whose review loop ran: `suggested_follow_ups`,
+instead, on any verdict but `round-requested` of a run whose review loop ran: `suggested_follow_ups`,
 each `{title, body}`, for every follow-up the run would otherwise name only in
 prose without filing it. It is `[]` when there are none, and a follow-up the
 run filed goes in `follow_ups`, never here. A suggestion the run waived is not

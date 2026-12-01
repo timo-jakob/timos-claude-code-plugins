@@ -8226,18 +8226,24 @@ carries:
 | `ready` | `risk` and `auto_accepted`, the chain-result `ready` document's fields |
 | `split` | `children`, the chain-result `split` document's `children` (file-split-children.zsh's `filed` entries) |
 | `blocked` | `blockers`, the open blockers the dependency precheck found |
+| `round-requested` | `round` (int ≥ 1), the review round the step asks the root to launch, and `launch_input`, the absolute path of that round's launch input (#3493) |
 | `questions-pending` | `questions`, `resume` and `round`, the chain-result `questions-pending` document's fields |
 | `stopped` | `reason`, a non-blank string; an issue-run step's also carries `cause`: `escalation`, `clean-stop`, `tooling` or `failed`, which E3's triage of the child and the epic record's buckets read |
 
 A refinement step ends with the verdict its chain-result outcome names (ready,
 split, questions-pending or stopped) and copies that document's fields; an
-issue-run step never ends ready or questions-pending. An issue-run step's verdict
+issue-run step never ends ready or questions-pending. An issue-run step hands
+each review round to the root with round-requested, which ends its dispatch but
+not its run (#3493): only the root session can launch a workflow, so the root
+launches the round, writes its result to the run's durable work-dir and
+re-dispatches a fresh step whose handoff's resume is that result's absolute
+path. A refinement step never ends round-requested. An issue-run step's verdict
 also carries what an attended run would have put to a human, since a step never
 asks (#3077): escalation, on a stopped verdict with cause clean-stop and on no
 other, is the clean stop's payload — status, trigger (the marker's
 convergence_failures), trend, carried_blockers, proposal ({recommend: grant or
 guidance, add, guidance: a draft or `null`}), work_dir and status_file — and
-deferred, on any verdict of a run whose review loop ran, holds
+deferred, on any verdict but round-requested of a run whose review loop ran, holds
 suggested_follow_ups ({title, body} each) and no other key: a suggestion the
 run waived stays waived and is not handed back. A refinement step's verdict
 carries neither. An attended root

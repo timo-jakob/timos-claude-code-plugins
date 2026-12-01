@@ -157,6 +157,8 @@ esc() {  # [jq update] -> a clean stop's escalation payload (#3077)
 @test "#2940 each step emits its own story record parented to the root run" {
   local t; t="$(flat "$STEPS")"
   contains "$t" '**Each step emits its own story record**, parented to the root run.'
+  contains "$t" 'see `reference/chain-steps/step-records.md` § Step records (#2940)'
+  t="$(flat "$SKILL_DIR/reference/chain-steps/step-records.md")"
   contains "$t" 'It runs `story-telemetry.zsh start --run-file <scratch_dir>/chain-run-<N>.json --origin human` once, with the sink flags it was given, and passes its `run_id` as every handoff'"'"'s `parent_run_id`.'
   contains "$t" 'It runs `start --parent-run-id <parent_run_id> --origin <origin>` and emits its record at its ending.'
   contains "$t" '**What the root emits.** For an epic entry, the root emits the epic record. For a single-issue entry, it emits no story record of its own: its `run_id` is a correlation key that groups the chain'"'"'s step records, with no record of its own.'
@@ -191,7 +193,7 @@ esc() {  # [jq update] -> a clean stop's escalation payload (#3077)
   contains "$t" 'a step that ends its turn with no verdict file is messaged to carry on, not counted as failed'
 }
 
-@test "#2940 ARCHITECTURE.md defines the step verdict next to step-handoff/v1, with exactly the seven values" {
+@test "#2940 ARCHITECTURE.md defines the step verdict next to step-handoff/v1, with exactly the eight values" {
   local h v
   # adjacent: the verdict contract is the section right after the handoff contract
   h="$(grep -n '^### Step handoff contract (`step-handoff/v1`)' "$ARCH" | cut -d: -f1)"
@@ -202,7 +204,7 @@ esc() {  # [jq update] -> a clean stop's escalation payload (#3077)
   local values
   values="$(arch_section 'Step verdict contract (#2940)' \
     | sed -n 's/^| `\([a-z-]*\)` | .*/\1/p' | grep -vx verdict | tr '\n' ' ')"
-  [ "$values" = "done needs-refinement ready split blocked questions-pending stopped " ]
+  [ "$values" = "done needs-refinement ready split blocked round-requested questions-pending stopped " ]
   local t; t="$(arch_section 'Step verdict contract (#2940)' | tr '\n' ' ' | tr -s ' ')"
   contains "$t" 'Its fields are schema ("step-verdict/v1"), issue (int ≥ 1, the issue the step worked on), verdict, follow_ups'
   contains "$t" 'A refinement step ends with the verdict its chain-result outcome names (ready, split, questions-pending or stopped)'
@@ -223,13 +225,14 @@ esc() {  # [jq update] -> a clean stop's escalation payload (#3077)
   [ "$(jq -r '"\(.kind) \(.start_at) \(.origin)"' <<< "$output")" = "issue 0a human" ]
 }
 
-@test "#2940 the documented verdict check accepts each of the seven verdict values" {
+@test "#2940 the documented verdict check accepts each of the eight verdict values" {
   check "$(v done '{"pr": 3010}')"
   check "$(v needs-refinement '{"reason": "gate"}')"
   check "$(v needs-refinement '{"reason": "size"}')"
   check "$(v ready '{"risk": "elevated", "auto_accepted": []}')" refinement
   check "$(v split '{"children": [{"index": 1, "issue": 3011, "linked": true}]}')" refinement
   check "$(v blocked '{"blockers": [2941]}')"
+  check "$(v round-requested '{"round": 2, "launch_input": "/h/.claude/resolve-issue/r/2940/work-dir/round-2-launch.json"}')"
   check "$(v questions-pending '{"questions": [{"question": "q?"}], "resume": "/s/refine-2940-resume.json", "round": 1}')" refinement
   check "$(v stopped '{"reason": "no convergence within the round cap"}')" refinement
   # an issue-run step's run_id, a string or null, and filed follow-ups
@@ -300,7 +303,8 @@ esc() {  # [jq update] -> a clean stop's escalation payload (#3077)
     "$(v stopped '{"reason": "r", "cause": "tooling"}')" \
     "$(v done '{"pr": 3010}')" \
     "$(v needs-refinement '{"reason": "gate"}')" \
-    "$(v blocked '{"blockers": [2941]}')"
+    "$(v blocked '{"blockers": [2941]}')" \
+    "$(v round-requested '{"round": 1, "launch_input": "/w/round-1-launch.json"}')"
   do
     refuse refinement "$doc"
   done
@@ -369,7 +373,7 @@ esc() {  # [jq update] -> a clean stop's escalation payload (#3077)
   contains "$issue" 'When the handoff'"'"'s after is not null, branch with step 1'"'"'s script plus --after <after>.'
   contains "$issue" 'A stopped verdict carries its cause: escalation, clean-stop, tooling or failed.'
   contains "$issue" 'plus the root'"'"'s telemetry flags and its --no-review when given'
-  contains "$issue" 'In place of Step 0'"'"'s start, run story-telemetry.zsh start --run-file <scratch_dir>/story-run-<N>.json --parent-run-id <parent_run_id> --origin <origin>'
+  contains "$issue" 'in place of Step 0'"'"'s start, run story-telemetry.zsh start --run-file <scratch_dir>/story-run-<N>.json --parent-run-id <parent_run_id> --origin <origin>'
   contains "$issue" 'move any kept state aside without --resume, deleting nothing, as an attended run does.'
   contains "$issue" 'listing every follow-up issue you filed in follow_ups and your run'"'"'s run_id in run_id.'
   lacks "$issue" 'development/skills/refine-issue/scripts/chain-result.zsh'
@@ -392,7 +396,7 @@ esc() {  # [jq update] -> a clean stop's escalation payload (#3077)
     '`done` with the PR.' \
     '`blocked`, with the blockers §0a found.' \
     '`stopped`, with the reason, for any other ending: an escalation, a clean stop, a red gate or a failure. Its `cause` names which, for E3'"'"'s triage:' \
-    '`kind` is the step'"'"'s handoff `kind`, `issue` or `refinement`. An issue-run step ends only `done`, `needs-refinement`, `blocked` or `stopped`, a refinement step only `ready`, `split`, `questions-pending` or `stopped`, so the root never holds a verdict it has no arm for. An issue-run step'"'"'s `stopped` must carry its `cause`, a refinement step'"'"'s never does.' \
+    '`kind` is the step'"'"'s handoff `kind`, `issue` or `refinement`. An issue-run step ends only `done`, `needs-refinement`, `blocked` or `stopped`, or hands a review round to the root with `round-requested`, a refinement step only `ready`, `split`, `questions-pending` or `stopped`, so the root never holds a verdict it has no arm for. An issue-run step'"'"'s `stopped` must carry its `cause`, a refinement step'"'"'s never does.' \
     '**`done`** → report the PR.' \
     '**`blocked`** → on the named issue'"'"'s step, or a blocker'"'"'s, the root runs the blockers-first procedure' \
     'An E3 child'"'"'s brief never names that line, so the child posted the comment and the label: the root parks the child as E3 parks a dependency rejection' \
@@ -423,7 +427,7 @@ esc() {  # [jq update] -> a clean stop's escalation payload (#3077)
   issue="$(flat "$RSTEP")"
   contains "$issue" 'Your mode is unattended whatever the line says, for every branch keyed on it, the escalation grant and the clean stop included: record session_mode unattended, with the line'"'"'s source, or inferred when the line says attended.'
   contains "$issue" 'Resolve the session mode as an E3 child does (inferred unattended).'
-  contains "$issue" 'Unless its resume is "clean_stop", move any kept state aside without --resume, deleting nothing, as an attended run does.'
+  contains "$issue" 'When its resume is null, move any kept state aside without --resume, deleting nothing, as an attended run does.'
   lacks "$issue" 'autonomous whatever the line says), but'
   # the record a step's clean stop writes is one the story-record builder accepts
   grep -q 'clean_stop needs an escalated, unattended run' "$REPO_ROOT/development/skills/resolve-issue/scripts/build-story-telemetry-record.zsh"
@@ -506,7 +510,7 @@ esc() {  # [jq update] -> a clean stop's escalation payload (#3077)
   local t; t="$(flat "$SKILL_DIR/reference/telemetry.md")"
   contains "$t" '**A human-started root stamps no story run (#2940).** When the origin is `human`, the run was not given `--resume`, and its dispatch brief names no `STEP_HANDOFF`, this session is the chain'"'"'s root. It skips this step and step 4, and stamps `chain-run-<N>.json` in their place'
   contains "$t" 'A human-started root emits nothing here (step 2).'
-  t="$(flat "$STEPS")"
+  t="$(flat "$SKILL_DIR/reference/chain-steps/step-records.md")"
   contains "$t" 'The root never stamps or emits `story-run-<N>.json`: that file is the issue step'"'"'s'
   contains "$t" '**A single-issue entry that splits.** When a refinement `split`s the named issue, the chain run becomes the epic run. The root stamps no `epic-run-<N>.json`, and uses `chain-run-<N>.json` wherever `reference/epic-telemetry.md` names the epic run file'
   contains "$t" '`child_run_ids` lists only the children'"'"'s runs, in start order, as the epic record'"'"'s contract defines it: the named issue'"'"'s own step runs are not children, and their records reach the run through their `parent_run_id`.'
@@ -882,7 +886,7 @@ escalation_filter() {
   t="$(section "$STEPS" 'The issue step (#2940)' | tr '\n' ' ' | tr -s ' ')"
   contains "$t" '**`stopped` with cause `clean-stop`, in an attended root (#3077)** → the extension on the step'"'"'s kept state (`reference/escalation.md`); only **Stop** takes the `stopped` arm below, as an unattended root does.'
   t="$(section "$STEPS" 'The step model (#2940)' | tr '\n' ' ' | tr -s ' ')"
-  contains "$t" '`resume` is `null`, or `"clean_stop"` on a step an attended root re-dispatches to resume a granted clean stop (`reference/escalation.md`, #3077).'
+  contains "$t" '`resume` is `null`, or `"clean_stop"` on a step an attended root re-dispatches to resume a granted clean stop (`reference/escalation.md`, #3077), or the absolute path of a review round'"'"'s result (#3493).'
   contains "$t" 'attended and unattended behave alike, whatever `resolve_session` says (#2907), except for a step'"'"'s clean stop and `deferred` (#3077).'
   contains "$t" 'Those two read only the **root mode**, which the root resolves before its first dispatch with `scripts/resolve-session.zsh --inferred attended`, never an epic'"'"'s walk mode.'
 }
@@ -902,7 +906,7 @@ escalation_filter() {
   local needle
   for needle in \
     'A step of a human-started run never asks.' \
-    'Its verdict carries `deferred` instead, on any verdict of a run whose review loop ran: `suggested_follow_ups`, each `{title, body}`, for every follow-up the run would otherwise name only in prose without filing it.' \
+    'Its verdict carries `deferred` instead, on any verdict but `round-requested` of a run whose review loop ran: `suggested_follow_ups`, each `{title, body}`, for every follow-up the run would otherwise name only in prose without filing it.' \
     'A suggestion the run waived is not handed back: it stays waived.' \
     'The root mode is the one the root resolved before its first dispatch with `scripts/resolve-session.zsh --inferred attended`, never a step'"'"'s own mode.' \
     'On a clean stop it asks after the extension'"'"'s answer, Stop included.' \
@@ -967,14 +971,14 @@ escalation_filter() {
   local t; t="$(flat "$RSTEP")"
   contains "$t" 'A clean stop'"'"'s verdict also carries escalation, its payload, and a run whose review loop ran also carries deferred'
   contains "$t" 'They are how the root, not you, puts those choices to the human (#3077).'
-  contains "$t" 'carries deferred: every follow-up it would otherwise name only in prose. A suggestion it waived stays waived and is not handed back. Build them as reference/escalation.md and reference/chain-steps.md say.'
+  contains "$t" 'carries deferred on every verdict but round-requested: every follow-up it would otherwise name only in prose. A suggestion it waived stays waived and is not handed back. Build them as reference/escalation.md and reference/chain-steps.md say.'
   contains "$t" 'When its resume is "clean_stop", resume the kept clean stop the root granted more rounds on'
   contains "$t" 'Never ask the human anything'
   lacks "$t" 'AskUserQuestion'
   t="$(arch_section 'Step verdict contract (#2940)' | tr '\n' ' ' | tr -s ' ')"
   contains "$t" 'escalation, on a stopped verdict with cause clean-stop and on no other, is the clean stop'"'"'s payload'
   contains "$t" 'A refinement step'"'"'s verdict carries neither.'
-  contains "$t" 'deferred, on any verdict of a run whose review loop ran, holds suggested_follow_ups ({title, body} each) and no other key: a suggestion the run waived stays waived and is not handed back.'
+  contains "$t" 'deferred, on any verdict but round-requested of a run whose review loop ran, holds suggested_follow_ups ({title, body} each) and no other key: a suggestion the run waived stays waived and is not handed back.'
   contains "$t" 'An unattended root files every suggested follow-up.'
   lacks "$t" 'and no suggestion'
 }
