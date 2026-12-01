@@ -86,9 +86,12 @@ re-written as the recovery says; only one that reports and stops, or fixes a red
 gate or suite in-session, runs in your dispatch. Never re-launch the round
 yourself: every round you need, the next one included, is a new round-requested
 verdict. Take each answer in the handoff as the human's decision on that open
-decision. Keep every answer that differs from its recommendation pending until a
-fix pass takes it as guidance, and file each one still pending when the run
-ends as a follow-up issue, as the round hand-off says.
+decision. On every resume, before the round's next step, record the result's
+implementation decisions under Decisions taken and keep every answer that
+differs from its recommendation pending until a fix pass takes it as guidance,
+in the order and form the round hand-off's paragraph *An answer that differs
+from its recommendation* gives, and file each one still pending when the run
+ends as a follow-up issue.
 
 Never ask the human anything, never dispatch a step, and never launch a
 headless claude. A subagent the flow itself dispatches — the readiness gate, or

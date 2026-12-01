@@ -55,10 +55,9 @@ time.
    unattended root, by the root mode it resolved with
    `scripts/resolve-session.zsh`, asks nothing. Every entry not asked takes its
    `recommendation` as its answer. The root prints the one-line notice for each
-   `implementation` entry, and the re-dispatched step, classifying the same
-   way, records it under *Decisions taken*. Each answer goes into the next handoff's
-   `answers` as `{issue, question, answer}`, with `question` the entry's
-   `question` verbatim.
+   `implementation` entry. Each answer goes into the next handoff's `answers`
+   as `{issue, question, answer}`, with `question` the entry's `question`
+   verbatim.
 4. **The root re-dispatches a fresh step.** It dispatches a fresh
    `development:resolve-step`, never the agent that asked for the round, with
    the same handoff but `resume` set to the result file's absolute path and
@@ -85,11 +84,18 @@ and stops, or fixes a red gate or suite in-session, runs in the step's own
 dispatch. `development/agents/resolve-step.md` states the step's side.
 
 **An answer that differs from its recommendation is kept until a fix pass
-takes it.** The resumed step adds each such answer to
-`<work_dir>/pending-answers.json` and passes every pending answer to the next
-round's fix pass as the launch input's `fix.guidance`. A result whose
-`outcomes.fix` records a fix pass clears the file. When the run ends with any
-verdict but `round-requested` and answers are still pending, CONVERGED, a
+takes it.** The resumed step handles the result's decisions first, in this
+order. When the result's `outcomes.fix` records a fix pass, it removes from
+`<work_dir>/pending-answers.json` the answers that round's launch input carried
+in `fix.guidance`; an answer given after a round's fix pass is never removed by
+that round's result. Then it classifies each entry of the result's
+`open_decisions` as step 3 says, records each `implementation` entry under
+*Decisions taken*, matching the handoff's answer to its entry by `question`,
+and adds each answer that differs from its entry's `recommendation` to the
+file. The next launch input's `fix.guidance` is one string: any granted-round
+guidance, then one line per pending answer, `Decision: <question> — the human
+chose: <answer>`, and `null` only when both are empty. When the run ends with
+any verdict but `round-requested` and answers are still pending, CONVERGED, a
 clean stop and `stopped` included, the step files each one as a follow-up
 issue listed in `follow_ups`.
 
