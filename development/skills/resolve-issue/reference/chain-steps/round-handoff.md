@@ -85,10 +85,10 @@ dispatch. `development/agents/resolve-step.md` states the step's side.
 
 **An answer that differs from its recommendation is kept until a fix pass
 takes it.** The resumed step handles the result's decisions first, in this
-order. When the result's `outcomes.fix` records a fix pass, it removes from
-`<work_dir>/pending-answers.json` the answers that round's launch input carried
-in `fix.guidance`; an answer given after a round's fix pass is never removed by
-that round's result. Then it classifies each entry of the result's
+order. When the result's `verdicts.fix` is set and its `stopped_at` is not
+`fix`, it removes from `<work_dir>/pending-answers.json` the answers that
+round's launch input carried in `fix.guidance`; an answer given after a round's
+fix pass is never removed by that round's result. Then it classifies each entry of the result's
 `open_decisions` as step 3 says, records each `implementation` entry under
 *Decisions taken*, matching the handoff's answer to its entry by `question`,
 and adds each answer that differs from its entry's `recommendation` to the
