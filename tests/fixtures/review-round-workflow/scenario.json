@@ -1,0 +1,289 @@
+{
+  "args": {
+    "round": 1,
+    "skill_base_dir": "/sbd",
+    "work_dir": "/wd",
+    "status_file": "/wd/status.json",
+    "worktree_root": "/repo",
+    "tree_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "panel_handoff": "/wd/handoff-1-panel.json",
+    "gate": {
+      "dir": "/g",
+      "kind": "run-gate"
+    },
+    "held_gate_attest": null,
+    "decide": true,
+    "risk": true,
+    "fix": {
+      "grant": null,
+      "guidance": null,
+      "profile_fix_rules": null,
+      "acceptance_criteria_file": "/wd/acceptance-criteria.md"
+    },
+    "loop_argv": [
+      "/sbd/scripts/resolve-story-loop.zsh",
+      "--repo",
+      "/repo",
+      "--base",
+      "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "--work-dir",
+      "/wd",
+      "--status-file",
+      "/wd/status.json"
+    ],
+    "gate_wait_calls": 3,
+    "gate_wait_s": 1
+  },
+  "stubs": {
+    "panel": [
+      {
+        "schema": "round-outcome/v1",
+        "round": 1,
+        "kind": "panel",
+        "status": "verdict_written",
+        "verdict_file": "/wd/verdict-1-panel.json",
+        "open_decisions": [],
+        "notices": []
+      }
+    ],
+    "gate-wait": [
+      {
+        "exit_code": 0,
+        "stdout": {
+          "state": "gate-done"
+        }
+      }
+    ],
+    "panel-result": [
+      {
+        "exit_code": 0,
+        "stdout": {
+          "outcome": {
+            "schema": "round-outcome/v1",
+            "round": 1,
+            "kind": "panel",
+            "status": "verdict_written",
+            "verdict_file": "/wd/verdict-1-panel.json",
+            "open_decisions": [],
+            "notices": []
+          },
+          "outcome_error": null,
+          "verdict": {
+            "schema": "round-verdict/v1",
+            "kind": "panel",
+            "round": 1,
+            "outcome": "ok",
+            "cause": null,
+            "aggregate_findings_file": "/wd/findings-round-1.json",
+            "carry_accounting_file": null,
+            "carry_lines_file": null,
+            "findings_count": 3
+          },
+          "verdict_error": null,
+          "gate": {
+            "exit": 0,
+            "summary_file": "/g/gate.json",
+            "summary": {
+              "scope": "selected",
+              "tree": "selected:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "exit": 0
+            }
+          }
+        }
+      }
+    ],
+    "handoffs": [
+      {
+        "exit_code": 0,
+        "stdout": {
+          "written": [
+            "/wd/handoff-1-decide.json",
+            "/wd/handoff-1-risk.json"
+          ],
+          "error": null
+        }
+      }
+    ],
+    "decide": [
+      {
+        "schema": "round-outcome/v1",
+        "round": 1,
+        "kind": "decide",
+        "status": "verdict_written",
+        "verdict_file": "/wd/verdict-1-decide.json",
+        "open_decisions": [],
+        "notices": []
+      }
+    ],
+    "decide-result": [
+      {
+        "exit_code": 0,
+        "stdout": {
+          "outcome": {
+            "schema": "round-outcome/v1",
+            "round": 1,
+            "kind": "decide",
+            "status": "verdict_written",
+            "verdict_file": "/wd/verdict-1-decide.json",
+            "open_decisions": [],
+            "notices": []
+          },
+          "outcome_error": null,
+          "verdict": {
+            "schema": "round-verdict/v1",
+            "kind": "decide",
+            "round": 1,
+            "outcome": "ok",
+            "cause": null,
+            "decided_red": 0,
+            "decided_green": 1,
+            "malformed": 0,
+            "ran_commands_file": "/wd/decides-ran-1.txt"
+          },
+          "verdict_error": null
+        }
+      }
+    ],
+    "risk": [
+      {
+        "schema": "round-outcome/v1",
+        "round": 1,
+        "kind": "risk",
+        "status": "verdict_written",
+        "verdict_file": "/wd/verdict-1-risk.json",
+        "open_decisions": [],
+        "notices": []
+      }
+    ],
+    "risk-result": [
+      {
+        "exit_code": 0,
+        "stdout": {
+          "outcome": {
+            "schema": "round-outcome/v1",
+            "round": 1,
+            "kind": "risk",
+            "status": "verdict_written",
+            "verdict_file": "/wd/verdict-1-risk.json",
+            "open_decisions": [],
+            "notices": []
+          },
+          "outcome_error": null,
+          "verdict": {
+            "schema": "round-verdict/v1",
+            "kind": "risk",
+            "round": 1,
+            "outcome": "ok",
+            "cause": null,
+            "risk_file": "/wd/risk-1.json",
+            "assessed_count": 2
+          },
+          "verdict_error": null
+        }
+      }
+    ],
+    "loop": [
+      {
+        "exit_code": 0,
+        "stdout": {
+          "exit_code": 0,
+          "status": "CONVERGED",
+          "next_ref": null,
+          "blocking": 0,
+          "rule2_mandatory": false,
+          "status_file": "/wd/status.json"
+        }
+      }
+    ]
+  },
+  "library": {
+    "loop_awaiting_fix": {
+      "exit_code": 0,
+      "stdout": {
+        "exit_code": 20,
+        "status": "AWAITING_FIX",
+        "next_ref": null,
+        "blocking": 2,
+        "rule2_mandatory": true,
+        "status_file": "/wd/status.json"
+      }
+    },
+    "loop_awaiting_fix_zero": {
+      "exit_code": 0,
+      "stdout": {
+        "exit_code": 20,
+        "status": "AWAITING_FIX",
+        "next_ref": null,
+        "blocking": 0,
+        "rule2_mandatory": false,
+        "status_file": "/wd/status.json"
+      }
+    },
+    "loop_stale": {
+      "exit_code": 0,
+      "stdout": {
+        "exit_code": 2,
+        "status": "STALE_FINDINGS",
+        "next_ref": null,
+        "blocking": null,
+        "rule2_mandatory": false,
+        "status_file": "/wd/status.json"
+      }
+    },
+    "fix_handoff": {
+      "exit_code": 0,
+      "stdout": {
+        "written": [
+          "/wd/handoff-1-fix.json"
+        ],
+        "error": null
+      }
+    },
+    "fix": {
+      "schema": "round-outcome/v1",
+      "round": 1,
+      "kind": "fix",
+      "status": "verdict_written",
+      "verdict_file": "/wd/verdict-1-fix.json",
+      "open_decisions": [],
+      "notices": []
+    },
+    "fix_result": {
+      "exit_code": 0,
+      "stdout": {
+        "outcome": {
+          "schema": "round-outcome/v1",
+          "round": 1,
+          "kind": "fix",
+          "status": "verdict_written",
+          "verdict_file": "/wd/verdict-1-fix.json",
+          "open_decisions": [],
+          "notices": []
+        },
+        "outcome_error": null,
+        "verdict": {
+          "schema": "round-verdict/v1",
+          "kind": "fix",
+          "round": 1,
+          "outcome": "ok",
+          "cause": null,
+          "fix_applied": true,
+          "files_changed": 2,
+          "parked": [],
+          "base_checks": []
+        },
+        "verdict_error": null
+      }
+    },
+    "open_decision": {
+      "id": "od-1",
+      "question": "Keep the old flag name for one release?",
+      "options": [
+        "keep it",
+        "drop it"
+      ],
+      "recommendation": "keep it",
+      "blocks": "the rename finding in script_quality"
+    }
+  }
+}

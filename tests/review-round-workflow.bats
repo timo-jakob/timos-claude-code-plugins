@@ -1,0 +1,453 @@
+#!/usr/bin/env bats
+#
+# review-round.js and round-op.zsh (#3444, epic #3441) — one review round as a
+# checked-in workflow script. Three halves:
+#
+#   - the workflow's branches, driven under node by
+#     tests/helpers/review-round-harness.mjs with stubbed agents and no model:
+#     converged, awaiting fix, stale findings, a subagent returning nothing or
+#     an invalid document, an open decision, and the gate's non-green states.
+#     Every case is the fixture's converged round changed by ONE jq edit, so
+#     reverting the branch under test reds its case;
+#   - round-op.zsh's operations run for real against a scratch work-dir, the
+#     contracts' own scripts included;
+#   - two rounds run end to end with the harness executing round-op.zsh for
+#     their command agents (the gate wait, the result reads, the handoff writes
+#     and the loop), so the commands the workflow composes are proven to parse
+#     and run.
+#
+# ANCHOR FORM: file names and quoted tokens only, never `path:line` (#1189).
+
+bats_require_minimum_version 1.5.0
+
+load assertions
+
+setup() {
+  # The fixture names resolve-story-loop.zsh; no case runs it, but every suite
+  # that names a telemetry-writing script isolates HOME (#1972).
+  export HOME="$BATS_TEST_TMPDIR/home"
+  REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
+  WF="$REPO_ROOT/development/skills/resolve-issue/workflows/review-round.js"
+  OP="$REPO_ROOT/development/skills/resolve-issue/workflows/round-op.zsh"
+  SCRIPTS="$REPO_ROOT/development/skills/resolve-issue/scripts"
+  HARNESS="$REPO_ROOT/tests/helpers/review-round-harness.mjs"
+  FIX="$REPO_ROOT/tests/fixtures/review-round-workflow/scenario.json"
+  T="$(printf 'a%.0s' {1..40})"
+}
+
+# scenario <jq edit> — the fixture with one edit applied, on stdout. `.library`
+# holds the responses a case swaps in.
+scenario() {
+  jq "${1:-.}" "$FIX" > "$BATS_TEST_TMPDIR/scenario.json"
+}
+
+# round — run the workflow on $BATS_TEST_TMPDIR/scenario.json into $OUT.
+round() {
+  OUT="$(node "$HARNESS" "$WF" "$BATS_TEST_TMPDIR/scenario.json")"
+  [ "$(jq -r '.error' <<<"$OUT")" = null ] || {
+    printf 'workflow error: %s\n' "$(jq -r '.error' <<<"$OUT")" >&2; return 1; }
+}
+
+labels() { jq -c '[.calls[].label]' <<<"$OUT"; }
+res() { jq -c ".result$1" <<<"$OUT"; }
+
+# --- the fixed file ------------------------------------------------------------
+
+@test "#3444 the workflow script and its op script are tracked files in the development plugin" {
+  git -C "$REPO_ROOT" ls-files --error-unmatch \
+    development/skills/resolve-issue/workflows/review-round.js \
+    development/skills/resolve-issue/workflows/round-op.zsh >/dev/null
+  [ -x "$OP" ]
+  head -n 1 "$WF" | grep -q '^export const meta = {'
+}
+
+@test "#3444 no skill or reference text names the script, so none asks a model to write or change it" {
+  local hits
+  hits="$(grep -rln -e 'review-round\.js' -e 'round-op\.zsh' \
+    "$REPO_ROOT/development/skills" "$REPO_ROOT/development/agents" \
+    --include='*.md' || true)"
+  [ -z "$hits" ] || { printf 'named in: %s\n' "$hits" >&2; return 1; }
+}
+
+@test "#3444 SKILL.md and the round protocol do not reference the workflow in this story" {
+  local f
+  for f in "$REPO_ROOT/development/skills/resolve-issue/SKILL.md" \
+           "$REPO_ROOT/development/skills/resolve-issue/reference/review-loop.md" \
+           "$REPO_ROOT"/development/skills/resolve-issue/reference/review-loop/*.md \
+           "$REPO_ROOT"/development/skills/resolve-issue/reference/review-loop/briefs/*.md; do
+    lacks "$(cat "$f")" 'workflows/'
+  done
+}
+
+@test "#3444 the script uses no clock or randomness, which the Workflow runtime refuses" {
+  lacks "$(cat "$WF")" 'Date.now('
+  lacks "$(cat "$WF")" 'Math.random('
+  lacks "$(cat "$WF")" 'new Date()'
+}
+
+# --- branches, stubbed --------------------------------------------------------
+
+@test "#3444 converged: one round in protocol order, every outcome returned, no fix and no second panel" {
+  scenario
+  round
+  [ "$(labels)" = '["panel","gate-wait","panel-result","handoffs","decide","decide-result","risk","risk-result","loop"]' ]
+  [ "$(res .clean)" = true ]
+  [ "$(res .stopped_at)" = null ]
+  [ "$(res .loop.status)" = '"CONVERGED"' ]
+  [ "$(res .loop.exit_code)" = 0 ]
+  [ "$(res '.outcomes | [.panel.kind, .decide.kind, .risk.kind, .fix]')" = '["panel","decide","risk",null]' ]
+  [ "$(jq '[.calls[] | select(.label == "panel")] | length' <<<"$OUT")" = 1 ]
+  [ "$(jq -r '[.calls[] | select(.label == "panel" or .label == "decide" or .label == "risk")] | map(.agentType) | join(",")' <<<"$OUT")" \
+    = "development:round-panel,development:round-decide,development:round-risk" ]
+}
+
+@test "#3444 converged: the loop gets the panel aggregate, the risk file, T and the gate's reported attestation" {
+  scenario
+  round
+  local cmd
+  cmd="$(jq -r '.calls[] | select(.label == "loop") | .cmd' <<<"$OUT")"
+  contains "$cmd" "'--findings-file' '/wd/findings-round-1.json'"
+  contains "$cmd" "'--risk' '/wd/risk-1.json'"
+  contains "$cmd" "'--findings-tree' '$T'"
+  contains "$cmd" "'--gate-attest' 'selected:$T'"
+  contains "$cmd" "'--gate-summary' '/g/gate.json'"
+  contains "$cmd" "'/sbd/scripts/resolve-story-loop.zsh' '--repo' '/repo'"
+}
+
+@test "#3444 awaiting fix with blockers: the fix pass runs from the loop status, then the round returns" {
+  scenario '.stubs.loop = [.library.loop_awaiting_fix]
+            | .stubs["fix-handoff"] = [.library.fix_handoff]
+            | .stubs.fix = [.library.fix] | .stubs["fix-result"] = [.library.fix_result]'
+  round
+  [ "$(labels)" = '["panel","gate-wait","panel-result","handoffs","decide","decide-result","risk","risk-result","loop","fix-handoff","fix","fix-result"]' ]
+  [ "$(res .clean)" = true ]
+  [ "$(res .loop.status)" = '"AWAITING_FIX"' ]
+  [ "$(res .outcomes.fix.kind)" = '"fix"' ]
+  local h
+  h="$(jq -r '.calls[] | select(.label == "fix-handoff") | .cmd' <<<"$OUT" | sed -n "s/.*--json '\\(.*\\)'\$/\\1/p")"
+  [ "$(jq -c '.[0] | [.kind, .trigger, .changelist, .rule2_mandatory, .acceptance_criteria_file]' <<<"$h")" \
+    = '["fix","awaiting-fix","/wd/changelist-1.json",true,"/wd/acceptance-criteria.md"]' ]
+}
+
+@test "#3444 awaiting fix with zero blockers: no fix pass, the closing sweep is the root's next boundary" {
+  scenario '.stubs.loop = [.library.loop_awaiting_fix_zero]'
+  round
+  lacks "$(labels)" '"fix'
+  [ "$(res .loop.status)" = '"AWAITING_FIX"' ]
+  [ "$(res .clean)" = true ]
+}
+
+@test "#3444 stale findings: the round returns the loop status and runs no fix" {
+  scenario '.stubs.loop = [.library.loop_stale]'
+  round
+  [ "$(labels | jq -r 'last')" = loop ]
+  [ "$(res .loop.status)" = '"STALE_FINDINGS"' ]
+  [ "$(res .loop.exit_code)" = 2 ]
+}
+
+@test "#3444 a panel that returns nothing is a failed step: no gate wait, no loop, not clean" {
+  scenario '.stubs.panel = [null]'
+  round
+  [ "$(labels)" = '["panel"]' ]
+  [ "$(res .clean)" = false ]
+  [ "$(res '.failed_steps[0].step')" = '"panel"' ]
+  contains "$(res '.failed_steps[0].reason')" 'returned nothing'
+  [ "$(res .gate.state)" = '"unobserved"' ]
+  [ "$(res .loop)" = null ]
+}
+
+@test "#3444 a decide subagent that returns nothing stops the round before the loop" {
+  scenario '.stubs.decide = [""]'
+  round
+  [ "$(labels | jq -r 'last')" = decide ]
+  [ "$(res .clean)" = false ]
+  [ "$(res '.failed_steps[0].step')" = '"decide"' ]
+  [ "$(res .outcomes.panel.kind)" = '"panel"' ]
+}
+
+@test "#3444 a returned text that is no JSON document is a failed step" {
+  scenario '.stubs.risk = ["I assessed the blockers."]'
+  round
+  [ "$(res .clean)" = false ]
+  [ "$(res '.failed_steps[0].step')" = '"risk"' ]
+  contains "$(res '.failed_steps[0].reason')" 'no JSON document'
+  lacks "$(labels)" '"loop"'
+}
+
+@test "#3444 an outcome file round-outcome.zsh rejects is a failed step" {
+  scenario '.stubs["panel-result"][0].stdout |= (.outcome = null
+            | .outcome_error = "round-outcome: open_decisions[0]: recommendation is not one of the options")'
+  round
+  [ "$(res .clean)" = false ]
+  [ "$(res '.failed_steps[0].step')" = '"panel"' ]
+  contains "$(res '.failed_steps[0].reason')" 'recommendation is not one of the options'
+  lacks "$(labels)" '"decide"'
+}
+
+@test "#3444 a returned document that differs from its validated outcome file is a failed step" {
+  scenario '.stubs.decide[0].notices = ["a line the file does not hold"]'
+  round
+  [ "$(res .clean)" = false ]
+  [ "$(res '.failed_steps[0].step')" = '"decide"' ]
+  contains "$(res '.failed_steps[0].reason')" 'not its validated outcome file'
+}
+
+@test "#3444 an outcome with no verdict is a failed step" {
+  scenario '.stubs["risk-result"][0].stdout.outcome |= (.status = "no_verdict" | .verdict_file = null)
+            | .stubs.risk[0] |= (.status = "no_verdict" | .verdict_file = null)'
+  round
+  [ "$(res .clean)" = false ]
+  [ "$(res '.failed_steps[0].step')" = '"risk"' ]
+  contains "$(res '.failed_steps[0].reason')" 'wrote no verdict'
+}
+
+@test "#3444 an open decision on the panel does not stop the round's other items" {
+  scenario '.stubs.panel[0].open_decisions = [.library.open_decision]
+            | .stubs["panel-result"][0].stdout.outcome.open_decisions = [.library.open_decision]
+            | .stubs.loop = [.library.loop_awaiting_fix]
+            | .stubs["fix-handoff"] = [.library.fix_handoff]
+            | .stubs.fix = [.library.fix] | .stubs["fix-result"] = [.library.fix_result]'
+  round
+  [ "$(labels | jq -r 'last')" = fix-result ]
+  [ "$(res .clean)" = true ]
+  [ "$(res '.open_decisions | length')" = 1 ]
+  [ "$(res '.open_decisions[0] | [.kind, .id]')" = '["panel","od-1"]' ]
+}
+
+@test "#3444 a red gate stops the round at the gate: no decided pass and no loop" {
+  scenario '.stubs["panel-result"][0].stdout.gate.exit = 1'
+  round
+  [ "$(labels)" = '["panel","gate-wait","panel-result"]' ]
+  [ "$(res .gate.state)" = '"red"' ]
+  [ "$(res .stopped_at)" = '"gate"' ]
+  [ "$(res .clean)" = false ]
+  [ "$(res .outcomes.panel.kind)" = '"panel"' ]
+}
+
+@test "#3444 a green gate that reported another tree is drift, never consolidated" {
+  scenario '.stubs["panel-result"][0].stdout.gate.summary.tree = "selected:bbbb"'
+  round
+  [ "$(res .gate.state)" = '"drifted"' ]
+  lacks "$(labels)" '"loop"'
+}
+
+@test "#3444 a gate that ended on a signal has no verdict" {
+  scenario '.stubs["panel-result"][0].stdout.gate.exit = 137'
+  round
+  [ "$(res .gate.state)" = '"no-verdict"' ]
+  lacks "$(labels)" '"loop"'
+}
+
+@test "#3444 a compound gate consolidates on green without --gate-attest" {
+  scenario '.args.gate.kind = "compound"'
+  round
+  [ "$(res .gate.state)" = '"green"' ]
+  lacks "$(jq -r '.calls[] | select(.label == "loop") | .cmd' <<<"$OUT")" '--gate-attest'
+}
+
+@test "#3444 a gate whose group is gone stops the round; a gate still running after every wait stops it too" {
+  scenario '.stubs["gate-wait"] = [{"exit_code":0,"stdout":{"state":"gate-gone"}}]'
+  round
+  [ "$(res .gate.state)" = '"gate-gone"' ]
+  [ "$(res .stopped_at)" = '"gate"' ]
+  lacks "$(labels)" '"decide"'
+  scenario '.stubs["gate-wait"] = [range(3) | {"exit_code":0,"stdout":{"state":"gate-pending"}}]'
+  round
+  [ "$(jq '[.calls[] | select(.label == "gate-wait")] | length' <<<"$OUT")" = 3 ]
+  [ "$(res .gate.state)" = '"gate-pending"' ]
+  lacks "$(labels)" '"decide"'
+}
+
+@test "#3444 a gate wait that reports no state is a failed step, never another wait" {
+  scenario '.stubs["gate-wait"] = [{"exit_code":1,"stdout":""}, {"exit_code":0,"stdout":{"state":"gate-done"}}]'
+  round
+  [ "$(jq '[.calls[] | select(.label == "gate-wait")] | length' <<<"$OUT")" = 1 ]
+  [ "$(res .gate.state)" = '"unobserved"' ]
+  [ "$(res '.failed_steps[0].step')" = '"gate"' ]
+  [ "$(res .clean)" = false ]
+  lacks "$(labels)" '"decide"'
+}
+
+@test "#3444 a round with no gate waits on nothing and passes the held attestation" {
+  scenario ".args.gate = null | .args.held_gate_attest = \"$T\" | del(.stubs[\"gate-wait\"])
+            | .stubs[\"panel-result\"][0].stdout |= del(.gate)"
+  round
+  lacks "$(labels)" '"gate-wait"'
+  contains "$(jq -r '.calls[] | select(.label == "loop") | .cmd' <<<"$OUT")" "'--gate-attest' '$T'"
+}
+
+@test "#3444 the risk pass and the decided pass run only when the round asks for them" {
+  scenario '.args.risk = false | .args.decide = false'
+  round
+  [ "$(labels)" = '["panel","gate-wait","panel-result","loop"]' ]
+  lacks "$(jq -r '.calls[] | select(.label == "loop") | .cmd' <<<"$OUT")" '--risk'
+}
+
+@test "#3444 a loop invocation cut short is re-issued once; a second cut is a failed step" {
+  scenario '.stubs.loop = [{"exit_code":124,"stdout":""}, .stubs.loop[0]]'
+  round
+  [ "$(jq '[.calls[] | select(.label == "loop")] | length' <<<"$OUT")" = 2 ]
+  [ "$(res .loop.status)" = '"CONVERGED"' ]
+  scenario '.stubs.loop = [{"exit_code":124,"stdout":""}, {"exit_code":124,"stdout":""}]'
+  round
+  [ "$(res .clean)" = false ]
+  [ "$(res '.failed_steps[0].step')" = '"loop"' ]
+}
+
+# --- round-op.zsh, for real -----------------------------------------------------
+
+@test "#3444 round-op gate-wait: done, gone (no pgid), and pending while the group lives" {
+  local g="$BATS_TEST_TMPDIR/g"; mkdir -p "$g"
+  : > "$g/gate.done"
+  [ "$("$OP" gate-wait --gate-dir "$g" --max-s 0)" = '{"state":"gate-done"}' ]
+  rm "$g/gate.done"
+  [ "$("$OP" gate-wait --gate-dir "$g" --max-s 0)" = '{"state":"gate-gone"}' ]
+  ps -o pgid= -p $$ | tr -d ' ' > "$g/gate.pgid"
+  [ "$("$OP" gate-wait --gate-dir "$g" --max-s 0)" = '{"state":"gate-pending"}' ]
+}
+
+@test "#3444 round-op usage errors exit 2" {
+  run -2 "$OP" gate-wait
+  run -2 "$OP" step-result --work-dir /x --round 0 --kind panel
+  run -2 "$OP" write-handoffs --work-dir /x --json '{}'
+  run -2 "$OP" loop --status-file /x
+  run -2 "$OP" frobnicate
+  run -2 "$OP" gate-wait --gate-dir
+  run -2 "$OP" gate-wait --gate-dir /x --max-s soon
+  run -2 "$OP" gate-wait --gate-dir /x --colour red
+  run -2 "$OP" write-handoffs --work-dir /x
+  run -2 "$OP"
+  run -0 "$OP" --help
+  run -0 "$OP" gate-wait --help
+}
+
+# A real work-dir with a panel verdict and outcome written through the
+# contracts' own doors.
+real_wd() {
+  WD="$BATS_TEST_TMPDIR/wd"; mkdir -p "$WD"; WD="$(cd "$WD" && pwd -P)"
+  jq -n --arg w "$WD" '{schema:"round-verdict/v1",kind:"panel",round:1,outcome:"ok",cause:null,
+    aggregate_findings_file:($w+"/findings-round-1.json"),carry_accounting_file:null,
+    carry_lines_file:null,findings_count:0}' | "$SCRIPTS/round-handoff.zsh" write-verdict --work-dir "$WD" >/dev/null
+  jq -n --arg w "$WD" '{schema:"round-outcome/v1",round:1,kind:"panel",status:"verdict_written",
+    verdict_file:($w+"/verdict-1-panel.json"),open_decisions:[],notices:[]}' \
+    | "$SCRIPTS/round-outcome.zsh" write --work-dir "$WD" >/dev/null
+}
+
+@test "#3444 round-op step-result validates the outcome file and reads its verdict and the gate" {
+  real_wd
+  local g="$BATS_TEST_TMPDIR/g"; mkdir -p "$g"
+  echo 0 > "$g/gate.exit"
+  printf '{"scope":"full","tree":"%s"}\n' "$T" > "$g/gate.json"
+  out="$("$OP" step-result --work-dir "$WD" --round 1 --kind panel --gate-dir "$g")"
+  [ "$(jq -c '[.outcome.kind, .outcome_error, .verdict.outcome, .verdict_error, .gate.exit, .gate.summary.tree]' <<<"$out")" \
+    = "[\"panel\",null,\"ok\",null,0,\"$T\"]" ]
+  jq '.notices = ["two\nlines"]' "$WD/outcome-1-panel.json" > "$WD/o" && mv "$WD/o" "$WD/outcome-1-panel.json"
+  out="$("$OP" step-result --work-dir "$WD" --round 1 --kind panel)"
+  [ "$(jq -c '.outcome' <<<"$out")" = null ]
+  contains "$(jq -r '.outcome_error' <<<"$out")" 'round-outcome:'
+  [ "$(jq 'has("gate")' <<<"$out")" = false ]
+}
+
+@test "#3444 round-op write-handoffs clears the earlier dispatch's files and stops at the first rejection" {
+  real_wd
+  : > "$WD/decided-1.log"; echo old > "$WD/decides-ran-1.txt"; echo stale > "$WD/verdict-1-decide.json"
+  local h
+  h="$(jq -cn --arg w "$WD" '[{schema:"round-handoff/v1",kind:"decide",round:1,tree_id:"t",work_dir:$w,
+    status_file:($w+"/status.json"),worktree_root:"/repo",aggregate_findings_file:($w+"/findings-round-1.json"),
+    retired_file:($w+"/decides-retired.txt")}, {kind:"risk",round:1}]')"
+  out="$("$OP" write-handoffs --work-dir "$WD" --json "$h")"
+  [ "$(jq -c '.written' <<<"$out")" = "[\"$WD/handoff-1-decide.json\"]" ]
+  contains "$(jq -r '.error' <<<"$out")" 'round-handoff:'
+  [ ! -e "$WD/verdict-1-decide.json" ]
+  [ ! -s "$WD/decides-ran-1.txt" ]
+  [ ! -e "$WD/handoff-1-risk.json" ]
+}
+
+# A stub loop that writes the status the test names to its --status-file.
+stub_loop() {
+  STUB="$BATS_TEST_TMPDIR/stub-loop.zsh"
+  cat > "$STUB" <<'EOF'
+#!/usr/bin/env zsh
+sf=""; while (( $# )); do [[ "$1" == --status-file ]] && sf="$2"; shift; done
+cat "$STUB_STATUS" > "$sf"
+exit "${STUB_EXIT:-0}"
+EOF
+  chmod +x "$STUB"
+}
+
+@test "#3444 round-op loop captures the exit code and projects the status file the loop wrote" {
+  stub_loop
+  local sf="$BATS_TEST_TMPDIR/status.json" st="$BATS_TEST_TMPDIR/st.json"
+  jq -n '{status:"AWAITING_FIX",next_ref:"reference/review-loop/exit-20-awaiting-fix.md",
+    final_changelist:{summary:{blocking:2}},
+    round_changelists:[{blocking:[{class:"new_defect"}]},
+                       {blocking:[{class:"incomplete_propagation"},{class:"under_assertion"}]}]}' > "$st"
+  out="$(STUB_STATUS="$st" STUB_EXIT=20 "$OP" loop --status-file "$sf" -- "$STUB" --status-file "$sf")"
+  [ "$(jq -c '[.exit_code, .status, .blocking, .rule2_mandatory, .status_file]' <<<"$out")" \
+    = "[20,\"AWAITING_FIX\",2,true,\"$sf\"]" ]
+  cmp -s "$st" "$sf"
+}
+
+@test "#3444 round-op loop: rule 2 is advisory below the threshold, on an unstamped round and before two rounds" {
+  stub_loop
+  local sf="$BATS_TEST_TMPDIR/status.json" st="$BATS_TEST_TMPDIR/st.json"
+  jq -n '{status:"AWAITING_FIX",final_changelist:{summary:{blocking:2}},
+    round_changelists:[{blocking:[{class:"new_defect"}]},{blocking:[{class:"new_defect"},{class:"under_assertion"}]}]}' > "$st"
+  [ "$(STUB_STATUS="$st" "$OP" loop --status-file "$sf" -- "$STUB" --status-file "$sf" | jq .rule2_mandatory)" = false ]
+  jq -n '{status:"AWAITING_FIX",round_changelists:[{blocking:[{title:"x"}]},{blocking:[{class:"under_assertion"}]}]}' > "$st"
+  [ "$(STUB_STATUS="$st" "$OP" loop --status-file "$sf" -- "$STUB" --status-file "$sf" | jq .rule2_mandatory)" = false ]
+  jq -n '{status:"AWAITING_FIX",round_changelists:[{blocking:[{class:"under_assertion"}]}]}' > "$st"
+  [ "$(STUB_STATUS="$st" "$OP" loop --status-file "$sf" -- "$STUB" --status-file "$sf" | jq .rule2_mandatory)" = false ]
+  jq -n '{status:"AWAITING_FIX",round_changelists:[{blocking:[]},{blocking:[{class:"under_assertion"}]}]}' > "$st"
+  [ "$(STUB_STATUS="$st" "$OP" loop --status-file "$sf" -- "$STUB" --status-file "$sf" | jq .rule2_mandatory)" = true ]
+}
+
+# --- end to end: the workflow's own commands, executed --------------------------
+
+@test "#3444 end to end: the handoff and result commands run round-op.zsh for real" {
+  real_wd
+  local g="$BATS_TEST_TMPDIR/g"; mkdir -p "$g"
+  : > "$g/gate.done"; echo 0 > "$g/gate.exit"
+  printf '{"scope":"full","tree":"%s"}\n' "$T" > "$g/gate.json"
+  # The decide subagent's stub writes nothing, so its outcome file is missing:
+  # the round must stop there as a failed step, after the handoffs were written.
+  jq --arg w "$WD" --arg g "$g" --arg op "$REPO_ROOT/development/skills/resolve-issue" '
+    .args.work_dir = $w | .args.status_file = ($w + "/status.json") | .args.skill_base_dir = $op
+    | .args.gate.dir = $g
+    | .stubs.panel = [{schema:"round-outcome/v1",round:1,kind:"panel",status:"verdict_written",
+        verdict_file:($w+"/verdict-1-panel.json"),open_decisions:[],notices:[]}]
+    | .exec = ["gate-wait","panel-result","handoffs","decide-result"]
+    | .stubs.decide = [{schema:"round-outcome/v1",round:1,kind:"decide",status:"verdict_written",
+        verdict_file:($w+"/verdict-1-decide.json"),open_decisions:[],notices:[]}]' \
+    "$FIX" > "$BATS_TEST_TMPDIR/scenario.json"
+  round
+  [ "$(labels)" = '["panel","gate-wait","panel-result","handoffs","decide","decide-result"]' ]
+  [ "$(res .gate.state)" = '"green"' ]
+  [ "$(res .gate.attest)" = "\"$T\"" ]
+  [ -s "$WD/handoff-1-decide.json" ]
+  [ -s "$WD/handoff-1-risk.json" ]
+  [ "$(res '.failed_steps[0].step')" = '"decide"' ]
+  contains "$(res '.failed_steps[0].reason')" 'round-outcome:'
+}
+
+@test "#3444 end to end: the loop command runs the loop and the round returns its status" {
+  real_wd
+  stub_loop
+  local g="$BATS_TEST_TMPDIR/g"; mkdir -p "$g"
+  : > "$g/gate.done"; echo 0 > "$g/gate.exit"
+  jq -n '{status:"CONVERGED",final_changelist:{summary:{blocking:0}},round_changelists:[]}' > "$BATS_TEST_TMPDIR/st.json"
+  export STUB_STATUS="$BATS_TEST_TMPDIR/st.json"
+  jq --arg w "$WD" --arg g "$g" --arg op "$REPO_ROOT/development/skills/resolve-issue" --arg stub "$STUB" '
+    .args.work_dir = $w | .args.status_file = ($w + "/status.json") | .args.skill_base_dir = $op
+    | .args.gate = {dir: $g, kind: "other"} | .args.decide = false | .args.risk = false
+    | .args.loop_argv = [$stub, "--status-file", ($w + "/status.json")]
+    | .stubs.panel = [{schema:"round-outcome/v1",round:1,kind:"panel",status:"verdict_written",
+        verdict_file:($w+"/verdict-1-panel.json"),open_decisions:[],notices:[]}]
+    | .exec = ["gate-wait","panel-result","loop"]' \
+    "$FIX" > "$BATS_TEST_TMPDIR/scenario.json"
+  round
+  [ "$(labels)" = '["panel","gate-wait","panel-result","loop"]' ]
+  [ "$(res .clean)" = true ]
+  [ "$(res '.loop | [.exit_code, .status]')" = '[0,"CONVERGED"]' ]
+  cmp -s "$STUB_STATUS" "$WD/status.json"
+}
