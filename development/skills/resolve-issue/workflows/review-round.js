@@ -116,7 +116,39 @@ function judgeGate(kind, recorded, T) {
   return { state: 'green', attest: tree, summary_file: recorded.summary_file || null }
 }
 
+// Check every required arg before anything is dispatched, so a missing or
+// misspelled one is one error naming it, never a misleading failure after the
+// panel ran. Throws on the first bad field.
+function checkArgs(A) {
+  const bad = (field, why) => { throw new Error(`review-round: bad args.${field}: ${why}`) }
+  const isAbs = v => typeof v === 'string' && v.startsWith('/')
+  const isPosInt = v => Number.isInteger(v) && v >= 1
+  if (!isPosInt(A.round)) bad('round', 'not an integer of 1 or more')
+  for (const f of ['skill_base_dir', 'work_dir', 'status_file', 'worktree_root', 'panel_handoff']) {
+    if (!isAbs(A[f])) bad(f, 'not an absolute path')
+  }
+  if (typeof A.tree_id !== 'string' || A.tree_id === '') bad('tree_id', 'not a non-empty string')
+  if (A.gate === undefined) bad('gate', 'missing (null on a round with no gate)')
+  if (A.gate !== null) {
+    if (typeof A.gate !== 'object' || Array.isArray(A.gate)) bad('gate', 'neither null nor an object')
+    if (!isAbs(A.gate.dir)) bad('gate.dir', 'not an absolute path')
+    if (!['run-gate', 'compound', 'other'].includes(A.gate.kind)) bad('gate.kind', 'not run-gate, compound or other')
+  }
+  const argv = A.loop_argv
+  if (!Array.isArray(argv) || argv.length === 0 || !argv.every(s => typeof s === 'string')) {
+    bad('loop_argv', 'not a non-empty array of strings')
+  }
+  for (const [flag, field] of [['--status-file', 'status_file'], ['--work-dir', 'work_dir']]) {
+    const i = argv.indexOf(flag)
+    if (i >= 0 && argv[i + 1] !== A[field]) bad('loop_argv', `its ${flag} is not args.${field}`)
+  }
+  for (const f of ['gate_wait_calls', 'gate_wait_s']) {
+    if (A[f] !== undefined && !isPosInt(A[f])) bad(f, 'not a positive integer')
+  }
+}
+
 const A = args || {}
+checkArgs(A)
 const R = A.round
 const OP = A.skill_base_dir + '/workflows/round-op.zsh'
 const result = {

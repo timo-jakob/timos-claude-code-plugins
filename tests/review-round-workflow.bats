@@ -174,6 +174,51 @@ res() { jq -c ".result$1" <<<"$OUT"; }
   lacks "$(labels)" '"loop"'
 }
 
+@test "#3444 a subagent document returned as a JSON string, bare or after prose, is handled like the object" {
+  scenario '.stubs.panel = [.stubs.panel[0] | tojson]'
+  round
+  [ "$(res .clean)" = true ]
+  [ "$(res .outcomes.panel.kind)" = '"panel"' ]
+  scenario '.stubs.decide = ["Settled every claim.\n\n" + (.stubs.decide[0] | tojson)]'
+  round
+  [ "$(res .clean)" = true ]
+  [ "$(res .outcomes.decide.kind)" = '"decide"' ]
+}
+
+@test "#3444 a returned string that holds braces but is not valid JSON is a failed step" {
+  scenario '.stubs.panel = ["{\"schema\": \"round-outcome/v1\",}"]'
+  round
+  [ "$(res .clean)" = false ]
+  [ "$(res '.failed_steps[0].step')" = '"panel"' ]
+  contains "$(res '.failed_steps[0].reason')" 'no JSON document'
+}
+
+@test "#3444 a bad arg is one thrown error naming it, before any agent is dispatched" {
+  local edit field
+  while IFS='|' read -r field edit; do
+    scenario "$edit"
+    OUT="$(node "$HARNESS" "$WF" "$BATS_TEST_TMPDIR/scenario.json")"
+    contains "$(jq -r '.error' <<<"$OUT")" "bad args.$field:"
+    [ "$(jq '.calls | length' <<<"$OUT")" = 0 ]
+  done <<'EOF'
+round|.args.round = "1"
+skill_base_dir|del(.args.skill_base_dir)
+work_dir|.args.work_dir = "wd"
+status_file|del(.args.status_file)
+worktree_root|.args.worktree_root = null
+panel_handoff|.args.panel_handoff = "handoff-1-panel.json"
+tree_id|.args.tree_id = ""
+gate|del(.args.gate)
+gate.dir|del(.args.gate.dir)
+gate.kind|.args.gate.kind = "full"
+loop_argv|.args.loop_argv = []
+loop_argv|.args.loop_argv[-1] = "/elsewhere/status.json"
+loop_argv|.args.loop_argv[6] = "/other-wd"
+gate_wait_calls|.args.gate_wait_calls = 0
+gate_wait_s|.args.gate_wait_s = "540"
+EOF
+}
+
 @test "#3444 an outcome file round-outcome.zsh rejects is a failed step" {
   scenario '.stubs["panel-result"][0].stdout |= (.outcome = null
             | .outcome_error = "round-outcome: open_decisions[0]: recommendation is not one of the options")'
@@ -551,7 +596,7 @@ EOF
   # the round must stop there as a failed step, after the handoffs were written.
   jq --arg w "$WD" --arg g "$g" --arg op "$REPO_ROOT/development/skills/resolve-issue" '
     .args.work_dir = $w | .args.status_file = ($w + "/status.json") | .args.skill_base_dir = $op
-    | .args.gate.dir = $g
+    | .args.gate.dir = $g | .args.loop_argv = ["/sbd/scripts/resolve-story-loop.zsh"]
     | .stubs.panel = [{schema:"round-outcome/v1",round:1,kind:"panel",status:"verdict_written",
         verdict_file:($w+"/verdict-1-panel.json"),open_decisions:[],notices:[]}]
     | .exec = ["panel-result","gate-wait","gate-read","handoffs","decide-result"]
