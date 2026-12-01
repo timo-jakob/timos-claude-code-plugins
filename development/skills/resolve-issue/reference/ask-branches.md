@@ -87,8 +87,9 @@ both panels — `Decision taken (not asked): <repo-type review_skill> is NOT
 APPLICABLE on this diff, so development-claude-plugin:review reviews it in
 fallback mode` — and continue the loop. Who prints it depends on the wiring:
 in step mode the conductor prints it on the round the fallback engages, from
-the line the panel subagent returns beside its `ok` verdict
-(`reference/review-loop/briefs/panel.md`, step 5); in hook mode
+the `notices` of the outcome document the panel subagent returns beside its
+`ok` verdict (`reference/review-loop/briefs/panel.md`, *The outcome
+document*); in hook mode
 `resolve-story-loop.zsh` prints it on stderr as it engages the fallback.
 
 **Record it in the body (#2909).** When this run's review loop ran (not a

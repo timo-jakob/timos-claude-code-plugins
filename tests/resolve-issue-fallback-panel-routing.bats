@@ -50,8 +50,12 @@ setup() {
   contains "$t" 'Return `not_applicable` / `not-applicable` only when no topic panel returned a findings array and either the fallback is NOT APPLICABLE or unavailable or the repo-type panel'"'"'s NOT APPLICABLE falls on a round that never engages the fallback: the language panel, the fallback panel and every topic panel reviewed nothing.'
   contains "$t" 'an unresolvable fallback `review_skill` is never `render-failed`.'
   contains "$t" 'It is unavailable when its `SKILL.md` is not in the plugin cache because `development-claude-plugin` is not installed;'
-  contains "$t" 'On the round it engages, return to the conductor, beside the verdict, one line naming the repo-type panel and the fallback.'
-  contains "$t" 'Return to the conductor only that the verdict was written, plus, on the round the fallback engages, the one line naming both panels (#2909).'
+  contains "$t" 'On the round it engages, put one line naming the repo-type panel and the fallback in the outcome document'"'"'s `notices` (*The outcome document*, below).'
+  contains "$t" 'Then return the outcome document below as the whole of your result.'
+  # #3443: the line travels in the outcome document's notices, never beside the verdict
+  contains "$t" 'On the round the fallback panel engages, the one line naming both panels (#2909) goes in the document'"'"'s `notices`; on every other round, `notices` is an empty array.'
+  lacks "$t" 'return to the conductor, beside the verdict, one line naming the repo-type panel and the fallback.'
+  lacks "$t" 'Return to the conductor only that the verdict was written, plus, on the round the fallback engages, the one line naming both panels (#2909).'
   contains "$t" '| the repo-type panel reported NOT APPLICABLE, the fallback panel is NOT APPLICABLE or unavailable or the round never engages it, and no topic panel returned a findings array | `not_applicable` / `not-applicable` |'
   lacks "$t" '| the repo-type panel reported NOT APPLICABLE, and the fallback panel is NOT APPLICABLE or unavailable or the round never engages it |'
   lacks "$t" '| the language panel reported NOT APPLICABLE on a full round |'
@@ -90,8 +94,12 @@ setup() {
   contains "$t" 'On an ending with no PR body, the entry goes in the run'"'"'s report. A `--no-review` run never records it.'
   contains "$t" 'choice: the fallback panel, `development-claude-plugin:review` in fallback mode, from round `<the marker'"'"'s round>` on;'
   contains "$t" 'On an ending with no PR body, the entry goes in the run'"'"'s report.'
-  contains "$t" 'Who prints it depends on the wiring: in step mode the conductor prints it on the round the fallback engages, from the line the panel subagent returns beside its `ok` verdict (`reference/review-loop/briefs/panel.md`, step 5); in hook mode `resolve-story-loop.zsh` prints it on stderr as it engages the fallback.'
-  contains "$(flat "$REF/review-loop/subagents.md")" 'When an `ok` panel verdict comes with the line naming both panels, the fallback engaged this round (#2909): print that line first, as `reference/ask-branches.md` § RS-06a says.'
+  contains "$t" 'Who prints it depends on the wiring: in step mode the conductor prints it on the round the fallback engages, from the `notices` of the outcome document the panel subagent returns beside its `ok` verdict (`reference/review-loop/briefs/panel.md`, *The outcome document*); in hook mode `resolve-story-loop.zsh` prints it on stderr as it engages the fallback.'
+  lacks "$t" 'from the line the panel subagent returns beside its `ok` verdict'
+  # #3443: the line arrives in the panel outcome document's notices; the conductor still prints it
+  contains "$(flat "$REF/review-loop/subagents.md")" 'When the line naming both panels arrives in the `notices` of the panel'"'"'s outcome document beside an `ok` verdict, the fallback engaged this round (#2909): print that line first, as `reference/ask-branches.md` § RS-06a says.'
+  lacks "$(flat "$REF/review-loop/subagents.md")" 'When an `ok` panel verdict comes with the line naming both panels'
+  lacks "$(flat "$REF/review-loop/subagents.md")" 'outcome-<R>-panel.json'
   # and §6 reaches the procedure
   contains "$(flat "$REPO_ROOT/development/skills/resolve-issue/SKILL.md")" '**When the fallback review panel engaged (#2909):** see `reference/ask-branches.md` § RS-06a — the fallback review panel default (#2909)'
 }
