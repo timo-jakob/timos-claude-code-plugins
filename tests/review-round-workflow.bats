@@ -114,6 +114,12 @@ res() { jq -c ".result$1" <<<"$OUT"; }
   contains "$cmd" "'/sbd/scripts/resolve-story-loop.zsh' '--repo' '/repo'"
 }
 
+@test "#3444 a panel verdict that names a carry-accounting file passes it to the loop" {
+  scenario '.stubs["panel-result"][0].stdout.verdict.carry_accounting_file = "/wd/carry-1.json"'
+  round
+  contains "$(jq -r '.calls[] | select(.label == "loop") | .cmd' <<<"$OUT")" "'--carry-accounting' '/wd/carry-1.json'"
+}
+
 @test "#3444 awaiting fix with blockers: the fix pass runs from the loop status, then the round returns" {
   scenario '.stubs.loop = [.library.loop_awaiting_fix]
             | .stubs["fix-handoff"] = [.library.fix_handoff]
