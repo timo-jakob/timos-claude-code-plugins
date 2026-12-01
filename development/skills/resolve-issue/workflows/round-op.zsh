@@ -1,0 +1,269 @@
+#!/usr/bin/env zsh
+# round-op.zsh — the file and command mechanics of one review round run as a
+# workflow (#3444, epic #3441).
+#
+# A workflow script cannot read a file or run a command; only its agents can
+# (#3442). review-round.js, beside this file, sequences one round and hands
+# every mechanical step to an agent that runs exactly one command of this
+# script and returns its stdout unchanged. So each operation prints ONE JSON
+# object and nothing else, and every decision stays in the workflow script or
+# in resolve-story-loop.zsh: this script reads, writes and runs, and judges
+# nothing.
+#
+# Operations:
+#   gate-wait      --gate-dir G [--max-s N]
+#       Wait at most N seconds (default 540) for the round's detached gate.
+#       G is the out-of-repo directory the root's gate launch writes gate.done
+#       and gate.pgid into, the names core.md's gate loop already requires.
+#       Prints {"state": "gate-done" | "gate-gone" | "gate-pending"}: the
+#       signal exists; the gate's process group ended without it; the bound
+#       passed with the gate still running. An unreadable gate.pgid reads as
+#       gate-gone, as in core.md's loop.
+#   gate-read      --gate-dir G
+#       Print {"exit", "summary_file", "summary"} from G/gate.exit and
+#       G/gate.json (the run-gate.zsh summary, absent on every other stack),
+#       each null when missing or unreadable.
+#   step-result    --work-dir W --round R --kind K
+#       Validate the subagent's outcome file <W>/outcome-<R>-<K>.json with
+#       round-outcome.zsh validate and, when it validates with status
+#       verdict_written, read the verdict it points at with round-handoff.zsh
+#       read-verdict. Prints {"outcome", "outcome_error", "verdict",
+#       "verdict_error"}: each document or null, each error the script's one
+#       stderr reason or null.
+#   write-handoffs --work-dir W --json ARRAY
+#       For each round-handoff/v1 object in ARRAY, in order: delete what an
+#       earlier dispatch of the same round and kind left behind
+#       (verdict-<R>-<K>.json and outcome-<R>-<K>.json; for a decide handoff,
+#       truncate decided-<R>.log and decides-ran-<R>.txt), then write it with
+#       round-handoff.zsh write-handoff. Prints {"written": [paths],
+#       "error": reason or null}, stopping at the first failure.
+#   loop           --status-file S --run-dir D [--max-s N] [--start -- ARGV...]
+#       The resolve-story-loop.zsh invocation, run detached like the gate,
+#       since a loop that runs the whole suite outlives any one Bash call.
+#       With --start: print {"state": "loop-running"} and launch nothing
+#       when D's loop.pgid names a live group and D has no loop.done; else
+#       delete S and D's loop.* files, so a run that writes no
+#       status can never report an earlier one's, then launch ARGV (script
+#       path first) in a process group of its own, which writes loop.pgid,
+#       then loop.exit and loop.err (its exit code and stderr) and, last,
+#       loop.done into D ({"state": "loop-unobserved"} when loop.pgid is not
+#       written within 5 s). Then, with or without --start, wait at most N
+#       seconds (default 540) as gate-wait does. Prints
+#       {"state": "loop-pending" | "loop-gone"} while it runs or when its group
+#       ended without loop.done, else {"state": "loop-done", "exit_code",
+#       "stderr_reason", "status", "next_ref", "blocking", "rule2_mandatory",
+#       "status_file", "suite_red"}: stderr_reason is the loop's last stderr
+#       line; suite_red is true when its stderr holds the loop's #2926 line
+#       for a red whole-suite run ("resolve-story-loop: --test-cmd red on
+#       round"), the one mark of a zero-blocker AWAITING_FIX that is a red
+#       suite, not the closing-sweep promotion; the rest is projected from S,
+#       which stays the loop's JSON exactly as emitted.
+#       rule2_mandatory is the fix-pass histogram trigger of
+#       exit-20-awaiting-fix.md: over the last two round_changelists, summed,
+#       incomplete_propagation + under_assertion >= new_defect, false when
+#       either round is absent (it had blockers and one lacks a class stamp)
+#       or there are fewer than two. Status fields are null when S is
+#       missing or unreadable, as it is when this run wrote none.
+#
+# Exit codes: 0 — the JSON object was printed (whatever it reports);
+# 2 — usage error; 1 — internal failure (jq missing).
+
+emulate -L zsh
+setopt pipe_fail
+
+usage() {
+  print -u2 -r -- "usage: round-op.zsh gate-wait --gate-dir G [--max-s N]"
+  print -u2 -r -- "       round-op.zsh gate-read --gate-dir G"
+  print -u2 -r -- "       round-op.zsh step-result --work-dir W --round R --kind K"
+  print -u2 -r -- "       round-op.zsh write-handoffs --work-dir W --json ARRAY"
+  print -u2 -r -- "       round-op.zsh loop --status-file S --run-dir D [--max-s N] [--start -- ARGV...]"
+  print -u2 -r -- "exit 0 printed, 2 usage, 1 internal."
+}
+
+command -v jq >/dev/null 2>&1 || { print -u2 -r -- "round-op: jq not found"; exit 1; }
+
+local here="${0:A:h}"
+local scripts="${here:h}/scripts"
+
+(( $# >= 1 )) || { usage; exit 2; }
+local op="$1"; shift
+
+local gate_dir="" work_dir="" round="" kind="" json="" status_file="" run_dir="" max_s=540 start=0
+local -a argv_loop
+while (( $# > 0 )); do
+  case "$1" in
+    --gate-dir)    (( $# >= 2 )) || { usage; exit 2; }; gate_dir="$2"; shift 2 ;;
+    --work-dir)    (( $# >= 2 )) || { usage; exit 2; }; work_dir="$2"; shift 2 ;;
+    --round)       (( $# >= 2 )) || { usage; exit 2; }; round="$2"; shift 2 ;;
+    --kind)        (( $# >= 2 )) || { usage; exit 2; }; kind="$2"; shift 2 ;;
+    --json)        (( $# >= 2 )) || { usage; exit 2; }; json="$2"; shift 2 ;;
+    --status-file) (( $# >= 2 )) || { usage; exit 2; }; status_file="$2"; shift 2 ;;
+    --max-s)       (( $# >= 2 )) || { usage; exit 2; }; max_s="$2"; shift 2 ;;
+    --run-dir)     (( $# >= 2 )) || { usage; exit 2; }; run_dir="$2"; shift 2 ;;
+    --start)       start=1; shift ;;
+    --) shift; argv_loop=("$@"); break ;;
+    -h|--help) usage; exit 0 ;;
+    *) print -u2 -r -- "round-op: unknown argument: $1"; usage; exit 2 ;;
+  esac
+done
+
+# Last non-blank stderr line, the scripts' one reason.
+_reason() { print -r -- "$1" | sed '/^[[:space:]]*$/d' | tail -n 1; }
+
+# _wait DIR NAME — core.md's gate loop, bounded by --max-s: print done, gone
+# or pending for the process group NAME.pgid names and its NAME.done signal.
+_wait() {
+  local d="$1" n="$2" end=$(( $(date +%s) + max_s )) pgid
+  until [[ -e "$d/$n.done" ]]; do
+    pgid="$(cat -- "$d/$n.pgid" 2>/dev/null)"
+    if [[ "$pgid" != <-> ]] || ! kill -0 -- "-$pgid" 2>/dev/null; then
+      sleep 2
+      [[ -e "$d/$n.done" ]] && break
+      print -r -- gone; return
+    fi
+    (( $(date +%s) < end )) || { print -r -- pending; return; }
+    sleep 2
+  done
+  print -r -- done
+}
+
+case "$op" in
+  gate-wait)
+    [[ -n "$gate_dir" ]] || { print -u2 -r -- "round-op: gate-wait needs --gate-dir"; exit 2; }
+    [[ "$max_s" == <-> ]] || { print -u2 -r -- "round-op: --max-s must be a non-negative integer"; exit 2; }
+    jq -cn --arg s "gate-$(_wait "$gate_dir" gate)" '{state: $s}'
+    ;;
+
+  gate-read)
+    [[ -n "$gate_dir" ]] || { print -u2 -r -- "round-op: gate-read needs --gate-dir"; exit 2; }
+    local gexit=null gsfile=null gsum=null raw
+    raw="$(cat -- "$gate_dir/gate.exit" 2>/dev/null | tr -d '[:space:]')"
+    [[ "$raw" == <-> ]] && gexit="$raw"
+    if [[ -r "$gate_dir/gate.json" ]] && gsum="$(jq -c '.' -- "$gate_dir/gate.json" 2>/dev/null)" \
+       && [[ -n "$gsum" ]]; then
+      gsfile="$(jq -Rn --arg p "${gate_dir:A}/gate.json" '$p')"
+    else
+      gsum=null
+    fi
+    jq -cn --argjson e "$gexit" --argjson f "$gsfile" --argjson s "$gsum" \
+      '{exit:$e, summary_file:$f, summary:$s}'
+    ;;
+
+  step-result)
+    [[ -n "$work_dir" && "$round" == <1-> && "$kind" == (panel|fix|decide|risk) ]] \
+      || { print -u2 -r -- "round-op: step-result needs --work-dir, --round >= 1 and --kind panel|fix|decide|risk"; exit 2; }
+    local ofile="$work_dir/outcome-$round-$kind.json" out err errf
+    local outcome=null outcome_error=null verdict=null verdict_error=null
+    errf="$(mktemp)" || { print -u2 -r -- "round-op: mktemp failed"; exit 1; }
+    if out="$("$scripts/round-outcome.zsh" validate --file "$ofile" 2>"$errf")"; then
+      outcome="$out"
+      if [[ "$(jq -r '.status' <<<"$outcome")" == verdict_written ]]; then
+        local vfile; vfile="$(jq -r '.verdict_file' <<<"$outcome")"
+        if out="$("$scripts/round-handoff.zsh" read-verdict --file "$vfile" 2>"$errf")"; then
+          verdict="$out"
+        else
+          verdict_error="$(jq -Rn --arg e "$(_reason "$(<"$errf")")" '$e')"
+        fi
+      fi
+    else
+      outcome_error="$(jq -Rn --arg e "$(_reason "$(<"$errf")")" '$e')"
+    fi
+    rm -f -- "$errf"
+    jq -cn --argjson o "$outcome" --argjson oe "$outcome_error" \
+      --argjson v "$verdict" --argjson ve "$verdict_error" \
+      '{outcome:$o, outcome_error:$oe, verdict:$v, verdict_error:$ve}'
+    ;;
+
+  write-handoffs)
+    [[ -n "$work_dir" && -n "$json" ]] || { print -u2 -r -- "round-op: write-handoffs needs --work-dir and --json"; exit 2; }
+    jq -e 'type == "array"' <<<"$json" >/dev/null 2>&1 \
+      || { print -u2 -r -- "round-op: --json must be a JSON array"; exit 2; }
+    local -a written; local n i obj k r hpath err errf
+    errf="$(mktemp)" || { print -u2 -r -- "round-op: mktemp failed"; exit 1; }
+    n="$(jq 'length' <<<"$json")"
+    err=""
+    for (( i = 0; i < n; i++ )); do
+      obj="$(jq -c ".[$i]" <<<"$json")"
+      k="$(jq -r '.kind // empty' <<<"$obj")" r="$(jq -r '.round // empty' <<<"$obj")"
+      if [[ "$k" != (panel|fix|decide|risk) || "$r" != <1-> ]]; then
+        err="handoff $i: kind or round missing"; break
+      fi
+      if ! rm -f -- "$work_dir/verdict-$r-$k.json" "$work_dir/outcome-$r-$k.json"; then
+        err="handoff $i: could not clear the earlier $k dispatch's files"; break
+      fi
+      if [[ "$k" == decide ]] && ! { : > "$work_dir/decided-$r.log" && : > "$work_dir/decides-ran-$r.txt"; } 2>/dev/null; then
+        err="handoff $i: could not truncate the decide logs"; break
+      fi
+      if hpath="$("$scripts/round-handoff.zsh" write-handoff --work-dir "$work_dir" <<<"$obj" 2>"$errf")"; then
+        written+=("$hpath")
+      else
+        err="$(_reason "$(<"$errf")")"; [[ -n "$err" ]] || err="handoff $i: write-handoff failed"
+        break
+      fi
+    done
+    rm -f -- "$errf"
+    jq -cn --arg e "$err" '{written: $ARGS.positional, error: (if $e == "" then null else $e end)}' \
+      --args -- "${written[@]}"
+    ;;
+
+  loop)
+    [[ -n "$status_file" && -n "$run_dir" ]] && (( start == 0 || ${#argv_loop} >= 1 )) \
+      || { print -u2 -r -- "round-op: loop needs --status-file, --run-dir and, with --start, -- ARGV"; exit 2; }
+    [[ "$max_s" == <-> ]] || { print -u2 -r -- "round-op: --max-s must be a non-negative integer"; exit 2; }
+    if (( start )); then
+      # Never a second run beside a live one: an earlier start whose group
+      # still lives without loop.done is refused, and the caller waits on it.
+      local live; live="$(cat -- "$run_dir/loop.pgid" 2>/dev/null)"
+      if [[ ! -e "$run_dir/loop.done" && "$live" == <-> ]] && kill -0 -- "-$live" 2>/dev/null; then
+        jq -cn '{state: "loop-running"}'; exit 0
+      fi
+      mkdir -p -- "$run_dir" && rm -f -- "$status_file" "$run_dir"/loop.{pgid,exit,err,done} \
+        || { print -u2 -r -- "round-op: could not clear $run_dir or $status_file"; exit 1; }
+      setopt no_bg_nice
+      # perl's setpgrp gives the run a group of its own, as core.md requires of
+      # the gate's launch; it writes its own pgid, so the wait never races it.
+      perl -e 'setpgrp(0, 0) or die; open(my $f, ">", shift) or die; print $f "$$\n"; close $f; exec @ARGV' \
+        "$run_dir/loop.pgid" zsh -c \
+        '"${@:2}" >/dev/null 2>"$1/loop.err"; print -r -- $? >"$1/loop.exit"; : >"$1/loop.done"' \
+        _ "$run_dir" "${argv_loop[@]}" </dev/null >/dev/null 2>&1 &!
+      local i
+      for (( i = 0; i < 50; i++ )); do [[ -s "$run_dir/loop.pgid" ]] && break; sleep 0.1; done
+      # No pgid yet is a launch not seen, never a gone one safe to re-issue.
+      [[ -s "$run_dir/loop.pgid" ]] || { jq -cn '{state: "loop-unobserved"}'; exit 0; }
+    fi
+    local state; state="$(_wait "$run_dir" loop)"
+    [[ "$state" == done ]] || { jq -cn --arg s "loop-$state" '{state: $s}'; exit 0; }
+    local rc=null reason
+    rc="$(tr -d '[:space:]' < "$run_dir/loop.exit" 2>/dev/null)"; [[ "$rc" == <-> ]] || rc=null
+    reason="$(_reason "$(cat -- "$run_dir/loop.err" 2>/dev/null)")"
+    local proj='{"status":null,"next_ref":null,"blocking":null,"rule2_mandatory":false}' p
+    if [[ -r "$status_file" ]] && p="$(jq -c '
+        def cls($cl): ($cl.blocking // []) as $b
+          | if ($b | length) == 0 then {nd:0, ip:0, ua:0}
+            elif ([$b[] | has("class")] | all) then
+              {nd: ([$b[] | select(.class == "new_defect")] | length),
+               ip: ([$b[] | select(.class == "incomplete_propagation")] | length),
+               ua: ([$b[] | select(.class == "under_assertion")] | length)}
+            else null end;
+        (.round_changelists // []) as $c
+        | (if ($c | length) < 2 then null
+           else [cls($c[-2]), cls($c[-1])] | if any(. == null) then null
+                else {nd: (map(.nd) | add), ip: (map(.ip) | add), ua: (map(.ua) | add)} end
+           end) as $h
+        | {status: (.status // null), next_ref: (.next_ref // null),
+           blocking: (.final_changelist.summary.blocking // null),
+           rule2_mandatory: (if $h == null then false else ($h.ip + $h.ua >= $h.nd) end)}' \
+        -- "$status_file" 2>/dev/null)" && [[ -n "$p" ]]; then
+      proj="$p"
+    fi
+    local suite_red=false
+    grep -q -- '^resolve-story-loop: --test-cmd red on round ' "$run_dir/loop.err" 2>/dev/null && suite_red=true
+    jq -cn --argjson rc "$rc" --arg r "$reason" --argjson p "$proj" --arg sf "$status_file" \
+      --argjson red "$suite_red" \
+      '{state: "loop-done", exit_code: $rc, stderr_reason: (if $r == "" then null else $r end)}
+       + $p + {status_file: $sf, suite_red: $red}'
+    ;;
+
+  -h|--help) usage; exit 0 ;;
+  *) print -u2 -r -- "round-op: unknown operation: $op"; usage; exit 2 ;;
+esac
