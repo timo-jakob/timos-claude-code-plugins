@@ -522,6 +522,24 @@ EOF
   [ "$(rule2)" = true ]
 }
 
+@test "#3444 round-op loop: rule 2 sums ip and ua, holds at equality, and reads only the last two rounds" {
+  stub_loop
+  local sf="$BATS_TEST_TMPDIR/status.json" st="$BATS_TEST_TMPDIR/st.json"
+  rule2() {
+    STUB_STATUS="$st" "$OP" loop --status-file "$sf" --run-dir "$BATS_TEST_TMPDIR/run" --max-s 30 \
+      --start -- "$STUB" --status-file "$sf" | jq .rule2_mandatory
+  }
+  # ip alone and ua alone each equal nd: both terms count, and >= holds at equality.
+  jq -n '{status:"AWAITING_FIX",round_changelists:[{blocking:[{class:"incomplete_propagation"}]},{blocking:[{class:"new_defect"}]}]}' > "$st"
+  [ "$(rule2)" = true ]
+  jq -n '{status:"AWAITING_FIX",round_changelists:[{blocking:[{class:"under_assertion"}]},{blocking:[{class:"new_defect"}]}]}' > "$st"
+  [ "$(rule2)" = true ]
+  # Three rounds: the first two stay below the threshold, the last two cross it.
+  jq -n '{status:"AWAITING_FIX",round_changelists:[{blocking:[{class:"new_defect"},{class:"new_defect"},{class:"new_defect"}]},
+    {blocking:[{class:"under_assertion"}]},{blocking:[{class:"incomplete_propagation"}]}]}' > "$st"
+  [ "$(rule2)" = true ]
+}
+
 # --- end to end: the workflow's own commands, executed --------------------------
 
 @test "#3444 end to end: the handoff and result commands run round-op.zsh for real" {
