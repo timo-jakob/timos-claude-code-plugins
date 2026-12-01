@@ -91,9 +91,12 @@ gate; when it already holds this stopped_at for round R, write verdict stopped,
 cause failed, naming the round and its stopped_at, in place of a new
 round-requested. Only once you have decided to relaunch, append the result's
 round and stopped_at to that file, which you never delete, then run the
-relaunch's boundary. A red gate or red suite you fixed in-session is exempt:
-neither read nor append to that file for it, since §3's rule to abandon and
-report when you cannot get green already bounds it. Only one that reports and
+relaunch's boundary. A red gate or red suite you fix in-session is kept off
+that one-retry cap but has its own counter in the same file: for each one,
+append {round, stopped_at, red: true}, and ignore every red: true entry in the
+one-retry check, so a second red after a drift restart still gets its fix. Once
+that file already holds 2 red: true entries for round R, dispatch no further
+fix: write verdict stopped, cause failed, naming the round. Only one that reports and
 stops, or fixes a red gate or suite in-session, runs in your dispatch. Never re-launch the round
 yourself: every round you need, the next one included, is a new round-requested
 verdict. Take each answer in the handoff as the human's decision on that open

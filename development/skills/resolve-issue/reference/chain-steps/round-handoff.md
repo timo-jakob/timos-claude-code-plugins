@@ -100,9 +100,13 @@ the recovery's report-and-stop instead, writing verdict `stopped`, cause
 `failed`, with a reason naming the round and its `stopped_at`, and never asks for
 round R again. Only once it has decided to relaunch does it append
 `{round, stopped_at}` from the result to that file, which no step deletes, and
-then run the relaunch's boundary. A red gate or red suite the step fixed
-in-session is exempt: the step neither reads nor appends to that file for it,
-since §3's rule to abandon and report when it cannot get green already bounds it.
+then run the relaunch's boundary. A red gate or red suite the step fixes
+in-session is kept off that one-retry cap but has its own counter in the same
+file: for each one, the step appends `{round, stopped_at, red: true}`, and the
+one-retry check ignores every `red: true` entry, so a second red after a drift
+restart still gets its fix. Once that file already holds 2 `red: true` entries
+for round R, the step dispatches no further fix: it writes verdict `stopped`,
+cause `failed`, with a reason naming the round.
 
 **An answer that differs from its recommendation is kept until a fix pass
 takes it.** The resumed step handles the result's decisions first, in this
