@@ -91,8 +91,10 @@ gate; when it already holds this stopped_at for round R, write verdict stopped,
 cause failed, naming the round and its stopped_at, in place of a new
 round-requested. Only once you have decided to relaunch, append the result's
 round and stopped_at to that file, which you never delete, then run the
-relaunch's boundary. Only one that reports and stops, or fixes a red gate or
-suite in-session, runs in your dispatch. Never re-launch the round
+relaunch's boundary. A red gate or red suite you fixed in-session is exempt:
+neither read nor append to that file for it, since §3's rule to abandon and
+report when you cannot get green already bounds it. Only one that reports and
+stops, or fixes a red gate or suite in-session, runs in your dispatch. Never re-launch the round
 yourself: every round you need, the next one included, is a new round-requested
 verdict. Take each answer in the handoff as the human's decision on that open
 decision. On every resume, before the round's next step, append the result's
