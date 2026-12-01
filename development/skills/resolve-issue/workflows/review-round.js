@@ -68,7 +68,11 @@ export const meta = {
 //   gate_wait_s        seconds per wait call (default 540)
 //
 // Returns { round, clean, stopped_at, failed_steps, gate, loop, outcomes,
-// verdicts, open_decisions, notices, steps }.
+// verdicts, open_decisions, notices, steps }. Once the loop was started, loop
+// carries run_dir, the detached run's directory (its loop.pgid), and a state:
+// on a failed loop step whose state is loop-pending, unobserved or
+// loop-running, the run may still be going, and the root stops that group or
+// keeps waiting on it before it re-issues the invocation.
 
 const SIGNAL_EXITS = [124, 129, 130, 137, 143]
 const KINDS = ['panel', 'decide', 'risk', 'fix']
@@ -304,8 +308,9 @@ if (attest) argv.push('--gate-attest', attest)
 if (summaryFile) argv.push('--gate-summary', summaryFile)
 // Detached like the gate, since a loop that runs the whole suite outlives any
 // one Bash call: --start launches it, each later call only waits on it.
+const loopDir = A.work_dir + `/loop-${R}`
 const loopBase = `${shq(OP)} loop --status-file ${shq(A.status_file)} ` +
-  `--run-dir ${shq(A.work_dir + `/loop-${R}`)} --max-s ${WAIT_S}`
+  `--run-dir ${shq(loopDir)} --max-s ${WAIT_S}`
 const loopStart = `${loopBase} --start -- ${argv.map(shq).join(' ')}`
 const state = r => r.out && r.out.state
 let lr = null
@@ -318,13 +323,14 @@ for (let attempt = 0; attempt < 2; attempt++) {
   const cut = state(lr) === 'loop-gone' || (state(lr) === 'loop-done' && SIGNAL_EXITS.includes(lr.out.exit_code))
   if (!cut) break
 }
+// Every return from here carries the run's handle, so a loop still running
+// after a failed step is one the root can stop or keep waiting on.
+result.loop = Object.assign({}, state(lr) ? lr.out : { state: 'unobserved' }, { run_dir: loopDir })
 if (state(lr) === 'loop-pending') return fail('loop', `the loop was still running after ${WAIT_CALLS} waits`)
 if (!lr.ok || state(lr) !== 'loop-done' || typeof lr.out.status !== 'string') {
   const why = lr.out && lr.out.stderr_reason ? `: ${lr.out.stderr_reason}` : ''
-  if (lr.out) result.loop = lr.out
   return fail('loop', `no loop status (round-op exit ${lr.exit_code}, state ${state(lr) || 'none'})${why}`)
 }
-result.loop = lr.out
 
 // ---- Fix: taken from the loop's status alone ----
 if (result.loop.status === 'AWAITING_FIX' && result.loop.blocking > 0) {

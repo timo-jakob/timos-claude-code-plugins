@@ -40,11 +40,14 @@
 #   loop           --status-file S --run-dir D [--max-s N] [--start -- ARGV...]
 #       The resolve-story-loop.zsh invocation, run detached like the gate,
 #       since a loop that runs the whole suite outlives any one Bash call.
-#       With --start: delete S and D's loop.* files, so a run that writes no
+#       With --start: print {"state": "loop-running"} and launch nothing
+#       when D's loop.pgid names a live group and D has no loop.done; else
+#       delete S and D's loop.* files, so a run that writes no
 #       status can never report an earlier one's, then launch ARGV (script
 #       path first) in a process group of its own, which writes loop.pgid,
 #       then loop.exit and loop.err (its exit code and stderr) and, last,
-#       loop.done into D. Then, with or without --start, wait at most N
+#       loop.done into D ({"state": "loop-unobserved"} when loop.pgid is not
+#       written within 5 s). Then, with or without --start, wait at most N
 #       seconds (default 540) as gate-wait does. Prints
 #       {"state": "loop-pending" | "loop-gone"} while it runs or when its group
 #       ended without loop.done, else {"state": "loop-done", "exit_code",
@@ -204,6 +207,12 @@ case "$op" in
       || { print -u2 -r -- "round-op: loop needs --status-file, --run-dir and, with --start, -- ARGV"; exit 2; }
     [[ "$max_s" == <-> ]] || { print -u2 -r -- "round-op: --max-s must be a non-negative integer"; exit 2; }
     if (( start )); then
+      # Never a second run beside a live one: an earlier start whose group
+      # still lives without loop.done is refused, and the caller waits on it.
+      local live; live="$(cat -- "$run_dir/loop.pgid" 2>/dev/null)"
+      if [[ ! -e "$run_dir/loop.done" && "$live" == <-> ]] && kill -0 -- "-$live" 2>/dev/null; then
+        jq -cn '{state: "loop-running"}'; exit 0
+      fi
       mkdir -p -- "$run_dir" && rm -f -- "$status_file" "$run_dir"/loop.{pgid,exit,err,done} \
         || { print -u2 -r -- "round-op: could not clear $run_dir or $status_file"; exit 1; }
       setopt no_bg_nice
@@ -215,6 +224,8 @@ case "$op" in
         _ "$run_dir" "${argv_loop[@]}" </dev/null >/dev/null 2>&1 &!
       local i
       for (( i = 0; i < 50; i++ )); do [[ -s "$run_dir/loop.pgid" ]] && break; sleep 0.1; done
+      # No pgid yet is a launch not seen, never a gone one safe to re-issue.
+      [[ -s "$run_dir/loop.pgid" ]] || { jq -cn '{state: "loop-unobserved"}'; exit 0; }
     fi
     local state; state="$(_wait "$run_dir" loop)"
     [[ "$state" == done ]] || { jq -cn --arg s "loop-$state" '{state: $s}'; exit 0; }

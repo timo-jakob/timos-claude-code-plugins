@@ -308,6 +308,20 @@ res() { jq -c ".result$1" <<<"$OUT"; }
   round
   [ "$(res '.failed_steps[0].step')" = '"loop"' ]
   contains "$(res '.failed_steps[0].reason')" 'still running after 3 waits'
+  [ "$(res '.loop | [.state, .run_dir]')" = '["loop-pending","/wd/loop-1"]' ]
+}
+
+@test "#3444 a loop wait that reports no state, or a refused second start, hands the root the run's handle" {
+  scenario '.stubs.loop = [{"exit_code":0,"stdout":{"state":"loop-pending"}}]
+            | .stubs["loop-wait"] = [{"exit_code":1,"stdout":""}]'
+  round
+  [ "$(res '.failed_steps[0].step')" = '"loop"' ]
+  [ "$(res '.loop | [.state, .run_dir]')" = '["unobserved","/wd/loop-1"]' ]
+  scenario '.stubs.loop = [{"exit_code":0,"stdout":{"state":"loop-running"}}]'
+  round
+  [ "$(jq '[.calls[] | select(.label == "loop")] | length' <<<"$OUT")" = 1 ]
+  [ "$(res '.failed_steps[0].step')" = '"loop"' ]
+  [ "$(res '.loop | [.state, .run_dir]')" = '["loop-running","/wd/loop-1"]' ]
 }
 
 @test "#3444 a loop that writes no status is a failed step carrying its stderr reason, and no fix runs" {
@@ -481,8 +495,13 @@ EOF
   printf '#!/usr/bin/env zsh\nsleep 30\n' > "$slow"; chmod +x "$slow"
   [ "$("$OP" loop --status-file "$sf" --run-dir "$run" --max-s 0 --start -- "$slow")" = '{"state":"loop-pending"}' ]
   [ "$("$OP" loop --status-file "$sf" --run-dir "$run" --max-s 0)" = '{"state":"loop-pending"}' ]
-  kill -TERM -- "-$(cat "$run/loop.pgid")"
-  [ "$("$OP" loop --status-file "$sf" --run-dir "$run" --max-s 0)" = '{"state":"loop-gone"}' ]
+  # A second start beside the live group is refused and leaves its handle alone.
+  local pgid; pgid="$(cat "$run/loop.pgid")"
+  [ "$("$OP" loop --status-file "$sf" --run-dir "$run" --max-s 0 --start -- "$slow")" = '{"state":"loop-running"}' ]
+  [ "$(cat "$run/loop.pgid")" = "$pgid" ]
+  kill -TERM -- "-$pgid"
+  # A bounded wait, so a group member not yet reaped is waited out, not raced.
+  [ "$("$OP" loop --status-file "$sf" --run-dir "$run" --max-s 20)" = '{"state":"loop-gone"}' ]
 }
 
 @test "#3444 round-op loop: rule 2 is advisory below the threshold, on an unstamped round and before two rounds" {
@@ -541,6 +560,7 @@ EOF
   jq --arg w "$WD" --arg g "$g" --arg op "$REPO_ROOT/development/skills/resolve-issue" --arg stub "$STUB" '
     .args.work_dir = $w | .args.status_file = ($w + "/status.json") | .args.skill_base_dir = $op
     | .args.gate = {dir: $g, kind: "other"} | .args.decide = false | .args.risk = false
+    | .args.gate_wait_s = 60
     | .args.loop_argv = [$stub, "--status-file", ($w + "/status.json")]
     | .stubs.panel = [{schema:"round-outcome/v1",round:1,kind:"panel",status:"verdict_written",
         verdict_file:($w+"/verdict-1-panel.json"),open_decisions:[],notices:[]}]
