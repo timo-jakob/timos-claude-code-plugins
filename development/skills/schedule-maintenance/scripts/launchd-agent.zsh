@@ -9,11 +9,16 @@
 #
 # Usage: launchd-agent.zsh install | remove | status
 #   install prints the installed windows (parse-windows.zsh's array); status
-#   prints {"installed", "installed_windows", "current_windows", "agree"}.
+#   prints {"installed", "program", "program_current", "installed_windows",
+#   "current_windows", "agree"}: `program` is the run-wave.zsh the plist starts,
+#   pinned to the plugin version that installed it, and `program_current` says
+#   whether it is this version's (a plugin update or a removed version leaves it not).
 #
-# Exit codes: 0 done (status: installed and agreeing) · 1 windows refused (the parse-windows.zsh line
-# kept), a failed write or load, or jq missing · 2 usage · 3 install: every day off, any agent removed;
-# status: no agent · 4 status: the installed windows differ from the variable's — run install again
+# Exit codes: 0 done (status: installed, current and agreeing) · 1 windows refused (the parse-windows.zsh
+# line kept), a failed write, load or delete, an unreadable agent.json, or jq missing · 2 usage ·
+# 3 install: every day off, any agent removed; status: no agent · 4 status: the installed windows differ
+# from the variable's, or the agent runs a run-wave.zsh that is not this version's or is gone — one
+# stderr line per cause, each ending "run enable again"
 
 set -uo pipefail
 
@@ -28,6 +33,7 @@ state="$HOME/.claude/maintenance-schedule"
 agent="$state/agent.json"
 domain="gui/$(id -u)"
 command -v jq >/dev/null 2>&1 || die "jq not found"
+xml() { jq -rn --arg s "$1" '$s | @html'; }
 
 case "$1" in
   install)
@@ -38,7 +44,6 @@ case "$1" in
         + "<key>Hour</key><integer>\(.value.start[0:2] | tonumber)</integer>"
         + "<key>Minute</key><integer>\(.value.start[3:5] | tonumber)</integer></dict>"')"
     [[ -n "$intervals" ]] || { zsh "$0" remove; print -u2 "launchd-agent.zsh: every day is off"; exit 3; }
-    xml() { jq -rn --arg s "$1" '$s | @html'; }
     mkdir -p -- "${plist:h}" "$state/logs" 2>/dev/null || die "cannot create ${plist:h} or $state/logs"
     cat > "$plist" <<EOF || die "cannot write $plist"
 <?xml version="1.0" encoding="UTF-8"?>
@@ -62,7 +67,7 @@ $intervals
 </dict>
 </plist>
 EOF
-    print -r -- "$windows" | jq -c '{windows: .}' > "$agent" || die "cannot write $agent"
+    print -r -- "$windows" | jq -c '{windows: .}' > "$agent" || { rm -f -- "$plist"; die "cannot write $agent"; }
     launchctl bootout "$domain/$LABEL" >/dev/null 2>&1
     launchctl bootstrap "$domain" "$plist" || { rm -f -- "$plist" "$agent"; die "launchctl could not load $plist"; }
     print -r -- "$windows"
@@ -74,13 +79,21 @@ EOF
   status)
     [[ -f "$plist" && -f "$agent" ]] || { print -r -- '{"installed":false}'; exit 3; }
     current="$(zsh "$here/parse-windows.zsh")" || exit 1
+    program="$(sed -n 's|.*<string>/bin/zsh</string><string>\(.*\)</string></array>.*|\1|p' "$plist")"
     # the source of a day does not matter, only the window launchd starts it at
-    doc="$(jq -c --argjson c "$current" '
-      {installed: true, installed_windows: .windows, current_windows: $c,
-       agree: ((.windows | map(del(.source))) == ($c | map(del(.source))))}' "$agent" 2>/dev/null)" ||
-      die "cannot read $agent"
+    doc="$(jq -c --argjson c "$current" --arg p "$program" --arg w "$(xml "$here/run-wave.zsh")" '
+      {installed: true, program: $p, program_current: ($p == $w), installed_windows: .windows,
+       current_windows: $c, agree: ((.windows | map(del(.source))) == ($c | map(del(.source))))}' \
+      "$agent" 2>/dev/null)" || die "cannot read $agent"
     print -r -- "$doc"
-    [[ "$(print -r -- "$doc" | jq -r .agree)" == true ]] || exit 4
+    rc=0
+    [[ "$(print -r -- "$doc" | jq -r .program_current)" == true ]] || {
+      print -u2 -r -- "launchd-agent.zsh: the agent runs ${program:-nothing}, not $here/run-wave.zsh — run enable again"
+      rc=4; }
+    [[ "$(print -r -- "$doc" | jq -r .agree)" == true ]] || {
+      print -u2 "launchd-agent.zsh: the installed windows differ from CLAUDE_MAINTENANCE_WINDOWS — run enable again"
+      rc=4; }
+    exit $rc
     ;;
   *) usage ;;
 esac

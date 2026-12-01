@@ -18,11 +18,13 @@
 #    `could-not-start`. Records go through write-run-record.zsh; the log is logs/<date>.log.
 #
 # Usage: run-wave.zsh   (no arguments). Environment: CLAUDE_MAINTENANCE_WINDOWS;
-#   MAINTENANCE_NOW_EPOCH, a fixed clock for tests; MAINTENANCE_MINT_TOKEN, the
-#   mint script (default maintenance/scripts/mint-maintenance-token.zsh).
+#   MAINTENANCE_NOW_FILE, for tests, a file whose epoch is the clock each time
+#   the wave reads it; MAINTENANCE_MINT_TOKEN, the mint script (default
+#   maintenance/scripts/mint-maintenance-token.zsh).
 #
 # Exit codes: 0 the wave ran, skipped or had no window · 1 the windows refused,
-# the registry unreadable or no log directory · 2 usage
+# the registry unreadable or no log directory · 2 usage, or a clock file that
+# holds no epoch
 
 set -uo pipefail
 zmodload zsh/datetime
@@ -35,9 +37,12 @@ mint="${MAINTENANCE_MINT_TOKEN:-$maint/mint-maintenance-token.zsh}"
 state="$HOME/.claude/maintenance-schedule"
 lock="$state/wave.lock"
 
-clock() { print -r -- "${MAINTENANCE_NOW_EPOCH:-$EPOCHSECONDS}"; }
-now="$(clock)"
-[[ "$now" == <-> ]] || { print -u2 "run-wave.zsh: MAINTENANCE_NOW_EPOCH is not an epoch"; exit 2; }
+clock() {
+  if [[ -n "${MAINTENANCE_NOW_FILE:-}" ]]; then print -r -- "$(<"$MAINTENANCE_NOW_FILE")"
+  else print -r -- "$EPOCHSECONDS"; fi
+}
+now="$(clock 2>/dev/null)"
+[[ "$now" == <-> ]] || { print -u2 "run-wave.zsh: MAINTENANCE_NOW_FILE holds no epoch"; exit 2; }
 mkdir -p -- "$state/logs" 2>/dev/null || { print -u2 "run-wave.zsh: cannot create $state/logs"; exit 1; }
 log="$state/logs/$(strftime %Y-%m-%d "$now").log"
 say() { print -r -- "$(strftime %Y-%m-%dT%H:%M:%S "$(clock)") $*" >> "$log"; }
