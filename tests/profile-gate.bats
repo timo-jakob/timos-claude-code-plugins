@@ -40,6 +40,22 @@ _workdir() {
   sed -n 's/^profile-gate: workdir=//p' "$1"
 }
 
+# A fixed cost table for PROFILE_GATE_FIXED_COSTS: _costs [KEY=MS ...], every
+# cost 0 unless given. A class test feeds the rule fixed inputs this way, so its
+# class never rests on how loaded the host is.
+_costs() {
+  local kv t='{"zsh":0,"bash":0,"jq":0,"git":0,"sed":0,"awk":0,"other":0,"shim":0}'
+  for kv in "$@"; do t=$(jq -c --arg k "${kv%%=*}" --argjson v "${kv#*=}" '.[$k] = $v' <<<"$t"); done
+  printf '%s\n' "$t"
+}
+
+# A fixed wall time for PROFILE_GATE_FIXED_WALL_MS: _wall FILE MS [FILE MS ...].
+_wall() {
+  local t='{}'
+  while [ "$#" -ge 2 ]; do t=$(jq -c --arg f "$1" --argjson v "$2" '.[$f] = $v' <<<"$t"); shift 2; done
+  printf '%s\n' "$t"
+}
+
 @test "sample: jq twice and git once, bats' own processes subtracted, the real tools ran" {
   export SAMPLE_OUT="$BATS_TEST_TMPDIR/sample.out"
   run --separate-stderr "$S" --out "$OUT" "$SAMPLE"
@@ -157,25 +173,36 @@ _workdir() {
 }
 
 @test "sleep is summed into sleep_s, and a file that sleeps for 30% of its time or more is wait-bound" {
-  # 2 s slept of a little over 4 s: under half, so a threshold above 50% would
-  # not call it wait-bound.
+  # 2 s slept, every cost 0, and the file's wall time fixed: 6600 ms makes it
+  # 30.3% (wait-bound), 6700 ms 29.9% (not), so the 30% threshold is pinned
+  # from both sides whatever the host's load.
   local f; f=$(_fixture slow "sleeps" '  sleep 2')
-  _fixture slow "busy" '  local end=$((SECONDS + 2)); while [ "$SECONDS" -lt "$end" ]; do :; done' >/dev/null
-  run --separate-stderr "$S" --out "$OUT" "$f"
+  run --separate-stderr env PROFILE_GATE_FIXED_COSTS="$(_costs)" \
+    PROFILE_GATE_FIXED_WALL_MS="$(_wall "$f" 6600)" "$S" --out "$OUT" "$f"
   [ "$status" -eq 0 ]
-  run jq -r '.files[0] | "\(.sleep_s) \(.class) \(.by_exe.sleep)"' "$OUT/report.json"
-  [ "$output" = "2 wait-bound 1" ]
+  run jq -r '.files[0] | "\(.sleep_s) \(.wall_ms) \(.class) \(.by_exe.sleep)"' "$OUT/report.json"
+  [ "$output" = "2 6600 wait-bound 1" ]
+  run --separate-stderr env PROFILE_GATE_FIXED_COSTS="$(_costs)" \
+    PROFILE_GATE_FIXED_WALL_MS="$(_wall "$f" 6700)" "$S" --out "$OUT" "$f"
+  [ "$status" -eq 0 ]
+  run jq -r '.files[0] | "\(.sleep_s) \(.class)"' "$OUT/report.json"
+  [ "$output" = "2 compute-bound" ]
 }
 
 @test "a sleep killed early counts for no more than its test's wall time" {
-  # 30 s asked for, a fraction of a second slept: uncapped, the file would read
-  # wait-bound on the two seconds its other test computes.
+  # 30.3 s asked for (sleep 30, killed, and sleep 0.3) and the file's wall time
+  # fixed at 100 s: uncapped that is 30.3% and wait-bound. Capped at the test's
+  # own wall time, a few seconds even on a loaded host, it is neither.
   local f; f=$(_fixture killed "placeholder sleep" '  sleep 30 & local p=$!; sleep 0.3; kill "$p"; wait "$p" || true')
-  _fixture killed "busy" '  local end=$((SECONDS + 2)); while [ "$SECONDS" -lt "$end" ]; do :; done' >/dev/null
-  run --separate-stderr "$S" --out "$OUT" "$f"
+  run --separate-stderr env PROFILE_GATE_FIXED_COSTS="$(_costs)" \
+    PROFILE_GATE_FIXED_WALL_MS="$(_wall "$f" 100000)" "$S" --out "$OUT" "$f"
   [ "$status" -eq 0 ]
-  run jq -r '.files[0] | "\(.by_exe.sleep) \(.sleep_s < 2) \(.class)"' "$OUT/report.json"
-  [ "$output" = "2 true compute-bound" ]
+  run jq -r '.files[0] | "\(.by_exe.sleep) \(.class)"' "$OUT/report.json"
+  [ "$output" = "2 compute-bound" ]
+  # the cap is exactly the test's own wall time
+  run jq -e '.files[0].sleep_s == (.tests[0].wall_ms / 1000 | . * 1000 | round / 1000)
+      and .files[0].sleep_s < 30.3' "$OUT/report.json"
+  [ "$status" -eq 0 ]
 }
 
 @test "a profiled run keeps the caller's priority: the background job is not niced" {
@@ -195,22 +222,35 @@ _workdir() {
 }
 
 @test "a file that mostly starts processes is fork-bound" {
-  local f; f=$(_fixture forks "forks" '  local i; for i in $(seq 400); do env true; done')
-  run --separate-stderr "$S" --out "$OUT" "$f"
+  # 100 `env true` and the `seq` that counts them: 201 processes at a fixed 5 ms
+  # is 1005 ms. A wall time fixed at 2000 ms makes that 50.25% (fork-bound),
+  # 2020 ms 49.75% (not), so the 50% threshold is pinned from both sides.
+  local f; f=$(_fixture forks "forks" '  local i; for i in $(seq 100); do env true; done')
+  run --separate-stderr env PROFILE_GATE_FIXED_COSTS="$(_costs other=5)" \
+    PROFILE_GATE_FIXED_WALL_MS="$(_wall "$f" 2000)" "$S" --out "$OUT" "$f"
   [ "$status" -eq 0 ]
-  run jq -r '.files[0] | "\(.by_exe.env) \(.by_exe.true) \(.class)"' "$OUT/report.json"
-  [ "$output" = "400 400 fork-bound" ]
+  run jq -r '.files[0] | "\(.by_exe.env) \(.by_exe.true) \(.by_exe.seq) \(.fork_ms_est) \(.class)"' "$OUT/report.json"
+  [ "$output" = "100 100 1 1005 fork-bound" ]
+  # the fixed costs are the report's costs
+  run jq -c '[.startup_ms.other, .startup_ms.jq, .shim_ms]' "$OUT/report.json"
+  [ "$output" = '[5,0,0]' ]
+  run --separate-stderr env PROFILE_GATE_FIXED_COSTS="$(_costs other=5)" \
+    PROFILE_GATE_FIXED_WALL_MS="$(_wall "$f" 2020)" "$S" --out "$OUT" "$f"
+  [ "$status" -eq 0 ]
+  run jq -r '.files[0] | "\(.fork_ms_est) \(.class)"' "$OUT/report.json"
+  [ "$output" = "1005 compute-bound" ]
 }
 
 @test "a file whose fork estimate is under half its time is compute-bound" {
-  # 100 jq starts beside 3 s of shell work: the estimate is well over 5% of the
-  # time and under 50%.
-  local f; f=$(_fixture some "forks and computes" '  local i; for i in $(seq 100); do jq -n 1 >/dev/null; done
-  local end=$((SECONDS + 3)); while [ "$SECONDS" -lt "$end" ]; do :; done')
-  run --separate-stderr "$S" --out "$OUT" "$f"
+  # 20 jq starts at a fixed 100 ms each, 2000 ms, against a wall time fixed at
+  # 5000 ms less a shim overhead of 21 × 10 ms: 41.7%, well over 5% and under
+  # half. The estimate is jq's count × jq's cost, not the `other` cost.
+  local f; f=$(_fixture some "forks and computes" '  local i; for i in $(seq 20); do jq -n 1 >/dev/null; done')
+  run --separate-stderr env PROFILE_GATE_FIXED_COSTS="$(_costs jq=100 other=0 shim=10)" \
+    PROFILE_GATE_FIXED_WALL_MS="$(_wall "$f" 5000)" "$S" --out "$OUT" "$f"
   [ "$status" -eq 0 ]
-  run jq -r '.files[0] | "\(.by_exe.jq) \(.fork_ms_est >= 0.05 * (.wall_ms - .shim_overhead_ms_est)) \(.class)"' "$OUT/report.json"
-  [ "$output" = "100 true compute-bound" ]
+  run jq -r '.files[0] | "\(.by_exe.jq) \(.fork_ms_est) \(.shim_overhead_ms_est) \(.class)"' "$OUT/report.json"
+  [ "$output" = "20 2000 210 compute-bound" ]
 }
 
 @test "a red bats file is recorded in its exit, and the profiler still exits 0" {
@@ -224,8 +264,11 @@ _workdir() {
 }
 
 @test "--jobs 2 counts the same, files are sorted heaviest first, and --top bounds the table" {
-  local f; f=$(_fixture slow "sleeps" '  sleep 1')
-  run --separate-stderr "$S" --out "$OUT" --jobs 2 --top 1 "$SAMPLE" "$f"
+  # The wall times are fixed, the fixture's above the sample's, which is given
+  # first: the order is the sort's, never the host's.
+  local f; f=$(_fixture slow "quick" '  :')
+  run --separate-stderr env PROFILE_GATE_FIXED_WALL_MS="$(_wall "$f" 9000 "$SAMPLE" 1000)" \
+    "$S" --out "$OUT" --jobs 2 --top 1 "$SAMPLE" "$f"
   [ "$status" -eq 0 ]
   run jq -c '[.jobs, [.files[].file] == [$f, $s]]' --arg f "$f" --arg s "$SAMPLE" "$OUT/report.json"
   [ "$output" = '[2,true]' ]
@@ -268,16 +311,23 @@ _workdir() {
 
 @test "SIGTERM, SIGINT or SIGHUP mid-run ends the run, removes the workdir, writes no report, exits 143, 130 or 129" {
   local f; f=$(_fixture hang "hangs" '  sleep 30')
-  local sig pid i w rc
+  # Each signal writes its own stderr file: a reused one can still hold the
+  # previous run's lines, removed workdir included, before the new run's
+  # redirection truncates it. Both waits are bounded at 60 s.
+  local sig pid i w rc err
   for sig in TERM:143 INT:130 HUP:129; do
-    "$S" --out "$OUT" "$f" 2> "$BATS_TEST_TMPDIR/err" &
+    err="$BATS_TEST_TMPDIR/err.${sig%:*}"
+    "$S" --out "$OUT" "$f" 2> "$err" &
     pid=$!
-    i=0
-    until grep -q '^profile-gate: \[1/1\]' "$BATS_TEST_TMPDIR/err"; do
-      i=$((i + 1)); [ "$i" -lt 200 ]; sleep 0.1
+    i=0; w=
+    until w=$(_workdir "$err"); [ -n "$w" ]; do
+      i=$((i + 1)); [ "$i" -lt 600 ]; sleep 0.1
     done
-    w=$(_workdir "$BATS_TEST_TMPDIR/err")
     [ -d "$w" ]
+    i=0
+    until grep -q '^profile-gate: \[1/1\]' "$err"; do
+      i=$((i + 1)); [ "$i" -lt 600 ]; sleep 0.1
+    done
     sleep 1
     kill "-${sig%:*}" "$pid"
     rc=0; wait "$pid" || rc=$?
@@ -313,6 +363,16 @@ _workdir() {
   touch "$BATS_TEST_TMPDIR/file"
   run --separate-stderr "$S" --out "$BATS_TEST_TMPDIR/file/sub" "$SAMPLE"
   [ "$status" -eq 2 ]; [ -z "$output" ]
+  # a fixed input that is set but malformed: a cost missing, a negative cost, a
+  # wall table that is not an object
+  run --separate-stderr env PROFILE_GATE_FIXED_COSTS='{"jq":1}' "$S" --out "$OUT" "$SAMPLE"
+  [ "$status" -eq 2 ]; [ -z "$output" ]
+  [ "$stderr" = "profile-gate: PROFILE_GATE_FIXED_COSTS is not a cost table" ]
+  run --separate-stderr env PROFILE_GATE_FIXED_COSTS="$(_costs jq=-1)" "$S" --out "$OUT" "$SAMPLE"
+  [ "$status" -eq 2 ]; [ -z "$output" ]
+  run --separate-stderr env PROFILE_GATE_FIXED_WALL_MS='[1]' "$S" --out "$OUT" "$SAMPLE"
+  [ "$status" -eq 2 ]; [ -z "$output" ]
+  [ "$stderr" = "profile-gate: PROFILE_GATE_FIXED_WALL_MS is not a table of wall times" ]
   [ ! -e "$OUT/report.json" ]
 }
 
@@ -399,14 +459,23 @@ _bin_without() {
 }
 
 @test "processes that overlap past the wall time make the file fork-bound with its share shown as overlap" {
-  # 400 short processes started side by side: their summed shim cost (about
-  # 4 s) exceeds the file's wall time, so wall less shim overhead is not
-  # positive and no share of it means anything.
-  local f; f=$(_fixture overlap "side by side" '  local i; for i in $(seq 200); do env true & done; wait')
-  run --separate-stderr "$S" --out "$OUT" "$f"
+  # 50 `env true` side by side and their `seq`: 101 processes at a fixed shim
+  # cost of 100 ms is 10100 ms of shim overhead. A wall time fixed at 10100 ms
+  # leaves nothing (fork-bound, shown as overlap); 10101 ms leaves 1 ms. The
+  # fork estimate is held at 0, so only the overlap rule can call it fork-bound.
+  local f; f=$(_fixture overlap "side by side" '  local i; for i in $(seq 50); do env true & done; wait')
+  run --separate-stderr env PROFILE_GATE_FIXED_COSTS="$(_costs shim=100)" \
+    PROFILE_GATE_FIXED_WALL_MS="$(_wall "$f" 10100)" "$S" --out "$OUT" "$f"
   [ "$status" -eq 0 ]
-  run jq -r '.files[0] | "\(.class) \(.shim_overhead_ms_est >= .wall_ms)"' "$OUT/report.json"
-  [ "$output" = "fork-bound true" ]
+  run jq -r '.files[0] | "\(.processes) \(.fork_ms_est) \(.class) \(.shim_overhead_ms_est >= .wall_ms)"' "$OUT/report.json"
+  [ "$output" = "101 0 fork-bound true" ]
   run grep -c '(overlap) | 0 | fork-bound |$' "$OUT/report.md"
   [ "$output" = 1 ]
+  run --separate-stderr env PROFILE_GATE_FIXED_COSTS="$(_costs shim=100)" \
+    PROFILE_GATE_FIXED_WALL_MS="$(_wall "$f" 10101)" "$S" --out "$OUT" "$f"
+  [ "$status" -eq 0 ]
+  run jq -r '.files[0].class' "$OUT/report.json"
+  [ "$output" = compute-bound ]
+  run grep -c '(overlap)' "$OUT/report.md"
+  [ "$output" = 0 ]
 }
