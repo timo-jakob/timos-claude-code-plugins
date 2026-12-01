@@ -90,7 +90,7 @@ res() { jq -c ".result$1" <<<"$OUT"; }
 @test "#3444 converged: one round in protocol order, every outcome returned, no fix and no second panel" {
   scenario
   round
-  [ "$(labels)" = '["panel","gate-wait","panel-result","handoffs","decide","decide-result","risk","risk-result","loop"]' ]
+  [ "$(labels)" = '["panel","panel-result","gate-wait","gate-read","handoffs","decide","decide-result","risk","risk-result","loop"]' ]
   [ "$(res .clean)" = true ]
   [ "$(res .stopped_at)" = null ]
   [ "$(res .loop.status)" = '"CONVERGED"' ]
@@ -119,7 +119,7 @@ res() { jq -c ".result$1" <<<"$OUT"; }
             | .stubs["fix-handoff"] = [.library.fix_handoff]
             | .stubs.fix = [.library.fix] | .stubs["fix-result"] = [.library.fix_result]'
   round
-  [ "$(labels)" = '["panel","gate-wait","panel-result","handoffs","decide","decide-result","risk","risk-result","loop","fix-handoff","fix","fix-result"]' ]
+  [ "$(labels)" = '["panel","panel-result","gate-wait","gate-read","handoffs","decide","decide-result","risk","risk-result","loop","fix-handoff","fix","fix-result"]' ]
   [ "$(res .clean)" = true ]
   [ "$(res .loop.status)" = '"AWAITING_FIX"' ]
   [ "$(res .outcomes.fix.kind)" = '"fix"' ]
@@ -215,9 +215,9 @@ res() { jq -c ".result$1" <<<"$OUT"; }
 }
 
 @test "#3444 a red gate stops the round at the gate: no decided pass and no loop" {
-  scenario '.stubs["panel-result"][0].stdout.gate.exit = 1'
+  scenario '.stubs["gate-read"][0].stdout.exit = 1'
   round
-  [ "$(labels)" = '["panel","gate-wait","panel-result"]' ]
+  [ "$(labels)" = '["panel","panel-result","gate-wait","gate-read"]' ]
   [ "$(res .gate.state)" = '"red"' ]
   [ "$(res .stopped_at)" = '"gate"' ]
   [ "$(res .clean)" = false ]
@@ -225,14 +225,14 @@ res() { jq -c ".result$1" <<<"$OUT"; }
 }
 
 @test "#3444 a green gate that reported another tree is drift, never consolidated" {
-  scenario '.stubs["panel-result"][0].stdout.gate.summary.tree = "selected:bbbb"'
+  scenario '.stubs["gate-read"][0].stdout.summary.tree = "selected:bbbb"'
   round
   [ "$(res .gate.state)" = '"drifted"' ]
   lacks "$(labels)" '"loop"'
 }
 
 @test "#3444 a gate that ended on a signal has no verdict" {
-  scenario '.stubs["panel-result"][0].stdout.gate.exit = 137'
+  scenario '.stubs["gate-read"][0].stdout.exit = 137'
   round
   [ "$(res .gate.state)" = '"no-verdict"' ]
   lacks "$(labels)" '"loop"'
@@ -269,8 +269,7 @@ res() { jq -c ".result$1" <<<"$OUT"; }
 }
 
 @test "#3444 a round with no gate waits on nothing and passes the held attestation" {
-  scenario ".args.gate = null | .args.held_gate_attest = \"$T\" | del(.stubs[\"gate-wait\"])
-            | .stubs[\"panel-result\"][0].stdout |= del(.gate)"
+  scenario ".args.gate = null | .args.held_gate_attest = \"$T\" | del(.stubs[\"gate-wait\"], .stubs[\"gate-read\"])"
   round
   lacks "$(labels)" '"gate-wait"'
   contains "$(jq -r '.calls[] | select(.label == "loop") | .cmd' <<<"$OUT")" "'--gate-attest' '$T'"
@@ -279,19 +278,88 @@ res() { jq -c ".result$1" <<<"$OUT"; }
 @test "#3444 the risk pass and the decided pass run only when the round asks for them" {
   scenario '.args.risk = false | .args.decide = false'
   round
-  [ "$(labels)" = '["panel","gate-wait","panel-result","loop"]' ]
+  [ "$(labels)" = '["panel","panel-result","gate-wait","gate-read","loop"]' ]
   lacks "$(jq -r '.calls[] | select(.label == "loop") | .cmd' <<<"$OUT")" '--risk'
 }
 
 @test "#3444 a loop invocation cut short is re-issued once; a second cut is a failed step" {
-  scenario '.stubs.loop = [{"exit_code":124,"stdout":""}, .stubs.loop[0]]'
+  scenario '.stubs.loop = [{"exit_code":0,"stdout":{"state":"loop-gone"}}, .stubs.loop[0]]'
   round
   [ "$(jq '[.calls[] | select(.label == "loop")] | length' <<<"$OUT")" = 2 ]
   [ "$(res .loop.status)" = '"CONVERGED"' ]
-  scenario '.stubs.loop = [{"exit_code":124,"stdout":""}, {"exit_code":124,"stdout":""}]'
+  scenario '.stubs.loop[0] as $d | .stubs.loop = [range(2) | $d | .stdout |= (.exit_code = 137 | .status = null)]'
+  round
+  [ "$(jq '[.calls[] | select(.label == "loop")] | length' <<<"$OUT")" = 2 ]
+  [ "$(res .clean)" = false ]
+  [ "$(res '.failed_steps[0].step')" = '"loop"' ]
+}
+
+@test "#3444 a detached loop still running is waited on with bounded calls, never restarted" {
+  scenario '.stubs.loop[0] as $d | .stubs.loop = [{"exit_code":0,"stdout":{"state":"loop-pending"}}]
+            | .stubs["loop-wait"] = [{"exit_code":0,"stdout":{"state":"loop-pending"}}, $d]'
+  round
+  [ "$(labels | jq -c '.[-3:]')" = '["loop","loop-wait","loop-wait"]' ]
+  [ "$(res .loop.status)" = '"CONVERGED"' ]
+  contains "$(jq -r '.calls[] | select(.label == "loop") | .cmd' <<<"$OUT")" \
+    "--run-dir '/wd/loop-1' --max-s 1 --start --"
+  lacks "$(jq -r '[.calls[] | select(.label == "loop-wait") | .cmd] | join(" ")' <<<"$OUT")" '--start'
+  scenario '.stubs.loop = [{"exit_code":0,"stdout":{"state":"loop-pending"}}]
+            | .stubs["loop-wait"] = [range(2) | {"exit_code":0,"stdout":{"state":"loop-pending"}}]'
+  round
+  [ "$(res '.failed_steps[0].step')" = '"loop"' ]
+  contains "$(res '.failed_steps[0].reason')" 'still running after 3 waits'
+}
+
+@test "#3444 a loop that writes no status is a failed step carrying its stderr reason, and no fix runs" {
+  scenario '.stubs.loop[0].stdout |= (.exit_code = 2 | .status = null | .blocking = null
+            | .stderr_reason = "resolve-story-loop: --risk: not a risk file")'
   round
   [ "$(res .clean)" = false ]
   [ "$(res '.failed_steps[0].step')" = '"loop"' ]
+  contains "$(res '.failed_steps[0].reason')" 'resolve-story-loop: --risk: not a risk file'
+  lacks "$(labels)" '"fix'
+}
+
+@test "#3444 a panel verdict that is not ok stops the round at once: no gate wait, the root stops the gate" {
+  scenario '.stubs["panel-result"][0].stdout.verdict |= (.outcome = "failed" | .cause = "plan-failed")'
+  round
+  [ "$(labels)" = '["panel","panel-result"]' ]
+  [ "$(res .stopped_at)" = '"panel"' ]
+  [ "$(res .gate.state)" = '"unobserved"' ]
+  [ "$(res .clean)" = false ]
+}
+
+@test "#3444 a decide verdict that is not ok stops the round before the risk pass and the loop" {
+  scenario '.stubs["decide-result"][0].stdout.verdict |= (.outcome = "failed" | .cause = "malformed")'
+  round
+  [ "$(labels | jq -r 'last')" = decide-result ]
+  [ "$(res .stopped_at)" = '"decide"' ]
+  [ "$(res .clean)" = false ]
+}
+
+@test "#3444 a fix verdict that is not ok leaves the round not clean" {
+  scenario '.stubs.loop = [.library.loop_awaiting_fix]
+            | .stubs["fix-handoff"] = [.library.fix_handoff] | .stubs.fix = [.library.fix]
+            | .stubs["fix-result"] = [.library.fix_result | .stdout.verdict.outcome = "failed"]'
+  round
+  [ "$(res .stopped_at)" = '"fix"' ]
+  [ "$(res .clean)" = false ]
+}
+
+@test "#3444 the fix prompt carries the profile's Fix-pass rules; a missing body is a failed step, never a dispatch" {
+  scenario '.stubs.loop = [.library.loop_awaiting_fix]
+            | .stubs["fix-handoff"] = [.library.fix_handoff]
+            | .stubs.fix = [.library.fix] | .stubs["fix-result"] = [.library.fix_result]
+            | .args.fix.profile_fix_rules = "Fix-pass rules"
+            | .args.fix.profile_fix_rules_body = "Never widen a public signature."'
+  round
+  contains "$(jq -r '.calls[] | select(.label == "fix") | .prompt' <<<"$OUT")" 'Never widen a public signature.'
+  [ "$(res .clean)" = true ]
+  scenario '.stubs.loop = [.library.loop_awaiting_fix] | .args.fix.profile_fix_rules = "Fix-pass rules"'
+  round
+  [ "$(labels | jq -r 'last')" = loop ]
+  [ "$(res '.failed_steps[0].step')" = '"fix"' ]
+  contains "$(res '.failed_steps[0].reason')" 'body is missing'
 }
 
 # --- round-op.zsh, for real -----------------------------------------------------
@@ -311,6 +379,8 @@ res() { jq -c ".result$1" <<<"$OUT"; }
   run -2 "$OP" step-result --work-dir /x --round 0 --kind panel
   run -2 "$OP" write-handoffs --work-dir /x --json '{}'
   run -2 "$OP" loop --status-file /x
+  run -2 "$OP" loop --status-file /x --run-dir /y --start
+  run -2 "$OP" gate-read
   run -2 "$OP" frobnicate
   run -2 "$OP" gate-wait --gate-dir
   run -2 "$OP" gate-wait --gate-dir /x --max-s soon
@@ -333,19 +403,26 @@ real_wd() {
     | "$SCRIPTS/round-outcome.zsh" write --work-dir "$WD" >/dev/null
 }
 
-@test "#3444 round-op step-result validates the outcome file and reads its verdict and the gate" {
+@test "#3444 round-op step-result validates the outcome file and reads its verdict" {
   real_wd
-  local g="$BATS_TEST_TMPDIR/g"; mkdir -p "$g"
-  echo 0 > "$g/gate.exit"
-  printf '{"scope":"full","tree":"%s"}\n' "$T" > "$g/gate.json"
-  out="$("$OP" step-result --work-dir "$WD" --round 1 --kind panel --gate-dir "$g")"
-  [ "$(jq -c '[.outcome.kind, .outcome_error, .verdict.outcome, .verdict_error, .gate.exit, .gate.summary.tree]' <<<"$out")" \
-    = "[\"panel\",null,\"ok\",null,0,\"$T\"]" ]
+  out="$("$OP" step-result --work-dir "$WD" --round 1 --kind panel)"
+  [ "$(jq -c '[.outcome.kind, .outcome_error, .verdict.outcome, .verdict_error]' <<<"$out")" \
+    = '["panel",null,"ok",null]' ]
   jq '.notices = ["two\nlines"]' "$WD/outcome-1-panel.json" > "$WD/o" && mv "$WD/o" "$WD/outcome-1-panel.json"
   out="$("$OP" step-result --work-dir "$WD" --round 1 --kind panel)"
   [ "$(jq -c '.outcome' <<<"$out")" = null ]
   contains "$(jq -r '.outcome_error' <<<"$out")" 'round-outcome:'
-  [ "$(jq 'has("gate")' <<<"$out")" = false ]
+}
+
+@test "#3444 round-op gate-read reads the exit and the summary, each null when missing" {
+  local g="$BATS_TEST_TMPDIR/g"; mkdir -p "$g"
+  echo 0 > "$g/gate.exit"
+  printf '{"scope":"full","tree":"%s"}\n' "$T" > "$g/gate.json"
+  out="$("$OP" gate-read --gate-dir "$g")"
+  [ "$(jq -c '[.exit, .summary_file, .summary.tree]' <<<"$out")" \
+    = "[0,\"$(cd "$g" && pwd -P)/gate.json\",\"$T\"]" ]
+  rm "$g/gate.exit" "$g/gate.json"
+  [ "$("$OP" gate-read --gate-dir "$g")" = '{"exit":null,"summary_file":null,"summary":null}' ]
 }
 
 @test "#3444 round-op write-handoffs clears the earlier dispatch's files and stops at the first rejection" {
@@ -370,6 +447,7 @@ stub_loop() {
 #!/usr/bin/env zsh
 sf=""; while (( $# )); do [[ "$1" == --status-file ]] && sf="$2"; shift; done
 cat "$STUB_STATUS" > "$sf"
+[[ -n "$STUB_ERR" ]] && print -u2 -r -- "$STUB_ERR"
 exit "${STUB_EXIT:-0}"
 EOF
   chmod +x "$STUB"
@@ -382,24 +460,47 @@ EOF
     final_changelist:{summary:{blocking:2}},
     round_changelists:[{blocking:[{class:"new_defect"}]},
                        {blocking:[{class:"incomplete_propagation"},{class:"under_assertion"}]}]}' > "$st"
-  out="$(STUB_STATUS="$st" STUB_EXIT=20 "$OP" loop --status-file "$sf" -- "$STUB" --status-file "$sf")"
-  [ "$(jq -c '[.exit_code, .status, .blocking, .rule2_mandatory, .status_file]' <<<"$out")" \
-    = "[20,\"AWAITING_FIX\",2,true,\"$sf\"]" ]
+  out="$(STUB_STATUS="$st" STUB_EXIT=20 STUB_ERR="last reason" "$OP" loop --status-file "$sf" \
+    --run-dir "$BATS_TEST_TMPDIR/run" --max-s 30 --start -- "$STUB" --status-file "$sf")"
+  [ "$(jq -c '[.state, .exit_code, .stderr_reason, .status, .blocking, .rule2_mandatory, .status_file]' <<<"$out")" \
+    = "[\"loop-done\",20,\"last reason\",\"AWAITING_FIX\",2,true,\"$sf\"]" ]
   cmp -s "$st" "$sf"
+}
+
+@test "#3444 round-op loop never reports an earlier run's status when this run writes none" {
+  local sf="$BATS_TEST_TMPDIR/status.json" quiet="$BATS_TEST_TMPDIR/quiet.zsh"
+  jq -n '{status:"AWAITING_FIX",final_changelist:{summary:{blocking:3}}}' > "$sf"
+  printf '#!/usr/bin/env zsh\nprint -u2 "resolve-story-loop: usage"\nexit 2\n' > "$quiet"; chmod +x "$quiet"
+  out="$("$OP" loop --status-file "$sf" --run-dir "$BATS_TEST_TMPDIR/run" --max-s 30 --start -- "$quiet")"
+  [ "$(jq -c '[.state, .exit_code, .status, .blocking, .stderr_reason]' <<<"$out")" \
+    = '["loop-done",2,null,null,"resolve-story-loop: usage"]' ]
+}
+
+@test "#3444 round-op loop runs detached: pending while its group lives, gone when it dies without loop.done" {
+  local sf="$BATS_TEST_TMPDIR/status.json" slow="$BATS_TEST_TMPDIR/slow.zsh" run="$BATS_TEST_TMPDIR/run"
+  printf '#!/usr/bin/env zsh\nsleep 30\n' > "$slow"; chmod +x "$slow"
+  [ "$("$OP" loop --status-file "$sf" --run-dir "$run" --max-s 0 --start -- "$slow")" = '{"state":"loop-pending"}' ]
+  [ "$("$OP" loop --status-file "$sf" --run-dir "$run" --max-s 0)" = '{"state":"loop-pending"}' ]
+  kill -TERM -- "-$(cat "$run/loop.pgid")"
+  [ "$("$OP" loop --status-file "$sf" --run-dir "$run" --max-s 0)" = '{"state":"loop-gone"}' ]
 }
 
 @test "#3444 round-op loop: rule 2 is advisory below the threshold, on an unstamped round and before two rounds" {
   stub_loop
   local sf="$BATS_TEST_TMPDIR/status.json" st="$BATS_TEST_TMPDIR/st.json"
+  rule2() {
+    STUB_STATUS="$st" "$OP" loop --status-file "$sf" --run-dir "$BATS_TEST_TMPDIR/run" --max-s 30 \
+      --start -- "$STUB" --status-file "$sf" | jq .rule2_mandatory
+  }
   jq -n '{status:"AWAITING_FIX",final_changelist:{summary:{blocking:2}},
     round_changelists:[{blocking:[{class:"new_defect"}]},{blocking:[{class:"new_defect"},{class:"under_assertion"}]}]}' > "$st"
-  [ "$(STUB_STATUS="$st" "$OP" loop --status-file "$sf" -- "$STUB" --status-file "$sf" | jq .rule2_mandatory)" = false ]
+  [ "$(rule2)" = false ]
   jq -n '{status:"AWAITING_FIX",round_changelists:[{blocking:[{title:"x"}]},{blocking:[{class:"under_assertion"}]}]}' > "$st"
-  [ "$(STUB_STATUS="$st" "$OP" loop --status-file "$sf" -- "$STUB" --status-file "$sf" | jq .rule2_mandatory)" = false ]
+  [ "$(rule2)" = false ]
   jq -n '{status:"AWAITING_FIX",round_changelists:[{blocking:[{class:"under_assertion"}]}]}' > "$st"
-  [ "$(STUB_STATUS="$st" "$OP" loop --status-file "$sf" -- "$STUB" --status-file "$sf" | jq .rule2_mandatory)" = false ]
+  [ "$(rule2)" = false ]
   jq -n '{status:"AWAITING_FIX",round_changelists:[{blocking:[]},{blocking:[{class:"under_assertion"}]}]}' > "$st"
-  [ "$(STUB_STATUS="$st" "$OP" loop --status-file "$sf" -- "$STUB" --status-file "$sf" | jq .rule2_mandatory)" = true ]
+  [ "$(rule2)" = true ]
 }
 
 # --- end to end: the workflow's own commands, executed --------------------------
@@ -416,12 +517,12 @@ EOF
     | .args.gate.dir = $g
     | .stubs.panel = [{schema:"round-outcome/v1",round:1,kind:"panel",status:"verdict_written",
         verdict_file:($w+"/verdict-1-panel.json"),open_decisions:[],notices:[]}]
-    | .exec = ["gate-wait","panel-result","handoffs","decide-result"]
+    | .exec = ["panel-result","gate-wait","gate-read","handoffs","decide-result"]
     | .stubs.decide = [{schema:"round-outcome/v1",round:1,kind:"decide",status:"verdict_written",
         verdict_file:($w+"/verdict-1-decide.json"),open_decisions:[],notices:[]}]' \
     "$FIX" > "$BATS_TEST_TMPDIR/scenario.json"
   round
-  [ "$(labels)" = '["panel","gate-wait","panel-result","handoffs","decide","decide-result"]' ]
+  [ "$(labels)" = '["panel","panel-result","gate-wait","gate-read","handoffs","decide","decide-result"]' ]
   [ "$(res .gate.state)" = '"green"' ]
   [ "$(res .gate.attest)" = "\"$T\"" ]
   [ -s "$WD/handoff-1-decide.json" ]
@@ -443,10 +544,10 @@ EOF
     | .args.loop_argv = [$stub, "--status-file", ($w + "/status.json")]
     | .stubs.panel = [{schema:"round-outcome/v1",round:1,kind:"panel",status:"verdict_written",
         verdict_file:($w+"/verdict-1-panel.json"),open_decisions:[],notices:[]}]
-    | .exec = ["gate-wait","panel-result","loop"]' \
+    | .exec = ["panel-result","gate-wait","gate-read","loop"]' \
     "$FIX" > "$BATS_TEST_TMPDIR/scenario.json"
   round
-  [ "$(labels)" = '["panel","gate-wait","panel-result","loop"]' ]
+  [ "$(labels)" = '["panel","panel-result","gate-wait","gate-read","loop"]' ]
   [ "$(res .clean)" = true ]
   [ "$(res '.loop | [.exit_code, .status]')" = '[0,"CONVERGED"]' ]
   cmp -s "$STUB_STATUS" "$WD/status.json"

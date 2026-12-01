@@ -23,6 +23,10 @@ export const meta = {
 //
 //   panel -> observe the gate -> decide -> risk -> loop -> fix
 //
+// The gate is waited on only after an ok panel verdict: a panel step that
+// fails or returns any other verdict ends the round at once, the gate still
+// running, so the root stops it with step 2's handle (core.md step 3).
+//
 // It runs ONE round and returns. It never starts a second panel: the next
 // boundary, a red or drifted gate (steps 6 and 7), every recovery arm, every
 // escalation and every human question are the root's.
@@ -51,12 +55,17 @@ export const meta = {
 //   decide             false to skip the decided pass (default true)
 //   risk               true when the risk pass runs this round
 //   fix                {grant, guidance, profile_fix_rules,
-//                       acceptance_criteria_file}, the fix handoff's root values
+//                       acceptance_criteria_file}, the fix handoff's root values,
+//                       plus profile_fix_rules_body: the body of the profile's
+//                       Fix-pass rules heading, which the fix prompt carries
+//                       because a subagent cannot load a skill (subagents.md);
+//                       required whenever profile_fix_rules is not null
 //   loop_argv          the resolve-story-loop.zsh invocation without the
 //                      round's --findings-file, --carry-accounting, --risk,
 //                      --findings-tree, --gate-attest and --gate-summary
-//   gate_wait_calls    gate-wait calls before the wait gives up (default 30)
-//   gate_wait_s        seconds per gate-wait call (default 540)
+//   gate_wait_calls    wait calls before a wait on the gate, or on the
+//                      detached loop, gives up (default 30)
+//   gate_wait_s        seconds per wait call (default 540)
 //
 // Returns { round, clean, stopped_at, failed_steps, gate, loop, outcomes,
 // verdicts, open_decisions, notices, steps }.
@@ -149,28 +158,26 @@ async function op(label, phaseTitle, cmd) {
 
 // One round subagent, then its outcome check. Returns the verdict, or null
 // after recording the failure.
-async function subagent(kind, phaseTitle, handoff, beforeCheck) {
+async function subagent(kind, phaseTitle, handoff, extra) {
   result.steps.push(kind)
   const text = await agent(
     `Your handoff is ${handoff}. <skill-base-dir> is ${A.skill_base_dir}. Run round ${R}'s ` +
       `${kind} step as your agent brief says, working in the handoff's worktree_root. ` +
       'Dispatch every subagent you dispatch in the foreground. End by returning your ' +
-      'round-outcome/v1 document as the whole of your result: the JSON object only.',
+      'round-outcome/v1 document as the whole of your result: the JSON object only.' +
+      (extra ? '\n\n' + extra : ''),
     { label: kind, phase: phaseTitle, agentType: `development:round-${kind}` })
   if (text === null || text === undefined || (typeof text === 'string' && text.trim() === '')) {
     fail(kind, 'the subagent returned nothing')
     return null
   }
-  if (beforeCheck) await beforeCheck()
   const returned = parseDoc(text)
-  const gateDir = kind === 'panel' && A.gate ? ' --gate-dir ' + shq(A.gate.dir) : ''
   const res = await op(`${kind}-result`, phaseTitle,
-    `${shq(OP)} step-result --work-dir ${shq(A.work_dir)} --round ${R} --kind ${kind}${gateDir}`)
+    `${shq(OP)} step-result --work-dir ${shq(A.work_dir)} --round ${R} --kind ${kind}`)
   if (!res.ok || !res.out) {
     fail(kind, `could not read the ${kind} step's result (round-op exit ${res.exit_code})`)
     return null
   }
-  if (kind === 'panel' && A.gate) result.gate_recorded = res.out.gate || null
   if (!returned) {
     fail(kind, 'the subagent returned no JSON document')
     return null
@@ -214,10 +221,13 @@ function common(kind) {
   }
 }
 
+const WAIT_CALLS = A.gate_wait_calls || 30
+const WAIT_S = A.gate_wait_s || 540
+
 async function waitForGate() {
   phase('Gate')
-  const calls = A.gate_wait_calls || 30
-  const secs = A.gate_wait_s || 540
+  const calls = WAIT_CALLS
+  const secs = WAIT_S
   for (let i = 0; i < calls; i++) {
     const r = await op('gate-wait', 'Gate',
       `${shq(OP)} gate-wait --gate-dir ${shq(A.gate.dir)} --max-s ${secs}`)
@@ -239,18 +249,19 @@ async function waitForGate() {
   return false
 }
 
-// ---- Panel (step 3) and the gate (steps 4, 5 and 7) ----
+// ---- Panel (step 3), then the gate (steps 4, 5 and 7) ----
 phase('Panel')
-const panel = await subagent('panel', 'Panel', A.panel_handoff, A.gate ? waitForGate : null)
-if (A.gate && result.gate === null) {
-  result.gate = result.gate_recorded !== undefined
-    ? judgeGate(A.gate.kind, result.gate_recorded, A.tree_id)
-    : { state: 'unobserved' }
-}
-delete result.gate_recorded
+if (A.gate) result.gate = { state: 'unobserved' }
+const panel = await subagent('panel', 'Panel', A.panel_handoff)
 if (!panel) return result
-if (A.gate && result.gate.state !== 'green') return stop('gate', `the gate is ${result.gate.state}`)
 if (panel.outcome !== 'ok') return stop('panel', `the panel verdict is ${panel.outcome} / ${panel.cause}`)
+if (A.gate) {
+  if (!(await waitForGate())) return result
+  const g = await op('gate-read', 'Gate', `${shq(OP)} gate-read --gate-dir ${shq(A.gate.dir)}`)
+  if (!g.ok || !g.out) return fail('gate', `could not read the gate's record (round-op exit ${g.exit_code})`)
+  result.gate = judgeGate(A.gate.kind, g.out, A.tree_id)
+  if (result.gate.state !== 'green') return stop('gate', `the gate is ${result.gate.state}`)
+}
 
 const attest = A.gate ? result.gate.attest : (A.held_gate_attest || null)
 const summaryFile = A.gate ? result.gate.summary_file : null
@@ -291,15 +302,27 @@ if (riskFile) argv.push('--risk', riskFile)
 argv.push('--findings-tree', A.tree_id)
 if (attest) argv.push('--gate-attest', attest)
 if (summaryFile) argv.push('--gate-summary', summaryFile)
-const loopCmd = `${shq(OP)} loop --status-file ${shq(A.status_file)} -- ${argv.map(shq).join(' ')}`
-const cutShort = r => SIGNAL_EXITS.includes(r.out ? r.out.exit_code : r.exit_code)
-let lr = await op('loop', 'Consolidate', loopCmd)
-if (cutShort(lr)) {
-  log(`round ${R}: the loop invocation was cut short; re-issuing it once`)
-  lr = await op('loop', 'Consolidate', loopCmd)
+// Detached like the gate, since a loop that runs the whole suite outlives any
+// one Bash call: --start launches it, each later call only waits on it.
+const loopBase = `${shq(OP)} loop --status-file ${shq(A.status_file)} ` +
+  `--run-dir ${shq(A.work_dir + `/loop-${R}`)} --max-s ${WAIT_S}`
+const loopStart = `${loopBase} --start -- ${argv.map(shq).join(' ')}`
+const state = r => r.out && r.out.state
+let lr = null
+for (let attempt = 0; attempt < 2; attempt++) {
+  if (attempt) log(`round ${R}: the loop invocation was cut short; re-issuing it once`)
+  lr = await op('loop', 'Consolidate', loopStart)
+  for (let i = 1; i < WAIT_CALLS && state(lr) === 'loop-pending'; i++) {
+    lr = await op('loop-wait', 'Consolidate', loopBase)
+  }
+  const cut = state(lr) === 'loop-gone' || (state(lr) === 'loop-done' && SIGNAL_EXITS.includes(lr.out.exit_code))
+  if (!cut) break
 }
-if (!lr.ok || !lr.out || typeof lr.out.status !== 'string') {
-  return fail('loop', `no loop status (round-op exit ${lr.exit_code})`)
+if (state(lr) === 'loop-pending') return fail('loop', `the loop was still running after ${WAIT_CALLS} waits`)
+if (!lr.ok || state(lr) !== 'loop-done' || typeof lr.out.status !== 'string') {
+  const why = lr.out && lr.out.stderr_reason ? `: ${lr.out.stderr_reason}` : ''
+  if (lr.out) result.loop = lr.out
+  return fail('loop', `no loop status (round-op exit ${lr.exit_code}, state ${state(lr) || 'none'})${why}`)
 }
 result.loop = lr.out
 
@@ -316,8 +339,15 @@ if (result.loop.status === 'AWAITING_FIX' && result.loop.blocking > 0) {
     changelist: A.work_dir + `/changelist-${R}.json`,
     acceptance_criteria_file: f.acceptance_criteria_file === undefined ? null : f.acceptance_criteria_file,
   })
+  let rules = null
+  if (fixHandoff.profile_fix_rules !== null) {
+    if (typeof f.profile_fix_rules_body !== 'string' || f.profile_fix_rules_body.trim() === '') {
+      return fail('fix', 'profile_fix_rules is set but its body is missing, so the prompt cannot carry it')
+    }
+    rules = `The profile's Fix-pass rules (${fixHandoff.profile_fix_rules}):\n\n${f.profile_fix_rules_body}`
+  }
   if (!(await writeHandoffs('fix-handoff', 'Fix', [fixHandoff]))) return result
-  const v = await subagent('fix', 'Fix', A.work_dir + `/handoff-${R}-fix.json`)
+  const v = await subagent('fix', 'Fix', A.work_dir + `/handoff-${R}-fix.json`, rules)
   if (!v) return result
   if (v.outcome !== 'ok') return stop('fix', `the fix verdict is ${v.outcome} / ${v.cause}`)
 }

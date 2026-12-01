@@ -14,10 +14,11 @@
 //          place of a stub, so a test can drive round-op.zsh for real.
 // An agent() call with no response left fails the run, so a test also proves
 // what was NOT called. A command agent's call records its command as `cmd`:
-// the prompt's text after its first blank line.
+// the prompt's text after its first blank line; a subagent's call records its
+// whole prompt as `prompt`.
 //
-// Prints one JSON object: {result, calls: [{label, agentType, phase, cmd}], logs,
-// error}. Like the Workflow runtime, Date.now(), argless new Date() and
+// Prints one JSON object: {result, calls: [{label, agentType, phase, cmd,
+// prompt}], logs, error}. Like the Workflow runtime, Date.now(), argless new Date() and
 // Math.random() throw, and the script has no filesystem or process access.
 
 import { readFileSync } from 'node:fs'
@@ -35,7 +36,8 @@ let currentPhase = null
 async function agent(prompt, opts = {}) {
   const label = opts.label || '(none)'
   const cmd = opts.schema ? prompt.slice(prompt.indexOf('\n\n') + 2) : null
-  calls.push({ label, agentType: opts.agentType || null, phase: opts.phase || currentPhase, cmd })
+  calls.push({ label, agentType: opts.agentType || null, phase: opts.phase || currentPhase, cmd,
+    prompt: opts.schema ? null : prompt })
   if (exec.has(label)) {
     const r = spawnSync('zsh', ['-c', cmd], { encoding: 'utf8' })
     return { exit_code: r.status === null ? 137 : r.status, stdout: r.stdout }

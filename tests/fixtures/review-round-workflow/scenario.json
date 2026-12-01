@@ -79,15 +79,20 @@
             "carry_lines_file": null,
             "findings_count": 3
           },
-          "verdict_error": null,
-          "gate": {
-            "exit": 0,
-            "summary_file": "/g/gate.json",
-            "summary": {
-              "scope": "selected",
-              "tree": "selected:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-              "exit": 0
-            }
+          "verdict_error": null
+        }
+      }
+    ],
+    "gate-read": [
+      {
+        "exit_code": 0,
+        "stdout": {
+          "exit": 0,
+          "summary_file": "/g/gate.json",
+          "summary": {
+            "scope": "selected",
+            "tree": "selected:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "exit": 0
           }
         }
       }
@@ -186,12 +191,14 @@
       {
         "exit_code": 0,
         "stdout": {
+          "state": "loop-done",
           "exit_code": 0,
           "status": "CONVERGED",
           "next_ref": null,
           "blocking": 0,
           "rule2_mandatory": false,
-          "status_file": "/wd/status.json"
+          "status_file": "/wd/status.json",
+          "stderr_reason": null
         }
       }
     ]
@@ -200,34 +207,40 @@
     "loop_awaiting_fix": {
       "exit_code": 0,
       "stdout": {
+        "state": "loop-done",
         "exit_code": 20,
         "status": "AWAITING_FIX",
         "next_ref": null,
         "blocking": 2,
         "rule2_mandatory": true,
-        "status_file": "/wd/status.json"
+        "status_file": "/wd/status.json",
+        "stderr_reason": null
       }
     },
     "loop_awaiting_fix_zero": {
       "exit_code": 0,
       "stdout": {
+        "state": "loop-done",
         "exit_code": 20,
         "status": "AWAITING_FIX",
         "next_ref": null,
         "blocking": 0,
         "rule2_mandatory": false,
-        "status_file": "/wd/status.json"
+        "status_file": "/wd/status.json",
+        "stderr_reason": null
       }
     },
     "loop_stale": {
       "exit_code": 0,
       "stdout": {
+        "state": "loop-done",
         "exit_code": 2,
         "status": "STALE_FINDINGS",
         "next_ref": null,
         "blocking": null,
         "rule2_mandatory": false,
-        "status_file": "/wd/status.json"
+        "status_file": "/wd/status.json",
+        "stderr_reason": null
       }
     },
     "fix_handoff": {
