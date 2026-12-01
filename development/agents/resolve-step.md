@@ -73,25 +73,30 @@ run start again, and take the record facts back from
 <work_dir>/story-state.json, so the run keeps one record across its dispatches.
 Work in the launch input's worktree_root, on the branch the round ran on, run
 init-submodules.zsh, §1b and §1's target-architecture lookup, and skip §0a, §0b,
-§1, §2 and §3. Then take the round's next step from the loop status alone, the
-status file the launch input names, as #3449's root does. Never run a fix pass
-the result's outcomes.fix records again: on AWAITING_FIX, go straight to the
-next round boundary. When the result's clean is false, take the round protocol's
-recovery for the failed step its stopped_at names, stopping a gate or loop still
-running with the handle the work-dir records. When its stopped_at is launch,
-the round never ran: write verdict stopped, cause tooling, with a reason naming
-the round, and never ask for that round again. A recovery that resumes or
-restarts round R is a new round-requested for that same R, its launch input
-re-written as the recovery says; only one that reports and stops, or fixes a red
-gate or suite in-session, runs in your dispatch. Never re-launch the round
+§1, §2 and §3. Then read the result's clean and stopped_at first. When clean
+is false, take the round protocol's recovery for the failed step its stopped_at
+names, stopping a gate or loop still running with the handle the work-dir
+records. When its stopped_at is launch, the round never ran: write verdict
+stopped, cause tooling, with a reason naming the round, and never ask for that
+round again. Only on a clean result take the round's next step from the loop
+status, the status file the launch input names, as
+reference/chain-steps/round-handoff.md § The round hand-off (#3493) says. Never
+run a fix pass the result's outcomes.fix records again: on AWAITING_FIX, go
+straight to the next round boundary. Until #3452 adds a resume point to the
+launch input, relaunch every recovery that would resume mid-round as a whole new
+round starting at the panel: a new round-requested, for the round the loop's
+status expects next. Only one that reports and stops, or fixes a red gate or
+suite in-session, runs in your dispatch. Never re-launch the round
 yourself: every round you need, the next one included, is a new round-requested
 verdict. Take each answer in the handoff as the human's decision on that open
-decision. On every resume, before the round's next step, record the result's
-implementation decisions under Decisions taken and keep every answer that
+decision. On every resume, before the round's next step, append the result's
+implementation decisions to <work_dir>/decisions-taken.json and keep every answer that
 differs from its recommendation pending until a fix pass takes it as guidance,
 in the order and form the round hand-off's paragraph *An answer that differs
 from its recommendation* gives, and file each one still pending when the run
-ends as a follow-up issue.
+ends as a follow-up issue. Build §6's Decisions taken section, or the
+report of a run that ends with no PR, from <work_dir>/decisions-taken.json,
+never from your own dispatch's context alone.
 
 Never ask the human anything, never dispatch a step, and never launch a
 headless claude. A subagent the flow itself dispatches — the readiness gate, or

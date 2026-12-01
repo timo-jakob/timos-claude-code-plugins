@@ -68,20 +68,29 @@ never in a step's context.** The launch input, the round's result, the loop's
 status file and the gate's directory with its handle all live there, so a fresh
 step needs nothing a previous one remembered.
 
-**The re-dispatched step resumes from the result.** It takes the round's next
-step from the loop status alone, as the round protocol's terminal arms say, and
-never re-launches the round itself: every round it needs, the next one
-included, is a new `round-requested` verdict. A fix pass the result's
-`outcomes.fix` records is never run again: on `AWAITING_FIX` the step then goes
-straight to the next round boundary. A result whose `stopped_at` is `launch`
-means the round never ran: the step stops the gate the work-dir records with
-its handle and writes verdict `stopped`, cause `tooling`, with a reason naming
-the round, and never asks for that round again. A recovery that resumes or
-restarts round R, such as a re-run panel, a restarted boundary, or a
-findings-file or loop re-invoke, is a new `round-requested` for that same R,
-its launch input re-written as the recovery says. Only a recovery that reports
-and stops, or fixes a red gate or suite in-session, runs in the step's own
-dispatch. `development/agents/resolve-step.md` states the step's side.
+**The re-dispatched step resumes from the result.** It reads the result's
+`clean` and `stopped_at` first. When `clean` is false, it takes the round
+protocol's recovery for the step `stopped_at` names. A result whose `stopped_at`
+is `launch` means the round never ran: the step stops the gate the work-dir
+records with its handle and writes verdict `stopped`, cause `tooling`, with a
+reason naming the round, and never asks for that round again. Only on a clean
+result does it take the round's next step from the loop status, as the round
+protocol's terminal arms say. It never re-launches the round itself: every round
+it needs, the next one included, is a new `round-requested` verdict. A fix pass
+the result's `outcomes.fix` records is never run again: on `AWAITING_FIX` the
+step then goes straight to the next round boundary.
+`development/agents/resolve-step.md` states the step's side.
+
+**Every recovery that would resume mid-round is relaunched as a whole new round,
+starting at the panel.** Until #3452 adds a resume point to the launch input,
+a recovery that resumes or restarts a round, such as a re-run panel, a restarted
+boundary, a findings-file or loop re-invoke, a CADENCE discard or a re-dispatched
+fix pass, is a new `round-requested` through this same hand-off, for the round
+the loop's status expects next. That round starts at the panel on the current
+tree, which is always correct there, at the cost of one more panel.
+`review-round.js` takes no resume argument; that is #3452's later optimisation.
+Only a recovery that reports and stops, or fixes a red gate or suite in-session,
+runs in the step's own dispatch.
 
 **An answer that differs from its recommendation is kept until a fix pass
 takes it.** The resumed step handles the result's decisions first, in this
@@ -89,15 +98,20 @@ order. When the result's `verdicts.fix` is set and its `stopped_at` is not
 `fix`, it removes from `<work_dir>/pending-answers.json` the answers that
 round's launch input carried in `fix.guidance`; an answer given after a round's
 fix pass is never removed by that round's result. Then it classifies each entry of the result's
-`open_decisions` as step 3 says, records each `implementation` entry under
-*Decisions taken*, matching the handoff's answer to its entry by `question`,
-and adds each answer that differs from its entry's `recommendation` to the
-file. The next launch input's `fix.guidance` is one string: any granted-round
+`open_decisions` as step 3 says, appends each `implementation` entry to
+`<work_dir>/decisions-taken.json`, a JSON array of `{question, answer}` objects,
+matching the handoff's answer to its entry by `question`, and adds each answer
+that differs from its entry's `recommendation` to the file. The next launch input's `fix.guidance` is one string: any granted-round
 guidance, then one line per pending answer, `Decision: <question> — the human
 chose: <answer>`, and `null` only when both are empty. When the run ends with
 any verdict but `round-requested` and answers are still pending, CONVERGED, a
 clean stop and `stopped` included, the step files each one as a follow-up
 issue listed in `follow_ups`.
+
+**The decisions taken are durable.** §6's PR body builds its
+`## Decisions taken` section from `<work_dir>/decisions-taken.json`, and a run
+that ends with no PR reports that file's entries, never only the entries of the
+dispatch that ends it.
 
 **A run stopped at a boundary resumes with no repeated round.** A run stopped
 between the root's launch of round R and the step's re-dispatch resumes with

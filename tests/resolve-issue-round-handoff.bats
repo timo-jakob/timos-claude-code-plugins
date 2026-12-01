@@ -152,17 +152,25 @@ refuse() {  # <issue|refinement> <doc>: the check must answer false (1), never b
 
 @test "#3493 chain-steps.md: the re-dispatched step takes its next step from the loop status and never re-launches the round" {
   local t; t="$(steps_section 'The round hand-off (#3493)')"
-  contains "$t" '**The re-dispatched step resumes from the result.** It takes the round'"'"'s next step from the loop status alone, as the round protocol'"'"'s terminal arms say, and never re-launches the round itself: every round it needs, the next one included, is a new `round-requested` verdict.'
+  contains "$t" '**The re-dispatched step resumes from the result.** It reads the result'"'"'s `clean` and `stopped_at` first. When `clean` is false, it takes the round protocol'"'"'s recovery for the step `stopped_at` names.'
+  contains "$t" 'Only on a clean result does it take the round'"'"'s next step from the loop status, as the round protocol'"'"'s terminal arms say. It never re-launches the round itself: every round it needs, the next one included, is a new `round-requested` verdict.'
+  # the clean:false recovery is stated before the loop-status rule, and 'alone' is gone
+  local before="${t%%Only on a clean result does it take*}"
+  contains "$before" 'When `clean` is false, it takes the round protocol'"'"'s recovery for the step `stopped_at` names.'
+  lacks "$t" 'from the loop status alone'
   contains "$t" 'A fix pass the result'"'"'s `outcomes.fix` records is never run again: on `AWAITING_FIX` the step then goes straight to the next round boundary.'
   contains "$t" '`development/agents/resolve-step.md` states the step'"'"'s side.'
   local needle
   for needle in \
     'A result whose `stopped_at` is `launch` means the round never ran: the step stops the gate the work-dir records with its handle and writes verdict `stopped`, cause `tooling`, with a reason naming the round, and never asks for that round again.' \
-    'A recovery that resumes or restarts round R, such as a re-run panel, a restarted boundary, or a findings-file or loop re-invoke, is a new `round-requested` for that same R, its launch input re-written as the recovery says.' \
+    '**Every recovery that would resume mid-round is relaunched as a whole new round, starting at the panel.** Until #3452 adds a resume point to the launch input, a recovery that resumes or restarts a round, such as a re-run panel, a restarted boundary, a findings-file or loop re-invoke, a CADENCE discard or a re-dispatched fix pass, is a new `round-requested` through this same hand-off, for the round the loop'"'"'s status expects next.' \
+    'That round starts at the panel on the current tree, which is always correct there, at the cost of one more panel.' \
+    '`review-round.js` takes no resume argument; that is #3452'"'"'s later optimisation.' \
     'Only a recovery that reports and stops, or fixes a red gate or suite in-session, runs in the step'"'"'s own dispatch.' \
     '**An answer that differs from its recommendation is kept until a fix pass takes it.**' \
     'The resumed step handles the result'"'"'s decisions first, in this order. When the result'"'"'s `verdicts.fix` is set and its `stopped_at` is not `fix`, it removes from `<work_dir>/pending-answers.json` the answers that round'"'"'s launch input carried in `fix.guidance`; an answer given after a round'"'"'s fix pass is never removed by that round'"'"'s result.' \
-    'Then it classifies each entry of the result'"'"'s `open_decisions` as step 3 says, records each `implementation` entry under *Decisions taken*, matching the handoff'"'"'s answer to its entry by `question`, and adds each answer that differs from its entry'"'"'s `recommendation` to the file.' \
+    'Then it classifies each entry of the result'"'"'s `open_decisions` as step 3 says, appends each `implementation` entry to `<work_dir>/decisions-taken.json`, a JSON array of `{question, answer}` objects, matching the handoff'"'"'s answer to its entry by `question`, and adds each answer that differs from its entry'"'"'s `recommendation` to the file.' \
+    '**The decisions taken are durable.** §6'"'"'s PR body builds its `## Decisions taken` section from `<work_dir>/decisions-taken.json`, and a run that ends with no PR reports that file'"'"'s entries, never only the entries of the dispatch that ends it.' \
     'The next launch input'"'"'s `fix.guidance` is one string: any granted-round guidance, then one line per pending answer, `Decision: <question> — the human chose: <answer>`, and `null` only when both are empty.' \
     'When the run ends with any verdict but `round-requested` and answers are still pending, CONVERGED, a clean stop and `stopped` included, the step files each one as a follow-up issue listed in `follow_ups`.'
   do
@@ -183,21 +191,29 @@ refuse() {  # <issue|refinement> <doc>: the check must answer false (1), never b
     'Take its origin and parent_run_id. Unless its resume names a round'"'"'s result, in place of Step 0'"'"'s start, run' \
     'a run whose review loop ran also carries deferred on every verdict but round-requested:' \
     'Work in the launch input'"'"'s worktree_root, on the branch the round ran on, run init-submodules.zsh, §1b and §1'"'"'s target-architecture lookup, and skip §0a, §0b, §1, §2 and §3.' \
-    'Then take the round'"'"'s next step from the loop status alone, the status file the launch input names, as #3449'"'"'s root does.' \
+    'Then read the result'"'"'s clean and stopped_at first.' \
+    'Only on a clean result take the round'"'"'s next step from the loop status, the status file the launch input names, as reference/chain-steps/round-handoff.md § The round hand-off (#3493) says.' \
+    'Until #3452 adds a resume point to the launch input, relaunch every recovery that would resume mid-round as a whole new round starting at the panel: a new round-requested, for the round the loop'"'"'s status expects next.' \
+    'Only one that reports and stops, or fixes a red gate or suite in-session, runs in your dispatch.' \
+    'Build §6'"'"'s Decisions taken section, or the report of a run that ends with no PR, from <work_dir>/decisions-taken.json, never from your own dispatch'"'"'s context alone.' \
     'Never run a fix pass the result'"'"'s outcomes.fix records again: on AWAITING_FIX, go straight to the next round boundary.' \
-    'When the result'"'"'s clean is false, take the round protocol'"'"'s recovery for the failed step its stopped_at names, stopping a gate or loop still running with the handle the work-dir records.' \
+    'When clean is false, take the round protocol'"'"'s recovery for the failed step its stopped_at names, stopping a gate or loop still running with the handle the work-dir records.' \
     'Never re-launch the round yourself: every round you need, the next one included, is a new round-requested verdict.' \
     'Take each answer in the handoff as the human'"'"'s decision on that open decision.' \
-    'On every resume, before the round'"'"'s next step, record the result'"'"'s implementation decisions under Decisions taken and keep every answer that differs from its recommendation pending until a fix pass takes it as guidance, in the order and form the round hand-off'"'"'s paragraph *An answer that differs from its recommendation* gives, and file each one still pending when the run ends as a follow-up issue.' \
+    'On every resume, before the round'"'"'s next step, append the result'"'"'s implementation decisions to <work_dir>/decisions-taken.json and keep every answer that differs from its recommendation pending until a fix pass takes it as guidance, in the order and form the round hand-off'"'"'s paragraph *An answer that differs from its recommendation* gives, and file each one still pending when the run ends as a follow-up issue.' \
     'When the handoff'"'"'s after is not null and its resume names no round'"'"'s result, branch with step 1'"'"'s script plus --after <after>.' \
     'When its stopped_at is launch, the round never ran: write verdict stopped, cause tooling, with a reason naming the round, and never ask for that round again.' \
-    'A recovery that resumes or restarts round R is a new round-requested for that same R, its launch input re-written as the recovery says; only one that reports and stops, or fixes a red gate or suite in-session, runs in your dispatch.' \
     'A subagent the flow itself dispatches — the readiness gate, or the fix subagent a red gate or red suite takes in-session — is not a step.' \
     '(step-verdict/v1, ARCHITECTURE.md *Step verdict contract*), round-requested at a round boundary included,' \
     'When its resume is null, move any kept state aside without --resume, deleting nothing, as an attended run does.'
   do
     contains "$t" "$needle"
   done
+  # the clean:false recovery precedes the loop-status rule; no dangling #3449 pointer
+  local before="${t%%Only on a clean result take the round*}"
+  contains "$before" 'When clean is false, take the round protocol'"'"'s recovery for the failed step its stopped_at names'
+  lacks "$t" 'from the loop status alone'
+  lacks "$t" '#3449'
   # a round-result resume must never move the run's kept state aside
   lacks "$t" 'Unless its resume is "clean_stop", move any kept state aside'
   # the step dispatches no round subagent: the workflow runs them
