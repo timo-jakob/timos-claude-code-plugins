@@ -820,6 +820,14 @@ invocation template, the `AWAITING_FIX` turn and the hand-off to a terminal are
 on-demand reading, taken when you reach this step:
 see `reference/review-loop/core.md` § The round protocol
 
+**Every round is the checked-in workflow, `review-round.js` (#3449), on both
+launch paths, for round 1 and every later round.** A chain step hands each
+round to its root as `reference/chain-steps/round-handoff.md` says. A run whose
+root is in session, pipeline-started or an attended `--resume`, launches
+`review-round.js` itself. How it reads the result, a failed step's one
+whole-round relaunch and an open decision on a root in session:
+see `reference/review-loop/workflow-round.md` § Workflow rounds — every round is the checked-in workflow (#3449)
+
 (Hook mode — `--review-cmd`/`--fix-cmd` — still exists as the bats test seam
 only. Never wire it to a headless `claude`.)
 
@@ -861,7 +869,9 @@ with a status JSON + code:
   of them to anyone (#3128). This holds on every path to `CONVERGED`, a granted
   round of the interactive extension included, and overrides any reference file
   that still offers the suggestion-promotion phase there: skip that offer and
-  continue to §4. **Keep the loop's status JSON**
+  continue to §4. The one exception is a run whose root is in session when the
+  round's result carries an open decision: that run stops with no PR, as
+  `reference/review-loop/workflow-round.md` says (#3449). **Keep the loop's status JSON**
   (`--status-file`) — step 6 feeds it to `build-dossier.zsh` so the **Review
   dossier** (per-round blockers found/fixed, dimensions reviewed, suggested
   follow-ups, reviewers) lands in the PR body, with a hidden JSON block the
@@ -898,7 +908,10 @@ with a status JSON + code:
   record, and re-dispatch the panel for an entry it left unaccounted **or
   re-raised without evidence** (the findings file is panel output — never
   hand-edit it), merging the re-dispatch's findings into the round's file
-  before re-assembling the accounting. **Never** build an escalation comment
+  before re-assembling the accounting. Every round being the workflow (#3449),
+  that re-dispatch is a whole new round, as
+  `reference/review-loop/workflow-round.md` says: no root and no step
+  re-dispatches the panel alone. **Never** build an escalation comment
   or a dossier from it.
 - **`ESCALATE_CONFLICT` / `ESCALATE_NO_CONVERGENCE` / `ESCALATE_AMBIGUOUS`
   (10–12) / `BUDGET_EXHAUSTED` (13)** → do **not** commit or open a PR — go to

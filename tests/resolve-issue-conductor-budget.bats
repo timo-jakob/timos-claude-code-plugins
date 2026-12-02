@@ -491,9 +491,11 @@ _unreached_reference_files() {
   # pointed at its new recovery-arms.md shard (#3293), and 39 until §2 and §6
   # pointed at reference/fail-first.md (#3213), and 40 since §1 points at the
   # target-architecture lookup in reference/ask-branches.md (#3354), and 42 since
-  # chain-steps.md points at its round hand-off and step records shards (#3493).
-  if [ "$rows" -ne 42 ]; then
-    printf 'the skill carries %s pointer(s), expected 42.\n' "$rows" >&2
+  # chain-steps.md points at its round hand-off and step records shards (#3493),
+  # and 44 since §3.5 points at reference/review-loop/workflow-round.md and that
+  # shard points at round-handoff.md (#3449).
+  if [ "$rows" -ne 44 ]; then
+    printf 'the skill carries %s pointer(s), expected 44.\n' "$rows" >&2
     printf 'A pointer was added or removed — update this count in the same PR,\n' >&2
     printf 'and check the step that gained or lost one still reaches its procedure.\n' >&2
     _all_pointers >&2
