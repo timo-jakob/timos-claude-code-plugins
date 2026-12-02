@@ -88,8 +88,8 @@ WR_NEEDLES=(
   "Until #3450 lands, when a round's result carries an open decision, such a run ends as a plain stop and prints each decision's question, options and recommendation."
   "That holds when the loop status is \`CONVERGED\` too: no PR opens from that round. The round's checkpoint (#2920) keeps the run resumable."
   "The stop writes no clean-stop marker, since writing one deletes the checkpoint, and emits the run's record (§7)."
-  "The printed decisions stay in the round's result in the work-dir."
-  "A \`--resume\` that restores that round's exit reads the result's open decisions before it takes the exit, and while one is still open it stops again the same way, never opening the PR."
+  "An attended \`--resume\` restores that round's exit but not its result, so it takes the exit with no open decision:"
+  'a human resumes only to accept every printed recommendation, and starts a fresh run for any other answer.'
   'A root in session asks the human nothing here.'
   'A chain root keeps asking each open decision as `round-handoff.md` step 3 says.'
 )
@@ -214,9 +214,10 @@ offering_sentences() {
   contains "$s" '**Stall retry.** A missing or invalid verdict is exactly a `round-handoff.zsh read-verdict` exit 3, a missing file included. It gets exactly one re-dispatch, then report-and-stop'
 }
 
-# The diff the story's own commit makes to the two files, so the check pins
-# #3449's scope and never forbids a later story's edit. Before the story is
-# committed, the working tree's diff against the merge-base stands in.
+# Until the story is on main, every WIP commit and every uncommitted edit since
+# the merge-base counts, so the check diffs the base against the working tree.
+# Once main holds the shard, only the commit that added it counts, so the check
+# pins #3449's scope and never forbids a later story's edit.
 STORY_SHARD="development/skills/resolve-issue/reference/review-loop/workflow-round.md"
 KEPT_FILES=(
   development/skills/resolve-issue/reference/review-loop/subagents.md
@@ -227,16 +228,20 @@ kept_unchanged_in() {  # <commit>: the commit leaves both kept files unchanged
   git -C "$REPO_ROOT" diff --quiet "$1^" "$1" -- "${KEPT_FILES[@]}"
 }
 
+kept_unchanged_since() {  # <base>: the working tree matches <base> in both kept files
+  git -C "$REPO_ROOT" diff --quiet "$1" -- "${KEPT_FILES[@]}"
+}
+
 @test "AC8: this story leaves subagents.md and round-handoff.md byte-unchanged" {
   local add base
-  add="$(git -C "$REPO_ROOT" log --diff-filter=A --format=%H -1 -- "$STORY_SHARD" 2>/dev/null)" || add=""
-  if [ -n "$add" ]; then
-    kept_unchanged_in "$add"
-    return
-  fi
   base="$(git -C "$REPO_ROOT" merge-base HEAD origin/main 2>/dev/null)" || base=""
   [ -n "$base" ] || skip "no origin/main to diff against"
-  git -C "$REPO_ROOT" diff --quiet "$base" -- "${KEPT_FILES[@]}"
+  if git -C "$REPO_ROOT" cat-file -e "$base:$STORY_SHARD" 2>/dev/null; then
+    add="$(git -C "$REPO_ROOT" log --diff-filter=A --format=%H -1 -- "$STORY_SHARD")"
+    kept_unchanged_in "$add"
+  else
+    kept_unchanged_since "$base"
+  fi
 }
 
 @test "AC8 non-vacuity: the commit that added round-handoff.md reds the unchanged check" {
@@ -244,6 +249,14 @@ kept_unchanged_in() {  # <commit>: the commit leaves both kept files unchanged
   add="$(git -C "$REPO_ROOT" log --diff-filter=A --format=%H -1 -- "${KEPT_FILES[1]}" 2>/dev/null)" || add=""
   [ -n "$add" ] || skip "round-handoff.md's adding commit is not in this clone"
   run kept_unchanged_in "$add"
+  [ "$status" -ne 0 ]
+}
+
+@test "AC8 non-vacuity: a base before round-handoff.md existed reds the unmerged check" {
+  local add
+  add="$(git -C "$REPO_ROOT" log --diff-filter=A --format=%H -1 -- "${KEPT_FILES[1]}" 2>/dev/null)" || add=""
+  [ -n "$add" ] || skip "round-handoff.md's adding commit is not in this clone"
+  run kept_unchanged_since "$add^"
   [ "$status" -ne 0 ]
 }
 
