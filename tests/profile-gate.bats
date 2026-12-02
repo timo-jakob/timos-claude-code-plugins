@@ -173,17 +173,19 @@ _wall() {
 }
 
 @test "sleep is summed into sleep_s, and a file that sleeps for 30% of its time or more is wait-bound" {
-  # 2 s slept, every cost 0, and the file's wall time fixed: 6600 ms makes it
-  # 30.3% (wait-bound), 6700 ms 29.9% (not), so the 30% threshold is pinned
-  # from both sides whatever the host's load.
+  # 2 s slept by the file's one process, at a fixed shim cost of 1000 ms, and
+  # the wall time fixed: 7600 ms less the 1000 ms shim overhead makes it 30.3%
+  # (wait-bound), 7700 ms 29.9% (not), so the 30% threshold is pinned from both
+  # sides whatever the host's load. On the wall time alone 7600 ms is 26.3%: the
+  # rule's "less shim_overhead_ms_est" is pinned too.
   local f; f=$(_fixture slow "sleeps" '  sleep 2')
-  run --separate-stderr env PROFILE_GATE_FIXED_COSTS="$(_costs)" \
-    PROFILE_GATE_FIXED_WALL_MS="$(_wall "$f" 6600)" "$S" --out "$OUT" "$f"
+  run --separate-stderr env PROFILE_GATE_FIXED_COSTS="$(_costs shim=1000)" \
+    PROFILE_GATE_FIXED_WALL_MS="$(_wall "$f" 7600)" "$S" --out "$OUT" "$f"
   [ "$status" -eq 0 ]
-  run jq -r '.files[0] | "\(.sleep_s) \(.wall_ms) \(.class) \(.by_exe.sleep)"' "$OUT/report.json"
-  [ "$output" = "2 6600 wait-bound 1" ]
-  run --separate-stderr env PROFILE_GATE_FIXED_COSTS="$(_costs)" \
-    PROFILE_GATE_FIXED_WALL_MS="$(_wall "$f" 6700)" "$S" --out "$OUT" "$f"
+  run jq -r '.files[0] | "\(.sleep_s) \(.wall_ms) \(.shim_overhead_ms_est) \(.class) \(.by_exe.sleep)"' "$OUT/report.json"
+  [ "$output" = "2 7600 1000 wait-bound 1" ]
+  run --separate-stderr env PROFILE_GATE_FIXED_COSTS="$(_costs shim=1000)" \
+    PROFILE_GATE_FIXED_WALL_MS="$(_wall "$f" 7700)" "$S" --out "$OUT" "$f"
   [ "$status" -eq 0 ]
   run jq -r '.files[0] | "\(.sleep_s) \(.class)"' "$OUT/report.json"
   [ "$output" = "2 compute-bound" ]
@@ -223,22 +225,54 @@ _wall() {
 
 @test "a file that mostly starts processes is fork-bound" {
   # 100 `env true` and the `seq` that counts them: 201 processes at a fixed 5 ms
-  # is 1005 ms. A wall time fixed at 2000 ms makes that 50.25% (fork-bound),
-  # 2020 ms 49.75% (not), so the 50% threshold is pinned from both sides.
+  # is 1005 ms, and at a fixed shim cost of 1 ms 201 ms of shim overhead. A wall
+  # time fixed at 2201 ms leaves 2000 ms, so 50.25% (fork-bound); 2221 ms leaves
+  # 2020 ms, 49.75% (not). The 50% threshold is pinned from both sides, and so
+  # is "less shim_overhead_ms_est": on the wall time alone 2201 ms is 45.7%.
   local f; f=$(_fixture forks "forks" '  local i; for i in $(seq 100); do env true; done')
-  run --separate-stderr env PROFILE_GATE_FIXED_COSTS="$(_costs other=5)" \
-    PROFILE_GATE_FIXED_WALL_MS="$(_wall "$f" 2000)" "$S" --out "$OUT" "$f"
+  run --separate-stderr env PROFILE_GATE_FIXED_COSTS="$(_costs other=5 shim=1)" \
+    PROFILE_GATE_FIXED_WALL_MS="$(_wall "$f" 2201)" "$S" --out "$OUT" "$f"
   [ "$status" -eq 0 ]
-  run jq -r '.files[0] | "\(.by_exe.env) \(.by_exe.true) \(.by_exe.seq) \(.fork_ms_est) \(.class)"' "$OUT/report.json"
-  [ "$output" = "100 100 1 1005 fork-bound" ]
-  # the fixed costs are the report's costs
-  run jq -c '[.startup_ms.other, .startup_ms.jq, .shim_ms]' "$OUT/report.json"
-  [ "$output" = '[5,0,0]' ]
-  run --separate-stderr env PROFILE_GATE_FIXED_COSTS="$(_costs other=5)" \
-    PROFILE_GATE_FIXED_WALL_MS="$(_wall "$f" 2020)" "$S" --out "$OUT" "$f"
+  run jq -r '.files[0] | "\(.by_exe.env) \(.by_exe.true) \(.by_exe.seq) \(.fork_ms_est) \(.shim_overhead_ms_est) \(.class)"' "$OUT/report.json"
+  [ "$output" = "100 100 1 1005 201 fork-bound" ]
+  run --separate-stderr env PROFILE_GATE_FIXED_COSTS="$(_costs other=5 shim=1)" \
+    PROFILE_GATE_FIXED_WALL_MS="$(_wall "$f" 2221)" "$S" --out "$OUT" "$f"
   [ "$status" -eq 0 ]
   run jq -r '.files[0] | "\(.fork_ms_est) \(.class)"' "$OUT/report.json"
   [ "$output" = "1005 compute-bound" ]
+}
+
+@test "a fixed cost table is the report's costs, each key where it belongs" {
+  local f; f=$(_fixture fixed "empty" '  :')
+  run --separate-stderr env PROFILE_GATE_FIXED_COSTS="$(_costs zsh=1 bash=2 jq=3 git=4 sed=5 awk=6 other=7 shim=8)" \
+    "$S" --out "$OUT" "$f"
+  [ "$status" -eq 0 ]
+  run jq -cS '[.startup_ms, .shim_ms]' "$OUT/report.json"
+  [ "$output" = '[{"awk":6,"bash":2,"git":4,"jq":3,"other":7,"sed":5,"zsh":1},8]' ]
+}
+
+@test "the fixed inputs and the pairs file are not passed on to a profiled test" {
+  export SEEN="$BATS_TEST_TMPDIR/seen"
+  local f; f=$(_fixture seen "sees" '  printf "%s %s %s\n" "${PROFILE_GATE_FIXED_COSTS-unset}" "${PROFILE_GATE_FIXED_WALL_MS-unset}" "${PROFILE_GATE_SHIM_PAIRS-unset}" > "$SEEN"')
+  run --separate-stderr env PROFILE_GATE_FIXED_COSTS="$(_costs)" PROFILE_GATE_FIXED_WALL_MS='{}' \
+    PROFILE_GATE_SHIM_PAIRS="$BATS_TEST_TMPDIR/pairs" "$S" --out "$OUT" "$f"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$SEEN")" = "unset unset unset" ]
+}
+
+@test "shim_ms is the median of 21 back-to-back pairs, each the shimmed true less the real one" {
+  local pairs="$BATS_TEST_TMPDIR/pairs"
+  run --separate-stderr env PROFILE_GATE_SHIM_PAIRS="$pairs" "$S" --out "$OUT" "$SAMPLE"
+  [ "$status" -eq 0 ]
+  run wc -l < "$pairs"
+  [ "$output" -eq 21 ]
+  # each line is one pair: its difference is its shimmed time less its real one
+  run awk 'NF != 3 || ($2 - $1 - $3) > 0.0002 || ($3 - $2 + $1) > 0.0002 { bad++ } END { print bad + 0 }' "$pairs"
+  [ "$output" = 0 ]
+  # shim_ms is the 11th of the 21 differences in order, never below 0
+  local median; median=$(awk '{ print $3 }' "$pairs" | LC_ALL=C sort -g | sed -n 11p)
+  run jq -r --argjson m "$median" '.shim_ms == ([($m * 1000 | round / 1000), 0] | max)' "$OUT/report.json"
+  [ "$output" = true ]
 }
 
 @test "a file whose fork estimate is under half its time is compute-bound" {
@@ -264,14 +298,17 @@ _wall() {
 }
 
 @test "--jobs 2 counts the same, files are sorted heaviest first, and --top bounds the table" {
-  # The wall times are fixed, the fixture's above the sample's, which is given
-  # first: the order is the sort's, never the host's.
+  # The fixture's wall time is fixed at 10 minutes, far above the sample's,
+  # which is given first: the order is the sort's, never the host's. The table
+  # does not name the sample, so the sample keeps its measured wall time.
   local f; f=$(_fixture slow "quick" '  :')
-  run --separate-stderr env PROFILE_GATE_FIXED_WALL_MS="$(_wall "$f" 9000 "$SAMPLE" 1000)" \
+  run --separate-stderr env PROFILE_GATE_FIXED_WALL_MS="$(_wall "$f" 600000)" \
     "$S" --out "$OUT" --jobs 2 --top 1 "$SAMPLE" "$f"
   [ "$status" -eq 0 ]
   run jq -c '[.jobs, [.files[].file] == [$f, $s]]' --arg f "$f" --arg s "$SAMPLE" "$OUT/report.json"
   [ "$output" = '[2,true]' ]
+  run jq -e '.files[0].wall_ms == 600000 and (.files[1].wall_ms | type == "number" and . > 0 and . < 600000)' "$OUT/report.json"
+  [ "$status" -eq 0 ]
   run jq -c '[.tests[] | select(.file == $s and .number == 1) | .by_exe]' --arg s "$SAMPLE" "$OUT/report.json"
   [ "$output" = '[{"git":1,"jq":2}]' ]
   # the one row is the heaviest file's
@@ -368,11 +405,18 @@ _wall() {
   run --separate-stderr env PROFILE_GATE_FIXED_COSTS='{"jq":1}' "$S" --out "$OUT" "$SAMPLE"
   [ "$status" -eq 2 ]; [ -z "$output" ]
   [ "$stderr" = "profile-gate: PROFILE_GATE_FIXED_COSTS is not a cost table" ]
-  run --separate-stderr env PROFILE_GATE_FIXED_COSTS="$(_costs jq=-1)" "$S" --out "$OUT" "$SAMPLE"
-  [ "$status" -eq 2 ]; [ -z "$output" ]
-  run --separate-stderr env PROFILE_GATE_FIXED_WALL_MS='[1]' "$S" --out "$OUT" "$SAMPLE"
-  [ "$status" -eq 2 ]; [ -z "$output" ]
-  [ "$stderr" = "profile-gate: PROFILE_GATE_FIXED_WALL_MS is not a table of wall times" ]
+  # ... a negative, a non-number, an extra key, an empty value, two documents
+  local bad
+  for bad in "$(_costs jq=-1)" "$(_costs jq='"x"')" "$(_costs extra=1)" '' "$(_costs) $(_costs)"; do
+    run --separate-stderr env PROFILE_GATE_FIXED_COSTS="$bad" "$S" --out "$OUT" "$SAMPLE"
+    [ "$status" -eq 2 ]; [ -z "$output" ]
+    [ "$stderr" = "profile-gate: PROFILE_GATE_FIXED_COSTS is not a cost table" ]
+  done
+  for bad in '[1]' '{"a.bats":-5}' '{"a.bats":"x"}' '' '{} {}'; do
+    run --separate-stderr env PROFILE_GATE_FIXED_WALL_MS="$bad" "$S" --out "$OUT" "$SAMPLE"
+    [ "$status" -eq 2 ]; [ -z "$output" ]
+    [ "$stderr" = "profile-gate: PROFILE_GATE_FIXED_WALL_MS is not a table of wall times" ]
+  done
   [ ! -e "$OUT/report.json" ]
 }
 
