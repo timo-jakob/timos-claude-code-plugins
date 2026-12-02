@@ -51,12 +51,10 @@ workflow cannot be launched, the run reports the launch error and stops, as
 falls back to dispatching the round subagents itself.
 
 **On a run whose root is in session, an open decision stops the run, for
-now.** Until #3450 lands, when a round's result carries an open decision, such
-a run ends as a plain stop and prints each decision's question, options and
-recommendation. That holds when the loop status is `CONVERGED` too: no PR opens
-from that round. The round's checkpoint (#2920) keeps the run resumable. The
-stop writes no clean-stop marker, since writing one deletes the checkpoint,
-and emits the run's record (§7). An attended `--resume` restores that round's
-exit but not its result, so it takes the exit and records or applies none of
-the printed decisions. A root in session asks the human nothing here. A chain
-root keeps asking each open decision as `round-handoff.md` step 3 says.
+now.** Until #3450 lands, when a clean round result carries an open decision,
+such a run ends as a plain stop and prints each decision's question, options
+and recommendation. That holds when the loop status is `CONVERGED` too: no PR
+opens from that round. The round's checkpoint (#2920) keeps the run resumable.
+The stop writes no clean-stop marker, since writing one deletes the checkpoint,
+and emits the run's record (§7). A root in session asks the human nothing here.
+A chain root keeps asking each open decision as `round-handoff.md` step 3 says.
