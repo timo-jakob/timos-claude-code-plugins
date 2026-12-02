@@ -59,22 +59,27 @@ SKILL_NEEDLES=(
   'A chain step hands each round to its root as `reference/chain-steps/round-handoff.md` says.'
   'A run whose root is in session, pipeline-started or an attended `--resume`, launches `review-round.js` itself.'
   'see `reference/review-loop/workflow-round.md` § Workflow rounds — every round is the checked-in workflow (#3449)'
+  "The one exception is a run whose root is in session when the round's result carries an open decision: that run stops with no PR, as \`reference/review-loop/workflow-round.md\` says (#3449)."
+  'Every round being the workflow (#3449), that re-dispatch is a whole new round, as `reference/review-loop/workflow-round.md` says: no root and no step re-dispatches the panel alone.'
 )
 
 WR_NEEDLES=(
   '### Workflow rounds — every round is the checked-in workflow (#3449)'
   'on both launch paths, round 1 and every later round alike.'
-  "For every round step #3442's split assigns to the workflow, the workflow governs wherever another shard has the conductor dispatch or sequence that step."
+  "For every round step #3442's split assigns to the workflow, the workflow governs wherever \`SKILL.md\` or another shard has the conductor dispatch or sequence that step."
   "\`review-round.js\`'s header records that split."
   'The superseded prose is not an alternative a run may take, and no sentence of it is a choice, a fallback or a flag.'
   'A step of a human-started run cannot launch a workflow, so it hands each round to its root as `reference/chain-steps/round-handoff.md` says.'
   'A run whose root is in session, pipeline-started or an attended `--resume`, has no re-dispatched step, so its root does all of it.'
   'It runs the round boundary and writes the launch input as `round-handoff.md` step 1 says, and launches `review-round.js` as its step 2 says.'
   "It then reads the result and takes its recoveries as that file's re-dispatched step does, with the open-decision stop below in place of step 3 and no other change."
+  "Where that step would end by asking for the next round, a root in session runs that round's boundary as step 1 says and launches it as step 2 says, since no root above it will."
   "**A round's result is read as \`round-handoff.md\` says, on both launch paths, and so are its recoveries.** This shard restates none of those rules."
   "No root and no step re-derives a verdict from a subagent's prose."
   'see `reference/chain-steps/round-handoff.md` § The round hand-off (#3493)'
+  "When a round's result reports a round subagent's step as failed (it returned nothing, or a document \`round-outcome/v1\` rejects), the round is relaunched once,"
   'the round is relaunched once, as a whole new round starting at the panel, under the one-retry cap `round-handoff.md` keeps.'
+  'Every other failed step, a launch included, takes the recovery `round-handoff.md` names for its `stopped_at`.'
   'If the same cause fails again, the run names the failed step and its round, opens no PR and stops, and its checkpoint (#2920) keeps it resumable. This is the same on both launch paths.'
   '**The one re-dispatch of `**Stall retry.**` in `reference/review-loop/subagents.md` is superseded for every step the workflow owns:** no root and no step re-dispatches a single round subagent.'
   'When the workflow cannot be launched, the run reports the launch error and stops, as `round-handoff.md` says for a result whose `stopped_at` is `launch`.'
@@ -82,6 +87,9 @@ WR_NEEDLES=(
   'It never falls back to dispatching the round subagents itself.'
   "Until #3450 lands, when a round's result carries an open decision, such a run ends as a plain stop and prints each decision's question, options and recommendation."
   "That holds when the loop status is \`CONVERGED\` too: no PR opens from that round. The round's checkpoint (#2920) keeps the run resumable."
+  "The stop writes no clean-stop marker, since writing one deletes the checkpoint, and emits the run's record (§7)."
+  "The printed decisions stay in the round's result in the work-dir."
+  "A \`--resume\` that restores that round's exit reads the result's open decisions before it takes the exit, and while one is still open it stops again the same way, never opening the PR."
   'A root in session asks the human nothing here.'
   'A chain root keeps asking each open decision as `round-handoff.md` step 3 says.'
 )
@@ -206,16 +214,37 @@ offering_sentences() {
   contains "$s" '**Stall retry.** A missing or invalid verdict is exactly a `round-handoff.zsh read-verdict` exit 3, a missing file included. It gets exactly one re-dispatch, then report-and-stop'
 }
 
+# The diff the story's own commit makes to the two files, so the check pins
+# #3449's scope and never forbids a later story's edit. Before the story is
+# committed, the working tree's diff against the merge-base stands in.
+STORY_SHARD="development/skills/resolve-issue/reference/review-loop/workflow-round.md"
+KEPT_FILES=(
+  development/skills/resolve-issue/reference/review-loop/subagents.md
+  development/skills/resolve-issue/reference/chain-steps/round-handoff.md
+)
+
+kept_unchanged_in() {  # <commit>: the commit leaves both kept files unchanged
+  git -C "$REPO_ROOT" diff --quiet "$1^" "$1" -- "${KEPT_FILES[@]}"
+}
+
 @test "AC8: this story leaves subagents.md and round-handoff.md byte-unchanged" {
-  local base
+  local add base
+  add="$(git -C "$REPO_ROOT" log --diff-filter=A --format=%H -1 -- "$STORY_SHARD" 2>/dev/null)" || add=""
+  if [ -n "$add" ]; then
+    kept_unchanged_in "$add"
+    return
+  fi
   base="$(git -C "$REPO_ROOT" merge-base HEAD origin/main 2>/dev/null)" || base=""
   [ -n "$base" ] || skip "no origin/main to diff against"
-  git -C "$REPO_ROOT" cat-file -e "$base:development/skills/resolve-issue/reference/chain-steps/round-handoff.md" 2>/dev/null \
-    || skip "the merge-base predates round-handoff.md"
-  run git -C "$REPO_ROOT" diff --quiet "$base" -- \
-    development/skills/resolve-issue/reference/review-loop/subagents.md \
-    development/skills/resolve-issue/reference/chain-steps/round-handoff.md
-  [ "$status" -eq 0 ]
+  git -C "$REPO_ROOT" diff --quiet "$base" -- "${KEPT_FILES[@]}"
+}
+
+@test "AC8 non-vacuity: the commit that added round-handoff.md reds the unchanged check" {
+  local add
+  add="$(git -C "$REPO_ROOT" log --diff-filter=A --format=%H -1 -- "${KEPT_FILES[1]}" 2>/dev/null)" || add=""
+  [ -n "$add" ] || skip "round-handoff.md's adding commit is not in this clone"
+  run kept_unchanged_in "$add"
+  [ "$status" -ne 0 ]
 }
 
 # --- AC7 + AC9: ARCHITECTURE.md -------------------------------------------------

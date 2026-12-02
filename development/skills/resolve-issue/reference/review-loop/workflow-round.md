@@ -6,8 +6,8 @@
 **Every review round is the checked-in round workflow,
 `<skill-base-dir>/workflows/review-round.js`, on both launch paths, round 1 and
 every later round alike.** For every round step #3442's split assigns to the
-workflow, the workflow governs wherever another shard has the conductor
-dispatch or sequence that step. `review-round.js`'s header records that split.
+workflow, the workflow governs wherever `SKILL.md` or another shard has the
+conductor dispatch or sequence that step. `review-round.js`'s header records that split.
 Those shards are superseded here rather than edited, the way *Round subagents*
 (#1935) superseded steps 1 and 3: what they say a step must do still holds,
 done by the workflow. The superseded prose is not an alternative a run may
@@ -24,7 +24,9 @@ take, and no sentence of it is a choice, a fallback or a flag.
   launch input as `round-handoff.md` step 1 says, and launches
   `review-round.js` as its step 2 says. It then reads the result and takes its
   recoveries as that file's re-dispatched step does, with the open-decision
-  stop below in place of step 3 and no other change.
+  stop below in place of step 3 and no other change. Where that step would end
+  by asking for the next round, a root in session runs that round's boundary
+  as step 1 says and launches it as step 2 says, since no root above it will.
 
 **A round's result is read as `round-handoff.md` says, on both launch paths,
 and so are its recoveries.** This shard restates none of those rules. No root
@@ -32,9 +34,11 @@ and no step re-derives a verdict from a subagent's prose.
 see `reference/chain-steps/round-handoff.md` § The round hand-off (#3493)
 
 **A failed step gets one whole-round relaunch, then the run stops.** When a
-round's result reports a step as failed, the round is relaunched once, as a
+round's result reports a round subagent's step as failed (it returned nothing,
+or a document `round-outcome/v1` rejects), the round is relaunched once, as a
 whole new round starting at the panel, under the one-retry cap
-`round-handoff.md` keeps. If the same cause fails again, the run names the
+`round-handoff.md` keeps. Every other failed step, a launch included, takes
+the recovery `round-handoff.md` names for its `stopped_at`. If the same cause fails again, the run names the
 failed step and its round, opens no PR and stops, and its checkpoint (#2920)
 keeps it resumable. This is the same on both launch paths. **The one
 re-dispatch of `**Stall retry.**` in `reference/review-loop/subagents.md` is
@@ -50,6 +54,11 @@ falls back to dispatching the round subagents itself.
 now.** Until #3450 lands, when a round's result carries an open decision, such
 a run ends as a plain stop and prints each decision's question, options and
 recommendation. That holds when the loop status is `CONVERGED` too: no PR opens
-from that round. The round's checkpoint (#2920) keeps the run resumable. A root
+from that round. The round's checkpoint (#2920) keeps the run resumable. The
+stop writes no clean-stop marker, since writing one deletes the checkpoint,
+and emits the run's record (§7). The printed decisions stay in the round's
+result in the work-dir. A `--resume` that restores that round's exit reads the
+result's open decisions before it takes the exit, and while one is still open
+it stops again the same way, never opening the PR. A root
 in session asks the human nothing here. A chain root keeps asking each open
 decision as `round-handoff.md` step 3 says.
