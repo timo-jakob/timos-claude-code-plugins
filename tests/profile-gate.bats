@@ -258,6 +258,8 @@ _wall() {
     PROFILE_GATE_SHIM_PAIRS="$BATS_TEST_TMPDIR/pairs" "$S" --out "$OUT" "$f"
   [ "$status" -eq 0 ]
   [ "$(cat "$SEEN")" = "unset unset unset" ]
+  # with the costs fixed, nothing is measured, so no pair is written
+  [ ! -e "$BATS_TEST_TMPDIR/pairs" ]
 }
 
 @test "shim_ms is the median of 21 back-to-back pairs, each the shimmed true less the real one" {
@@ -269,10 +271,29 @@ _wall() {
   # each line is one pair: its difference is its shimmed time less its real one
   run awk 'NF != 3 || ($2 - $1 - $3) > 0.0002 || ($3 - $2 + $1) > 0.0002 { bad++ } END { print bad + 0 }' "$pairs"
   [ "$output" = 0 ]
-  # shim_ms is the 11th of the 21 differences in order, never below 0
+  # shim_ms is the 11th of the 21 differences in order, rounded as the script
+  # rounds it (printf %.3f), never below 0
   local median; median=$(awk '{ print $3 }' "$pairs" | LC_ALL=C sort -g | sed -n 11p)
-  run jq -r --argjson m "$median" '.shim_ms == ([($m * 1000 | round / 1000), 0] | max)' "$OUT/report.json"
+  median=$(LC_ALL=C printf '%.3f' "$median")
+  run jq -r --argjson m "$median" '.shim_ms == ([$m, 0] | max)' "$OUT/report.json"
   [ "$output" = true ]
+}
+
+@test "shim_ms times the real true first and the shimmed true right after it, 21 times over" {
+  # A stub `true` first on PATH logs S when it was reached through the shim (the
+  # shim puts its own directory first on PATH) and R when it was started as
+  # itself. measure() starts the real true 20 times; the pairs must follow as
+  # R then S, 21 times, never two of a kind in a row.
+  local stub="$BATS_TEST_TMPDIR/stub"; mkdir -p "$stub"
+  export TRUE_LOG="$BATS_TEST_TMPDIR/true.log"
+  printf '%s\n' '#!/bin/bash' 'case "${PATH%%:*}" in */shim) echo S ;; *) echo R ;; esac >> "$TRUE_LOG"' > "$stub/true"
+  chmod +x "$stub/true"
+  run --separate-stderr env PATH="$stub:$PATH" "$S" --out "$OUT" "$SAMPLE"
+  [ "$status" -eq 0 ]
+  run sed -n '1,20p' "$TRUE_LOG"
+  [ "$output" = "$(printf 'R\n%.0s' {1..20})" ]
+  run sed -n '21,62p' "$TRUE_LOG"
+  [ "$output" = "$(printf 'R\nS\n%.0s' {1..21})" ]
 }
 
 @test "a file whose fork estimate is under half its time is compute-bound" {
