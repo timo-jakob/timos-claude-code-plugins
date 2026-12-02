@@ -57,7 +57,6 @@ recommendation. That holds when the loop status is `CONVERGED` too: no PR opens
 from that round. The round's checkpoint (#2920) keeps the run resumable. The
 stop writes no clean-stop marker, since writing one deletes the checkpoint,
 and emits the run's record (§7). An attended `--resume` restores that round's
-exit but not its result, so it takes the exit with no open decision: a human
-resumes only to accept every printed recommendation, and starts a fresh run
-for any other answer. A root in session asks the human nothing here. A chain root keeps asking each open
-decision as `round-handoff.md` step 3 says.
+exit but not its result, so it takes the exit and records or applies none of
+the printed decisions. A root in session asks the human nothing here. A chain
+root keeps asking each open decision as `round-handoff.md` step 3 says.
