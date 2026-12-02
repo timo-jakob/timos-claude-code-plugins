@@ -415,9 +415,13 @@ _unreached_reference_files() {
   #
   # THIRTY-EIGHT since #3354: reference/ask-branches.md carries *Which document
   # decides (#3354)*, the target-architecture lookup §1 points at.
+  #
+  # FORTY since #3493: reference/chain-steps/round-handoff.md carries *The round
+  # hand-off (#3493)*, and reference/chain-steps/step-records.md *Step records
+  # (#2940)*, moved out of chain-steps.md to keep it under the byte cap.
   local n
   n="$(_ref_headings | grep -c .)"
-  [ "$n" -eq 38 ]
+  [ "$n" -eq 40 ]
 }
 
 # --- pointers resolve -------------------------------------------------------
@@ -486,9 +490,10 @@ _unreached_reference_files() {
   # pointing at the promotion gate shard (#3128), and 36 until subagents.md
   # pointed at its new recovery-arms.md shard (#3293), and 39 until §2 and §6
   # pointed at reference/fail-first.md (#3213), and 40 since §1 points at the
-  # target-architecture lookup in reference/ask-branches.md (#3354).
-  if [ "$rows" -ne 40 ]; then
-    printf 'the skill carries %s pointer(s), expected 40.\n' "$rows" >&2
+  # target-architecture lookup in reference/ask-branches.md (#3354), and 42 since
+  # chain-steps.md points at its round hand-off and step records shards (#3493).
+  if [ "$rows" -ne 42 ]; then
+    printf 'the skill carries %s pointer(s), expected 42.\n' "$rows" >&2
     printf 'A pointer was added or removed — update this count in the same PR,\n' >&2
     printf 'and check the step that gained or lost one still reaches its procedure.\n' >&2
     _all_pointers >&2

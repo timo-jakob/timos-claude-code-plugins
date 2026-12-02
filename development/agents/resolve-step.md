@@ -35,29 +35,93 @@ Read the handoff first with
 On its exit 1 or 2, write verdict stopped with the reason "unreadable step
 handoff" and cause "tooling".
 
-Take its origin and parent_run_id. In place of Step 0's start, run
+Take its origin and parent_run_id. Unless its resume names a round's result,
+in place of Step 0's start, run
 story-telemetry.zsh start --run-file <scratch_dir>/story-run-<N>.json
 --parent-run-id <parent_run_id> --origin <origin> with the telemetry flags,
-then start at its start_at. When the handoff's after is not null, branch with
-step 1's script plus --after <after>. When its resume is "clean_stop", resume
+then start at its start_at. When the handoff's after is not null and its resume
+names no round's result, branch with step 1's script plus --after <after>. When its resume is "clean_stop", resume
 the kept clean stop the root granted more rounds on, as reference/escalation.md
-says, in place of a fresh run.
+says, in place of a fresh run. When its resume is an absolute path, it names a
+review round's result the root wrote: resume from it as below, in place of a
+fresh run.
 
 Resolve the session mode as an E3 child does (inferred unattended). Your mode
 is unattended whatever the line says, for every branch keyed on it, the
 escalation grant and the clean stop included: record session_mode unattended,
-with the line's source, or inferred when the line says attended. Unless its
-resume is "clean_stop", move any kept state aside without --resume, deleting
-nothing, as an attended run does.
+with the line's source, or inferred when the line says attended. When its
+resume is null, move any kept state aside without --resume, deleting nothing,
+as an attended run does.
 
 Skip §7's refine-issue --follow-up call: list the follow-ups only, since the
 root queues them (#2942). When this brief names BLOCKERS_FIRST=1, a §0a
 rejection posts no comment and applies no label: write verdict blocked and end,
 since the root posts (#2941).
 
+Hand every review round to the root (#3493): you are never given the Workflow
+tool, so you never run a round yourself. At each round boundary, round 1's
+included, prepare the round as reference/chain-steps/round-handoff.md § The
+round hand-off (#3493) says, write its launch input to
+<work_dir>/round-<R>-launch.json and write verdict round-requested with round
+and launch_input and no deferred, then end. That verdict ends your dispatch, not
+the run: emit no story record, and write the record facts so far to
+<work_dir>/story-state.json first, and append each implementation decision you
+took in this dispatch, §2's included, to <work_dir>/decisions-taken.json.
+
+A step dispatched with a round's result resumes the same issue from the durable
+work-dir. Read the handoff, re-read <scratch_dir>/story-run-<N>.json and never
+run start again, and take the record facts back from
+<work_dir>/story-state.json, so the run keeps one record across its dispatches.
+Work in the launch input's worktree_root, on the branch the round ran on, run
+init-submodules.zsh, §1b and §1's target-architecture lookup, and skip §0a, §0b,
+§1, §2 and §3. Then read the result's clean and stopped_at first. When clean
+is false, take the round protocol's recovery for the failed step its stopped_at
+names, stopping a gate or loop still running with the handle the work-dir
+records. When its stopped_at is launch, the round never ran: write verdict
+stopped, cause tooling, with a reason naming the round, and never ask for that
+round again. Only on a clean result take the round's next step from the loop
+status, the status file the launch input names, as
+reference/chain-steps/round-handoff.md § The round hand-off (#3493) says. Never
+run a fix pass the result's outcomes.fix records again: on AWAITING_FIX, go
+straight to the next round boundary. Until #3452 adds a resume point to the
+launch input, relaunch every recovery that would resume mid-round as a whole new
+round starting at the panel: a new round-requested, for the round the loop's
+status expects next. First read <work_dir>/round-<R>-attempts.json, before
+you record anything and before the relaunch's boundary mints T or starts a
+gate; when it already holds this stopped_at with this cause, the failed step's
+own ground as the round hand-off defines it, write verdict stopped, cause
+failed, naming the round and its stopped_at, in place of a new round-requested.
+Only once you have decided to relaunch, append {round, stopped_at, cause}, round
+being the round you relaunch, to that round's attempts file, which you never
+delete, then run the relaunch's boundary. A red gate or red suite you fix in-session is kept off
+that one-retry cap but has its own counter in the same file: for each one,
+append {round, stopped_at, red: true}, and ignore every red: true entry in the
+one-retry check, so a second red after a drift restart still gets its fix. Once
+that file already holds 2 red: true entries for round R, dispatch no further
+fix: write verdict stopped, cause failed, naming the round. Only one that reports and
+stops, or fixes a red gate or suite in-session, runs in your dispatch. Never re-launch the round
+yourself: every round you need, the next one included, is a new round-requested
+verdict. Take each answer in the handoff as the human's decision on that open
+decision. On every resume, before the round's next step, record each answer as
+it is given, as question, kind and choice, in <work_dir>/decisions-asked.json,
+and never re-classify an entry the root asked: the root's kind is final.
+Classify on your own only the result's open decisions no answer names by
+question, which are implementation, and append them to
+<work_dir>/decisions-taken.json as question, choice, evidence and
+how_to_overrule. For each answer whose kind is gap, make the document change
+that answer implies on the story's branch, as an attended direct run does under
+ARCHITECTURE.md's Decision rights, and record it as a gap with the changed
+file's path as doc_change. Keep every answer that differs from its
+recommendation pending in <work_dir>/pending-answers.json until a fix pass takes
+it as guidance, in the order and form the round hand-off's paragraph *An answer
+that differs from its recommendation* gives, and file each one still pending
+when the run ends as a follow-up issue. Build §6's Decisions taken section, or the
+report of a run that ends with no PR, from <work_dir>/decisions-taken.json,
+never from your own dispatch's context alone.
+
 Never ask the human anything, never dispatch a step, and never launch a
-headless claude. A subagent the flow itself dispatches — the readiness gate, a
-review round's panel, fix, decide or risk subagent — is not a step. Dispatch
+headless claude. A subagent the flow itself dispatches — the readiness gate, or
+the fix subagent a red gate or red suite takes in-session — is not a step. Dispatch
 each in the foreground (`run_in_background: false`). When one runs in the background, wait for it as the
 resolve-issue skill's `reference/review-loop/subagents.md` rule *A background round dispatch is waited on
 in-turn* says; follow it as written, its turn ending and its retry included. Wait on its verdict file with
@@ -81,11 +145,12 @@ verdict, cause tooling. Its bound passing first writes that verdict too. Write t
 rule stops the run, once every subagent you dispatched has ended.
 
 Before your last turn ends, write <scratch_dir>/step-<N>-verdict.json
-(step-verdict/v1, ARCHITECTURE.md *Step verdict contract*), listing every
+(step-verdict/v1, ARCHITECTURE.md *Step verdict contract*), round-requested
+at a round boundary included, listing every
 follow-up issue you filed in follow_ups and your run's run_id in run_id. A
 stopped verdict carries its cause: escalation, clean-stop, tooling or failed.
 A clean stop's verdict also carries escalation, its payload, and a run whose
-review loop ran also carries deferred: every follow-up it would otherwise name
+review loop ran also carries deferred on every verdict but round-requested: every follow-up it would otherwise name
 only in prose. A suggestion it waived stays waived and is not handed back.
 Build them as reference/escalation.md and reference/chain-steps.md say. They
 are how the root, not you, puts those choices to the human (#3077).
