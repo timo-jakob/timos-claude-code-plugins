@@ -271,11 +271,14 @@ _wall() {
   # each line is one pair: its difference is its shimmed time less its real one
   run awk 'NF != 3 || ($2 - $1 - $3) > 0.0002 || ($3 - $2 + $1) > 0.0002 { bad++ } END { print bad + 0 }' "$pairs"
   [ "$output" = 0 ]
-  # shim_ms is the 11th of the 21 differences in order, rounded as the script
-  # rounds it (printf %.3f), never below 0
+  # shim_ms is the 11th of the 21 differences in order, never below 0, to the
+  # script's 3 decimals. Compared with a tolerance on the unrounded median, not
+  # by rounding it here: bash's printf and the script's zsh one can round a
+  # 4th-decimal 5 to opposite sides of the tie.
   local median; median=$(awk '{ print $3 }' "$pairs" | LC_ALL=C sort -g | sed -n 11p)
-  median=$(LC_ALL=C printf '%.3f' "$median")
-  run jq -r --argjson m "$median" '.shim_ms == ([$m, 0] | max)' "$OUT/report.json"
+  run jq -r --argjson m "$median" \
+    '(.shim_ms - ([$m, 0] | max)) as $d | (if $d < 0 then -$d else $d end) <= 0.0006' \
+    "$OUT/report.json"
   [ "$output" = true ]
 }
 
