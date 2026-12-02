@@ -820,6 +820,14 @@ invocation template, the `AWAITING_FIX` turn and the hand-off to a terminal are
 on-demand reading, taken when you reach this step:
 see `reference/review-loop/core.md` § The round protocol
 
+**Every round is the checked-in workflow, `review-round.js` (#3449), on both
+launch paths, for round 1 and every later round.** A chain step hands each
+round to its root as `reference/chain-steps/round-handoff.md` says. A run whose
+root is in session, pipeline-started or an attended `--resume`, launches
+`review-round.js` itself. How it reads the result, a failed step's one
+whole-round relaunch and an open decision on a root in session:
+see `reference/review-loop/workflow-round.md` § Workflow rounds — every round is the checked-in workflow (#3449)
+
 (Hook mode — `--review-cmd`/`--fix-cmd` — still exists as the bats test seam
 only. Never wire it to a headless `claude`.)
 

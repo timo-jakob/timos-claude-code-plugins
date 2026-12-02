@@ -43,7 +43,7 @@ setup() {
   # #2055 split review-loop.md into shards under reference/review-loop/; the
   # shard roster is transcribed once here for the same reason, in the index's
   # read order.
-  EXPECTED_SHARDS=(core.md scope-block.md step-1-panel.md step-2-invocation.md
+  EXPECTED_SHARDS=(workflow-round.md core.md scope-block.md step-1-panel.md step-2-invocation.md
     exit-2-stale-findings.md exit-20-awaiting-fix.md delta-rounds.md
     topic-panels.md decided-pass.md risk-pass.md carry.md subagents.md recovery-arms.md estimates.md
     briefs/panel.md briefs/fix.md briefs/decide.md briefs/risk.md)

@@ -877,15 +877,16 @@ PY
   # tail-open in step-1-panel.md, with scope-block.md between them, so the two
   # sentinels share no line order. The ORDER they had is now the index's read
   # order — core.md, then scope-block.md, then step-1-panel.md — and that is
-  # what is pinned in its place.
+  # what is pinned in its place. #3449 put workflow-round.md first, so they are
+  # items 2, 3 and 4.
   local idx="$REPO_ROOT/development/skills/resolve-issue/reference/review-loop.md"
   local f="$REPO_ROOT/development/skills/resolve-issue/reference/review-loop"
   # Through the helper (#1588), not a hand-rolled `grep -nxF | cut`: one lookup
   # path, and its loud not-found message instead of a silently empty variable.
   local core_at scope_at step1_at
-  core_at="$(_gap_line "$idx" '1. `reference/review-loop/core.md`')"
-  scope_at="$(_gap_line "$idx" '2. `reference/review-loop/scope-block.md`')"
-  step1_at="$(_gap_line "$idx" '3. `reference/review-loop/step-1-panel.md`')"
+  core_at="$(_gap_line "$idx" '2. `reference/review-loop/core.md`')"
+  scope_at="$(_gap_line "$idx" '3. `reference/review-loop/scope-block.md`')"
+  step1_at="$(_gap_line "$idx" '4. `reference/review-loop/step-1-panel.md`')"
   [ "$core_at" -lt "$scope_at" ]
   [ "$scope_at" -lt "$step1_at" ]
   # ...and each bound is in its own shard: the head's closer, and round step 1's

@@ -5911,7 +5911,21 @@ passing the nesting half: the nested `Agent` call defaulted to a background
 launch, so the probe agent returned before its subagent replied. A re-run whose
 probe agent passed `run_in_background: false` passed both halves — which is why
 the foreground dispatch is part of the mechanism, not a detail of the probe.
-Nothing from the probe is committed.
+Nothing from the probe is committed. **The checked-in round workflow,
+`development/skills/resolve-issue/workflows/review-round.js`, is the dispatcher
+of the round subagents, and the root is its launcher (#3449):** a root in
+session launches it directly, and a chain step's root launches it on the step's
+hand-off. Each reads the round's result as
+`development/skills/resolve-issue/reference/chain-steps/round-handoff.md` says.
+
+**A failed round step (#3449).** A round step that the workflow reports as
+failed (a subagent that returned nothing, or a document `round-outcome/v1`
+rejects) relaunches the round once, as a whole new round starting at the panel,
+under the one-retry cap `reference/chain-steps/round-handoff.md` keeps in
+`round-<R>-attempts.json`. If the same cause fails again, the run reports and
+stops with its checkpoint (#2920) intact and names the failed step and its
+round. No root and no step re-dispatches a single round subagent, on either
+launch path.
 
 ### `round-verdict/v1`
 

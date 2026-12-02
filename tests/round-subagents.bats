@@ -729,8 +729,9 @@ load_carry_section() {
 @test "#3293: the index lists subagents.md, recovery-arms.md, estimates.md and the briefs, in that order" {
   local idx
   idx="$(squeeze < "$PROTO")"
-  contains "$idx" '12. `reference/review-loop/subagents.md` — round subagents. 13. `reference/review-loop/recovery-arms.md` — the verdict recovery arms. 14. `reference/review-loop/estimates.md`'
-  contains "$idx" '15. `reference/review-loop/briefs/` — `panel.md`, `fix.md`, `decide.md` and `risk.md`, one brief per round subagent.'
+  # #3449 listed workflow-round.md first, moving every later item down by one.
+  contains "$idx" '13. `reference/review-loop/subagents.md` — round subagents. 14. `reference/review-loop/recovery-arms.md` — the verdict recovery arms. 15. `reference/review-loop/estimates.md`'
+  contains "$idx" '16. `reference/review-loop/briefs/` — `panel.md`, `fix.md`, `decide.md` and `risk.md`, one brief per round subagent.'
   # both shards stay well under the 20,000-byte shard limit, the index keeps 200 bytes spare
   [ "$(wc -c < "$SUBS")" -lt 16000 ]
   [ "$(wc -c < "$ARMS")" -lt 16000 ]

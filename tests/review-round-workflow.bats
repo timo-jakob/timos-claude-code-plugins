@@ -62,21 +62,27 @@ res() { jq -c ".result$1" <<<"$OUT"; }
 }
 
 @test "#3444 no skill or reference text names the script, so none asks a model to write or change it" {
-  # #3493's round hand-off is the one text that names it, to launch it as checked in
+  # #3493's round hand-off names it, to launch it as checked in, and #3449's
+  # SKILL.md §3.5 and workflow-round.md name it as the round both launch paths run
   local hits handoff="$REPO_ROOT/development/skills/resolve-issue/reference/chain-steps/round-handoff.md"
+  local skill="$REPO_ROOT/development/skills/resolve-issue/SKILL.md"
+  local wr="$REPO_ROOT/development/skills/resolve-issue/reference/review-loop/workflow-round.md"
   hits="$(grep -rln -e 'review-round\.js' -e 'round-op\.zsh' \
     "$REPO_ROOT/development/skills" "$REPO_ROOT/development/agents" \
-    --include='*.md' | grep -vxF "$handoff" || true)"
+    --include='*.md' | grep -vxF -e "$handoff" -e "$skill" -e "$wr" || true)"
   [ -z "$hits" ] || { printf 'named in: %s\n' "$hits" >&2; return 1; }
   contains "$(tr '\n' ' ' < "$handoff" | tr -s ' ')" 'The workflow is launched as it is checked in, never written or changed at run time.'
 }
 
 @test "#3444 SKILL.md and the round protocol do not reference the workflow in this story" {
+  # #3449 made workflow-round.md the round protocol's one shard that names the
+  # workflow's path; every other shard and brief still does not.
   local f
   for f in "$REPO_ROOT/development/skills/resolve-issue/SKILL.md" \
            "$REPO_ROOT/development/skills/resolve-issue/reference/review-loop.md" \
            "$REPO_ROOT"/development/skills/resolve-issue/reference/review-loop/*.md \
            "$REPO_ROOT"/development/skills/resolve-issue/reference/review-loop/briefs/*.md; do
+    [ "${f##*/}" = workflow-round.md ] && continue
     lacks "$(cat "$f")" 'workflows/'
   done
 }

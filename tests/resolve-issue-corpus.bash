@@ -80,7 +80,7 @@ resolve_issue_files() {
   # order, which is both the tripwire's expected set and what is emitted, right
   # after the index that lists it.
   local -a shards
-  shards=(core.md scope-block.md step-1-panel.md step-2-invocation.md
+  shards=(workflow-round.md core.md scope-block.md step-1-panel.md step-2-invocation.md
     exit-2-stale-findings.md exit-20-awaiting-fix.md delta-rounds.md
     topic-panels.md decided-pass.md risk-pass.md carry.md subagents.md recovery-arms.md estimates.md
     briefs/panel.md briefs/fix.md briefs/decide.md briefs/risk.md)
