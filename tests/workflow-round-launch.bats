@@ -88,6 +88,8 @@ WR_NEEDLES=(
   "Until #3450 lands, when a clean round result carries an open decision, such a run ends as a plain stop and prints each decision's question, options and recommendation."
   "That holds when the loop status is \`CONVERGED\` too: no PR opens from that round. The round's checkpoint (#2920) keeps the run resumable."
   "The stop writes no clean-stop marker, since writing one deletes the checkpoint, and emits the run's record (§7)."
+  'When the result is not clean, the root takes the recovery `round-handoff.md` names for its `stopped_at` and neither asks nor records any of its open decisions.'
+  "A relaunched round that raises one again stops as above, and a run that ends in report-and-stop prints each one's question, options and recommendation with its report."
   'A root in session asks the human nothing here.'
   'A chain root keeps asking each open decision as `round-handoff.md` step 3 says.'
 )
