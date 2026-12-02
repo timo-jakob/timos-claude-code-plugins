@@ -96,8 +96,12 @@
 #   PROFILE_GATE_FIXED_WALL_MS a JSON object from a file, as given on the
 #       command line, to a number >= 0: used as that file's wall_ms instead of
 #       the measured one. A file it does not name keeps its measured wall time.
-#   Either one set but malformed is a usage error. Both are unset before any
-#   bats run, so a profiled test does not inherit them.
+#   Either one set but malformed, an empty value included, is a usage error.
+#   PROFILE_GATE_SHIM_PAIRS    a file: each of the 21 pairs shim_ms is the
+#       median of is appended to it as one line, `<real ms> <shimmed ms>
+#       <difference ms>`. Ignored when the costs are fixed.
+#   All three are unset before any bats run, so a profiled test does not
+#   inherit them.
 #
 # Exit codes:
 #   0    the report was written (a red bats file is recorded in its `exit`,
@@ -147,15 +151,25 @@ bats_bin=${commands[bats]:-}; [[ -n "$bats_bin" ]] || { print -ru2 -- "profile-g
   && bats_bin="${bats_bin%/libexec/bats-core/bats}/bin/bats"
 jq_bin=${commands[jq]:-};     [[ -n "$jq_bin" ]] || { print -ru2 -- "profile-gate: jq not found"; exit 127 }
 
-local fixed_costs=${PROFILE_GATE_FIXED_COSTS:-} fixed_wall=${PROFILE_GATE_FIXED_WALL_MS:-'{}'}
-unset PROFILE_GATE_FIXED_COSTS PROFILE_GATE_FIXED_WALL_MS
-[[ -z "$fixed_costs" ]] || print -r -- "$fixed_costs" | "$jq_bin" -e 'type == "object"
-    and keys == ["awk","bash","git","jq","other","sed","shim","zsh"]
-    and all(.[]; type == "number" and . >= 0)' >/dev/null 2>&1 \
-  || die_usage "PROFILE_GATE_FIXED_COSTS is not a cost table"
-print -r -- "$fixed_wall" | "$jq_bin" -e 'type == "object" and all(.[]; type == "number" and . >= 0)' \
-  >/dev/null 2>&1 || die_usage "PROFILE_GATE_FIXED_WALL_MS is not a table of wall times"
-fixed_wall=$(print -r -- "$fixed_wall" | "$jq_bin" -c .)
+# Set means set: an empty value (a table builder that failed inside "$(...)")
+# is malformed, never read as unset. -s with length == 1 refuses a value that
+# holds more than one JSON document, which `jq -e` alone would judge by its last.
+local fixed_costs="" fixed_wall='{}'
+if (( ${+PROFILE_GATE_FIXED_COSTS} )); then
+  print -r -- "$PROFILE_GATE_FIXED_COSTS" | "$jq_bin" -e -s 'length == 1 and (.[0] | type == "object"
+      and keys == ["awk","bash","git","jq","other","sed","shim","zsh"]
+      and all(.[]; type == "number" and . >= 0))' >/dev/null 2>&1 \
+    || die_usage "PROFILE_GATE_FIXED_COSTS is not a cost table"
+  fixed_costs=$(print -r -- "$PROFILE_GATE_FIXED_COSTS" | "$jq_bin" -c .)
+fi
+if (( ${+PROFILE_GATE_FIXED_WALL_MS} )); then
+  print -r -- "$PROFILE_GATE_FIXED_WALL_MS" | "$jq_bin" -e -s 'length == 1 and (.[0] | type == "object"
+      and all(.[]; type == "number" and . >= 0))' >/dev/null 2>&1 \
+    || die_usage "PROFILE_GATE_FIXED_WALL_MS is not a table of wall times"
+  fixed_wall=$(print -r -- "$PROFILE_GATE_FIXED_WALL_MS" | "$jq_bin" -c .)
+fi
+local shim_pairs=${PROFILE_GATE_SHIM_PAIRS:-}
+unset PROFILE_GATE_FIXED_COSTS PROFILE_GATE_FIXED_WALL_MS PROFILE_GATE_SHIM_PAIRS
 
 mkdir -p -- "$out" 2>/dev/null && [[ -w "$out" ]] || die_usage "--out is not a writable directory: $out"
 
@@ -245,13 +259,20 @@ measure() {
 }
 # The shim's cost per process: the median of 21 pairs, each a real `true` and
 # then the shimmed one, timed back to back (the header says why).
+# Every clock is read in this shell, never inside a $(...), whose fork would be
+# timed into one leg only.
 measure_shim() {
-  local i t0 t1 real_true=${commands[true]:-/usr/bin/true}
+  local i t0 t1 t2 a b diff real_true=${commands[true]:-/usr/bin/true}
   local -a d=()
   for i in {1..21}; do
     t0=$EPOCHREALTIME; "$real_true" >/dev/null 2>&1 </dev/null
     t1=$EPOCHREALTIME; PATH="$shim:$PATH" "$shim/true" >/dev/null 2>&1 </dev/null
-    d+=($(LC_ALL=C printf '%.4f' $(( ((EPOCHREALTIME - t1) - (t1 - t0)) * 1000.0 ))))
+    t2=$EPOCHREALTIME
+    LC_ALL=C printf -v a '%.4f' $(( (t1 - t0) * 1000.0 ))
+    LC_ALL=C printf -v b '%.4f' $(( (t2 - t1) * 1000.0 ))
+    LC_ALL=C printf -v diff '%.4f' $(( ((t2 - t1) - (t1 - t0)) * 1000.0 ))
+    d+=($diff)
+    [[ -z "$shim_pairs" ]] || print -r -- "$a $b $diff" >> "$shim_pairs"
   done
   print -rl -- "${d[@]}" | LC_ALL=C sort -g | sed -n 11p
 }
