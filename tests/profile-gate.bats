@@ -114,7 +114,8 @@ _wall() {
   [ "$status" -eq 0 ]
   run jq -e '(.startup_ms | keys == ["awk","bash","git","jq","other","sed","zsh"])
       and (.startup_ms.jq > 0) and (.shim_ms >= 0) and (.jobs == 1)
-      and (.unseen | length == 3)' "$OUT/report.json"
+      and (.unseen | length == 3 and (.[0] | test("absolute_path_refs"))
+        and (.[1] | test("env -i")) and (.[2] | test("builtins")))' "$OUT/report.json"
   [ "$status" -eq 0 ]
 }
 
@@ -126,6 +127,9 @@ _wall() {
   [ "$output" = '{"bash":1,"sh":1,"zsh":1}' ]
   run jq -e '.files[0].fork_split_ms.interpreter == ((.startup_ms.zsh + 2 * .startup_ms.bash) * 10 | round / 10)' "$OUT/report.json"
   [ "$status" -eq 0 ]
+  # report.md counts sh as interp, not other: jq 0, git 0, interp 3, other 0
+  run grep -c "^| $f | [0-9.]* | 1 | 3 | 0 | 0 | 3 | 0 | " "$OUT/report.md"
+  [ "$output" = 1 ]
 }
 
 @test "a process started in setup_file is reported in outside_tests, not on a test" {
@@ -184,11 +188,32 @@ _wall() {
   [ "$status" -eq 0 ]
   run jq -r '.files[0] | "\(.sleep_s) \(.wall_ms) \(.shim_overhead_ms_est) \(.class) \(.by_exe.sleep)"' "$OUT/report.json"
   [ "$output" = "2 7600 1000 wait-bound 1" ]
+  # report.md's Wall s is in seconds, and its Sleep s is sleep_s
+  run grep -c "^| $f | 7.6 | .* | 2 | wait-bound |$" "$OUT/report.md"
+  [ "$output" = 1 ]
   run --separate-stderr env PROFILE_GATE_FIXED_COSTS="$(_costs shim=1000)" \
     PROFILE_GATE_FIXED_WALL_MS="$(_wall "$f" 7700)" "$S" --out "$OUT" "$f"
   [ "$status" -eq 0 ]
   run jq -r '.files[0] | "\(.sleep_s) \(.class)"' "$OUT/report.json"
   [ "$output" = "2 compute-bound" ]
+  # wait-bound is checked before fork-bound: the sleep at a fixed 2000 ms
+  # against a wall time of 4000 ms is 50% and fork-bound too, and wait-bound wins
+  run --separate-stderr env PROFILE_GATE_FIXED_COSTS="$(_costs other=2000)" \
+    PROFILE_GATE_FIXED_WALL_MS="$(_wall "$f" 4000)" "$S" --out "$OUT" "$f"
+  [ "$status" -eq 0 ]
+  run jq -r '.files[0] | "\(.fork_ms_est) \(.class)"' "$OUT/report.json"
+  [ "$output" = "2000 wait-bound" ]
+}
+
+@test "sleep_s sums each test's own sleep, leaves out setup_file's, and is wait-bound at exactly 30%" {
+  # 0.15 s in each of two tests is 0.3 s, against a wall time fixed at 1000 ms
+  local f="$BATS_TEST_TMPDIR/sleeps.bats"
+  printf 'setup_file() { sleep 0.5; }\n@test "one" {\n  sleep 0.15\n}\n@test "two" {\n  sleep 0.15\n}\n' > "$f"
+  run --separate-stderr env PROFILE_GATE_FIXED_COSTS="$(_costs)" \
+    PROFILE_GATE_FIXED_WALL_MS="$(_wall "$f" 1000)" "$S" --out "$OUT" "$f"
+  [ "$status" -eq 0 ]
+  run jq -r '.files[0] | "\(.sleep_s) \(.class)"' "$OUT/report.json"
+  [ "$output" = "0.3 wait-bound" ]
 }
 
 @test "a sleep killed early counts for no more than its test's wall time" {
@@ -240,15 +265,26 @@ _wall() {
   [ "$status" -eq 0 ]
   run jq -r '.files[0] | "\(.fork_ms_est) \(.class)"' "$OUT/report.json"
   [ "$output" = "1005 compute-bound" ]
+  # 2211 ms leaves 2010 ms, so 1005 ms is exactly 50%: "at least" is fork-bound
+  run --separate-stderr env PROFILE_GATE_FIXED_COSTS="$(_costs other=5 shim=1)" \
+    PROFILE_GATE_FIXED_WALL_MS="$(_wall "$f" 2211)" "$S" --out "$OUT" "$f"
+  [ "$status" -eq 0 ]
+  run jq -r '.files[0].class' "$OUT/report.json"
+  [ "$output" = fork-bound ]
 }
 
 @test "a fixed cost table is the report's costs, each key where it belongs" {
-  local f; f=$(_fixture fixed "empty" '  :')
+  local f; f=$(_fixture fixed "sed and awk" '  sed -n 1p </dev/null; awk "BEGIN{}"')
   run --separate-stderr env PROFILE_GATE_FIXED_COSTS="$(_costs zsh=1 bash=2 jq=3 git=4 sed=5 awk=6 other=7 shim=8)" \
     "$S" --out "$OUT" "$f"
   [ "$status" -eq 0 ]
   run jq -cS '[.startup_ms, .shim_ms]' "$OUT/report.json"
   [ "$output" = '[{"awk":6,"bash":2,"git":4,"jq":3,"other":7,"sed":5,"zsh":1},8]' ]
+  # sed and awk are each costed at their own start-up cost, 5 + 6, never other's
+  run jq -c '.files[0] | [.by_exe, .fork_split_ms.other]' "$OUT/report.json"
+  [ "$output" = '[{"awk":1,"sed":1},11]' ]
+  run grep -cx 'Start-up cost per process (ms): zsh 1, bash 2, jq 3, git 4, sed 5, awk 6, other 7; shim 8. Jobs: 1.' "$OUT/report.md"
+  [ "$output" = 1 ]
 }
 
 @test "the fixed inputs and the pairs file are not passed on to a profiled test" {
@@ -418,12 +454,20 @@ _wall() {
   done
 }
 
-@test "a report that cannot be written exits 1 with an empty stdout" {
+@test "a report that cannot be written, or a failed calibration run, exits 1 with an empty stdout" {
   mkdir -p "$OUT/report.md"
   run --separate-stderr "$S" --out "$OUT" "$SAMPLE"
   [ "$status" -eq 1 ]
   [ -z "$output" ]
   [ "$(printf '%s\n' "$stderr" | tail -n 1)" = "profile-gate: cannot write $OUT/report.md" ]
+  # a failed calibration run is exit 1 too: a bats that always fails
+  local stub="$BATS_TEST_TMPDIR/stub"; mkdir -p "$stub"
+  printf '%s\n' '#!/bin/bash' 'exit 1' > "$stub/bats"; chmod +x "$stub/bats"
+  run --separate-stderr env PATH="$stub:$PATH" "$S" --out "$BATS_TEST_TMPDIR/out2" "$SAMPLE"
+  [ "$status" -eq 1 ]; [ -z "$output" ]
+  printf '%s\n' "$stderr" | grep -q '^profile-gate: the calibration run failed'
+  [ ! -e "$BATS_TEST_TMPDIR/out2/report.json" ]
+  [ -z "$(ls -A "$TMPDIR")" ]
 }
 
 @test "usage errors exit 2 with an empty stdout" {
@@ -439,6 +483,14 @@ _wall() {
   [ "$status" -eq 2 ]; [ -z "$output" ]
   run --separate-stderr "$S" --out "$OUT" --bogus "$SAMPLE"
   [ "$status" -eq 2 ]; [ -z "$output" ]
+  # a value-taking flag given last, with no value
+  run --separate-stderr "$S" --out
+  [ "$status" -eq 2 ]; [ -z "$output" ]; [ "$stderr" = "profile-gate: --out needs a directory" ]
+  local flag
+  for flag in --jobs --top; do
+    run --separate-stderr "$S" --out "$OUT" "$SAMPLE" "$flag"
+    [ "$status" -eq 2 ]; [ -z "$output" ]; [ "$stderr" = "profile-gate: $flag needs a positive integer" ]
+  done
   touch "$BATS_TEST_TMPDIR/file"
   run --separate-stderr "$S" --out "$BATS_TEST_TMPDIR/file/sub" "$SAMPLE"
   [ "$status" -eq 2 ]; [ -z "$output" ]

@@ -26,9 +26,10 @@
 #     its shebang goes through `env`), and every exec under a PATH that drops
 #     the shim directory or under `env -i`;
 #   * shell builtins and functions, which start no process.
-# A profiled test that runs bats itself (run-gate.bats does) is counted in full
-# for its file, but the inner run sets its own test numbers, so its processes
-# can land on the wrong test row of that file.
+# A profiled test that runs bats itself (run-gate.bats does) is not counted
+# faithfully: the inner run sets its own test numbers, so a process it starts
+# lands on the file's test row of that number, the wrong one, or, where the
+# file has no test of that number, in no total at all.
 #
 # bats' own per-test processes (it runs `date`, `mkdir` and `rm` around each
 # test) are not the test's. Before the real run the script profiles a one-test
