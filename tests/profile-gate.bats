@@ -282,6 +282,24 @@ _wall() {
   [ "$output" = true ]
 }
 
+@test "a negative shim_ms median is reported as 0" {
+  # A stub `true` first on PATH sleeps when started as itself (the real leg)
+  # and returns at once when reached through the shim (the shim puts its own
+  # directory first on PATH), so every shimmed leg is the faster one and the
+  # median difference is below 0.
+  local stub="$BATS_TEST_TMPDIR/stub"; mkdir -p "$stub"
+  local pairs="$BATS_TEST_TMPDIR/pairs"
+  printf '%s\n' '#!/bin/bash' 'case "${PATH%%:*}" in */shim) ;; *) sleep 0.02 ;; esac' > "$stub/true"
+  chmod +x "$stub/true"
+  run --separate-stderr env PATH="$stub:$PATH" PROFILE_GATE_SHIM_PAIRS="$pairs" "$S" --out "$OUT" "$SAMPLE"
+  [ "$status" -eq 0 ]
+  local median; median=$(awk '{ print $3 }' "$pairs" | LC_ALL=C sort -g | sed -n 11p)
+  run awk -v m="$median" 'BEGIN { print (m < 0) ? "negative" : "not negative" }'
+  [ "$output" = negative ]
+  run jq -e '.shim_ms == 0' "$OUT/report.json"
+  [ "$status" -eq 0 ]
+}
+
 @test "shim_ms times the real true first and the shimmed true right after it, 21 times over" {
   # A stub `true` first on PATH logs S when it was reached through the shim (the
   # shim puts its own directory first on PATH) and R when it was started as
