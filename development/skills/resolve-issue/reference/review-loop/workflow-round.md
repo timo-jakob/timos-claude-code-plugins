@@ -23,8 +23,9 @@ take, and no sentence of it is a choice, a fallback or a flag.
   step, so its root does all of it. It runs the round boundary and writes the
   launch input as `round-handoff.md` step 1 says, and launches
   `review-round.js` as its step 2 says. It then reads the result and takes its
-  recoveries as that file's re-dispatched step does, with the open-decision
-  stop below in place of step 3 and no other change. Where that step would end
+  recoveries as that file's re-dispatched step does, with no other change. On a
+  clean result, an attended root in session takes step 3 itself and an
+  unattended one takes the plain stop below. Where that step would end
   by asking for the next round, a root in session runs that round's boundary
   as step 1 says and launches it as step 2 says, since no root above it will.
 
@@ -50,16 +51,34 @@ workflow cannot be launched, the run reports the launch error and stops, as
 `round-handoff.md` says for a result whose `stopped_at` is `launch`. It never
 falls back to dispatching the round subagents itself.
 
-**On a run whose root is in session, an open decision stops the run, for
-now.** Until #3450 lands, when a clean round result carries an open decision,
-such a run ends as a plain stop and prints each decision's question, options
-and recommendation. That holds when the loop status is `CONVERGED` too: no PR
-opens from that round. The round's checkpoint (#2920) keeps the run resumable.
-The stop writes no clean-stop marker, since writing one deletes the checkpoint,
-and emits the run's record (§7). When the result is not clean, the root takes
-the recovery `round-handoff.md` names for its `stopped_at` and neither asks nor
-records any of its open decisions. A relaunched round that raises one again
-stops as above, and a run that ends in report-and-stop prints each one's
-question, options and recommendation with its report. A root in session asks
-the human nothing here.
+**On a run whose root is in session, a clean round's open decisions follow its
+root mode (#3450).** An attended root in session, by the root mode it resolved
+with `scripts/resolve-session.zsh`, asks and records them in its own session as
+`round-handoff.md` has the chain root do in its step 3 and the re-dispatched
+step do under *An answer that differs from its recommendation is kept until a
+fix pass takes it*, *A gap answer becomes a document change in this story's PR*
+and *The decisions taken are durable*. With no handoff to carry them, it records
+each answer it was given in `decisions-asked.json` itself, in the form the
+re-dispatched step records a handoff's `answers`. Once every open decision of
+the round is answered or taken, the root takes the loop status's own path, as
+that step does: a `CONVERGED` round goes on to §4 and the PR, an `AWAITING_FIX`
+round to the next round, whose launch carries the pending answers in
+`fix.guidance`, and every other status to its own terminal path. An answer still
+pending when the run ends is filed as a follow-up issue, as `round-handoff.md`
+says.
+
+**An unattended root in session, which is a pipeline-started run, takes the
+plain stop.** When a clean round result carries an open decision, such a run
+ends as a plain stop and prints each decision's question, options and
+recommendation. That holds when the loop status is `CONVERGED` too: no PR opens
+from that round. The round's checkpoint (#2920) keeps the run resumable. The
+stop writes no clean-stop marker, since writing one deletes the checkpoint, and
+emits the run's record (§7). It records no answer.
+
+**A round whose result is not clean has none of its open decisions asked.** The
+root takes the recovery `round-handoff.md` names for its `stopped_at` and
+neither asks nor records any of its open decisions, in either root mode. A
+relaunched round that raises one again is handled as above, and a run that ends
+in report-and-stop prints each one's question, options and recommendation with
+its report.
 A chain root keeps asking each open decision as `round-handoff.md` step 3 says.

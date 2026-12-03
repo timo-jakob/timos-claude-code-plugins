@@ -91,6 +91,16 @@ stop, says so and deletes the checkpoint.
    `work_dir` and `status_file`, `--checkpoint <mode>` and the run's
    `loop_args` on every invocation. A grant the interrupted run recorded is in
    the restored work-dir, and the loop adopts it.
+5. **The restored round's open decisions (#3450).** From `last_round: k`, with
+   k >= 1, before the root takes the restored status's path, it reads round k's
+   open decisions from the `outcome-<k>-<kind>.json` files in the restored
+   work-dir, each checked with `round-outcome.zsh validate`. Each one that no
+   `decisions-asked.json` or `decisions-taken.json` entry names by `question`
+   it asks and records as `reference/review-loop/workflow-round.md` has an
+   attended root in session do. When the validator rejects a file, the root
+   relays its stderr line, emits the run's record as `failed` and stops. A
+   restored `CONVERGED` status whose decisions are all answered goes on to the
+   PR.
 
 The run's record passes the marker's `work_dir` as `--loop-work-dir`.
 

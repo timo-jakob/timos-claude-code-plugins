@@ -6042,6 +6042,15 @@ missing or unreadable file and invalid input included — with exactly one
 `round-outcome:` reason on stderr naming the first violation and nothing
 written or printed · 1 internal.
 
+**Open decisions on both launch paths (#3450).** A clean round's open decisions
+are classified, asked and recorded by one rule set on both launch paths, the one
+`development/skills/resolve-issue/reference/chain-steps/round-handoff.md`
+states: only `intent` and `gap` are put to a human, an `implementation` entry
+takes its recommendation, and a clean `CONVERGED` round whose decisions are
+answered goes on to the PR. An unattended root in session asks nothing: it
+stops with no PR and its checkpoint (#2920) intact. The open decisions of a
+round whose result is not clean are never asked.
+
 ## The telemetry/v1 contract (#740)
 
 Two telemetry streams predate this contract — review-loop (#566) and
