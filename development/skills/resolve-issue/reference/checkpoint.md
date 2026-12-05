@@ -105,10 +105,9 @@ decisions (#3450).
    attended root in session do. When the validator rejects a file, the root
    relays its stderr line, emits the run's record as `failed` and stops. A
    restored `CONVERGED` status whose decisions are all answered goes on to the
-   PR. An `AWAITING_FIX` round's fix pass ran after its checkpoint, so its open
-   decisions are not in the restored work-dir: the open decisions of the fix
-   pass step 4 redoes are asked and recorded the same way before round k+1's
-   boundary.
+   PR. An `AWAITING_FIX` round's fix pass ran after its checkpoint, so step 4
+   redoes it as round k+1, a whole round whose open decisions come with its
+   result; the root never dispatches a fix pass on its own.
 
 The run's record passes the marker's `work_dir` as `--loop-work-dir`.
 

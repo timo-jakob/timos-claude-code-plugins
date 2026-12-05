@@ -61,6 +61,7 @@ SKILL_NEEDLES=(
   'see `reference/review-loop/workflow-round.md` § Workflow rounds — every round is the checked-in workflow (#3449)'
   "The one exception is an unattended root in session, which is a pipeline-started run, when the round's result carries an open decision: that run stops with no PR, while an attended one handles those decisions before §4, both as \`reference/review-loop/workflow-round.md\` says (#3450)."
   "On an unattended root in session whose round's result carries an open decision, the plain stop in \`reference/review-loop/workflow-round.md\` wins over both the automatic grant and the comment (#3450)."
+  "On an unattended root in session whose round's result carries an open decision, the plain stop in \`reference/review-loop/workflow-round.md\` takes the place of the next round (#3450)."
   'Every round being the workflow (#3449), that re-dispatch is a whole new round, as `reference/review-loop/workflow-round.md` says: no root and no step re-dispatches the panel alone.'
 )
 
@@ -309,7 +310,7 @@ CP_NEEDLES=(
   'Each one that no `decisions-asked.json` or `decisions-taken.json` entry names by `question` it asks and records as `reference/review-loop/workflow-round.md` has an attended root in session do.'
   "When the validator rejects a file, the root relays its stderr line, emits the run's record as \`failed\` and stops."
   'A restored `CONVERGED` status whose decisions are all answered goes on to the PR.'
-  "An \`AWAITING_FIX\` round's fix pass ran after its checkpoint, so its open decisions are not in the restored work-dir: the open decisions of the fix pass step 4 redoes are asked and recorded the same way before round k+1's boundary."
+  "An \`AWAITING_FIX\` round's fix pass ran after its checkpoint, so step 4 redoes it as round k+1, a whole round whose open decisions come with its result; the root never dispatches a fix pass on its own."
   "From \`last_round: k\`, with k >= 1, step 5 runs before step 4's path: the root takes the path step 4 names only once step 5 has handled round k's open decisions (#3450)."
 )
 
