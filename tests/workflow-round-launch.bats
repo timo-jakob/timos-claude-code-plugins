@@ -59,7 +59,7 @@ SKILL_NEEDLES=(
   'A chain step hands each round to its root as `reference/chain-steps/round-handoff.md` says.'
   'A run whose root is in session, pipeline-started or an attended `--resume`, launches `review-round.js` itself.'
   'see `reference/review-loop/workflow-round.md` § Workflow rounds — every round is the checked-in workflow (#3449)'
-  "The one exception is an unattended root in session, which is a pipeline-started run, when the round's result carries an open decision: that run stops with no PR, as \`reference/review-loop/workflow-round.md\` says (#3450)."
+  "The one exception is an unattended root in session, which is a pipeline-started run, when the round's result carries an open decision: that run stops with no PR, while an attended one handles those decisions before §4, both as \`reference/review-loop/workflow-round.md\` says (#3450)."
   'Every round being the workflow (#3449), that re-dispatch is a whole new round, as `reference/review-loop/workflow-round.md` says: no root and no step re-dispatches the panel alone.'
 )
 
@@ -73,7 +73,7 @@ WR_NEEDLES=(
   'A run whose root is in session, pipeline-started or an attended `--resume`, has no re-dispatched step, so its root does all of it.'
   'It runs the round boundary and writes the launch input as `round-handoff.md` step 1 says, and launches `review-round.js` as its step 2 says.'
   "It then reads the result and takes its recoveries as that file's re-dispatched step does, with no other change."
-  'On a clean result, an attended root in session takes step 3 itself and an unattended one takes the plain stop below.'
+  'On a clean result that carries an open decision, an attended root in session takes step 3 itself and an unattended one takes the plain stop below.'
   "Where that step would end by asking for the next round, a root in session runs that round's boundary as step 1 says and launches it as step 2 says, since no root above it will."
   "**A round's result is read as \`round-handoff.md\` says, on both launch paths, and so are its recoveries.** This shard restates none of those rules."
   "No root and no step re-derives a verdict from a subagent's prose."
@@ -93,7 +93,7 @@ WR_NEEDLES=(
   'An answer still pending when the run ends is filed as a follow-up issue, as `round-handoff.md` says.'
   '**An unattended root in session, which is a pipeline-started run, takes the plain stop.**'
   "When a clean round result carries an open decision, such a run ends as a plain stop and prints each decision's question, options and recommendation."
-  "That holds when the loop status is \`CONVERGED\` too: no PR opens from that round. The round's checkpoint (#2920) keeps the run resumable."
+  "That holds whatever the loop status, \`CONVERGED\` included: no PR opens from that round. The round's checkpoint (#2920) keeps the run resumable."
   "The stop writes no clean-stop marker, since writing one deletes the checkpoint, and emits the run's record (§7). It records no answer."
   "**A round whose result is not clean has none of its open decisions asked.**"
   'The root takes the recovery `round-handoff.md` names for its `stopped_at` and neither asks nor records any of its open decisions, in either root mode.'
@@ -304,7 +304,7 @@ arch_pins() {  # <dispatch paragraph text> <round contracts section text>
 CHECKPOINT="$BATS_TEST_DIRNAME/../development/skills/resolve-issue/reference/checkpoint.md"
 
 CP_NEEDLES=(
-  "5. **The restored round's open decisions (#3450).** From \`last_round: k\`, with k >= 1, before the root takes the restored status's path, it reads round k's open decisions from the \`outcome-<k>-<kind>.json\` files in the restored work-dir, each checked with \`round-outcome.zsh validate\`."
+  "5. **Before step 4's path, the restored round's open decisions (#3450).** From \`last_round: k\`, with k >= 1, before the root takes the restored status's path, it reads round k's open decisions from the \`outcome-<k>-<kind>.json\` files in the restored work-dir, each checked with \`round-outcome.zsh validate\`."
   'Each one that no `decisions-asked.json` or `decisions-taken.json` entry names by `question` it asks and records as `reference/review-loop/workflow-round.md` has an attended root in session do.'
   "When the validator rejects a file, the root relays its stderr line, emits the run's record as \`failed\` and stops."
   'A restored `CONVERGED` status whose decisions are all answered goes on to the PR.'

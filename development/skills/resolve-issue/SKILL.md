@@ -871,8 +871,9 @@ with a status JSON + code:
   that still offers the suggestion-promotion phase there: skip that offer and
   continue to §4. The one exception is an unattended root in session, which is
   a pipeline-started run, when the round's result carries an open decision:
-  that run stops with no PR, as `reference/review-loop/workflow-round.md` says
-  (#3450). **Keep the loop's status JSON**
+  that run stops with no PR, while an attended one handles those decisions
+  before §4, both as `reference/review-loop/workflow-round.md` says (#3450).
+  **Keep the loop's status JSON**
   (`--status-file`) — step 6 feeds it to `build-dossier.zsh` so the **Review
   dossier** (per-round blockers found/fixed, dimensions reviewed, suggested
   follow-ups, reviewers) lands in the PR body, with a hidden JSON block the
