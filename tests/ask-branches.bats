@@ -265,6 +265,7 @@ stale() {
   local tsv; tsv="$(rows "$RESOLVE/reference/ask-branches.md")"
   contains "$tsv" $'RS-15\treference/review-loop/workflow-round.md\tasks and records them in its own session\tintent / gap'
   contains "$tsv" $'RS-15\treference/checkpoint.md\tit asks and records as\tintent / gap'
+  contains "$(flat "$RESOLVE/reference/ask-branches.md")" 'an unattended chain root, and every other kind on a chain root or an attended root in session, take the entry'"'"'s recommendation (#3493); on a run whose root is in session (#3450), an attended root asks and records them itself, and an unattended one takes a plain stop with no PR on any open decision, whatever its kind, and records no answer'
   grep -qF 'asks and records them in its own session' "$RESOLVE/reference/review-loop/workflow-round.md"
   grep -qF 'it asks and records as' "$RESOLVE/reference/checkpoint.md"
   windows "$RESOLVE/reference/review-loop/workflow-round.md" | grep -i -E "$ASK_RE" | grep -qF 'asks and records them in its own session'
