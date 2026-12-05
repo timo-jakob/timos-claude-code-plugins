@@ -60,6 +60,7 @@ SKILL_NEEDLES=(
   'A run whose root is in session, pipeline-started or an attended `--resume`, launches `review-round.js` itself.'
   'see `reference/review-loop/workflow-round.md` § Workflow rounds — every round is the checked-in workflow (#3449)'
   "The one exception is an unattended root in session, which is a pipeline-started run, when the round's result carries an open decision: that run stops with no PR, while an attended one handles those decisions before §4, both as \`reference/review-loop/workflow-round.md\` says (#3450)."
+  "On an unattended root in session whose round's result carries an open decision, the plain stop in \`reference/review-loop/workflow-round.md\` wins over both the automatic grant and the comment (#3450)."
   'Every round being the workflow (#3449), that re-dispatch is a whole new round, as `reference/review-loop/workflow-round.md` says: no root and no step re-dispatches the panel alone.'
 )
 
@@ -308,6 +309,8 @@ CP_NEEDLES=(
   'Each one that no `decisions-asked.json` or `decisions-taken.json` entry names by `question` it asks and records as `reference/review-loop/workflow-round.md` has an attended root in session do.'
   "When the validator rejects a file, the root relays its stderr line, emits the run's record as \`failed\` and stops."
   'A restored `CONVERGED` status whose decisions are all answered goes on to the PR.'
+  "An \`AWAITING_FIX\` round's fix pass ran after its checkpoint, so its open decisions are not in the restored work-dir: the open decisions of the fix pass step 4 redoes are asked and recorded the same way before round k+1's boundary."
+  "From \`last_round: k\`, with k >= 1, step 5 runs before step 4's path: the root takes the path step 4 names only once step 5 has handled round k's open decisions (#3450)."
 )
 
 ARCH_OPEN_DECISIONS_NEEDLE="**Open decisions on both launch paths (#3450).** A clean round's open decisions are classified, asked and recorded by one rule set on both launch paths, the one \`development/skills/resolve-issue/reference/chain-steps/round-handoff.md\` states: only \`intent\` and \`gap\` are put to a human, an \`implementation\` entry takes its recommendation, and a clean \`CONVERGED\` round whose decisions are answered goes on to the PR. An unattended root in session asks nothing: it stops with no PR and its checkpoint (#2920) intact. The open decisions of a round whose result is not clean are never asked."

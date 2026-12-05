@@ -54,6 +54,10 @@ exit 3). The marker written last wins, because writing either one deletes the
 other. When both are found anyway, `clean-stop.zsh read` resumes the clean
 stop, says so and deletes the checkpoint.
 
+From `last_round: k`, with k >= 1, step 5 runs before step 4's path: the root
+takes the path step 4 names only once step 5 has handled round k's open
+decisions (#3450).
+
 1. **Read the checkpoint:**
 
    ```bash
@@ -101,7 +105,10 @@ stop, says so and deletes the checkpoint.
    attended root in session do. When the validator rejects a file, the root
    relays its stderr line, emits the run's record as `failed` and stops. A
    restored `CONVERGED` status whose decisions are all answered goes on to the
-   PR.
+   PR. An `AWAITING_FIX` round's fix pass ran after its checkpoint, so its open
+   decisions are not in the restored work-dir: the open decisions of the fix
+   pass step 4 redoes are asked and recorded the same way before round k+1's
+   boundary.
 
 The run's record passes the marker's `work_dir` as `--loop-work-dir`.
 

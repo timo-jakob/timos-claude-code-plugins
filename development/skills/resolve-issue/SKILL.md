@@ -923,6 +923,9 @@ with a status JSON + code:
   enter the **interactive extension** (offer more rounds / guidance) before any
   comment, and on an unattended run they first try the automatic grant (#2576);
   the others go straight to the typed comment.
+  On an unattended root in session whose round's result carries an open
+  decision, the plain stop in `reference/review-loop/workflow-round.md` wins
+  over both the automatic grant and the comment (#3450).
   Whichever ending the run then reaches, emit the run's record (§7) before
   stopping. That includes a loop `ERROR` that stops the run.
 
