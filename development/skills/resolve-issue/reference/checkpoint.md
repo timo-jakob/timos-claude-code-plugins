@@ -89,8 +89,9 @@ decisions (#3450).
 4. **From `last_round: k`, with k >= 1** (`loop_resume: true`), round k ended
    on the restored status file's `status`. Take that exit's branch in §3.5,
    exactly as the interrupted run would have: an `AWAITING_FIX` lost its fix
-   pass, so redo it, then run round k+1's boundary and invoke the loop **with**
-   `--resume` and `--max-rounds <the marker's ceiling>`. Every other status is
+   pass, which round k+1 redoes as a whole round, so run round k+1's boundary
+   and invoke the loop **with** `--resume` and
+   `--max-rounds <the marker's ceiling>`. Every other status is
    that terminal's own path with the restored status file. Pass the marker's
    `work_dir` and `status_file`, `--checkpoint <mode>` and the run's
    `loop_args` on every invocation. A grant the interrupted run recorded is in
