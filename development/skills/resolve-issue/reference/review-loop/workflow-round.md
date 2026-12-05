@@ -71,10 +71,13 @@ says.
 **An unattended root in session, which is a pipeline-started run, takes the
 plain stop.** When a clean round result carries an open decision, such a run
 ends as a plain stop and prints each decision's question, options and
-recommendation. That holds whatever the loop status, `CONVERGED` included: no
-PR opens from that round. The round's checkpoint (#2920) keeps the run
-resumable. The stop writes no clean-stop marker, since writing one deletes the
-checkpoint, and emits the run's record (§7). It records no answer.
+recommendation. It also posts them as one comment on the issue, which says that
+a human answers them with an attended `--resume`. That holds whatever the loop
+status, `CONVERGED` included: no PR opens from that round. The round's
+checkpoint (#2920) keeps the run resumable until an unattended run without
+`--resume` clears it, as §0a says. The stop writes no clean-stop marker, since
+writing one deletes the checkpoint, and emits the run's record (§7). It records
+no answer.
 
 **A round whose result is not clean has none of its open decisions asked.** The
 root takes the recovery `round-handoff.md` names for its `stopped_at` and

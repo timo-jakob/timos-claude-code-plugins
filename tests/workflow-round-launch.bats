@@ -60,7 +60,7 @@ SKILL_NEEDLES=(
   'A run whose root is in session, pipeline-started or an attended `--resume`, launches `review-round.js` itself.'
   'see `reference/review-loop/workflow-round.md` § Workflow rounds — every round is the checked-in workflow (#3449)'
   "The one exception is an unattended root in session, which is a pipeline-started run, when the round's result carries an open decision: that run stops with no PR, while an attended one handles those decisions before §4, both as \`reference/review-loop/workflow-round.md\` says (#3450)."
-  "On an unattended root in session whose round's result carries an open decision, the plain stop in \`reference/review-loop/workflow-round.md\` wins over both the automatic grant and the comment (#3450)."
+  "On an unattended root in session whose round's result carries an open decision, the plain stop in \`reference/review-loop/workflow-round.md\` wins over the automatic grant, and the typed comment is still posted (#3450)."
   "On an unattended root in session whose round's result carries an open decision, the plain stop in \`reference/review-loop/workflow-round.md\` takes the place of the next round (#3450)."
   'Every round being the workflow (#3449), that re-dispatch is a whole new round, as `reference/review-loop/workflow-round.md` says: no root and no step re-dispatches the panel alone.'
 )
@@ -95,7 +95,8 @@ WR_NEEDLES=(
   'An answer still pending when the run ends is filed as a follow-up issue, as `round-handoff.md` says.'
   '**An unattended root in session, which is a pipeline-started run, takes the plain stop.**'
   "When a clean round result carries an open decision, such a run ends as a plain stop and prints each decision's question, options and recommendation."
-  "That holds whatever the loop status, \`CONVERGED\` included: no PR opens from that round. The round's checkpoint (#2920) keeps the run resumable."
+  'It also posts them as one comment on the issue, which says that a human answers them with an attended `--resume`.'
+  "That holds whatever the loop status, \`CONVERGED\` included: no PR opens from that round. The round's checkpoint (#2920) keeps the run resumable until an unattended run without \`--resume\` clears it, as §0a says."
   "The stop writes no clean-stop marker, since writing one deletes the checkpoint, and emits the run's record (§7). It records no answer."
   "**A round whose result is not clean has none of its open decisions asked.**"
   'The root takes the recovery `round-handoff.md` names for its `stopped_at` and neither asks nor records any of its open decisions, in either root mode.'
