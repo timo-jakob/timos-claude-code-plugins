@@ -82,8 +82,8 @@ stopped, cause tooling, with a reason naming the round, and never ask for that
 round again. Only on a clean result take the round's next step from the loop
 status, the status file the launch input names, as
 reference/chain-steps/round-handoff.md § The round hand-off (#3493) says. Never
-run a fix pass the result's outcomes.fix records again: on AWAITING_FIX, go
-straight to the next round boundary. Relaunch every recovery that would resume
+run again a fix pass whose verdict the result's verdicts.fix records: on
+AWAITING_FIX, go straight to the next round boundary. Relaunch every recovery that would resume
 mid-round from its resume point (#3452): a new round-requested whose launch
 input's resume_from is the step round-op.zsh resume-point names, as
 reference/chain-steps/round-handoff.md § The round hand-off (#3493) says. First read <work_dir>/round-<R>-attempts.json, before

@@ -162,7 +162,7 @@ refuse() {  # <issue|refinement> <doc>: the check must answer false (1), never b
   lacks "$t" 'from the loop status alone'
   lacks "$t" '`recommendation` to the file.'
   lacks "$t" '`{question, answer}` objects'
-  contains "$t" 'A fix pass the result'"'"'s `outcomes.fix` records is never run again: on `AWAITING_FIX` the step then goes straight to the next round boundary.'
+  contains "$t" 'A fix pass whose verdict the result'"'"'s `verdicts.fix` records is never run again: on `AWAITING_FIX` the step then goes straight to the next round boundary.'
   contains "$t" '`development/agents/resolve-step.md` states the step'"'"'s side.'
   local needle
   for needle in \
@@ -207,7 +207,7 @@ refuse() {  # <issue|refinement> <doc>: the check must answer false (1), never b
     'Relaunch every recovery that would resume mid-round from its resume point (#3452): a new round-requested whose launch input'"'"'s resume_from is the step round-op.zsh resume-point names, as reference/chain-steps/round-handoff.md § The round hand-off (#3493) says.' \
     'Only one that reports and stops, or fixes a red gate or suite in-session, runs in your dispatch.' \
     'Build §6'"'"'s Decisions taken section, or the report of a run that ends with no PR, from <work_dir>/decisions-taken.json, never from your own dispatch'"'"'s context alone.' \
-    'Never run a fix pass the result'"'"'s outcomes.fix records again: on AWAITING_FIX, go straight to the next round boundary.' \
+    'Never run again a fix pass whose verdict the result'"'"'s verdicts.fix records: on AWAITING_FIX, go straight to the next round boundary.' \
     'When clean is false, take the round protocol'"'"'s recovery for the failed step its stopped_at names, stopping a gate or loop still running with the handle the work-dir records.' \
     'Never re-launch the round yourself: every round you need, the next one included, is a new round-requested verdict.' \
     'Take each answer in the handoff as the human'"'"'s decision on that open decision.' \
@@ -347,8 +347,10 @@ h3503_pins() {  # <round-handoff.md squeezed> <resolve-step.md squeezed>
   for needle in \
     '**A recovery that would resume mid-round relaunches the round from its resume point (#3452).** A recovery that resumes or restarts a round, such as a re-run panel, a restarted boundary, a findings-file or loop re-invoke, a CADENCE discard or a re-dispatched fix pass, is a new `round-requested` through this same hand-off, and the relaunched round starts after its last finished step.' \
     'A recovery whose remedy is to run a step again first deletes that step'"'"'s `<work_dir>/outcome-<R>-<kind>.json`, so the step no longer counts as finished.' \
+    'A recovery that dispatches a panel in any mode, a CARRY-UNACCOUNTED `carry-repair` or `carry-redispatch` included, deletes `outcome-<R>-panel.json`, and the relaunch'"'"'s round-mode panel stands in for that panel.' \
     'The step then runs `<skill-base-dir>/workflows/round-op.zsh resume-point` for the result'"'"'s round R, with `--tree` the `tree_id` of the kept `handoff-<R>-panel.json`.' \
     '**When it names `loop`, the relaunch is round R itself, not the next round.** Its boundary mints no new tree identity and starts no gate.' \
+    'It writes no panel handoff and clears no file, so round R'"'"'s outcome, verdict and findings files stay as they are.' \
     'The launch input carries that `tree_id`, `gate: null` and `resume_from: "loop"`, and the workflow dispatches only the fix pass.' \
     '**Otherwise the round the loop'"'"'s status expects next is relaunched through the usual boundary.** Once that boundary has minted `T`, the step runs `resume-point` for that round again with `--tree T` and puts the step it names, or `null`, into the launch input'"'"'s `resume_from`.' \
     'When it names a step, the boundary keeps the round'"'"'s kept panel handoff in place of writing a new one.' \

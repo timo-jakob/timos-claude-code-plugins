@@ -88,8 +88,8 @@ reason naming the round, and never asks for that round again. Only on a clean
 result does it take the round's next step from the loop status, as the round
 protocol's terminal arms say. It never re-launches the round itself: every round
 it needs, the next one included, is a new `round-requested` verdict. A fix pass
-the result's `outcomes.fix` records is never run again: on `AWAITING_FIX` the
-step then goes straight to the next round boundary.
+whose verdict the result's `verdicts.fix` records is never run again: on
+`AWAITING_FIX` the step then goes straight to the next round boundary.
 `development/agents/resolve-step.md` states the step's side.
 
 **A recovery that would resume mid-round relaunches the round from its resume
@@ -99,12 +99,17 @@ discard or a re-dispatched fix pass, is a new `round-requested` through this
 same hand-off, and the relaunched round starts after its last finished step.
 A recovery whose remedy is to run a step again first deletes that step's
 `<work_dir>/outcome-<R>-<kind>.json`, so the step no longer counts as finished.
+A recovery that dispatches a panel in any mode, a CARRY-UNACCOUNTED
+`carry-repair` or `carry-redispatch` included, deletes `outcome-<R>-panel.json`,
+and the relaunch's round-mode panel stands in for that panel.
 The step then runs `<skill-base-dir>/workflows/round-op.zsh resume-point` for
 the result's round R, with `--tree` the `tree_id` of the kept
 `handoff-<R>-panel.json`. **When it names `loop`, the relaunch is round R
 itself, not the next round.** Its boundary mints no new tree identity and
-starts no gate. The launch input carries that `tree_id`, `gate: null` and
-`resume_from: "loop"`, and the workflow dispatches only the fix pass.
+starts no gate. It writes no panel handoff and clears no file, so round R's
+outcome, verdict and findings files stay as they are. The launch input carries
+that `tree_id`, `gate: null` and `resume_from: "loop"`, and the workflow
+dispatches only the fix pass.
 **Otherwise the round the loop's status expects next is relaunched through the
 usual boundary.** Once that boundary has minted `T`, the step runs
 `resume-point` for that round again with `--tree T` and puts the step it names,

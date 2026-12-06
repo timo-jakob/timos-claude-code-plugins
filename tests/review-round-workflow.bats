@@ -520,6 +520,13 @@ subagents() { jq -c '[.calls[] | select(.agentType != null) | .label]' <<<"$OUT"
   contains "$(jq -r '.calls[] | select(.label == "panel-result") | .cmd' <<<"$OUT")" "step-result --work-dir '/wd' --round 1 --kind panel"
 }
 
+@test "#3452 a kept step's open decisions and notices reach the result" {
+  scenario '.args.resume_from = "panel" | .stubs["panel-result"][0].stdout.outcome.open_decisions = [.library.open_decision] | .stubs["panel-result"][0].stdout.outcome.notices = ["a kept notice"]'
+  round
+  [ "$(res '.open_decisions[0] | [.kind, .id]')" = '["panel","od-1"]' ]
+  [ "$(res '.notices')" = '["a kept notice"]' ]
+}
+
 @test "#3452 resume_from decide and risk: neither is dispatched again nor has its handoff rewritten" {
   scenario '.args.resume_from = "decide" | .stubs.handoffs = [.stubs.handoffs[0] | .stdout.written = ["/wd/handoff-1-risk.json"]]'
   round
