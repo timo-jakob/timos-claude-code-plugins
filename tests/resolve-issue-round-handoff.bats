@@ -353,11 +353,11 @@ h3503_pins() {  # <round-handoff.md squeezed> <resolve-step.md squeezed>
     'A recovery that dispatches a panel in any mode, a CARRY-UNACCOUNTED `carry-repair` or `carry-redispatch` included, deletes `outcome-<R>-panel.json`, and the relaunch'"'"'s round-mode panel stands in for that panel.' \
     'The step then runs `<skill-base-dir>/workflows/round-op.zsh resume-point` for the result'"'"'s round R, with `--tree` the `tree_id` of the kept `handoff-<R>-panel.json`.' \
     '**When it names `loop`, the relaunch is round R itself, not the next round.** Its boundary mints no new tree identity and starts no gate.' \
-    'It writes no panel handoff and clears no file, so round R'"'"'s outcome, verdict and findings files stay as they are.' \
+    'It writes no panel handoff and deletes none of round R'"'"'s handoff, outcome, verdict or findings files, so they stay as they are, but it still deletes the earlier `round-<R>-result.json` before it writes the launch input, as step 1 says.' \
     'The launch input carries that `tree_id`, `gate: null` and `resume_from: "loop"`, and the workflow dispatches only the fix pass.' \
     '**Otherwise the round the loop'"'"'s status expects next is relaunched through the usual boundary.** Once that boundary has minted `T`, the step runs `resume-point` for that round again with `--tree T` and puts the step it names, or `null`, into the launch input'"'"'s `resume_from`.' \
     'When it names a step, the boundary keeps the round'"'"'s kept panel handoff in place of writing a new one.' \
-    'The boundary starts the gate as usual, and the workflow observes that gate right after the skipped panel, as it does after a dispatched one. A gate from the earlier launch is never reused.' \
+    'On a panel, decide or risk resume, and never on the loop relaunch, the boundary starts the gate as usual, even with no fix pass since round R'"'"'s own boundary, and the workflow observes that gate right after the skipped panel, as it does after a dispatched one. A gate from the earlier launch is never reused.' \
     'A round can be resumed from its panel, decide, risk or loop step, never from its fix step, because a finished fix ends the round.' \
     'When `resume-point` names none, the round starts at the panel on the current tree.' \
     'Only a recovery that reports and stops, or fixes a red gate or suite in-session, runs in the step'"'"'s own dispatch.'
@@ -373,4 +373,5 @@ h3503_pins() {  # <round-handoff.md squeezed> <resolve-step.md squeezed>
   # the bound is unchanged: the attempts file stays the only cap, and a failed launch still stops
   contains "$t" 'A result whose `stopped_at` is `launch` means the round never ran: the step stops the gate the work-dir records with its handle and writes verdict `stopped`, cause `tooling`'
   lacks "$t" 'reset'
+  lacks "$t" 'clears no file'
 }

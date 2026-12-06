@@ -77,8 +77,10 @@ decisions (#3450).
    Note `resumed_from: checkpoint` for the run's record, run §0a's dependency
    precheck as usual and, on `PROCEED`, check out the marker's `branch` from
    `origin`. Its uncommitted changes are the half-finished round. First run
-   `round-op.zsh resume-point` for round `next_round`, `--tree` the worktree's
-   `git-tree-id.zsh` identity. When it names a step, keep the uncommitted
+   `"<skill-base-dir>/workflows/round-op.zsh" resume-point --work-dir <work_dir>
+   --round <next_round> --status-file <status_file> --tree <T>`, with the
+   marker's `work_dir` and `status_file` and T the worktree's `git-tree-id.zsh`
+   identity. When it names a step, keep the uncommitted
    changes: round `next_round` is launched from that step, as
    `reference/chain-steps/round-handoff.md` says. When it names none, the
    working tree must be clean first, so ask the human before you discard them. Then make

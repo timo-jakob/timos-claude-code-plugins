@@ -616,7 +616,7 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   contains "$ref" 'On any of them, relay the stderr line, emit the run'"'"'s record as `failed` and stop.'
   contains "$ref" 'When it names none, the working tree must be clean first, so ask the human before you discard them.'
   contains "$ref" 'It kept round `next_round`'"'"'s `handoff-`, `outcome-` and `verdict-` files and every work-dir file they name (#3452).'
-  contains "$ref" 'Its uncommitted changes are the half-finished round. First run `round-op.zsh resume-point` for round `next_round`, `--tree` the worktree'"'"'s `git-tree-id.zsh` identity.'
+  contains "$ref" 'Its uncommitted changes are the half-finished round. First run `"<skill-base-dir>/workflows/round-op.zsh" resume-point --work-dir <work_dir> --round <next_round> --status-file <status_file> --tree <T>`, with the marker'"'"'s `work_dir` and `status_file` and T the worktree'"'"'s `git-tree-id.zsh` identity.'
   contains "$ref" 'When it names a step, keep the uncommitted changes: round `next_round` is launched from that step, as `reference/chain-steps/round-handoff.md` says.'
   contains "$ref" '**From `last_round: k`, with k >= 1** (`loop_resume: true`), round k ended on the restored status file'"'"'s `status`. Take that exit'"'"'s branch in §3.5, exactly as the interrupted run would have:'
   contains "$ref" 'Every other status is that terminal'"'"'s own path with the restored status file.'
