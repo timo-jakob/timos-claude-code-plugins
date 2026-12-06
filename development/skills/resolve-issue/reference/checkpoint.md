@@ -82,8 +82,11 @@ decisions (#3450).
    marker's `work_dir` and `status_file` and T the worktree's `git-tree-id.zsh`
    identity. When it names a step, keep the uncommitted
    changes: round `next_round` is launched from that step, as
-   `reference/chain-steps/round-handoff.md` says. When it names none, the
-   working tree must be clean first, so ask the human before you discard them. Then make
+   `reference/chain-steps/round-handoff.md` says: steps 3 and 4 run that
+   round's boundary as that file's relaunch paragraph (#3452) says, never as
+   its step 1 says. When it names none, they run it as that step 1 says, and the
+   working tree must be clean first, so ask the human before you discard them.
+   Then make
    its submodules ready with `init-submodules.zsh`, as §1 does after a fresh
    branch (#3080): its exit 3 is an environment error, never a red gate, so
    report it as one, emit the run's record as `failed` and stop. Then run
@@ -92,13 +95,13 @@ decisions (#3450).
    skip of §1 does not leave out its target-architecture lookup (#3354): run it
    right after `init-submodules.zsh`.
 3. **From `last_round: 0`** (`loop_resume: false`), enter §3.5 at round 1 and
-   start the loop fresh, **without** the loop's `--resume`. Round 1's boundary
-   starts the gate as usual.
+   start the loop fresh, **without** the loop's `--resume`, from round 1's
+   boundary as step 2 says.
 4. **From `last_round: k`, with k >= 1** (`loop_resume: true`), round k ended
    on the restored status file's `status`. Take that exit's branch in §3.5,
-   exactly as the interrupted run would have: an `AWAITING_FIX` lost its fix
-   pass, which round k+1 redoes as a whole round, so run round k+1's boundary
-   and invoke the loop **with** `--resume` and
+   exactly as the interrupted run would have: an `AWAITING_FIX` goes on to
+   round k+1 from step 2's resume point, so run round k+1's boundary as step 2
+   says and invoke the loop **with** `--resume` and
    `--max-rounds <the marker's ceiling>`. Every other status is
    that terminal's own path with the restored status file. Pass the marker's
    `work_dir` and `status_file`, `--checkpoint <mode>` and the run's
@@ -115,8 +118,9 @@ decisions (#3450).
    relays its stderr line, emits the run's record as `failed` and stops. A
    restored `CONVERGED` status whose decisions are all answered goes on to the
    PR. An `AWAITING_FIX` round's fix pass ran after its checkpoint, so step 4
-   redoes it as round k+1, a whole round whose open decisions come with its
-   result; the root never dispatches a fix pass on its own.
+   goes on to round k+1 from step 2's resume point, and that round's open
+   decisions come with its result; the root never dispatches a fix pass on its
+   own.
 
 The run's record passes the marker's `work_dir` as `--loop-work-dir`.
 

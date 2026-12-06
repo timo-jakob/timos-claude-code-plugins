@@ -314,7 +314,7 @@ CP_NEEDLES=(
   'Each one that no `decisions-asked.json` or `decisions-taken.json` entry names by `question` it asks and records as `reference/review-loop/workflow-round.md` has an attended root in session do.'
   "When the validator rejects a file, the root relays its stderr line, emits the run's record as \`failed\` and stops."
   'A restored `CONVERGED` status whose decisions are all answered goes on to the PR.'
-  "An \`AWAITING_FIX\` round's fix pass ran after its checkpoint, so step 4 redoes it as round k+1, a whole round whose open decisions come with its result; the root never dispatches a fix pass on its own."
+  "An \`AWAITING_FIX\` round's fix pass ran after its checkpoint, so step 4 goes on to round k+1 from step 2's resume point, and that round's open decisions come with its result; the root never dispatches a fix pass on its own."
   "From \`last_round: k\`, with k >= 1, step 5 runs before step 4's path: the root takes the path step 4 names only once step 5 has handled round k's open decisions (#3450)."
 )
 

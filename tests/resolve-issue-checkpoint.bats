@@ -568,9 +568,9 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   local ref
   ref="$(flat "$REPO_ROOT/development/skills/resolve-issue/reference/checkpoint.md")"
   contains "$ref" "Skip §0b, §1, §2 and §3, and record \`gate_verdict: READY\`"
-  contains "$ref" "enter §3.5 at round 1 and start the loop fresh, **without** the loop's \`--resume\`."
+  contains "$ref" "enter §3.5 at round 1 and start the loop fresh, **without** the loop's \`--resume\`,"
   contains "$ref" "invoke the loop **with** \`--resume\` and \`--max-rounds <the marker's ceiling>\`."
-  contains "$ref" "an \`AWAITING_FIX\` lost its fix pass, which round k+1 redoes as a whole round, so run round k+1's boundary"
+  contains "$ref" "an \`AWAITING_FIX\` goes on to round k+1 from step 2's resume point, so run round k+1's boundary as step 2 says and invoke"
   contains "$ref" "Exit 5 refuses it too: the remote branch head is not the marker's SHA"
   contains "$ref" "The marker written last wins, because writing either one deletes the other."
   contains "$ref" "moved the whole durable folder to \`<N>.superseded-<UTC stamp>/\`"
@@ -614,10 +614,10 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   contains "$ref" 'When no Maintenance App token can be minted, the script pushes to `origin` as the user and says so; open-pr still pushes the final commit as the bot.'
   contains "$ref" 'Reached from §0a when `--resume` finds no kept clean stop (`clean-stop.zsh read` exit 3).'
   contains "$ref" 'On any of them, relay the stderr line, emit the run'"'"'s record as `failed` and stop.'
-  contains "$ref" 'When it names none, the working tree must be clean first, so ask the human before you discard them.'
+  contains "$ref" 'When it names none, they run it as that step 1 says, and the working tree must be clean first, so ask the human before you discard them.'
   contains "$ref" 'It kept round `next_round`'"'"'s `handoff-`, `outcome-` and `verdict-` files and every work-dir file they name (#3452).'
   contains "$ref" 'Its uncommitted changes are the half-finished round. First run `"<skill-base-dir>/workflows/round-op.zsh" resume-point --work-dir <work_dir> --round <next_round> --status-file <status_file> --tree <T>`, with the marker'"'"'s `work_dir` and `status_file` and T the worktree'"'"'s `git-tree-id.zsh` identity.'
-  contains "$ref" 'When it names a step, keep the uncommitted changes: round `next_round` is launched from that step, as `reference/chain-steps/round-handoff.md` says.'
+  contains "$ref" 'When it names a step, keep the uncommitted changes: round `next_round` is launched from that step, as `reference/chain-steps/round-handoff.md` says:'
   contains "$ref" '**From `last_round: k`, with k >= 1** (`loop_resume: true`), round k ended on the restored status file'"'"'s `status`. Take that exit'"'"'s branch in §3.5, exactly as the interrupted run would have:'
   contains "$ref" 'Every other status is that terminal'"'"'s own path with the restored status file.'
   contains "$inv" 'Never pass it to the promotion sub-loop.'
@@ -639,6 +639,47 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   contains "$inv" '**Every blocking-loop invocation carries `--checkpoint <mode>` (#2920).**'
   contains "$inv" 'The template above predates checkpoints too: append the session mode §0a resolved, round 1 and every `--resume` alike, so each round the loop consolidates on a green gate is pushed as a wip checkpoint (`reference/checkpoint.md`).'
   contains "$inv" 'It needs `--issue`, which the template already carries.'
+}
+
+# --- #3452: steps 3 and 4 run the boundary step 2's resume point picks ---------
+#
+# Step 2 states once which boundary a resumed round runs; steps 3-5 point at it
+# and never redo a round "as a whole round" or start its gate "as usual".
+
+CP_3452_NEEDLES=(
+  'When it names a step, keep the uncommitted changes: round `next_round` is launched from that step, as `reference/chain-steps/round-handoff.md` says: steps 3 and 4 run that round'"'"'s boundary as that file'"'"'s relaunch paragraph (#3452) says, never as its step 1 says. When it names none, they run it as that step 1 says, and the working tree must be clean first'
+  "enter §3.5 at round 1 and start the loop fresh, **without** the loop's \`--resume\`, from round 1's boundary as step 2 says."
+  "an \`AWAITING_FIX\` goes on to round k+1 from step 2's resume point, so run round k+1's boundary as step 2 says and invoke"
+  "so step 4 goes on to round k+1 from step 2's resume point, and that round's open decisions come with its result"
+)
+CP_3452_RETIRED=(
+  'redoes as a whole round'
+  'a whole round whose open decisions'
+  'lost its fix pass'
+  "Round 1's boundary starts the gate as usual."
+)
+
+cp_3452_pins() {  # <checkpoint.md text, squeezed>
+  local s="$1" n
+  for n in "${CP_3452_NEEDLES[@]}"; do contains "$s" "$n" || return 1; done
+  for n in "${CP_3452_RETIRED[@]}"; do lacks "$s" "$n" || return 1; done
+}
+
+@test "#3452 checkpoint.md steps 3-5 run the boundary step 2's resume point picks, and never a whole round" {
+  cp_3452_pins "$(flat "$REPO_ROOT/development/skills/resolve-issue/reference/checkpoint.md")"
+}
+
+@test "#3452 MUTATION: cutting each boundary needle, or restoring each retired phrase, reds the pins" {
+  local ref n
+  ref="$(flat "$REPO_ROOT/development/skills/resolve-issue/reference/checkpoint.md")"
+  for n in "${CP_3452_NEEDLES[@]}"; do
+    run cp_3452_pins "${ref//"$n"/}"
+    [ "$status" -ne 0 ] || { echo "still held after cutting: $n"; return 1; }
+  done
+  for n in "${CP_3452_RETIRED[@]}"; do
+    run cp_3452_pins "$ref $n"
+    [ "$status" -ne 0 ] || { echo "still held with: $n"; return 1; }
+  done
 }
 
 @test "#2920 the final commit on top of the checkpoints keeps the pushed tip an ancestor, so open-pr's lease check passes" {
