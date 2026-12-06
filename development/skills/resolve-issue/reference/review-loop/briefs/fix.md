@@ -89,7 +89,10 @@ On either trigger, apply `grant.severity_bar` when a grant is set, the human's
 `guidance`, rule 2's collapse as **mandatory** when `rule2_mandatory` is `true`
 (advisory otherwise, *The third histogram state* in
 `<skill-base-dir>/reference/review-loop/carry.md`), and the profile's *Fix-pass
-rules* when the prompt carries them. Then write a `fix` verdict with
+rules* when the prompt carries them. A `guidance` line of the form
+`Decision: <question> — the human chose: <answer>` is the human's answer to that
+decision: follow it, and never record that question again as an open decision.
+Then write a `fix` verdict with
 `round-handoff.zsh write-verdict --work-dir <work_dir>`: `ok` with
 `fix_applied`, `files_changed` (the number of distinct files you edited),
 `parked` and `base_checks`, or
@@ -106,9 +109,10 @@ once; if it fails again, or exits 1, return the object as it stands: never
 write the outcome file yourself, and never change your verdict for it. You
 never put a question to a human. Record an open decision only where you would
 otherwise have had to guess a human's answer, and still finish every item the
-decision does not block, and, until #3445 reads open decisions, what it blocks
-too, by its `recommendation`: an open decision is never an occasion to stop,
-and it never replaces or changes your verdict. Its `status` is `verdict_written`, with `verdict_file` the path
+decision does not block: an open decision is never an occasion to stop, and it
+never replaces or changes your verdict. How an open decision is asked and
+answered is `<skill-base-dir>/reference/chain-steps/round-handoff.md`'s; this
+brief does not restate it. Its `status` is `verdict_written`, with `verdict_file` the path
 `write-verdict` printed, once `write-verdict` exits 0.
 When reading the handoff or `write-verdict` fails, you write no verdict: its
 `status` is `no_verdict` and its `verdict_file` is null, written to the

@@ -5977,8 +5977,7 @@ reported in their own shape, and none could say in a form code acts on that a
 decision was a human's to make. `round-outcome/v1` is the one document every
 round subagent — `panel`, `fix`, `decide` and `risk` — returns: its questions
 are returned as data, never asked. The document is additional: it points at the
-step's `round-verdict/v1` file and never restates its result, and until #3445
-nothing reads its open decisions.
+step's `round-verdict/v1` file and never restates its result.
 
 At `<work-dir>/outcome-<N>-<kind>.json`. A document carries exactly these keys,
 each required; a key the contract does not list is rejected:
@@ -6013,11 +6012,12 @@ directory the outcome file is written to or read from.
 more non-blank strings), `recommendation` (equal to one of the options) and
 `blocks` (a non-blank string saying what is blocked until it is answered). A
 missing or blank field, fewer than two options, a recommendation that is not an
-option, or an `id` used twice is invalid. A subagent records one only where it
-would otherwise have had to guess a human's answer, and it still finishes every
-item the decision does not block, and, until #3445 reads open decisions, what
-it blocks too, by its `recommendation`; an open decision never replaces or
-changes its verdict.
+option, or an `id` used twice is invalid. A subagent records an open decision only
+where it would otherwise have had to guess a human's answer, and it still
+finishes every item the decision does not block; an open decision never
+replaces or changes its verdict. How an open decision is asked and answered is
+`development/skills/resolve-issue/reference/chain-steps/round-handoff.md`'s,
+and this contract does not restate it.
 
 **Notices.** `notices` is a required array of one-line strings, which may be
 empty. It carries what the subagent has to tell the conductor beside its

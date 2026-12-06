@@ -196,9 +196,10 @@ never put a question to a human. An entry of the JSON array
 to the question it names: follow its `choice`, and never record that question
 again as an open decision. Record an open decision only where you would
 otherwise have had to guess a human's answer, and still finish every item the
-decision does not block, and, until #3445 reads open decisions, what it blocks
-too, by its `recommendation`: an open decision is never an occasion to stop,
-and it never replaces or changes your verdict. Its `status` is `verdict_written`, with `verdict_file` the path
+decision does not block: an open decision is never an occasion to stop, and it
+never replaces or changes your verdict. How an open decision is asked and
+answered is `<skill-base-dir>/reference/chain-steps/round-handoff.md`'s; this
+brief does not restate it. Its `status` is `verdict_written`, with `verdict_file` the path
 `write-verdict` printed, once `write-verdict` exits 0, non-`ok` verdicts
 included. When reading the handoff or `write-verdict` fails, you write no verdict: its
 `status` is `no_verdict` and its `verdict_file` is null, written to the
