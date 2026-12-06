@@ -87,9 +87,13 @@ records with its handle and writes verdict `stopped`, cause `tooling`, with a
 reason naming the round, and never asks for that round again. Only on a clean
 result does it take the round's next step from the loop status, as the round
 protocol's terminal arms say. It never re-launches the round itself: every round
-it needs, the next one included, is a new `round-requested` verdict. A fix pass
-whose verdict the result's `verdicts.fix` records is never run again: on
-`AWAITING_FIX` the step then goes straight to the next round boundary.
+it needs, the next one included, is a new `round-requested` verdict. When the
+result's `stopped_at` is not `fix`, a fix pass whose verdict the result's
+`verdicts.fix` records is never run again: on `AWAITING_FIX` the step then goes
+straight to the next round boundary. A result stopped at `fix` with
+`verdicts.fix` set, a fix verdict that is not `ok` or a fix that changed nothing
+and parked fewer than every blocker, takes the fix step's report-and-stop and
+never asks for the next round.
 `development/agents/resolve-step.md` states the step's side.
 
 **A recovery that would resume mid-round relaunches the round from its resume

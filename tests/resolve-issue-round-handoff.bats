@@ -162,7 +162,9 @@ refuse() {  # <issue|refinement> <doc>: the check must answer false (1), never b
   lacks "$t" 'from the loop status alone'
   lacks "$t" '`recommendation` to the file.'
   lacks "$t" '`{question, answer}` objects'
-  contains "$t" 'A fix pass whose verdict the result'"'"'s `verdicts.fix` records is never run again: on `AWAITING_FIX` the step then goes straight to the next round boundary.'
+  contains "$t" 'When the result'"'"'s `stopped_at` is not `fix`, a fix pass whose verdict the result'"'"'s `verdicts.fix` records is never run again: on `AWAITING_FIX` the step then goes straight to the next round boundary.'
+  contains "$t" 'A result stopped at `fix` with `verdicts.fix` set, a fix verdict that is not `ok` or a fix that changed nothing and parked fewer than every blocker, takes the fix step'"'"'s report-and-stop and never asks for the next round.'
+  lacks "$t" 'A fix pass whose verdict the result'"'"'s `verdicts.fix` records is never run again'
   contains "$t" '`development/agents/resolve-step.md` states the step'"'"'s side.'
   local needle
   for needle in \
@@ -207,7 +209,8 @@ refuse() {  # <issue|refinement> <doc>: the check must answer false (1), never b
     'Relaunch every recovery that would resume mid-round from its resume point (#3452): a new round-requested whose launch input'"'"'s resume_from is the step round-op.zsh resume-point names, as reference/chain-steps/round-handoff.md § The round hand-off (#3493) says.' \
     'Only one that reports and stops, or fixes a red gate or suite in-session, runs in your dispatch.' \
     'Build §6'"'"'s Decisions taken section, or the report of a run that ends with no PR, from <work_dir>/decisions-taken.json, never from your own dispatch'"'"'s context alone.' \
-    'Never run again a fix pass whose verdict the result'"'"'s verdicts.fix records: on AWAITING_FIX, go straight to the next round boundary.' \
+    'When the result'"'"'s stopped_at is not fix, never run again a fix pass whose verdict the result'"'"'s verdicts.fix records: on AWAITING_FIX, go straight to the next round boundary.' \
+    'When its stopped_at is fix and verdicts.fix is set, the fix verdict is not ok or the fix changed nothing: take the fix step'"'"'s report-and-stop, and never ask for the next round.' \
     'When clean is false, take the round protocol'"'"'s recovery for the failed step its stopped_at names, stopping a gate or loop still running with the handle the work-dir records.' \
     'Never re-launch the round yourself: every round you need, the next one included, is a new round-requested verdict.' \
     'Take each answer in the handoff as the human'"'"'s decision on that open decision.' \
