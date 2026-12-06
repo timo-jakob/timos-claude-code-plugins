@@ -869,9 +869,11 @@ with a status JSON + code:
   of them to anyone (#3128). This holds on every path to `CONVERGED`, a granted
   round of the interactive extension included, and overrides any reference file
   that still offers the suggestion-promotion phase there: skip that offer and
-  continue to §4. The one exception is a run whose root is in session when the
-  round's result carries an open decision: that run stops with no PR, as
-  `reference/review-loop/workflow-round.md` says (#3449). **Keep the loop's status JSON**
+  continue to §4. The one exception is an unattended root in session, which is
+  a pipeline-started run, when the round's result carries an open decision:
+  that run stops with no PR, while an attended one handles those decisions
+  before §4, both as `reference/review-loop/workflow-round.md` says (#3450).
+  **Keep the loop's status JSON**
   (`--status-file`) — step 6 feeds it to `build-dossier.zsh` so the **Review
   dossier** (per-round blockers found/fixed, dimensions reviewed, suggested
   follow-ups, reviewers) lands in the PR body, with a hidden JSON block the
@@ -884,7 +886,10 @@ with a status JSON + code:
   residue branch it pointed to was retired with it (#2600, #2601).
 - **`AWAITING_FIX` (20)** → not a verdict — the step-mode "narrate, fix
   in-session, `--resume`" turn of the round protocol above. Never build an
-  escalation comment from it.
+  escalation comment from it. On an unattended root in session whose round's
+  result carries an open decision, the plain stop in
+  `reference/review-loop/workflow-round.md` takes the place of the next round
+  (#3450).
 - **`STALE_FINDINGS` (exit 2)** → neither a verdict nor an escalation — the
   round was never really reviewed (missing/empty on `--resume`, byte-identical
   to the last round, `--findings-file` aliased the dispatch `findings_path`,
@@ -921,6 +926,10 @@ with a status JSON + code:
   enter the **interactive extension** (offer more rounds / guidance) before any
   comment, and on an unattended run they first try the automatic grant (#2576);
   the others go straight to the typed comment.
+  On an unattended root in session whose round's result carries an open
+  decision, the plain stop in `reference/review-loop/workflow-round.md` wins
+  over the automatic grant, and posting the typed comment is its one escalation
+  step, as that file says (#3450).
   Whichever ending the run then reaches, emit the run's record (§7) before
   stopping. That includes a loop `ERROR` that stops the run.
 

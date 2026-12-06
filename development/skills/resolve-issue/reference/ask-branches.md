@@ -69,7 +69,9 @@ before it ships, and a row whose text moved is updated here.
 | RS-12 | reference/checkpoint.md | `ask the human whether to delete it` | intent | human-owned: deleting an old run's local branch cannot be undone from this run |
 | RS-13 | reference/chain-steps.md | `**Only the root asks the human.**` · `The root asks the verdict's` · `neither with AskUserQuestion` | intent / gap | human-owned: a chained refinement's below-threshold intent and gap questions, which the root relays with AskUserQuestion; a step never asks (#2940) |
 | RS-14 | reference/chain-steps/deferred-follow-ups.md | `one question with AskUserQuestion: **File all**` | intent | human-owned: filing a chain step's suggested follow-ups as new work decides what to build; an unattended root files them all (#3077) |
-| RS-15 | reference/chain-steps/round-handoff.md | `asks only the kinds that contract puts to a human, with AskUserQuestion` | intent / gap | human-owned: a review round's open decisions of a kind the Decision rights contract asks; an unattended root and every other kind take the entry's recommendation (#3493) |
+| RS-15 | reference/chain-steps/round-handoff.md | `asks only the kinds that contract puts to a human, with AskUserQuestion` | intent / gap | human-owned: a review round's open decisions of a kind the Decision rights contract asks; an unattended chain root, and every other kind on a chain root or an attended root in session, take the entry's recommendation (#3493); on a run whose root is in session (#3450), an attended root asks and records them itself, and an unattended one takes a plain stop with no PR on any open decision, whatever its kind, and records no answer |
+| RS-15 | reference/review-loop/workflow-round.md | `asks and records them in its own session` | intent / gap | human-owned: as above; the in-session root's own arm (#3450) |
+| RS-15 | reference/checkpoint.md | `it asks and records as` | intent / gap | human-owned: as above; a resumed attended root asks a restored round's unanswered open decisions before it takes the restored status's path (#3450) |
 
 ## RS-06a — the fallback review panel default (#2909)
 

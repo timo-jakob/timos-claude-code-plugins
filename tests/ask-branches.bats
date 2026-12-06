@@ -16,7 +16,7 @@ setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   RESOLVE="$REPO_ROOT/development/skills/resolve-issue"
   REFINE="$REPO_ROOT/development/skills/refine-issue"
-  ASK_RE='AskUserQuestion|ask the human|ask once|halt and ask|ask for native sub-issues|ask whether|warn and confirm|offer to|offer another loop|offer the parked exit|put the choice to the human'
+  ASK_RE='AskUserQuestion|ask the human|ask once|halt and ask|ask for native sub-issues|ask whether|warn and confirm|offer to|offer another loop|offer the parked exit|put the choice to the human|asks and records'
 }
 
 flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
@@ -259,4 +259,27 @@ stale() {
   contains "$t" 'Step 2.5'"'"'s test-case spin-out (#2939) is not one of these three: it is a standing rule the human approved, so it prints no notice and records no entry'
   # RF-12: a chained run's intent or gap question is relayed, not asked
   contains "$r" '| RF-12 | SKILL.md | `never asked in place or through a side channel` | intent / gap | human-owned: a chained refinement'"'"'s intent or gap question is relayed, not asked'
+}
+
+@test "RS-15 covers #3450's two in-session ask sites, and the guard sees each one (#3500)" {
+  local tsv; tsv="$(rows "$RESOLVE/reference/ask-branches.md")"
+  contains "$tsv" $'RS-15\treference/review-loop/workflow-round.md\tasks and records them in its own session\tintent / gap'
+  contains "$tsv" $'RS-15\treference/checkpoint.md\tit asks and records as\tintent / gap'
+  contains "$(flat "$RESOLVE/reference/ask-branches.md")" 'an unattended chain root, and every other kind on a chain root or an attended root in session, take the entry'"'"'s recommendation (#3493); on a run whose root is in session (#3450), an attended root asks and records them itself, and an unattended one takes a plain stop with no PR on any open decision, whatever its kind, and records no answer'
+  grep -qF 'asks and records them in its own session' "$RESOLVE/reference/review-loop/workflow-round.md"
+  grep -qF 'it asks and records as' "$RESOLVE/reference/checkpoint.md"
+  windows "$RESOLVE/reference/review-loop/workflow-round.md" | grep -i -E "$ASK_RE" | grep -qF 'asks and records them in its own session'
+  windows "$RESOLVE/reference/checkpoint.md" | grep -i -E "$ASK_RE" | grep -qF 'it asks and records as'
+  lacks "$(grep -F '| RS-' "$RESOLVE/reference/ask-branches.md" | awk -F ' [|] ' '{ print $1 }' | sort -u)" '| RS-16'
+}
+
+@test "the guard lists an unanchored 'asks and records' ask line (#3500, mutation)" {
+  local d="$BATS_TEST_TMPDIR/skill"
+  mkdir -p "$d/reference"
+  printf '%s\n' 'An attended root asks and records them here.' > "$d/SKILL.md"
+  printf '%s\n' '| id | file | anchors | kind | outcome |' '|---|---|---|---|---|' > "$d/reference/ask-branches.md"
+  git -C "$d" init -q
+  git -C "$d" add -A
+  run unanchored "$d" "$d/reference/ask-branches.md"
+  [ "$output" = 'SKILL.md:1:An attended root asks and records them here.' ]
 }

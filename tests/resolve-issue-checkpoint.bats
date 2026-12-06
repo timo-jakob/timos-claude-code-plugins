@@ -536,6 +536,7 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   contains "$ref" "Skip §0b, §1, §2 and §3, and record \`gate_verdict: READY\`"
   contains "$ref" "enter §3.5 at round 1 and start the loop fresh, **without** the loop's \`--resume\`."
   contains "$ref" "invoke the loop **with** \`--resume\` and \`--max-rounds <the marker's ceiling>\`."
+  contains "$ref" "an \`AWAITING_FIX\` lost its fix pass, which round k+1 redoes as a whole round, so run round k+1's boundary"
   contains "$ref" "Exit 5 refuses it too: the remote branch head is not the marker's SHA"
   contains "$ref" "The marker written last wins, because writing either one deletes the other."
   contains "$ref" "moved the whole durable folder to \`<N>.superseded-<UTC stamp>/\`"

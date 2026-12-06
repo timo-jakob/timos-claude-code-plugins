@@ -59,7 +59,9 @@ SKILL_NEEDLES=(
   'A chain step hands each round to its root as `reference/chain-steps/round-handoff.md` says.'
   'A run whose root is in session, pipeline-started or an attended `--resume`, launches `review-round.js` itself.'
   'see `reference/review-loop/workflow-round.md` § Workflow rounds — every round is the checked-in workflow (#3449)'
-  "The one exception is a run whose root is in session when the round's result carries an open decision: that run stops with no PR, as \`reference/review-loop/workflow-round.md\` says (#3449)."
+  "The one exception is an unattended root in session, which is a pipeline-started run, when the round's result carries an open decision: that run stops with no PR, while an attended one handles those decisions before §4, both as \`reference/review-loop/workflow-round.md\` says (#3450)."
+  "On an unattended root in session whose round's result carries an open decision, the plain stop in \`reference/review-loop/workflow-round.md\` wins over the automatic grant, and posting the typed comment is its one escalation step, as that file says (#3450)."
+  "On an unattended root in session whose round's result carries an open decision, the plain stop in \`reference/review-loop/workflow-round.md\` takes the place of the next round (#3450)."
   'Every round being the workflow (#3449), that re-dispatch is a whole new round, as `reference/review-loop/workflow-round.md` says: no root and no step re-dispatches the panel alone.'
 )
 
@@ -72,7 +74,8 @@ WR_NEEDLES=(
   'A step of a human-started run cannot launch a workflow, so it hands each round to its root as `reference/chain-steps/round-handoff.md` says.'
   'A run whose root is in session, pipeline-started or an attended `--resume`, has no re-dispatched step, so its root does all of it.'
   'It runs the round boundary and writes the launch input as `round-handoff.md` step 1 says, and launches `review-round.js` as its step 2 says.'
-  "It then reads the result and takes its recoveries as that file's re-dispatched step does, with the open-decision stop below in place of step 3 and no other change."
+  "It then reads the result and takes its recoveries as that file's re-dispatched step does, with no other change."
+  'On a clean result that carries an open decision, an attended root in session takes step 3 itself and an unattended one takes the plain stop below.'
   "Where that step would end by asking for the next round, a root in session runs that round's boundary as step 1 says and launches it as step 2 says, since no root above it will."
   "**A round's result is read as \`round-handoff.md\` says, on both launch paths, and so are its recoveries.** This shard restates none of those rules."
   "No root and no step re-derives a verdict from a subagent's prose."
@@ -85,12 +88,22 @@ WR_NEEDLES=(
   'When the workflow cannot be launched, the run reports the launch error and stops, as `round-handoff.md` says for a result whose `stopped_at` is `launch`.'
   '**A launch that cannot start is reported, never worked around.**'
   'It never falls back to dispatching the round subagents itself.'
-  "Until #3450 lands, when a clean round result carries an open decision, such a run ends as a plain stop and prints each decision's question, options and recommendation."
-  "That holds when the loop status is \`CONVERGED\` too: no PR opens from that round. The round's checkpoint (#2920) keeps the run resumable."
-  "The stop writes no clean-stop marker, since writing one deletes the checkpoint, and emits the run's record (§7)."
-  'When the result is not clean, the root takes the recovery `round-handoff.md` names for its `stopped_at` and neither asks nor records any of its open decisions.'
-  "A relaunched round that raises one again stops as above, and a run that ends in report-and-stop prints each one's question, options and recommendation with its report."
-  'A root in session asks the human nothing here.'
+  "**On a run whose root is in session, a clean round's open decisions follow its root mode (#3450).**"
+  "An attended root in session, by the root mode it resolved with \`scripts/resolve-session.zsh\`, asks and records them in its own session as \`round-handoff.md\` has the chain root do in its step 3 and the re-dispatched step do under *An answer that differs from its recommendation is kept until a fix pass takes it*, *A gap answer becomes a document change in this story's PR* and *The decisions taken are durable*."
+  "With no handoff to carry them, it records each answer it was given in \`decisions-asked.json\` itself, in the form the re-dispatched step records a handoff's \`answers\`."
+  "Once every open decision of the round is answered or taken, the root takes the loop status's own path, as that step does: a \`CONVERGED\` round goes on to §4 and the PR, an \`AWAITING_FIX\` round to the next round, whose launch carries the pending answers in \`fix.guidance\`, and every other status to its own terminal path."
+  'An answer still pending when the run ends is filed as a follow-up issue, as `round-handoff.md` says.'
+  '**An unattended root in session, which is a pipeline-started run, takes the plain stop.**'
+  "When a clean round result carries an open decision, such a run ends as a plain stop and prints each decision's question, options and recommendation."
+  'It also posts them as one comment on the issue, which says that a human answers them with an attended `--resume`.'
+  "That holds whatever the loop status, \`CONVERGED\` included: no PR opens from that round. The round's checkpoint (#2920) keeps the run resumable until an unattended run without \`--resume\` clears it, as §0a says."
+  "The stop writes no clean-stop marker, since writing one deletes the checkpoint, and emits the run's record (§7). It records no answer."
+  "**The plain stop's one escalation step is posting the typed comment.**"
+  "When the loop status goes to *Escalation* (\`ESCALATE_*\` or \`BUDGET_EXHAUSTED\`), the plain stop also posts the typed comment \`reference/escalation.md\` describes and takes no other step of that file: it writes no clean-stop marker, clears no checkpoint, and keeps the round's checkpoint (#2920)."
+  "Before posting it, the root replaces that comment's *How to proceed* line and its re-run options with one line telling the human to answer with \`/development:resolve-issue <N> --resume\`, which resumes from that checkpoint."
+  "**A round whose result is not clean has none of its open decisions asked.**"
+  'The root takes the recovery `round-handoff.md` names for its `stopped_at` and neither asks nor records any of its open decisions, in either root mode.'
+  "A relaunched round that raises one again is handled as above, and a run that ends in report-and-stop prints each one's question, options and recommendation with its report."
   'A chain root keeps asking each open decision as `round-handoff.md` step 3 says.'
 )
 
@@ -285,5 +298,119 @@ arch_pins() {  # <dispatch paragraph text> <round contracts section text>
   # open a new H2 right before the paragraph: the section reader must stop short of it
   perl -0pe 's/\*\*A failed round step \(#3449\)\.\*\*/## Elsewhere\n\n**A failed round step (#3449).**/' "$ARCH" > "$f"
   run arch_pins "$(arch_dispatch_paragraph "$f")" "$(arch_round_contracts "$f")"
+  [ "$status" -ne 0 ]
+}
+
+# --- #3450: open decisions on a run whose root is in session ---------------------
+#
+# An attended root in session asks and records a clean round's open decisions as
+# the chain does; only an unattended root in session keeps the plain stop. The
+# rules stay in round-handoff.md; the sites below point at them.
+
+CHECKPOINT="$BATS_TEST_DIRNAME/../development/skills/resolve-issue/reference/checkpoint.md"
+
+CP_NEEDLES=(
+  "5. **Before step 4's path, the restored round's open decisions (#3450).** From \`last_round: k\`, with k >= 1, before the root takes the restored status's path, it reads round k's open decisions from the \`outcome-<k>-<kind>.json\` files in the restored work-dir, each checked with \`round-outcome.zsh validate\`."
+  'Each one that no `decisions-asked.json` or `decisions-taken.json` entry names by `question` it asks and records as `reference/review-loop/workflow-round.md` has an attended root in session do.'
+  "When the validator rejects a file, the root relays its stderr line, emits the run's record as \`failed\` and stops."
+  'A restored `CONVERGED` status whose decisions are all answered goes on to the PR.'
+  "An \`AWAITING_FIX\` round's fix pass ran after its checkpoint, so step 4 redoes it as round k+1, a whole round whose open decisions come with its result; the root never dispatches a fix pass on its own."
+  "From \`last_round: k\`, with k >= 1, step 5 runs before step 4's path: the root takes the path step 4 names only once step 5 has handled round k's open decisions (#3450)."
+)
+
+ARCH_OPEN_DECISIONS_NEEDLE="**Open decisions on both launch paths (#3450).** A clean round's open decisions are classified, asked and recorded by one rule set on both launch paths, the one \`development/skills/resolve-issue/reference/chain-steps/round-handoff.md\` states: only \`intent\` and \`gap\` are put to a human, an \`implementation\` entry takes its recommendation, and a clean \`CONVERGED\` round whose decisions are answered goes on to the PR. An unattended root in session asks nothing: it stops with no PR and its checkpoint (#2920) intact. The open decisions of a round whose result is not clean are never asked."
+
+# The old #3449 wording this story retires.
+RETIRED_PHRASES=(
+  'Until #3450 lands'
+  'an open decision stops the run, for now'
+  'with the open-decision stop below in place of step 3'
+)
+
+# ARCHITECTURE.md's *Round outcome contract* section, up to the next `## `, on one line.
+arch_round_outcome() {
+  awk '/^## Round outcome contract \(`round-outcome\/v1`\)$/{f=1; print; next} f && /^## /{exit} f' "${1:-$ARCH}" | flat
+}
+
+# checkpoint.md's *Resuming from a checkpoint* section, on one line.
+cp_resume() {
+  awk '/^## Resuming from a checkpoint \(#2920\)$/{f=1; print; next} f && /^## /{exit} f' "${1:-$CHECKPOINT}" | flat
+}
+
+cp_pins() {  # <section text, squeezed>
+  local s="$1" n
+  [ -n "$s" ] || { echo "Resuming from a checkpoint not found"; return 1; }
+  for n in "${CP_NEEDLES[@]}"; do contains "$s" "$n" || return 1; done
+  # the new step follows step 4, which stays where it was
+  local four="${s%%"**From \`last_round: k\`, with k >= 1**"*}"
+  [ "$four" != "$s" ] || return 1
+  local rest="${s#"$four"}"
+  contains "$rest" "${CP_NEEDLES[1]}" || return 1
+}
+
+@test "#3450 AC7: checkpoint.md's resume gains the open-decisions step after step 4" {
+  cp_pins "$(cp_resume)"
+}
+
+@test "#3450 MUTATION: cutting each checkpoint.md needle reds the resume pins" {
+  local n s
+  for n in "${CP_NEEDLES[@]}"; do
+    s="$(cp_resume)"
+    s="${s//"$n"/}"
+    run cp_pins "$s"
+    [ "$status" -ne 0 ] || { echo "still held after cutting: $n"; return 1; }
+  done
+}
+
+@test "#3450 AC10: ARCHITECTURE.md states the open-decisions rule in its Round outcome contract" {
+  contains "$(arch_round_outcome)" "$ARCH_OPEN_DECISIONS_NEEDLE"
+}
+
+@test "#3450 MUTATION: cutting the ARCHITECTURE.md paragraph reds its pin" {
+  local sec
+  sec="$(arch_round_outcome)"
+  run contains "${sec//"$ARCH_OPEN_DECISIONS_NEEDLE"/}" "$ARCH_OPEN_DECISIONS_NEEDLE"
+  [ "$status" -ne 0 ]
+}
+
+@test "#3450 AC10 non-vacuity: the paragraph outside its section does not count" {
+  local f="$BATS_TEST_TMPDIR/arch-moved-3450.md"
+  perl -0pe 's/\*\*Open decisions on both launch paths \(#3450\)\.\*\*/## Elsewhere\n\n**Open decisions on both launch paths (#3450).**/' "$ARCH" > "$f"
+  run contains "$(arch_round_outcome "$f")" "$ARCH_OPEN_DECISIONS_NEEDLE"
+  [ "$status" -ne 0 ]
+}
+
+retired_absent() {  # <workflow-round.md file> <SKILL.md file>
+  local wr sk p
+  wr="$(flat "$1")"; sk="$(flat "$2")"
+  for p in "${RETIRED_PHRASES[@]}"; do
+    lacks "$wr" "$p" || return 1
+    lacks "$sk" "$p" || return 1
+  done
+}
+
+@test "#3450 AC5/AC6: the retired 'for now' wording occurs in neither workflow-round.md nor SKILL.md" {
+  retired_absent "$WR" "$SKILL"
+}
+
+@test "#3450 non-vacuity: restoring any retired phrase in either file reds the absence check" {
+  local p f
+  for p in "${RETIRED_PHRASES[@]}"; do
+    f="$BATS_TEST_TMPDIR/wr-$RANDOM.md"; { cat "$WR"; printf '%s\n' "$p"; } > "$f"
+    run retired_absent "$f" "$SKILL"
+    [ "$status" -ne 0 ] || { echo "workflow-round.md held with: $p"; return 1; }
+    f="$BATS_TEST_TMPDIR/sk-$RANDOM.md"; { cat "$SKILL"; printf '%s\n' "$p"; } > "$f"
+    run retired_absent "$WR" "$f"
+    [ "$status" -ne 0 ] || { echo "SKILL.md held with: $p"; return 1; }
+  done
+}
+
+
+@test "#3450 non-vacuity: the open-decisions step placed before step 4 reds the order check" {
+  local s step4='**From `last_round: k`, with k >= 1**'
+  s="$(cp_resume)"
+  s="${s//"${CP_NEEDLES[1]}"/}"
+  s="${s//"$step4"/"${CP_NEEDLES[1]} $step4"}"
+  run cp_pins "$s"
   [ "$status" -ne 0 ]
 }

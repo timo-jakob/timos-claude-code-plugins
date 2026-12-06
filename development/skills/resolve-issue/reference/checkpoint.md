@@ -54,6 +54,10 @@ exit 3). The marker written last wins, because writing either one deletes the
 other. When both are found anyway, `clean-stop.zsh read` resumes the clean
 stop, says so and deletes the checkpoint.
 
+From `last_round: k`, with k >= 1, step 5 runs before step 4's path: the root
+takes the path step 4 names only once step 5 has handled round k's open
+decisions (#3450).
+
 1. **Read the checkpoint:**
 
    ```bash
@@ -85,12 +89,26 @@ stop, says so and deletes the checkpoint.
 4. **From `last_round: k`, with k >= 1** (`loop_resume: true`), round k ended
    on the restored status file's `status`. Take that exit's branch in §3.5,
    exactly as the interrupted run would have: an `AWAITING_FIX` lost its fix
-   pass, so redo it, then run round k+1's boundary and invoke the loop **with**
-   `--resume` and `--max-rounds <the marker's ceiling>`. Every other status is
+   pass, which round k+1 redoes as a whole round, so run round k+1's boundary
+   and invoke the loop **with** `--resume` and
+   `--max-rounds <the marker's ceiling>`. Every other status is
    that terminal's own path with the restored status file. Pass the marker's
    `work_dir` and `status_file`, `--checkpoint <mode>` and the run's
    `loop_args` on every invocation. A grant the interrupted run recorded is in
    the restored work-dir, and the loop adopts it.
+5. **Before step 4's path, the restored round's open decisions (#3450).**
+   From `last_round: k`, with k >= 1, before the root takes the restored
+   status's path, it reads round k's open decisions from the
+   `outcome-<k>-<kind>.json` files in the restored work-dir, each checked with
+   `round-outcome.zsh validate`. Each one that no
+   `decisions-asked.json` or `decisions-taken.json` entry names by `question`
+   it asks and records as `reference/review-loop/workflow-round.md` has an
+   attended root in session do. When the validator rejects a file, the root
+   relays its stderr line, emits the run's record as `failed` and stops. A
+   restored `CONVERGED` status whose decisions are all answered goes on to the
+   PR. An `AWAITING_FIX` round's fix pass ran after its checkpoint, so step 4
+   redoes it as round k+1, a whole round whose open decisions come with its
+   result; the root never dispatches a fix pass on its own.
 
 The run's record passes the marker's `work_dir` as `--loop-work-dir`.
 
