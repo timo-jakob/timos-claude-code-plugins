@@ -230,6 +230,40 @@ warning() {
   [ "$(cat "$SF")" = '{"status":"AWAITING_FIX","rounds":1}' ]
 }
 
+@test "#3452 read keeps round next_round's handoff, outcome and verdict files and the files they name, and drops the rest" {
+  mkdir -p "$WD"
+  echo r1 > "$WD/history.jsonl"
+  echo '{"status":"AWAITING_FIX","rounds":1}' > "$SF"
+  run -0 zsh "$CP" write --repo-dir "$R" --issue 77 --round 1 --mode attended --ceiling 5
+  # round 2's panel finished, then the session was killed mid-round
+  echo r2 >> "$WD/history.jsonl"
+  echo half > "$WD/tree-2.txt"
+  echo '[]' > "$WD/findings-round-2.json"
+  mkdir -p "$WD/sub"; echo carry > "$WD/sub/carry-2.json"
+  echo 'not named' > "$WD/stray-2.json"
+  printf '{"kind":"panel","round":2,"tree_id":"t","work_dir":"%s"}\n' "$WD" > "$WD/handoff-2-panel.json"
+  printf '{"kind":"panel","aggregate_findings_file":"%s/findings-round-2.json","carry_accounting_file":"%s/sub/carry-2.json","outside":"/etc/hosts"}\n' \
+    "$WD" "$WD" > "$WD/verdict-2-panel.json"
+  printf '{"kind":"panel","verdict_file":"%s/verdict-2-panel.json"}\n' "$WD" > "$WD/outcome-2-panel.json"
+  echo old > "$WD/handoff-1-panel.json.new"
+  echo '{"status":"ERROR"}' > "$SF"
+  run -0 --separate-stderr zsh "$CP" read --repo-dir "$R" --issue 77 --mode attended
+  [ "$(jq -r .next_round <<<"$output")" = 2 ]
+  # the checkpoint's work-dir and status file are restored
+  [ "$(cat "$WD/history.jsonl")" = "r1" ]
+  [ "$(cat "$SF")" = '{"status":"AWAITING_FIX","rounds":1}' ]
+  # round 2's three files and the files they name are kept, unchanged
+  [ "$(jq -r .tree_id "$WD/handoff-2-panel.json")" = t ]
+  [ -s "$WD/verdict-2-panel.json" ] && [ -s "$WD/outcome-2-panel.json" ]
+  [ "$(cat "$WD/findings-round-2.json")" = '[]' ]
+  [ "$(cat "$WD/sub/carry-2.json")" = carry ]
+  # everything else the half-finished round left is dropped
+  [ ! -e "$WD/tree-2.txt" ]
+  [ ! -e "$WD/stray-2.json" ]
+  [ ! -e "$WD/handoff-1-panel.json.new" ]
+  [ ! -e "$WD/etc" ]
+}
+
 @test "#2920 read from last_round 0: loop_resume false, next round 1, and an empty work-dir with no status file" {
   run -0 zsh "$CP" write --repo-dir "$R" --issue 77 --round 0 --mode attended
   # a round-1 invocation got partway, then the session was killed
@@ -559,6 +593,8 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   contains "$arch" "and when the remote branch head is not the checkpoint's SHA (exit 5)."
   contains "$arch" "**Checkpoints (#2920).**"
   contains "$arch" "renames the \`checkpoint/v1\` marker, \`checkpoint.json\`, into place."
+  contains "$arch" "dropping any half-finished later round but for that round's handoff, outcome and verdict files and the work-dir files they name (#3452)."
+  contains "$arch" "The root runs \`round-op.zsh resume-point\` for that round with the worktree's tree identity: when it names a step, the root keeps the uncommitted changes and launches the round from that step, and when it names none, the resume goes on as before."
   contains "$arch" "| \`resumed_from\` | \`checkpoint\` \\| \`clean_stop\` \\| \`null\` (#2920)"
   contains "$(flat "$REPO_ROOT/development/skills/resolve-issue/reference/telemetry.md")" "| \`resumed_from\` | §0a |"
 }
@@ -578,7 +614,10 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   contains "$ref" 'When no Maintenance App token can be minted, the script pushes to `origin` as the user and says so; open-pr still pushes the final commit as the bot.'
   contains "$ref" 'Reached from §0a when `--resume` finds no kept clean stop (`clean-stop.zsh read` exit 3).'
   contains "$ref" 'On any of them, relay the stderr line, emit the run'"'"'s record as `failed` and stop.'
-  contains "$ref" 'The working tree must be clean first.'
+  contains "$ref" 'When it names none, the working tree must be clean first, so ask the human before you discard them.'
+  contains "$ref" 'It kept round `next_round`'"'"'s `handoff-`, `outcome-` and `verdict-` files and every work-dir file they name (#3452).'
+  contains "$ref" 'Its uncommitted changes are the half-finished round. First run `round-op.zsh resume-point` for round `next_round`, `--tree` the worktree'"'"'s `git-tree-id.zsh` identity.'
+  contains "$ref" 'When it names a step, keep the uncommitted changes: round `next_round` is launched from that step, as `reference/chain-steps/round-handoff.md` says.'
   contains "$ref" '**From `last_round: k`, with k >= 1** (`loop_resume: true`), round k ended on the restored status file'"'"'s `status`. Take that exit'"'"'s branch in §3.5, exactly as the interrupted run would have:'
   contains "$ref" 'Every other status is that terminal'"'"'s own path with the restored status file.'
   contains "$inv" 'Never pass it to the promotion sub-loop.'

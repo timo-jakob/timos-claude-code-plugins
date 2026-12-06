@@ -66,6 +66,13 @@ export const meta = {
 //   gate_wait_calls    wait calls before a wait on the gate, or on the
 //                      detached loop, gives up (default 30)
 //   gate_wait_s        seconds per wait call (default 540)
+//   resume_from        null or absent, or the round's last finished step:
+//                      "panel", "decide", "risk" or "loop" (#3452), as
+//                      round-op.zsh resume-point names it. Every step at or
+//                      before it is not run again: its kept result is read
+//                      with round-op.zsh (step-result, or loop without
+//                      --start), and one that cannot be read is a failed
+//                      step. "loop" requires gate null.
 //
 // Returns { round, clean, stopped_at, failed_steps, gate, loop, outcomes,
 // verdicts, open_decisions, notices, steps }. Once the loop was started, loop
@@ -76,6 +83,7 @@ export const meta = {
 
 const SIGNAL_EXITS = [124, 129, 130, 137, 143]
 const KINDS = ['panel', 'decide', 'risk', 'fix']
+const RESUME_STEPS = ['panel', 'decide', 'risk', 'loop']
 
 function shq(s) {
   return "'" + String(s).split("'").join("'\\''") + "'"
@@ -145,12 +153,19 @@ function checkArgs(A) {
   for (const f of ['gate_wait_calls', 'gate_wait_s']) {
     if (A[f] !== undefined && !isPosInt(A[f])) bad(f, 'not a positive integer')
   }
+  if (A.resume_from !== undefined && A.resume_from !== null) {
+    if (!RESUME_STEPS.includes(A.resume_from)) bad('resume_from', 'not null, panel, decide, risk or loop')
+    if (A.resume_from === 'loop' && A.gate !== null) bad('resume_from', 'loop needs gate null')
+  }
 }
 
 const A = args || {}
 checkArgs(A)
 const R = A.round
 const OP = A.skill_base_dir + '/workflows/round-op.zsh'
+// The steps at or before the resume point are finished: never run again.
+const RESUME_AT = A.resume_from ? RESUME_STEPS.indexOf(A.resume_from) : -1
+const kept = step => RESUME_STEPS.includes(step) && RESUME_STEPS.indexOf(step) <= RESUME_AT
 const result = {
   round: R, clean: false, stopped_at: null, failed_steps: [],
   gate: null, loop: null,
@@ -193,8 +208,10 @@ async function op(label, phaseTitle, cmd) {
 }
 
 // One round subagent, then its outcome check. Returns the verdict, or null
-// after recording the failure.
+// after recording the failure. A step at or before the resume point dispatches
+// no subagent: its kept result is read and checked the same way.
 async function subagent(kind, phaseTitle, handoff, extra) {
+  if (kept(kind)) return keptResult(kind, phaseTitle)
   result.steps.push(kind)
   const text = await agent(
     `Your handoff is ${handoff}. <skill-base-dir> is ${A.skill_base_dir}. Run round ${R}'s ` +
@@ -238,6 +255,24 @@ async function subagent(kind, phaseTitle, handoff, extra) {
     fail(kind, `its verdict could not be read: ${res.out.verdict_error}`)
     return null
   }
+  result.verdicts[kind] = res.out.verdict
+  return res.out.verdict
+}
+
+// A finished step's kept result, read with step-result: one it cannot read,
+// or one with no verdict, is a failed step.
+async function keptResult(kind, phaseTitle) {
+  const res = await op(`${kind}-result`, phaseTitle,
+    `${shq(OP)} step-result --work-dir ${shq(A.work_dir)} --round ${R} --kind ${kind}`)
+  const doc = res.ok && res.out ? res.out.outcome : null
+  if (!doc || doc.status !== 'verdict_written' || !res.out.verdict) {
+    const why = res.out ? (res.out.outcome_error || res.out.verdict_error || 'no verdict') : `round-op exit ${res.exit_code}`
+    fail(kind, `its kept result could not be read: ${why}`)
+    return null
+  }
+  result.outcomes[kind] = doc
+  for (const d of doc.open_decisions) result.open_decisions.push(Object.assign({ kind }, d))
+  for (const n of doc.notices) result.notices.push(n)
   result.verdicts[kind] = res.out.verdict
   return res.out.verdict
 }
@@ -305,12 +340,12 @@ const aggregate = panel.aggregate_findings_file
 
 // ---- Decide, then risk: both before the loop invocation ----
 const handoffs = []
-if (A.decide !== false) {
+if (A.decide !== false && !kept('decide')) {
   handoffs.push(Object.assign(common('decide'), {
     aggregate_findings_file: aggregate, retired_file: A.work_dir + '/decides-retired.txt',
   }))
 }
-if (A.risk) handoffs.push(Object.assign(common('risk'), { aggregate_findings_file: aggregate }))
+if (A.risk && !kept('risk')) handoffs.push(Object.assign(common('risk'), { aggregate_findings_file: aggregate }))
 if (handoffs.length) {
   phase('Decide')
   if (!(await writeHandoffs('handoffs', 'Decide', handoffs))) return result
@@ -346,7 +381,9 @@ const loopBase = `${shq(OP)} loop --status-file ${shq(A.status_file)} ` +
 const loopStart = `${loopBase} --start -- ${argv.map(shq).join(' ')}`
 const state = r => r.out && r.out.state
 let lr = null
-for (let attempt = 0; attempt < 2; attempt++) {
+// A finished loop is not started again: its kept run is read without --start.
+if (kept('loop')) lr = await op('loop-result', 'Consolidate', loopBase)
+for (let attempt = 0; !kept('loop') && attempt < 2; attempt++) {
   if (attempt) log(`round ${R}: the loop invocation was cut short; re-issuing it once`)
   lr = await op('loop', 'Consolidate', loopStart)
   for (let i = 1; i < WAIT_CALLS && state(lr) === 'loop-pending'; i++) {
@@ -359,6 +396,9 @@ for (let attempt = 0; attempt < 2; attempt++) {
 // after a failed step is one the root can stop or keep waiting on.
 result.loop = Object.assign({}, state(lr) ? lr.out : { state: 'unobserved' }, { run_dir: loopDir })
 if (state(lr) === 'loop-pending') return fail('loop', `the loop was still running after ${WAIT_CALLS} waits`)
+if (kept('loop') && (!lr.ok || state(lr) !== 'loop-done' || typeof lr.out.status !== 'string')) {
+  return fail('loop', `its kept result could not be read (round-op exit ${lr.exit_code}, state ${state(lr) || 'none'})`)
+}
 if (!lr.ok || state(lr) !== 'loop-done' || typeof lr.out.status !== 'string') {
   const why = lr.out && lr.out.stderr_reason ? `: ${lr.out.stderr_reason}` : ''
   return fail('loop', `no loop status (round-op exit ${lr.exit_code}, state ${state(lr) || 'none'})${why}`)

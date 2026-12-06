@@ -92,16 +92,31 @@ the result's `outcomes.fix` records is never run again: on `AWAITING_FIX` the
 step then goes straight to the next round boundary.
 `development/agents/resolve-step.md` states the step's side.
 
-**Every recovery that would resume mid-round is relaunched as a whole new round,
-starting at the panel.** Until #3452 adds a resume point to the launch input,
-a recovery that resumes or restarts a round, such as a re-run panel, a restarted
-boundary, a findings-file or loop re-invoke, a CADENCE discard or a re-dispatched
-fix pass, is a new `round-requested` through this same hand-off, for the round
-the loop's status expects next. That round starts at the panel on the current
-tree, which is always correct there, at the cost of one more panel.
-`review-round.js` takes no resume argument; that is #3452's later optimisation.
-Only a recovery that reports and stops, or fixes a red gate or suite in-session,
-runs in the step's own dispatch.
+**A recovery that would resume mid-round relaunches the round from its resume
+point (#3452).** A recovery that resumes or restarts a round, such as a re-run
+panel, a restarted boundary, a findings-file or loop re-invoke, a CADENCE
+discard or a re-dispatched fix pass, is a new `round-requested` through this
+same hand-off, and the relaunched round starts after its last finished step.
+A recovery whose remedy is to run a step again first deletes that step's
+`<work_dir>/outcome-<R>-<kind>.json`, so the step no longer counts as finished.
+The step then runs `<skill-base-dir>/workflows/round-op.zsh resume-point` for
+the result's round R, with `--tree` the `tree_id` of the kept
+`handoff-<R>-panel.json`. **When it names `loop`, the relaunch is round R
+itself, not the next round.** Its boundary mints no new tree identity and
+starts no gate. The launch input carries that `tree_id`, `gate: null` and
+`resume_from: "loop"`, and the workflow dispatches only the fix pass.
+**Otherwise the round the loop's status expects next is relaunched through the
+usual boundary.** Once that boundary has minted `T`, the step runs
+`resume-point` for that round again with `--tree T` and puts the step it names,
+or `null`, into the launch input's `resume_from`. When it names a step, the
+boundary keeps the round's kept panel handoff in place of writing a new one.
+The boundary starts the gate as usual, and the workflow observes that gate right
+after the skipped panel, as it does after a dispatched one. A gate from the
+earlier launch is never reused. A round can be resumed from its panel, decide,
+risk or loop step, never from its fix step, because a finished fix ends the
+round. When `resume-point` names none, the round starts at the panel on the
+current tree. Only a recovery that reports and stops, or fixes a red gate or
+suite in-session, runs in the step's own dispatch.
 
 **A relaunch keeps each recovery's one-retry cap.** The step first reads
 `<work_dir>/round-<R>-attempts.json`, before it records anything and before the
@@ -170,8 +185,9 @@ between the root's launch of round R and the step's re-dispatch resumes with
 consolidates, so a round R the workflow consolidated is `last_round: R` in the
 restored work-dir, and `reference/checkpoint.md` § Resuming from a checkpoint
 takes round R's exit from the status file and never launches round R again. A
-round stopped before its loop consolidated left no checkpoint; relaunching it
-is #3452's, not this hand-off's.
+round stopped before its loop consolidated left no checkpoint of its own:
+`checkpoint.zsh read` keeps its handoff, outcome and verdict files, and the
+root launches it from the step `resume-point` names, as that section says.
 
 **A pipeline-started run, and an attended `--resume` run in the root session,
 launch the round directly. They hand nothing off.** Each runs its rounds in its

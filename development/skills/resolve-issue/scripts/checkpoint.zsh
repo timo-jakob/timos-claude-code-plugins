@@ -51,6 +51,9 @@
 #       (exit 5). Otherwise restores the round's loop state over the work-dir
 #       and status file — dropping any half-finished later round — and prints
 #       the marker plus `loop_resume` (last_round >= 1) and `next_round`.
+#       Round next_round's handoff-, outcome- and verdict- files, and every
+#       work-dir file they name, are kept from the work-dir as it stood
+#       (#3452), so resume-point can name that round's last finished step.
 #   checkpoint.zsh clear --repo-dir DIR --issue N
 #       Remove the marker, the kept states and any lease. Absent is not an error.
 #   checkpoint.zsh supersede --repo-dir DIR --issue N --branch NAME [--remote NAME|URL]
@@ -288,6 +291,24 @@ read)
     print -u2 -- "checkpoint: refusing to resume — the remote head of $m_branch is ${head:-<absent>}, not the checkpoint's $m_sha; something moved the branch after the checkpoint, so its state no longer describes it"
     exit 5 }
   [[ -d "$m_state" ]] || { print -u2 -- "checkpoint: the checkpoint's loop state is missing: $m_state"; exit 1 }
+  # keep the half-finished round's handoff, outcome and verdict files and every
+  # work-dir file they name (#3452); everything else that round left is dropped
+  local next_r keep="" f rel
+  next_r=$(( $(jq -r '.last_round' "$marker") + 1 ))
+  local -a kfiles=("$m_wd"/(handoff|outcome|verdict)-$next_r-*.json(N.))
+  if (( ${#kfiles} )); then
+    keep=$(mktemp -d) || { print -u2 -- "checkpoint: mktemp failed"; exit 1 }
+    local -a named=()
+    named=(${(f)"$(jq -r --arg w "$m_wd" --arg a "${m_wd:A}" \
+      '.. | strings | select(startswith($w + "/") or startswith($a + "/"))' "${kfiles[@]}" 2>/dev/null)"})
+    for f in "${kfiles[@]}" "${named[@]}"; do
+      [[ -f "$f" ]] || continue
+      rel="${f#$m_wd/}"; [[ "$rel" == "$f" ]] && rel="${f#${m_wd:A}/}"
+      [[ "$rel" != /* && "$rel" != *..* ]] || continue
+      mkdir -p -- "$keep/${rel:h}" && cp -p -- "$f" "$keep/$rel" || {
+        rm -rf -- "$keep"; print -u2 -- "checkpoint: could not keep $f"; exit 1 }
+    done
+  fi
   # drop whatever a half-finished later round left, and restore this round's
   rm -rf -- "$m_wd" || { print -u2 -- "checkpoint: could not clear the work-dir $m_wd"; exit 1 }
   if [[ -d "$m_state/work-dir" ]]; then
@@ -295,6 +316,11 @@ read)
       print -u2 -- "checkpoint: could not restore the work-dir $m_wd"; exit 1 }
   else
     mkdir -p -- "$m_wd" || { print -u2 -- "checkpoint: could not create the work-dir $m_wd"; exit 1 }
+  fi
+  if [[ -n "$keep" ]]; then
+    cp -Rp -- "$keep/." "$m_wd/" || {
+      rm -rf -- "$keep"; print -u2 -- "checkpoint: could not restore round $next_r's files"; exit 1 }
+    rm -rf -- "$keep"
   fi
   if [[ -f "$m_state/status.json" ]]; then
     cp -p -- "$m_state/status.json" "$m_sf" || {

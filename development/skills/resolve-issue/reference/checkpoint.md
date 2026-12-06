@@ -71,11 +71,17 @@ decisions (#3450).
    record as `failed` and stop. Exit 2 is your own malformed call: fix it and
    re-run once.
 2. **On exit 0**, the script has already dropped any half-finished later round
-   from the work-dir and restored the checkpoint's work-dir and status file.
+   from the work-dir and restored the checkpoint's work-dir and status file. It
+   kept round `next_round`'s `handoff-`, `outcome-` and `verdict-` files and
+   every work-dir file they name (#3452).
    Note `resumed_from: checkpoint` for the run's record, run §0a's dependency
    precheck as usual and, on `PROCEED`, check out the marker's `branch` from
-   `origin`. The working tree must be clean first. Its uncommitted changes are
-   the half-finished round, so ask the human before you discard them. Then make
+   `origin`. Its uncommitted changes are the half-finished round. First run
+   `round-op.zsh resume-point` for round `next_round`, `--tree` the worktree's
+   `git-tree-id.zsh` identity. When it names a step, keep the uncommitted
+   changes: round `next_round` is launched from that step, as
+   `reference/chain-steps/round-handoff.md` says. When it names none, the
+   working tree must be clean first, so ask the human before you discard them. Then make
    its submodules ready with `init-submodules.zsh`, as §1 does after a fresh
    branch (#3080): its exit 3 is an environment error, never a red gate, so
    report it as one, emit the run's record as `failed` and stop. Then run

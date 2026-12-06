@@ -81,7 +81,7 @@ WR_NEEDLES=(
   "No root and no step re-derives a verdict from a subagent's prose."
   'see `reference/chain-steps/round-handoff.md` § The round hand-off (#3493)'
   "When a round's result reports a round subagent's step as failed (it returned nothing, or a document \`round-outcome/v1\` rejects), the round is relaunched once,"
-  'the round is relaunched once, as a whole new round starting at the panel, under the one-retry cap `round-handoff.md` keeps.'
+  'the round is relaunched once, from its resume point as `round-handoff.md` says, under the one-retry cap `round-handoff.md` keeps.'
   'Every other failed step, a launch included, takes the recovery `round-handoff.md` names for its `stopped_at`.'
   'If the same cause fails again, the run names the failed step and its round, opens no PR and stops, and its checkpoint (#2920) keeps it resumable. This is the same on both launch paths.'
   '**The one re-dispatch of `**Stall retry.**` in `reference/review-loop/subagents.md` is superseded for every step the workflow owns:** no root and no step re-dispatches a single round subagent.'
@@ -109,7 +109,7 @@ WR_NEEDLES=(
 
 ARCH_DISPATCH_NEEDLE="**The checked-in round workflow, \`development/skills/resolve-issue/workflows/review-round.js\`, is the dispatcher of the round subagents, and the root is its launcher (#3449):** a root in session launches it directly, and a chain step's root launches it on the step's hand-off. Each reads the round's result as \`development/skills/resolve-issue/reference/chain-steps/round-handoff.md\` says."
 
-ARCH_FAILED_NEEDLE='**A failed round step (#3449).** A round step that the workflow reports as failed (a subagent that returned nothing, or a document `round-outcome/v1` rejects) relaunches the round once, as a whole new round starting at the panel, under the one-retry cap `reference/chain-steps/round-handoff.md` keeps in `round-<R>-attempts.json`. If the same cause fails again, the run reports and stops with its checkpoint (#2920) intact and names the failed step and its round. No root and no step re-dispatches a single round subagent, on either launch path.'
+ARCH_FAILED_NEEDLE='**A failed round step (#3449).** A round step that the workflow reports as failed (a subagent that returned nothing, or a document `round-outcome/v1` rejects) relaunches the round once, from its resume point as `reference/chain-steps/round-handoff.md` says, under the one-retry cap `reference/chain-steps/round-handoff.md` keeps in `round-<R>-attempts.json`. If the same cause fails again, the run reports and stops with its checkpoint (#2920) intact and names the failed step and its round. No root and no step re-dispatches a single round subagent, on either launch path.'
 
 # A copy of file $1 with literal $2 cut out of its squeezed text, printed as a
 # path. The cut copy is one line, which every reader below accepts.

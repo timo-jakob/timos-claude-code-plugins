@@ -167,9 +167,6 @@ refuse() {  # <issue|refinement> <doc>: the check must answer false (1), never b
   local needle
   for needle in \
     'A result whose `stopped_at` is `launch` means the round never ran: the step stops the gate the work-dir records with its handle and writes verdict `stopped`, cause `tooling`, with a reason naming the round, and never asks for that round again.' \
-    '**Every recovery that would resume mid-round is relaunched as a whole new round, starting at the panel.** Until #3452 adds a resume point to the launch input, a recovery that resumes or restarts a round, such as a re-run panel, a restarted boundary, a findings-file or loop re-invoke, a CADENCE discard or a re-dispatched fix pass, is a new `round-requested` through this same hand-off, for the round the loop'"'"'s status expects next.' \
-    'That round starts at the panel on the current tree, which is always correct there, at the cost of one more panel.' \
-    '`review-round.js` takes no resume argument; that is #3452'"'"'s later optimisation.' \
     'Only a recovery that reports and stops, or fixes a red gate or suite in-session, runs in the step'"'"'s own dispatch.' \
     '**An answer that differs from its recommendation is kept until a fix pass takes it.**' \
     'The resumed step handles the result'"'"'s decisions first, in this order. When the result'"'"'s `verdicts.fix` is set and its `stopped_at` is not `fix`, it removes from `<work_dir>/pending-answers.json` the answers that round'"'"'s launch input carried in `fix.guidance`; an answer given after a round'"'"'s fix pass is never removed by that round'"'"'s result.' \
@@ -207,7 +204,7 @@ refuse() {  # <issue|refinement> <doc>: the check must answer false (1), never b
     'Work in the launch input'"'"'s worktree_root, on the branch the round ran on, run init-submodules.zsh, §1b and §1'"'"'s target-architecture lookup, and skip §0a, §0b, §1, §2 and §3.' \
     'Then read the result'"'"'s clean and stopped_at first.' \
     'Only on a clean result take the round'"'"'s next step from the loop status, the status file the launch input names, as reference/chain-steps/round-handoff.md § The round hand-off (#3493) says.' \
-    'Until #3452 adds a resume point to the launch input, relaunch every recovery that would resume mid-round as a whole new round starting at the panel: a new round-requested, for the round the loop'"'"'s status expects next.' \
+    'Relaunch every recovery that would resume mid-round from its resume point (#3452): a new round-requested whose launch input'"'"'s resume_from is the step round-op.zsh resume-point names, as reference/chain-steps/round-handoff.md § The round hand-off (#3493) says.' \
     'Only one that reports and stops, or fixes a red gate or suite in-session, runs in your dispatch.' \
     'Build §6'"'"'s Decisions taken section, or the report of a run that ends with no PR, from <work_dir>/decisions-taken.json, never from your own dispatch'"'"'s context alone.' \
     'Never run a fix pass the result'"'"'s outcomes.fix records again: on AWAITING_FIX, go straight to the next round boundary.' \
@@ -274,7 +271,8 @@ refuse() {  # <issue|refinement> <doc>: the check must answer false (1), never b
   local t; t="$(steps_section 'The round hand-off (#3493)')"
   contains "$t" '**A run stopped at a boundary resumes with no repeated round.** A run stopped between the root'"'"'s launch of round R and the step'"'"'s re-dispatch resumes with `--resume`, in the root session.'
   contains "$t" 'The loop checkpoints every round it consolidates, so a round R the workflow consolidated is `last_round: R` in the restored work-dir, and `reference/checkpoint.md` § Resuming from a checkpoint takes round R'"'"'s exit from the status file and never launches round R again.'
-  contains "$t" 'A round stopped before its loop consolidated left no checkpoint; relaunching it is #3452'"'"'s, not this hand-off'"'"'s.'
+  contains "$t" 'A round stopped before its loop consolidated left no checkpoint of its own: `checkpoint.zsh read` keeps its handoff, outcome and verdict files, and the root launches it from the step `resume-point` names, as that section says.'
+  lacks "$t" 'relaunching it is #3452'
   # the section it names states that resume
   local c; c="$(flat "$REPO_ROOT/development/skills/resolve-issue/reference/checkpoint.md")"
   contains "$c" '## Resuming from a checkpoint (#2920)'
@@ -339,4 +337,35 @@ h3503_pins() {  # <round-handoff.md squeezed> <resolve-step.md squeezed>
   [ "$status" -ne 0 ] || { echo "still held with the round-handoff.md clause restored"; return 1; }
   run h3503_pins "$t" "$r $R3503_RETIRED"
   [ "$status" -ne 0 ] || { echo "still held with the resolve-step.md clause restored"; return 1; }
+}
+
+# --- #3452: a relaunch resumes from the round's last finished step -----------------
+
+@test "#3452 round-handoff.md: a recovery relaunches the round from its resume point, and the old whole-round rule is gone" {
+  local t; t="$(steps_section 'The round hand-off (#3493)')"
+  local needle
+  for needle in \
+    '**A recovery that would resume mid-round relaunches the round from its resume point (#3452).** A recovery that resumes or restarts a round, such as a re-run panel, a restarted boundary, a findings-file or loop re-invoke, a CADENCE discard or a re-dispatched fix pass, is a new `round-requested` through this same hand-off, and the relaunched round starts after its last finished step.' \
+    'A recovery whose remedy is to run a step again first deletes that step'"'"'s `<work_dir>/outcome-<R>-<kind>.json`, so the step no longer counts as finished.' \
+    'The step then runs `<skill-base-dir>/workflows/round-op.zsh resume-point` for the result'"'"'s round R, with `--tree` the `tree_id` of the kept `handoff-<R>-panel.json`.' \
+    '**When it names `loop`, the relaunch is round R itself, not the next round.** Its boundary mints no new tree identity and starts no gate.' \
+    'The launch input carries that `tree_id`, `gate: null` and `resume_from: "loop"`, and the workflow dispatches only the fix pass.' \
+    '**Otherwise the round the loop'"'"'s status expects next is relaunched through the usual boundary.** Once that boundary has minted `T`, the step runs `resume-point` for that round again with `--tree T` and puts the step it names, or `null`, into the launch input'"'"'s `resume_from`.' \
+    'When it names a step, the boundary keeps the round'"'"'s kept panel handoff in place of writing a new one.' \
+    'The boundary starts the gate as usual, and the workflow observes that gate right after the skipped panel, as it does after a dispatched one. A gate from the earlier launch is never reused.' \
+    'A round can be resumed from its panel, decide, risk or loop step, never from its fix step, because a finished fix ends the round.' \
+    'When `resume-point` names none, the round starts at the panel on the current tree.' \
+    'Only a recovery that reports and stops, or fixes a red gate or suite in-session, runs in the step'"'"'s own dispatch.'
+  do
+    contains "$t" "$needle"
+  done
+  contains "$t" '**When it names `loop`, the relaunch is round R itself, not the next round.**'
+  contains "$t" 'A gate from the earlier launch is never reused.'
+  lacks "$t" 'relaunched as a whole new round, starting at the panel'
+  lacks "$t" 'Until #3452'
+  lacks "$t" 'takes no resume argument'
+  lacks "$(flat "$RSTEP")" 'Until #3452'
+  # the bound is unchanged: the attempts file stays the only cap, and a failed launch still stops
+  contains "$t" 'A result whose `stopped_at` is `launch` means the round never ran: the step stops the gate the work-dir records with its handle and writes verdict `stopped`, cause `tooling`'
+  lacks "$t" 'reset'
 }
