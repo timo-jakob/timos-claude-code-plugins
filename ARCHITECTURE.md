@@ -6015,10 +6015,11 @@ missing or blank field, fewer than two options, a recommendation that is not an
 option, or an `id` used twice is invalid. A subagent records an open decision only
 where it would otherwise have had to guess a human's answer, and it still
 finishes every item the decision does not block; an open decision never
-replaces or changes its verdict. How an open decision is asked and answered is
+replaces or changes its verdict. It does what an open decision blocks too, by
+the decision's `recommendation`, and an answer that differs reaches the next fix
+pass through `fix.guidance`. How an open decision is asked and answered is
 `development/skills/resolve-issue/reference/chain-steps/round-handoff.md`'s,
-and this contract does not restate it. It still does what an open decision
-blocks, by the decision's `recommendation`.
+and this contract does not restate it.
 
 **Notices.** `notices` is a required array of one-line strings, which may be
 empty. It carries what the subagent has to tell the conductor beside its

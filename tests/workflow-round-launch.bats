@@ -384,8 +384,8 @@ cp_pins() {  # <section text, squeezed>
 # records who decides what an open decision blocks, pointing at round-handoff.md.
 ARCH_3451_NEEDLES=(
   "A subagent records an open decision only where it would otherwise have had to guess a human's answer, and it still finishes every item the decision does not block; an open decision never replaces or changes its verdict."
+  "It does what an open decision blocks too, by the decision's \`recommendation\`, and an answer that differs reaches the next fix pass through \`fix.guidance\`."
   "How an open decision is asked and answered is \`development/skills/resolve-issue/reference/chain-steps/round-handoff.md\`'s, and this contract does not restate it."
-  "It still does what an open decision blocks, by the decision's \`recommendation\`."
 )
 ARCH_3451_RETIRED=(
   'until #3445 nothing reads its open decisions'
