@@ -83,9 +83,10 @@ no answer.
 the loop status goes to *Escalation* (`ESCALATE_*` or `BUDGET_EXHAUSTED`), the
 plain stop also posts the typed comment `reference/escalation.md` describes
 and takes no other step of that file: it writes no clean-stop marker, clears
-no checkpoint, and keeps the round's checkpoint (#2920). That comment tells the
-human to answer with `/development:resolve-issue <N> --resume`, which resumes
-from that checkpoint.
+no checkpoint, and keeps the round's checkpoint (#2920). Before posting it, the
+root replaces that comment's *How to proceed* line and its re-run options with
+one line telling the human to answer with
+`/development:resolve-issue <N> --resume`, which resumes from that checkpoint.
 
 **A round whose result is not clean has none of its open decisions asked.** The
 root takes the recovery `round-handoff.md` names for its `stopped_at` and
