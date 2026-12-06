@@ -928,7 +928,8 @@ with a status JSON + code:
   the others go straight to the typed comment.
   On an unattended root in session whose round's result carries an open
   decision, the plain stop in `reference/review-loop/workflow-round.md` wins
-  over the automatic grant, and the typed comment is still posted (#3450).
+  over the automatic grant, and posting the typed comment is its one escalation
+  step, as that file says (#3450).
   Whichever ending the run then reaches, emit the run's record (§7) before
   stopping. That includes a loop `ERROR` that stops the run.
 
