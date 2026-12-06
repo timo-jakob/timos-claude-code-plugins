@@ -1039,3 +1039,41 @@ load_risk_pass() {
   contains "$panel" 'Its `status` is `verdict_written`, with `verdict_file` the path `write-verdict` printed, once `write-verdict` exits 0, non-`ok` verdicts included. When reading the handoff or `write-verdict` fails, you write no verdict: its `status` is `no_verdict` and its `verdict_file` is null, written to the handoff'"'"'s `work_dir`, or, when the handoff could not be read, to the directory your handoff path names.'
   contains "$panel" 'On the round the fallback panel engages, the one line naming both panels (#2909) goes in the document'"'"'s `notices`; on every other round, `notices` is an empty array.'
 }
+
+# --- #3503: an answered open decision reaches the step that raised it ----------
+#
+# The panel, decide and risk briefs read the durable decisions-asked.json
+# through their handoff's work_dir, right after the sentence every brief shares.
+# fix.md is unchanged: its answers come as `Decision:` lines in fix.guidance.
+
+ANSWERS_ANCHOR='You never put a question to a human.'
+ANSWERS_NEEDLE='An entry of the JSON array `<work_dir>/decisions-asked.json`, when that file exists, is the human'"'"'s answer to the question it names: follow its `choice`, and never record that question again as an open decision.'
+
+answers_pin() {  # <squeezed brief text>
+  contains "$1" "$ANSWERS_ANCHOR $ANSWERS_NEEDLE"
+}
+
+@test "#3503 AC1: panel, decide and risk read decisions-asked.json right after the no-question sentence" {
+  load_panel_brief; load_decide_brief; load_risk_brief
+  local b
+  for b in "$panel" "$decide" "$riskb"; do
+    answers_pin "$b"
+  done
+}
+
+@test "#3503 AC1: fix.md does not read decisions-asked.json" {
+  load_fix_brief
+  lacks "$fix" "$ANSWERS_NEEDLE"
+}
+
+@test "#3503 MUTATION: cutting the answers sentence from any of the three briefs reds its pin" {
+  load_panel_brief; load_decide_brief; load_risk_brief
+  local b
+  for b in "$panel" "$decide" "$riskb"; do
+    run answers_pin "${b//"$ANSWERS_NEEDLE"/}"
+    [ "$status" -ne 0 ] || { echo "pin held with the sentence cut"; return 1; }
+    # moved away from its anchor, it reds too
+    run answers_pin "${b//" $ANSWERS_NEEDLE"/} $ANSWERS_NEEDLE"
+    [ "$status" -ne 0 ] || { echo "pin held with the sentence moved"; return 1; }
+  done
+}

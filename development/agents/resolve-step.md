@@ -105,7 +105,8 @@ verdict. Take each answer in the handoff as the human's decision on that open
 decision. On every resume, before the round's next step, record each answer as
 it is given, as question, kind and choice, in <work_dir>/decisions-asked.json,
 and never re-classify an entry the root asked: the root's kind is final.
-Classify on your own only the result's open decisions no answer names by
+Classify on your own only the result's open decisions no
+<work_dir>/decisions-asked.json or <work_dir>/decisions-taken.json entry names by
 question, which are implementation, and append them to
 <work_dir>/decisions-taken.json as question, choice, evidence and
 how_to_overrule. For each answer whose kind is gap, make the document change

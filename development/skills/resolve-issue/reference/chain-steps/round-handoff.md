@@ -47,7 +47,13 @@ time.
    ["launch"], open_decisions: [], error: <message>}` to that file in its
    place and goes on as below. The root stops nothing itself: the fresh step
    reads that result and stops the run.
-3. **The root asks each open decision.** It sorts every entry of the result's
+3. **The root asks each open decision.** It first sets aside each entry whose
+   `question` an entry of `<work_dir>/decisions-asked.json` or
+   `<work_dir>/decisions-taken.json` already names, as `reference/checkpoint.md`'s
+   resume step 5 does: that question is answered, so the root neither asks nor
+   classifies it, prints no notice for it and puts it into no `answers` entry,
+   and the rest of this step speaks only of the entries left. It sorts every
+   entry of the result's
    `open_decisions` by ARCHITECTURE.md's *Decision rights* contract (#2898) and
    asks only the kinds that contract puts to a human, with AskUserQuestion, the
    entry's `options` as the choices and its `recommendation` marked. The root
@@ -124,9 +130,13 @@ round's launch input carried in `fix.guidance`; an answer given after a round's
 fix pass is never removed by that round's result. Then it records each of the
 handoff's `answers` as it is given, as a `{question, kind, choice}` object whose
 `choice` is its `answer`, in the JSON array `<work_dir>/decisions-asked.json`,
-and never re-classifies an entry the root asked. It classifies on its own only
-the entries of the result's `open_decisions` that no answer names by
-`question`, the entries the root did not ask: each is `implementation`, and the
+and never re-classifies an entry the root asked. The panel, decide and risk
+subagents of every later round read that file through their handoff's
+`work_dir`, so an answer reaches the step that raised its decision, and no step
+removes an entry from it. It classifies on its own only the entries of the
+result's `open_decisions` that no `<work_dir>/decisions-asked.json` or
+`<work_dir>/decisions-taken.json` entry names by `question`: each is
+`implementation`, and the
 step appends it to `<work_dir>/decisions-taken.json`, a JSON array of the
 *Decisions-taken record*'s four fields as
 `{question, choice, evidence, how_to_overrule}` objects, its `choice` the
