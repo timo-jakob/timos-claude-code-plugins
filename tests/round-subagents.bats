@@ -1012,6 +1012,24 @@ load_risk_pass() {
 
 # --- #3443: every round subagent returns a round-outcome/v1 document ----------
 
+# #3451: the interim clause "until #3445 reads open decisions, what it blocks
+# too" left the four briefs; each now points at round-handoff.md for how an open
+# decision is asked and answered, and the fix brief follows a `Decision:` line.
+OPEN_DECISION_NEEDLE='Record an open decision only where you would otherwise have had to guess a human'"'"'s answer, and still finish every item the decision does not block: an open decision is never an occasion to stop, and it never replaces or changes your verdict.'
+ROUND_HANDOFF_POINTER_NEEDLE='How an open decision is asked and answered is `<skill-base-dir>/reference/chain-steps/round-handoff.md`'"'"'s; this brief does not restate it.'
+FIX_DECISION_LINE_NEEDLE='A `guidance` line of the form `Decision: <question> — the human chose: <answer>` is the human'"'"'s answer to that decision: follow it, and never record that question again as an open decision.'
+RECOMMENDATION_DEFAULT_NEEDLE='Do what an open decision blocks too, by its `recommendation`.'
+RETIRED_INTERIM_CLAUSE=', and, until #3445 reads open decisions, what it blocks too, by its `recommendation`'
+
+# The #3451 pins over one squeezed brief text, so the mutation test below can
+# drive the same pins over a mutated copy.
+_open_decision_pins() {
+  contains "$1" "$OPEN_DECISION_NEEDLE" || return 1
+  contains "$1" "$ROUND_HANDOFF_POINTER_NEEDLE" || return 1
+  contains "$1" "$RECOMMENDATION_DEFAULT_NEEDLE" || return 1
+  lacks "$1" 'until #3445 reads open decisions' || return 1
+}
+
 @test "#3443 AC9/AC11: each brief writes its verdict, then writes and returns its outcome document, and never asks a human" {
   load_panel_brief; load_fix_brief; load_decide_brief; load_risk_brief
   local b
@@ -1019,10 +1037,39 @@ load_risk_pass() {
     contains "$b" '**The outcome document (#3443).** Once your verdict is written as above, write your `round-outcome/v1` document (ARCHITECTURE.md, *Round outcome contract*) with `round-outcome.zsh write --work-dir <work_dir>`, and return the same JSON object as the whole of your result.'
     contains "$b" 'You never put a question to a human.'
     contains "$b" 'When that write rejects the object (exit 3), correct it from the `round-outcome:` reason and re-run it once; if it fails again, or exits 1, return the object as it stands: never write the outcome file yourself, and never change your verdict for it.'
-    contains "$b" 'Record an open decision only where you would otherwise have had to guess a human'"'"'s answer, and still finish every item the decision does not block, and, until #3445 reads open decisions, what it blocks too, by its `recommendation`: an open decision is never an occasion to stop, and it never replaces or changes your verdict.'
+    contains "$b" "$OPEN_DECISION_NEEDLE"
+    contains "$b" "$ROUND_HANDOFF_POINTER_NEEDLE"
+    contains "$b" "$RECOMMENDATION_DEFAULT_NEEDLE"
+    lacks "$b" 'until #3445 reads open decisions'
     contains "$b" 'Then return the outcome document below as the whole of your result.'
     lacks "$b" 'Return to the conductor only that the verdict was written'
   done
+}
+
+@test "#3451 AC3: the fix brief follows a Decision: guidance line right after it applies the human's guidance" {
+  load_fix_brief
+  contains "$fix" "$FIX_DECISION_LINE_NEEDLE"
+  # placed right after the sentence that applies the human's `guidance`
+  contains "$fix" "the profile's *Fix-pass rules* when the prompt carries them. $FIX_DECISION_LINE_NEEDLE Then write a \`fix\` verdict"
+}
+
+@test "#3451 MUTATION: cutting each new sentence or restoring the clause reds the brief pins" {
+  load_panel_brief; load_fix_brief; load_decide_brief; load_risk_brief
+  local b n m
+  for b in "$panel" "$fix" "$decide" "$riskb"; do
+    _open_decision_pins "$b"
+    for n in "$OPEN_DECISION_NEEDLE" "$ROUND_HANDOFF_POINTER_NEEDLE" "$RECOMMENDATION_DEFAULT_NEEDLE"; do
+      run _open_decision_pins "${b//"$n"/}"
+      [ "$status" -ne 0 ] || { echo "still held after cutting: $n"; return 1; }
+    done
+    # restoring the clause reds the lacks (and the rewritten needle with it)
+    m="${b//"every item the decision does not block: an open"/"every item the decision does not block$RETIRED_INTERIM_CLAUSE: an open"}"
+    [ "$m" != "$b" ] || { echo "clause restore did not apply"; return 1; }
+    run lacks "$m" 'until #3445 reads open decisions'
+    [ "$status" -ne 0 ]
+  done
+  run contains "${fix//"$FIX_DECISION_LINE_NEEDLE"/}" "$FIX_DECISION_LINE_NEEDLE"
+  [ "$status" -ne 0 ]
 }
 
 @test "#3443 AC9: fix, decide and risk return empty notices; decide's no-verdict arm is status no_verdict" {

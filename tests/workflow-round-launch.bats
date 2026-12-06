@@ -380,6 +380,47 @@ cp_pins() {  # <section text, squeezed>
   [ "$status" -ne 0 ]
 }
 
+# #3451: the Round outcome contract drops #3443's two interim clauses and
+# records who decides what an open decision blocks, pointing at round-handoff.md.
+ARCH_3451_NEEDLES=(
+  "A subagent records an open decision only where it would otherwise have had to guess a human's answer, and it still finishes every item the decision does not block; an open decision never replaces or changes its verdict."
+  "It does what an open decision blocks too, by the decision's \`recommendation\`, and an answer that differs reaches the next fix pass through \`fix.guidance\`."
+  "How an open decision is asked and answered is \`development/skills/resolve-issue/reference/chain-steps/round-handoff.md\`'s, and this contract does not restate it."
+)
+ARCH_3451_RETIRED=(
+  'until #3445 nothing reads its open decisions'
+  'until #3445 reads open decisions'
+)
+
+arch_3451_pins() {  # <section text, squeezed>
+  local s="$1" n
+  for n in "${ARCH_3451_NEEDLES[@]}"; do contains "$s" "$n" || return 1; done
+  for n in "${ARCH_3451_RETIRED[@]}"; do lacks "$s" "$n" || return 1; done
+}
+
+@test "#3451 AC7/AC8: the Round outcome contract records the open-decision rule and drops both interim clauses" {
+  arch_3451_pins "$(arch_round_outcome)"
+  # the opening paragraph now ends at the pointer to the verdict file
+  contains "$(arch_round_outcome)" "it points at the step's \`round-verdict/v1\` file and never restates its result. At"
+}
+
+@test "#3451 MUTATION: cutting each recorded sentence or restoring each clause reds the ARCHITECTURE.md pins" {
+  local sec n m
+  sec="$(arch_round_outcome)"
+  for n in "${ARCH_3451_NEEDLES[@]}"; do
+    run arch_3451_pins "${sec//"$n"/}"
+    [ "$status" -ne 0 ] || { echo "still held after cutting: $n"; return 1; }
+  done
+  m="${sec//"never restates its result. At"/"never restates its result, and until #3445 nothing reads its open decisions. At"}"
+  [ "$m" != "$sec" ] || { echo "opening clause restore did not apply"; return 1; }
+  run arch_3451_pins "$m"
+  [ "$status" -ne 0 ]
+  m="${sec//"every item the decision does not block; an open"/"every item the decision does not block, and, until #3445 reads open decisions, what it blocks too, by its \`recommendation\`; an open"}"
+  [ "$m" != "$sec" ] || { echo "open-decision clause restore did not apply"; return 1; }
+  run arch_3451_pins "$m"
+  [ "$status" -ne 0 ]
+}
+
 retired_absent() {  # <workflow-round.md file> <SKILL.md file>
   local wr sk p
   wr="$(flat "$1")"; sk="$(flat "$2")"
