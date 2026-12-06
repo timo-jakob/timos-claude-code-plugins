@@ -117,19 +117,23 @@ input, as step 1 says. The launch input carries
 that `tree_id`, `gate: null` and `resume_from: "loop"`, and the workflow
 dispatches only the fix pass.
 **Otherwise the round the loop's status expects next is relaunched through the
-usual boundary.** Once that boundary has minted `T`, the step runs
-`resume-point` for that round again with `--tree T` and puts the step it names,
-or `null`, into the launch input's `resume_from`. When it names a step, the
-boundary keeps the round's kept panel handoff in place of writing a new one.
-On a panel, decide or risk resume, and never on the loop relaunch, the boundary
-starts the gate as usual, even with no fix pass since round R's own boundary,
-and the workflow observes that gate right after the skipped panel, as it does
-after a dispatched one. A gate from the
-earlier launch is never reused. A round can be resumed from its panel, decide,
-risk or loop step, never from its fix step, because a finished fix ends the
-round. When `resume-point` names none, the round starts at the panel on the
-current tree. Only a recovery that reports and stops, or fixes a red gate or
-suite in-session, runs in the step's own dispatch.
+usual boundary, in this order.** The boundary always mints `T` and starts the
+gate as step 1 says for a round after a fix pass, even with no fix pass since
+the last boundary: step 1's no-fix-pass arm, and the round protocol's
+findings-file arm, never apply to a relaunch. A gate from the earlier launch is
+never reused. Then the step runs `resume-point` for that round again with
+`--tree T` and puts the step it names, or `null`, into the launch input's
+`resume_from`. When it names a panel, decide or risk step, the boundary
+keeps the round's kept panel handoff in place of writing a new one, and the
+workflow observes the new gate right after the skipped panel, as it does after a
+dispatched one. When it names none, the round starts at the panel on `T`, with
+that gate. A round can be resumed from its panel, decide, risk or loop step,
+never from its fix step, because a finished fix ends the round. On a
+findings-file alias refusal, the recovery deletes `outcome-<R>-panel.json`, so
+the relaunched round re-runs the panel into its own findings path; this replaces
+that recovery's re-invoke without a panel re-run.
+Only a recovery that reports and stops, or fixes a red gate or suite in-session,
+runs in the step's own dispatch.
 
 **A relaunch keeps each recovery's one-retry cap.** The step first reads
 `<work_dir>/round-<R>-attempts.json`, before it records anything and before the
