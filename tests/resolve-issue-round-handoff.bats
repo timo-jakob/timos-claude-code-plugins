@@ -174,7 +174,7 @@ refuse() {  # <issue|refinement> <doc>: the check must answer false (1), never b
     '**An answer that differs from its recommendation is kept until a fix pass takes it.**' \
     'The resumed step handles the result'"'"'s decisions first, in this order. When the result'"'"'s `verdicts.fix` is set and its `stopped_at` is not `fix`, it removes from `<work_dir>/pending-answers.json` the answers that round'"'"'s launch input carried in `fix.guidance`; an answer given after a round'"'"'s fix pass is never removed by that round'"'"'s result.' \
     'Then it records each of the handoff'"'"'s `answers` as it is given, as a `{question, kind, choice}` object whose `choice` is its `answer`, in the JSON array `<work_dir>/decisions-asked.json`, and never re-classifies an entry the root asked.' \
-    'It classifies on its own only the entries of the result'"'"'s `open_decisions` that no answer names by `question`, the entries the root did not ask: each is `implementation`, and the step appends it to `<work_dir>/decisions-taken.json`, a JSON array of the *Decisions-taken record*'"'"'s four fields as `{question, choice, evidence, how_to_overrule}` objects, its `choice` the entry'"'"'s `recommendation`.' \
+    'It classifies on its own only the entries of the result'"'"'s `open_decisions` that no `<work_dir>/decisions-asked.json` or `<work_dir>/decisions-taken.json` entry names by `question`: each is `implementation`, and the step appends it to `<work_dir>/decisions-taken.json`, a JSON array of the *Decisions-taken record*'"'"'s four fields as `{question, choice, evidence, how_to_overrule}` objects, its `choice` the entry'"'"'s `recommendation`.' \
     'The step writes `evidence` and `how_to_overrule` itself when it appends the entry, since an `open_decisions` entry carries neither.' \
     'Last, it adds each answer that differs from its entry'"'"'s `recommendation` to `<work_dir>/pending-answers.json`.' \
     'Each entry'"'"'s four fields are written as they are.' \
@@ -215,7 +215,7 @@ refuse() {  # <issue|refinement> <doc>: the check must answer false (1), never b
     'Never re-launch the round yourself: every round you need, the next one included, is a new round-requested verdict.' \
     'Take each answer in the handoff as the human'"'"'s decision on that open decision.' \
     'On every resume, before the round'"'"'s next step, record each answer as it is given, as question, kind and choice, in <work_dir>/decisions-asked.json, and never re-classify an entry the root asked: the root'"'"'s kind is final.' \
-    'Classify on your own only the result'"'"'s open decisions no answer names by question, which are implementation, and append them to <work_dir>/decisions-taken.json as question, choice, evidence and how_to_overrule.' \
+    'Classify on your own only the result'"'"'s open decisions no <work_dir>/decisions-asked.json or <work_dir>/decisions-taken.json entry names by question, which are implementation, and append them to <work_dir>/decisions-taken.json as question, choice, evidence and how_to_overrule.' \
     'For each answer whose kind is gap, make the document change that answer implies on the story'"'"'s branch, as an attended direct run does under ARCHITECTURE.md'"'"'s Decision rights, and record it as a gap with the changed file'"'"'s path as doc_change.' \
     'Keep every answer that differs from its recommendation pending in <work_dir>/pending-answers.json until a fix pass takes it as guidance, in the order and form the round hand-off'"'"'s paragraph *An answer that differs from its recommendation* gives, and file each one still pending when the run ends as a follow-up issue.' \
     'First read <work_dir>/round-<R>-attempts.json, before you record anything and before the relaunch'"'"'s boundary mints T or starts a gate; when it already holds this stopped_at with this cause, the failed step'"'"'s own ground as the round hand-off defines it, write verdict stopped, cause failed, naming the round and its stopped_at, in place of a new round-requested.' \
@@ -252,12 +252,12 @@ refuse() {  # <issue|refinement> <doc>: the check must answer false (1), never b
   contains "$t" '**The root classifies each open decision once, and that classification is final.**'
   contains "$t" 'Each entry it asks goes into the next handoff'"'"'s `answers` as `{issue, question, kind, answer}`'
   contains "$t" 'and never re-classifies an entry the root asked.'
-  contains "$t" 'It classifies on its own only the entries of the result'"'"'s `open_decisions` that no answer names by `question`, the entries the root did not ask: each is `implementation`'
+  contains "$t" 'It classifies on its own only the entries of the result'"'"'s `open_decisions` that no `<work_dir>/decisions-asked.json` or `<work_dir>/decisions-taken.json` entry names by `question`: each is `implementation`'
   # the step no longer classifies the result's entries a second time
   lacks "$t" 'Then it classifies each entry of the result'"'"'s `open_decisions` as step 3 says'
   local r; r="$(flat "$RSTEP")"
   contains "$r" 'and never re-classify an entry the root asked: the root'"'"'s kind is final.'
-  contains "$r" 'Classify on your own only the result'"'"'s open decisions no answer names by question, which are implementation,'
+  contains "$r" 'Classify on your own only the result'"'"'s open decisions no <work_dir>/decisions-asked.json or <work_dir>/decisions-taken.json entry names by question, which are implementation,'
 }
 
 @test "#3493 decision 6: a gap answer becomes a document change in this story's PR" {
@@ -295,4 +295,48 @@ refuse() {  # <issue|refinement> <doc>: the check must answer false (1), never b
   do
     contains "$t" "$needle"
   done
+}
+
+# --- #3503: an answered open decision is never asked again ----------------------
+#
+# round-handoff.md step 3 sets aside an entry decisions-asked.json or
+# decisions-taken.json already names, the answers file reaches the panel, decide
+# and risk subagents through work_dir, and the resumed step classifies only what
+# neither file names. resolve-step.md restates the classification sentence.
+
+H3503_NEEDLES=(
+  '3. **The root asks each open decision.** It first sets aside each entry whose `question` an entry of `<work_dir>/decisions-asked.json` or `<work_dir>/decisions-taken.json` already names, as `reference/checkpoint.md`'"'"'s resume step 5 does: that question is answered, so the root neither asks nor classifies it, prints no notice for it and puts it into no `answers` entry, and the rest of this step speaks only of the entries left.'
+  'and never re-classifies an entry the root asked. The panel, decide and risk subagents of every later round read that file through their handoff'"'"'s `work_dir`, so an answer reaches the step that raised its decision, and no step removes an entry from it. It classifies on its own only the entries of the result'"'"'s `open_decisions`'
+  'It classifies on its own only the entries of the result'"'"'s `open_decisions` that no `<work_dir>/decisions-asked.json` or `<work_dir>/decisions-taken.json` entry names by `question`: each is `implementation`, and the step appends it to `<work_dir>/decisions-taken.json`'
+)
+R3503_NEEDLE='Classify on your own only the result'"'"'s open decisions no <work_dir>/decisions-asked.json or <work_dir>/decisions-taken.json entry names by question, which are implementation, and append them to <work_dir>/decisions-taken.json as question, choice, evidence and how_to_overrule.'
+H3503_RETIRED='that no answer names by `question`, the entries the root did not ask'
+R3503_RETIRED='open decisions no answer names by question'
+
+h3503_pins() {  # <round-handoff.md squeezed> <resolve-step.md squeezed>
+  local n
+  for n in "${H3503_NEEDLES[@]}"; do contains "$1" "$n" || return 1; done
+  contains "$2" "$R3503_NEEDLE" || return 1
+  lacks "$1" "$H3503_RETIRED" || return 1
+  lacks "$2" "$R3503_RETIRED" || return 1
+}
+
+@test "#3503 AC2-AC5: step 3 skips an answered question, the answers file reaches every later round, and only unnamed entries are classified" {
+  h3503_pins "$(steps_section)" "$(flat "$RSTEP")"
+  contains "$(steps_section)" "The panel, decide and risk subagents of every later round read that file through their handoff's \`work_dir\`, so an answer reaches the step that raised its decision, and no step removes an entry from it."
+}
+
+@test "#3503 MUTATION: cutting each new sentence, or restoring a retired clause, reds the pins" {
+  local t r n
+  t="$(steps_section)"; r="$(flat "$RSTEP")"
+  for n in "${H3503_NEEDLES[@]}"; do
+    run h3503_pins "${t//"$n"/}" "$r"
+    [ "$status" -ne 0 ] || { echo "still held after cutting: $n"; return 1; }
+  done
+  run h3503_pins "$t" "${r//"$R3503_NEEDLE"/}"
+  [ "$status" -ne 0 ] || { echo "still held after cutting the resolve-step.md sentence"; return 1; }
+  run h3503_pins "$t $H3503_RETIRED" "$r"
+  [ "$status" -ne 0 ] || { echo "still held with the round-handoff.md clause restored"; return 1; }
+  run h3503_pins "$t" "$r $R3503_RETIRED"
+  [ "$status" -ne 0 ] || { echo "still held with the resolve-step.md clause restored"; return 1; }
 }

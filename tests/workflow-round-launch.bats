@@ -414,3 +414,32 @@ retired_absent() {  # <workflow-round.md file> <SKILL.md file>
   run cp_pins "$s"
   [ "$status" -ne 0 ]
 }
+
+# --- #3503: the attended root in session skips an answered open decision ----------
+#
+# The already-answered check is stated once, in round-handoff.md step 3; the
+# attended-root paragraph points at it right after the sentence it extends.
+
+WR_3503_NEEDLE='It skips each open decision `round-handoff.md` step 3 finds already answered, as that step says.'
+WR_3503_ANCHOR='and *The decisions taken are durable*.'
+
+wr_3503_pins() {  # [shard file]
+  local s; s="$(flat "${1:-$WR}")"
+  contains "$s" "$WR_3503_ANCHOR $WR_3503_NEEDLE" || return 1
+}
+
+@test "#3503 AC6: workflow-round.md points the attended root at step 3's already-answered check" {
+  wr_3503_pins
+}
+
+@test "#3503 MUTATION: cutting the pointer sentence reds its pin" {
+  run wr_3503_pins "$(cut_copy "$WR" "$WR_3503_NEEDLE")"
+  [ "$status" -ne 0 ]
+}
+
+@test "#3503 non-vacuity: the pointer away from its anchor reds its pin" {
+  local f="$BATS_TEST_TMPDIR/wr-moved-3503.md"
+  { flat "$(cut_copy "$WR" "$WR_3503_NEEDLE")"; printf ' %s\n' "$WR_3503_NEEDLE"; } > "$f"
+  run wr_3503_pins "$f"
+  [ "$status" -ne 0 ]
+}

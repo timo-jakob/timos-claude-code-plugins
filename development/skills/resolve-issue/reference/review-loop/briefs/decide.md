@@ -75,7 +75,10 @@ same JSON object as the whole of your result. When that write rejects the
 object (exit 3), correct it from the `round-outcome:` reason and re-run it
 once; if it fails again, or exits 1, return the object as it stands: never
 write the outcome file yourself, and never change your verdict for it. You
-never put a question to a human. Record an open decision only where you would
+never put a question to a human. An entry of the JSON array
+`<work_dir>/decisions-asked.json`, when that file exists, is the human's answer
+to the question it names: follow its `choice`, and never record that question
+again as an open decision. Record an open decision only where you would
 otherwise have had to guess a human's answer, and still finish every item the
 decision does not block, and, until #3445 reads open decisions, what it blocks
 too, by its `recommendation`: an open decision is never an occasion to stop,

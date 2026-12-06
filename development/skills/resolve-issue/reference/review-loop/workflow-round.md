@@ -58,7 +58,8 @@ with `scripts/resolve-session.zsh`, asks and records them in its own session as
 `round-handoff.md` has the chain root do in its step 3 and the re-dispatched
 step do under *An answer that differs from its recommendation is kept until a
 fix pass takes it*, *A gap answer becomes a document change in this story's PR*
-and *The decisions taken are durable*. With no handoff to carry them, it records
+and *The decisions taken are durable*. It skips each open decision
+`round-handoff.md` step 3 finds already answered, as that step says. With no handoff to carry them, it records
 each answer it was given in `decisions-asked.json` itself, in the form the
 re-dispatched step records a handoff's `answers`. Once every open decision of
 the round is answered or taken, the root takes the loop status's own path, as
