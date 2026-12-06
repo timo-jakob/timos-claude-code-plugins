@@ -1018,6 +1018,7 @@ load_risk_pass() {
 OPEN_DECISION_NEEDLE='Record an open decision only where you would otherwise have had to guess a human'"'"'s answer, and still finish every item the decision does not block: an open decision is never an occasion to stop, and it never replaces or changes your verdict.'
 ROUND_HANDOFF_POINTER_NEEDLE='How an open decision is asked and answered is `<skill-base-dir>/reference/chain-steps/round-handoff.md`'"'"'s; this brief does not restate it.'
 FIX_DECISION_LINE_NEEDLE='A `guidance` line of the form `Decision: <question> — the human chose: <answer>` is the human'"'"'s answer to that decision: follow it, and never record that question again as an open decision.'
+RECOMMENDATION_DEFAULT_NEEDLE='Do what an open decision blocks too, by its `recommendation`.'
 RETIRED_INTERIM_CLAUSE=', and, until #3445 reads open decisions, what it blocks too, by its `recommendation`'
 
 # The #3451 pins over one squeezed brief text, so the mutation test below can
@@ -1025,6 +1026,7 @@ RETIRED_INTERIM_CLAUSE=', and, until #3445 reads open decisions, what it blocks 
 _open_decision_pins() {
   contains "$1" "$OPEN_DECISION_NEEDLE" || return 1
   contains "$1" "$ROUND_HANDOFF_POINTER_NEEDLE" || return 1
+  contains "$1" "$RECOMMENDATION_DEFAULT_NEEDLE" || return 1
   lacks "$1" 'until #3445 reads open decisions' || return 1
 }
 
@@ -1037,6 +1039,7 @@ _open_decision_pins() {
     contains "$b" 'When that write rejects the object (exit 3), correct it from the `round-outcome:` reason and re-run it once; if it fails again, or exits 1, return the object as it stands: never write the outcome file yourself, and never change your verdict for it.'
     contains "$b" "$OPEN_DECISION_NEEDLE"
     contains "$b" "$ROUND_HANDOFF_POINTER_NEEDLE"
+    contains "$b" "$RECOMMENDATION_DEFAULT_NEEDLE"
     lacks "$b" 'until #3445 reads open decisions'
     contains "$b" 'Then return the outcome document below as the whole of your result.'
     lacks "$b" 'Return to the conductor only that the verdict was written'
@@ -1055,7 +1058,7 @@ _open_decision_pins() {
   local b n m
   for b in "$panel" "$fix" "$decide" "$riskb"; do
     _open_decision_pins "$b"
-    for n in "$OPEN_DECISION_NEEDLE" "$ROUND_HANDOFF_POINTER_NEEDLE"; do
+    for n in "$OPEN_DECISION_NEEDLE" "$ROUND_HANDOFF_POINTER_NEEDLE" "$RECOMMENDATION_DEFAULT_NEEDLE"; do
       run _open_decision_pins "${b//"$n"/}"
       [ "$status" -ne 0 ] || { echo "still held after cutting: $n"; return 1; }
     done

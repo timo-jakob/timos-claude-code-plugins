@@ -6017,7 +6017,8 @@ where it would otherwise have had to guess a human's answer, and it still
 finishes every item the decision does not block; an open decision never
 replaces or changes its verdict. How an open decision is asked and answered is
 `development/skills/resolve-issue/reference/chain-steps/round-handoff.md`'s,
-and this contract does not restate it.
+and this contract does not restate it. It still does what an open decision
+blocks, by the decision's `recommendation`.
 
 **Notices.** `notices` is a required array of one-line strings, which may be
 empty. It carries what the subagent has to tell the conductor beside its

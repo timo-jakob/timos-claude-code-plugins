@@ -83,7 +83,8 @@ otherwise have had to guess a human's answer, and still finish every item the
 decision does not block: an open decision is never an occasion to stop, and it
 never replaces or changes your verdict. How an open decision is asked and
 answered is `<skill-base-dir>/reference/chain-steps/round-handoff.md`'s; this
-brief does not restate it. Its `notices` is an empty array. Where *Any other failure
+brief does not restate it. Do what an open decision blocks too, by its
+`recommendation`. Its `notices` is an empty array. Where *Any other failure
 writes no verdict* ends the pass, or `write-verdict` fails, you return that you failed by this document: its
 `status` is `no_verdict` and its `verdict_file` is null, written to the
 handoff's `work_dir`, or, when the handoff could not be read, to the directory
