@@ -145,6 +145,12 @@ panel, what its mode replaces:
   `<work-dir>/verify-<R>-carry.json`, and keeps `findings-round-<R>.json`,
   `carry-lines-<R>.txt` and `carry-round-<R>.json`.
 
+The conductor still owns this clear for a round-mode panel the round workflow
+dispatches: it clears before it writes a new panel handoff at a round boundary,
+a relaunched round's included. A boundary that keeps the round's kept panel
+handoff, a `resume_from` of panel, decide, risk or loop, deletes none of these
+files.
+
 A delete that fails is report-and-stop. Without it, a re-dispatch that dies
 reads back as the earlier verdict.
 

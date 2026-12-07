@@ -508,6 +508,8 @@ _background_wait_pins() {
   load_section
   contains "$section" '**Before every dispatch, clear what an earlier dispatch of the same round and kind left behind**: delete `<work-dir>/verdict-<R>-<kind>.json` and, for a panel, what its mode replaces:'
   contains "$section" '- a **`round`**-mode panel also deletes `findings-round-<R>.json`, `carry-lines-<R>.txt` and `carry-round-<R>.json`;'
+  contains "$section" 'The conductor still owns this clear for a round-mode panel the round workflow dispatches: it clears before it writes a new panel handoff at a round boundary, a relaunched round'"'"'s included.'
+  contains "$section" 'A boundary that keeps the round'"'"'s kept panel handoff, a `resume_from` of panel, decide, risk or loop, deletes none of these files.'
   contains "$section" 'A delete that fails is report-and-stop.'
 }
 
