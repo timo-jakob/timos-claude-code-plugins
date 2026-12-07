@@ -214,7 +214,7 @@ $SCRIPTS/resolve-story-loop.zsh:0" ]
   grep -qF 'The floor in an extension round is the **higher** of `corner_case_risk_threshold` and `extension_risk_threshold`, so it is never lower than in a normal round. It applies even when `corner_case_risk_threshold` is off.' <<< "$howto"
   grep -qF 'Across 576 assessments the risk pass wrote in 174 rounds, 58% were below `0.04`, 81% below `0.10` and 91% below `0.15`.' <<< "$howto"
   # the conductor's procedure
-  grep -qF 'run this pass in that round **even when `corner_case_risk_threshold` is off**. Dispatch the risk subagent and pass `--risk` as below. The loop adds `--extension` to the consolidator itself, so pass no extra flag.' <<< "$rp"
+  grep -qF 'run this pass in that round **even when `corner_case_risk_threshold` is off**: the round workflow dispatches the risk subagent and passes `--risk` as below. The loop adds `--extension` to the consolidator itself, so pass no extra flag.' <<< "$rp"
   grep -qF 'it behaves as the default, `0.10`. Say so once in your narration, and write a one-line PR Summary note naming the value, once per run, whichever terminal the run reaches.' <<< "$rp"
   # the extension round is decided from the grant ledger, the same signal the loop reads
   grep -qF 'when the work-dir'"'"'s grant ledger, `grants.jsonl`, is non-empty **and** the round'"'"'s number is above the `original_max_rounds` its first line records.' <<< "$rp"
@@ -231,7 +231,9 @@ $SCRIPTS/resolve-story-loop.zsh:0" ]
   grep -qF 'and passes `--risk`. In an extension round (below) it does so whatever the threshold says.' <<< "$rp"
   # each rule sentence on its own, as the procedure states it
   grep -qF 'Make no assessment and pass no `--risk`.' <<< "$rp"
-  grep -qF 'Dispatch the risk subagent and pass `--risk` as below.' <<< "$rp"
+  # #3518: the round workflow, not the conductor, dispatches the risk subagent
+  grep -qF 'the round workflow dispatches the risk subagent and passes `--risk` as below.' <<< "$rp"
+  if grep -qF 'Dispatch the risk subagent and pass `--risk` as below.' <<< "$rp"; then return 1; fi
   grep -qF 'The loop adds `--extension` to the consolidator itself, so pass no extra flag.' <<< "$rp"
   grep -qF '**A value the rule does not admit:** it behaves as the default, `0.10`.' <<< "$rp"
   grep -qF 'A human grant'"'"'s `severity_bar` is unaffected: the risk bar decides at consolidation what blocks, and the fix subagent still applies the human'"'"'s bar to what remains.' <<< "$rp"

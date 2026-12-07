@@ -582,7 +582,9 @@ load_decided_pass() {
       [ "$(grep -cx 'tools: Read, Edit, Write, Grep, Glob, Bash' "$AGENTS/round-decide.md")" -eq 1 ]
       lacks "$(grep '^tools:' "$AGENTS/round-decide.md")" 'Agent'
       contains "$(squeeze < "$AGENTS/round-decide.md")" '*Decide subagent brief*'
-      contains "$decide" 'The conductor dispatches `subagent_type: round-decide`'
+      # #3518: the round workflow, not the conductor, dispatches the decide subagent.
+      contains "$decide" 'The round workflow dispatches `subagent_type: round-decide`; the decide subagent dispatches nothing.'
+      lacks "$decide" 'The conductor dispatches `subagent_type: round-decide`'
       lacks "$decide" 'subagent_type: general-purpose'
       load_section
       # #3467: the round workflow dispatches the decide subagent, not the conductor.
@@ -653,7 +655,12 @@ load_decided_pass() {
 @test "#1936 AC5: the file lifecycle" {
   load_decide_brief
   contains "$decide" 'Create `decides-retired.txt` empty before round 1'"'"'s panel dispatch, which clears any earlier run'"'"'s file.'
-  contains "$decide" 'Truncate `decided-<R>.log` and `<work-dir>/decides-ran-<R>.txt` before the round'"'"'s first decide dispatch; every decide subagent only appends to them, re-entries included.'
+  # #3518: round-op.zsh truncates both logs on every decide handoff, so the
+  # brief no longer claims a re-entry only appends.
+  contains "$decide" 'The round workflow truncates `decided-<R>.log` and `<work-dir>/decides-ran-<R>.txt` each time it writes a decide handoff, a relaunch'"'"'s included, so each decide subagent starts them empty and appends to them.'
+  lacks "$decide" 'only appends to them, re-entries included'
+  lacks "$decide" 'before the round'"'"'s first decide dispatch'
+  grep -qF ': > "$work_dir/decided-$r.log" && : > "$work_dir/decides-ran-$r.txt"' "$REPO_ROOT/development/skills/resolve-issue/workflows/round-op.zsh"
   contains "$decide" 'An absent retired file reads as empty.'
   contains "$decide" 'None of these writes is a read.'
 }
@@ -700,7 +707,19 @@ load_decided_pass() {
   load_decided_pass
   contains "$decided" '**The decide subagent is the one who settles them** (*Decide subagent brief* below)'
   lacks "$decided" 'You are the one who settles them'
-  contains "$decided" '**The conductor truncates it before the round'"'"'s first decide dispatch** (*Decide subagent brief* below), and every decide pass only appends'
+  # #3518: the round workflow truncates the log on every decide handoff.
+  contains "$decided" '**Every decide dispatch starts it empty**: the round workflow truncates it each time it writes a decide handoff (*Decide subagent brief* below), and the decide pass only appends.'
+  lacks "$decided" 'The conductor truncates it before the round'"'"'s first decide dispatch'
+  lacks "$decided" 'a re-entry within the same round included'
+  contains "$decided" 'A round relaunched at decide therefore starts it empty too: its log holds that dispatch'"'"'s entries only, and a finding an earlier dispatch of the round already decided keeps its stamp in the aggregate but no entry here.'
+  # ARCHITECTURE.md states the same lifecycle; it must not claim a re-entry only appends.
+  local arch
+  arch="$(squeeze < "$REPO_ROOT/ARCHITECTURE.md")"
+  contains "$arch" '**Per ROUND, and written fresh**: the round workflow'"'"'s `round-op.zsh` truncates `decided-<R>.log` each time it writes a round-R decide handoff (#1936, #3449)'
+  lacks "$arch" 'the conductor truncates `decided-<R>.log` before round R'"'"'s first decide dispatch'
+  # #3518: the shape-3 rationale no longer has the conductor re-enter the pass.
+  contains "$decided" '`SUGGESTION`: a round relaunched at decide runs this pass again over an aggregate an earlier decide pass already decided'
+  lacks "$decided" 'on a findings-file recovery re-invoke you re-enter this pass'
   lacks "$decided" 'Truncate it on this round'"'"'s first entry'
   lacks "$decided" 'unless the refusal isolates one, and then that one'
   contains "$decided" 'and say so in the log only: a tool you could not run decides nothing'
@@ -947,7 +966,9 @@ load_risk_pass() {
   lacks "$(grep '^tools:' "$AGENTS/round-risk.md")" 'Agent'
   contains "$(squeeze < "$AGENTS/round-risk.md")" '*Risk subagent brief*'
   load_risk_brief
-  contains "$riskb" 'The conductor dispatches `subagent_type: round-risk`, in the foreground (`run_in_background: false`), one fresh subagent per job; the risk subagent dispatches nothing.'
+  # #3518: the round workflow, not the conductor, dispatches the risk subagent.
+  contains "$riskb" 'The round workflow dispatches `subagent_type: round-risk`, one fresh subagent per job; the risk subagent dispatches nothing.'
+  lacks "$riskb" 'The conductor dispatches `subagent_type: round-risk`'
   load_section
   contains "$section" '- the decide subagent dispatches nothing; - the risk subagent dispatches nothing.'
   contains "$section" 'so the four kinds ship as plugin agents:'
@@ -961,11 +982,12 @@ load_risk_pass() {
   contains "$riskb" '**On**, in step mode: dispatch it every round, the closing sweep included.'
 }
 
-@test "#2025 AC4: the three-part sequencing rule" {
+@test "#2025 AC4: the sequencing rule, with the dispatch-order rule gone to the workflow (#3518)" {
   load_risk_brief
-  contains "$riskb" '1. Dispatch the risk subagent only after reading an `ok` decide verdict for the round'"'"'s latest decide dispatch.'
-  contains "$riskb" '2. Pass `--risk` only with the `risk_file` of an `ok` risk verdict whose dispatch came after that decide verdict.'
-  contains "$riskb" '3. Whenever the aggregate changes after a risk dispatch — a fresh decide dispatch (the CADENCE sequence) or a carry recovery'"'"'s merge — re-dispatch the risk subagent before the next invocation that passes `--risk`.'
+  # #3518: the workflow sequences risk after decide, so that rule is gone.
+  lacks "$riskb" 'Dispatch the risk subagent only after reading an `ok` decide verdict'
+  contains "$riskb" '1. Pass `--risk` only with the `risk_file` of an `ok` risk verdict whose dispatch came after the round'"'"'s latest `ok` decide verdict.'
+  contains "$riskb" '2. Whenever the aggregate changes after a risk dispatch — a fresh decide dispatch (the CADENCE sequence) or a carry recovery'"'"'s merge — re-dispatch the risk subagent before the next invocation that passes `--risk`.'
 }
 
 @test "#2025 AC5: the risk handoff and the clear before every risk dispatch" {
@@ -999,10 +1021,13 @@ load_risk_pass() {
   contains "$riskb" 'Narrate from `assessed_count`, the `risk-<R>.json` path, the status JSON and the progress block'
 }
 
-@test "#2025 AC9: a not-ok risk verdict is report-and-stop, the stall retry is unchanged, and there is no fallback to off" {
+@test "#2025 AC9: a not-ok risk verdict is report-and-stop, the brief keeps no stall retry (#3518), and there is no fallback to off" {
   load_risk_brief
   contains "$riskb" 'A risk verdict that validates but is not `ok` is report-and-stop.'
-  contains "$riskb" 'The stall retry above applies unchanged: one fresh re-dispatch on a `read-verdict` exit 3, then report-and-stop.'
+  # #3518: the workflow does not retry a stalled risk subagent.
+  lacks "$riskb" 'The stall retry above applies unchanged'
+  lacks "$riskb" 'one fresh re-dispatch on a `read-verdict` exit 3'
+  lacks "$riskb" '**Not-ok and stall.**'
   contains "$riskb" 'Never fall back to threshold off, and never invoke the loop without `--risk` while the threshold is on.'
 }
 
@@ -1013,10 +1038,15 @@ load_risk_pass() {
 
 @test "#2025 AC11: the risk-pass section is edited at exactly its three named places" {
   load_risk_pass
-  contains "$riskp" 'While the threshold is on, the risk subagent (*Risk subagent brief* below) makes the assessment this section describes, and the conductor dispatches it and passes `--risk`.'
-  contains "$riskp" 're-dispatch the risk subagent over the merged aggregate before you re-invoke.'
+  # #3518: the round workflow dispatches the risk subagent; a recovery relaunches.
+  contains "$riskp" 'While the threshold is on, the risk subagent (*Risk subagent brief* below) makes the assessment this section describes: the conductor asks for the risk pass in the round'"'"'s launch input (`risk: true`), and the round workflow dispatches it and passes `--risk`.'
+  lacks "$riskp" 'the conductor dispatches it'
+  contains "$riskp" 'A recovery that runs the panel again relaunches the round, and the relaunched round'"'"'s risk pass assesses its new aggregate'
+  lacks "$riskp" 're-dispatch the risk subagent over the merged aggregate'
   lacks "$riskp" 'assess the merged findings too and rewrite'
-  contains "$riskp" 'make one fresh risk dispatch whose prompt carries that stderr line verbatim, then re-invoke the same round with the same flags; a second such exit 2 in the same round is report-and-stop.'
+  # #3518: the malformed-risk-file exit 2 relaunches the round at its risk pass.
+  contains "$riskp" 'The round'"'"'s recovery deletes `outcome-<R>-risk.json` and relaunches the round from its resume point, as `<skill-base-dir>/reference/chain-steps/round-handoff.md` says, so the relaunched round runs its risk pass again; a second such exit 2 in the same round is report-and-stop.'
+  lacks "$riskp" 'make one fresh risk dispatch'
   lacks "$riskp" 'fix it and re-invoke the same round with the same flags'
   # untouched: the section's opening rule
   contains "$riskp" '**Assess the round'"'"'s blockers against `corner_case_risk_threshold` after the decided pass and before the step-2 invocation.**'

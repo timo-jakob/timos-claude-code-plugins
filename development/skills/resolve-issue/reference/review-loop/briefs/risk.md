@@ -8,10 +8,9 @@ This brief states what it does and what the conductor does around it; the
 assessment itself — what is eligible, how `p` and `impact` are judged, the
 `risk-<R>.json` shape — is *The risk pass*
 (`<skill-base-dir>/reference/review-loop/risk-pass.md`) and `reference/residue/risk-threshold.md` §
-*1. Assess every residual blocker*, and is restated by neither. The conductor
-dispatches `subagent_type: round-risk`, in the foreground
-(`run_in_background: false`), one fresh subagent per job; the risk subagent
-dispatches nothing.
+*1. Assess every residual blocker*, and is restated by neither. The round
+workflow dispatches `subagent_type: round-risk`, one fresh subagent per job;
+the risk subagent dispatches nothing.
 
 **The conductor, before the dispatch.**
 
@@ -23,11 +22,9 @@ dispatches nothing.
   defines that round. **On**, in step mode: dispatch it every round, the
   closing sweep included.
 - **Sequencing.**
-  1. Dispatch the risk subagent only after reading an `ok` decide verdict for
-     the round's latest decide dispatch.
-  2. Pass `--risk` only with the `risk_file` of an `ok` risk verdict whose
-     dispatch came after that decide verdict.
-  3. Whenever the aggregate changes after a risk dispatch — a fresh decide
+  1. Pass `--risk` only with the `risk_file` of an `ok` risk verdict whose
+     dispatch came after the round's latest `ok` decide verdict.
+  2. Whenever the aggregate changes after a risk dispatch — a fresh decide
      dispatch (the CADENCE sequence) or a carry recovery's merge — re-dispatch
      the risk subagent before the next invocation that passes `--risk`.
 - **The handoff.** Write `handoff-<R>-risk.json` with `round-handoff.zsh
@@ -93,11 +90,9 @@ your handoff path names. Its `notices` is an empty array.
   `--findings-file`. Open neither file. Narrate from `assessed_count`, the
   `risk-<R>.json` path, the status JSON and the progress block; demotions show
   in the progress block.
-- **Not-ok and stall.** A risk verdict that validates but is not `ok` is
-  report-and-stop. The stall retry above applies unchanged: one fresh
-  re-dispatch on a `read-verdict` exit 3, then report-and-stop. Never fall back
-  to threshold off, and never invoke the loop without `--risk` while the
-  threshold is on.
+- **Not ok.** A risk verdict that validates but is not `ok` is
+  report-and-stop. Never fall back to threshold off, and never invoke the loop
+  without `--risk` while the threshold is on.
 - **A loop exit 2 naming `--risk`** — a malformed risk file, which writes no
   status JSON: make one fresh risk dispatch whose prompt carries that stderr
   line verbatim, then re-invoke the same round with the same flags. A second

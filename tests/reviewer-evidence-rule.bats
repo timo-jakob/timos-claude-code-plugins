@@ -564,7 +564,7 @@ $victim" ]
     'end-of-file-fixer' \
     'Record it** to `<work-dir>/decided-<R>.log`' \
     'one entry per finding, naming' \
-    'it before the round'\''s first decide dispatch** (*Decide subagent brief*' \
+    'starts it empty**: the round workflow truncates it each time it writes a' \
     'Identical commands are run **once**' \
     'rewrite that finding'\''s `severity` in the aggregate to its' \
     'It now blocks exactly like a reviewer-raised one' \
@@ -591,7 +591,8 @@ $victim" ]
     'Low filter keep the item' \
     'chose not to run' \
     'two kinds of edit to that file, and no others' \
-    'One other writer touches the same file, and it is not this pass' \
+    'No other writer edits the file within the round.' \
+    'that runs a panel again relaunches the round: its round-mode panel stands in' \
     'the file you will pass as' \
     'findings-round-<R>.json`: that is the dispatch' \
     'should** still match'
