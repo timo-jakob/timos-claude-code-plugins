@@ -15,8 +15,8 @@ byte-frozen span.
 While the threshold is on, the risk subagent (*Risk subagent brief* below) makes
 the assessment this section describes: the conductor asks for the risk pass in
 the round's launch input (`risk: true`), and the round workflow dispatches it
-and passes `--risk`. In an extension round (below) it does so whatever the
-threshold says.
+and passes `--risk`. In an extension round (below) the conductor sets
+`risk: true` whatever the threshold says.
 
 **First read the variable.** It lives in the environment and nothing in the
 conversation shows it. The states and the definitions below are stated once, in:
@@ -57,8 +57,9 @@ printenv extension_risk_threshold   # exit 1 → unset, the default 0.10
 - **Any spelling of zero:** the extension bar is off. Treat the round exactly
   like a normal one, by the three states above.
 - **Anything else:** run this pass in that round **even when
-  `corner_case_risk_threshold` is off**: the round workflow dispatches the risk
-  subagent and passes `--risk` as below. The loop adds `--extension` to the consolidator itself, so
+  `corner_case_risk_threshold` is off**: the conductor sets `risk: true` in that
+  round's launch input, and the round workflow dispatches the risk subagent and
+  passes `--risk` as below. The loop adds `--extension` to the consolidator itself, so
   pass no extra flag. The round demotes against the higher of the two
   thresholds.
 - **A value the rule does not admit:** it behaves as the default, `0.10`. Say so
