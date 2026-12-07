@@ -86,9 +86,9 @@ decisions (#3450).
    When it names none after `AWAITING_FIX`, keep them too: step 4 runs round
    k+1's boundary on that tree by that paragraph's **Otherwise** sentence: new
    T, new gate, panel at T. Other k >= 1 statuses take step 4's terminal path.
-   Only from `last_round: 0` does step 3 run round 1's
+   Only from `last_round: 0` with no step named does step 3 run round 1's
    boundary as step 1 says; ask the human whether to discard them first, and
-   on "keep" launch round 1 from it on the dirty tree.
+   on "keep" launch it with them.
    Then make
    its submodules ready with `init-submodules.zsh`, as §1 does after a fresh
    branch (#3080): its exit 3 is an environment error, never a red gate, so
