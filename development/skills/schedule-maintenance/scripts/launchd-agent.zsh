@@ -4,21 +4,23 @@
 # running run-wave.zsh with one StartCalendarInterval per day that is not off.
 # launchd sees no `env` block of Claude Code's settings.json, so `install`
 # writes CLAUDE_MAINTENANCE_WINDOWS, CLAUDE_MAINTENANCE_REPORT_DIR (#3218) and
-# PATH into the plist and records the windows in
+# PATH into the plist and records the windows and the report folder in
 # ~/.claude/maintenance-schedule/agent.json: a changed variable takes effect only
 # when `install` runs again.
 #
 # Usage: launchd-agent.zsh install | remove | status
 #   install prints the installed windows (parse-windows.zsh's array); status
 #   prints {"installed", "program", "program_current", "installed_windows",
-#   "current_windows", "agree"}: `program` is the run-wave.zsh the plist starts,
+#   "current_windows", "agree", "installed_report_dir", "current_report_dir",
+#   "report_dir_agrees"} (an empty report folder means the default; an agent.json
+#   from before #3218 has none): `program` is the run-wave.zsh the plist starts,
 #   pinned to the plugin version that installed it, and `program_current` says
 #   whether it is this version's (a plugin update or a removed version leaves it not).
 #
 # Exit codes: 0 done (status: installed, current and agreeing) · 1 windows refused (the parse-windows.zsh
 # line kept), a failed write, load or delete, an unreadable agent.json, or jq missing · 2 usage ·
-# 3 install: every day off, any agent removed; status: no agent · 4 status: the installed windows differ
-# from the variable's, or the agent runs a run-wave.zsh that is not this version's or is gone — one
+# 3 install: every day off, any agent removed; status: no agent · 4 status: the installed windows or
+# report folder differ from the variable's, or the agent runs a run-wave.zsh that is not this version's or is gone — one
 # stderr line per cause, each ending "run enable again"
 
 set -uo pipefail
@@ -69,7 +71,7 @@ $intervals
 </dict>
 </plist>
 EOF
-    print -r -- "$windows" | jq -c '{windows: .}' > "$agent" || { rm -f -- "$plist"; die "cannot write $agent"; }
+    print -r -- "$windows" | jq -c --arg r "${CLAUDE_MAINTENANCE_REPORT_DIR:-}" '{windows: ., report_dir: $r}' > "$agent" || { rm -f -- "$plist"; die "cannot write $agent"; }
     launchctl bootout "$domain/$LABEL" >/dev/null 2>&1
     launchctl bootstrap "$domain" "$plist" || { rm -f -- "$plist" "$agent"; die "launchctl could not load $plist"; }
     print -r -- "$windows"
@@ -83,9 +85,12 @@ EOF
     current="$(zsh "$here/parse-windows.zsh")" || exit 1
     program="$(sed -n 's|.*<string>/bin/zsh</string><string>\(.*\)</string></array>.*|\1|p' "$plist")"
     # the source of a day does not matter, only the window launchd starts it at
-    doc="$(jq -c --argjson c "$current" --arg p "$program" --arg w "$(xml "$here/run-wave.zsh")" '
+    doc="$(jq -c --argjson c "$current" --arg p "$program" --arg w "$(xml "$here/run-wave.zsh")" \
+      --arg r "${CLAUDE_MAINTENANCE_REPORT_DIR:-}" '
       {installed: true, program: $p, program_current: ($p == $w), installed_windows: .windows,
-       current_windows: $c, agree: ((.windows | map(del(.source))) == ($c | map(del(.source))))}' \
+       current_windows: $c, agree: ((.windows | map(del(.source))) == ($c | map(del(.source)))),
+       installed_report_dir: (.report_dir // ""), current_report_dir: $r,
+       report_dir_agrees: ((.report_dir // "") == $r)}' \
       "$agent" 2>/dev/null)" || die "cannot read $agent"
     print -r -- "$doc"
     rc=0
@@ -94,6 +99,9 @@ EOF
       rc=4; }
     [[ "$(print -r -- "$doc" | jq -r .agree)" == true ]] || {
       print -u2 "launchd-agent.zsh: the installed windows differ from CLAUDE_MAINTENANCE_WINDOWS — run enable again"
+      rc=4; }
+    [[ "$(print -r -- "$doc" | jq -r .report_dir_agrees)" == true ]] || {
+      print -u2 "launchd-agent.zsh: the installed report folder differs from CLAUDE_MAINTENANCE_REPORT_DIR — run enable again"
       rc=4; }
     exit $rc
     ;;

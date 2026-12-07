@@ -8,7 +8,14 @@
   "concerns": {
     "security": {
       "merged": [],
-      "opened": [],
+      "opened": [
+        {
+          "number": 9,
+          "title": "fix: pin the TLS minimum",
+          "url": "https://github.com/acme/gadgets/pull/9",
+          "note": null
+        }
+      ],
       "waiting": [],
       "parked": [],
       "deferred": []
@@ -86,10 +93,38 @@
         "note": null
       }
     ],
-    "fixed": [],
-    "not_a_bug": [],
-    "not_eligible": [],
-    "not_reproducing": []
+    "fixed": [
+      {
+        "number": 4,
+        "title": "Timeout ignored",
+        "url": "https://github.com/acme/gadgets/issues/4",
+        "note": null
+      }
+    ],
+    "not_a_bug": [
+      {
+        "number": 5,
+        "title": "Works as designed",
+        "url": "https://github.com/acme/gadgets/issues/5",
+        "note": null
+      }
+    ],
+    "not_eligible": [
+      {
+        "number": 6,
+        "title": "Feature request: dark mode",
+        "url": "https://github.com/acme/gadgets/issues/6",
+        "note": null
+      }
+    ],
+    "not_reproducing": [
+      {
+        "number": 10,
+        "title": "Flaky upload",
+        "url": "https://github.com/acme/gadgets/issues/10",
+        "note": null
+      }
+    ]
   },
   "log_comment_url": null
 }

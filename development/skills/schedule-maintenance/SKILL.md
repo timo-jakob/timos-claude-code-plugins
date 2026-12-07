@@ -59,9 +59,9 @@ A non-zero exit a step does not handle is a failure: relay the script's line and
 1. `scripts/parse-windows.zsh` — show each day's window and its source,
    `default` or `override`.
 2. `scripts/launchd-agent.zsh status` — exit 3: no agent is installed. Exit 4:
-   relay each stderr line, one per cause. When `agree` is false, **the
-   installed agent and the variable disagree**; show both and say that `enable`
-   must run again for the variable to take effect. When `program_current` is
+   relay each stderr line, one per cause. When `agree` or `report_dir_agrees`
+   is false, **the installed agent and the variable disagree**; show both and
+   say that `enable` must run again for the variable to take effect. When `program_current` is
    false, the agent runs another `run-wave.zsh` — one an earlier plugin version
    left; say that `enable` must run again for the agent to run this version.
 3. `scripts/registry.zsh list` — for each repo, its last outcome: the newest
@@ -69,8 +69,9 @@ A non-zero exit a step does not handle is a failure: relay the script's line and
    `~/.claude/maintenance-schedule/runs/<date>/<owner>__<name>.json`, with its
    `outcome` and `reason`, or `no run yet`. The wave's log is
    `~/.claude/maintenance-schedule/logs/<date>.log`.
-4. Name the newest nightly report, `latest.html` in the report folder
-   (*How a night runs*), when it exists. Never open it or send it anywhere.
+4. Name the newest nightly report, `latest.html` in the folder the agent
+   writes to — step 2's `installed_report_dir`, the default folder (*How a
+   night runs*) when it is empty — when it exists. Never open it or send it anywhere.
 
 ## How a night runs
 

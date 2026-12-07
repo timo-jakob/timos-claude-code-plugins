@@ -256,6 +256,10 @@ EOF
   agent install
   CLAUDE_MAINTENANCE_WINDOWS='mon=02:00-07:00' agent status
   [ "$status" -eq 0 ]
+  # a changed report folder is drift too, and status names the folder the agent writes to (#3218)
+  CLAUDE_MAINTENANCE_REPORT_DIR="$HOME/new" agent status
+  [ "$status$stderr" = "4launchd-agent.zsh: the installed report folder differs from CLAUDE_MAINTENANCE_REPORT_DIR — run enable again" ]
+  [ "$(printf '%s' "$output" | jq -r '"\(.report_dir_agrees) [\(.installed_report_dir)] \(.current_report_dir)"')" = "false [] $HOME/new" ]
 }
 
 @test "status exits 4 when the agent runs another version's run-wave.zsh, or one that is gone" {

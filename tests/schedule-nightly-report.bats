@@ -84,7 +84,14 @@ repos() {
   html="$(cat "$OUT/2026-11-28.html")"
   contains "$html" '<h3>Dependencies</h3><h4>Waiting for a human (1)</h4><ul><li><a href="https://github.com/acme/widgets/pull/43">#43 chore(deps): bump express from 4 to 5</a> — major bump</li></ul>'
   contains "$html" '<h4>Parked (1)</h4><ul><li>gradle-wrapper — escalated: the build needs JDK 25</li></ul>'
-  contains "$html" '<h3>Bug analysis</h3><h4>Analysed (1)</h4>'
+  # every concern and every list renders under its own heading
+  contains "$html" '<h3>Security</h3><h4>Merged (2)</h4><ul><li><a href="https://github.com/acme/widgets/pull/41">'
+  contains "$html" '<h3>Security</h3><h4>Opened (1)</h4><ul><li><a href="https://github.com/acme/gadgets/pull/9">#9 fix: pin the TLS minimum</a></li></ul>'
+  contains "$html" '<h3>Bugs</h3><h4>Deferred (1)</h4><ul><li><a href="https://github.com/acme/widgets/issues/17">#17 Totals are off by one</a> — deferred_by: bugs cap</li></ul>'
+  contains "$html" '<h3>Code quality</h3><h4>Merged (1)</h4><ul><li><a href="https://github.com/acme/gadgets/pull/7">#7 refactor: split the parser</a></li></ul><h4>Deferred (2)</h4><ul><li>sonarcloud — deferred_by: cutoff</li><li>semgrep — deferred_by: cutoff</li></ul>'
+  contains "$html" '<h3>Topic checks</h3><h4>Waiting for a human (1)</h4><ul><li><a href="https://github.com/acme/gadgets/pull/8">#8 docs: reconcile the C4 diagram</a></li></ul>'
+  contains "$html" '<h3>Bug analysis</h3><h4>Fixed (1)</h4><ul><li><a href="https://github.com/acme/gadgets/issues/4">#4 Timeout ignored</a></li></ul><h4>Analysed (1)</h4>'
+  contains "$html" '<h4>Not a bug (1)</h4><ul><li><a href="https://github.com/acme/gadgets/issues/5">#5 Works as designed</a></li></ul><h4>Not eligible (1)</h4><ul><li><a href="https://github.com/acme/gadgets/issues/6">#6 Feature request: dark mode</a></li></ul><h4>Spec does not reproduce (1)</h4><ul><li><a href="https://github.com/acme/gadgets/issues/10">#10 Flaky upload</a></li></ul>'
   contains "$html" '<a href="https://github.com/acme/widgets/issues/1#issuecomment-1001">Maintenance log comment</a>'
   contains "$html" '<p class="reason">the cutoff 07:00 was reached</p>'
 }
