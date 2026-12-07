@@ -5,7 +5,9 @@
 # when it is covered by one of two allow-list tiers:
 #
 #   tier 1 — whole files that are ABOUT the human-invoked test harness, its
-#            fixtures and tests, or are historical records;
+#            fixtures and tests, or are historical records — and the nightly
+#            wave (#3217), which launchd starts once a human has run
+#            /development:schedule-maintenance enable, never a Claude session;
 #   tier 2 — exact (path, full line) pairs: a sentence that BANS headless use,
 #            or cites the harness without running it, inside a file that must
 #            otherwise stay clean (the conductor, its reference files,
@@ -52,7 +54,8 @@ _tier1() {
     'docs/superpowers/' \
     'development/skills/resolve-issue/docs/' \
     'tests/headless-claude-guard.bats' \
-    'tests/e4-in-session-needles.bats'
+    'tests/e4-in-session-needles.bats' \
+    'development/skills/schedule-maintenance/scripts/run-wave.zsh'
 }
 
 # Tier 2: `path<TAB>exact full line`. The core.md lines sit in the byte-frozen

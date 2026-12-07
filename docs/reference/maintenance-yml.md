@@ -196,7 +196,7 @@ schedule:
 | Key | Value | Default |
 | --- | --- | --- |
 | `days` | a non-empty list of `mon`, `tue`, `wed`, `thu`, `fri`, `sat`, `sun` | all seven days |
-| `concerns` | a non-empty list of `security`, `dependencies`, `bugs`, `codequality`, `topic` | all five |
+| `concerns` | a non-empty list of `security`, `dependencies`, `bugs`, `codequality`, `topic`; not applied by a run yet | all five |
 | `caps` | a mapping of a concern to a cap, a non-negative integer, 0 allowed; not applied by a run yet | security 5, dependencies 5, bugs 5, codequality 10, topic 10 |
 | `open_queue_cap` | the open-queue cap, a non-negative integer, 0 allowed; not applied by a run yet | 5 |
 
@@ -210,7 +210,8 @@ schedule:
   unknown day or concern, an empty `days` or `concerns` list, a negative or
   non-integer cap, or any unknown key.
 - **Current limits.** The declaration says only that the repository wants
-  scheduled maintenance; it makes no machine run it, and nothing but
-  `read-schedule.zsh` reads it yet. A run does not apply `caps` or
-  `open_queue_cap`: to change the caps a run applies, set `budget:`
+  scheduled maintenance; a Mac runs it only once
+  [`/development:schedule-maintenance enable`](commands.md) registers a checkout
+  there. A run does not apply `concerns`, `caps` or `open_queue_cap`: a scheduled
+  night runs every concern, and to change the caps a run applies, set `budget:`
   (`caps.<concern>` and `queue_cap`).
