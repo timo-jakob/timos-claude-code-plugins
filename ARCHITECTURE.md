@@ -5920,8 +5920,8 @@ hand-off. Each reads the round's result as
 
 **A failed round step (#3449).** A round step that the workflow reports as
 failed (a subagent that returned nothing, or a document `round-outcome/v1`
-rejects) relaunches the round once, as a whole new round starting at the panel,
-under the one-retry cap `reference/chain-steps/round-handoff.md` keeps in
+rejects) relaunches the round once, from its resume point as
+`reference/chain-steps/round-handoff.md` says, under the one-retry cap `reference/chain-steps/round-handoff.md` keeps in
 `round-<R>-attempts.json`. If the same cause fails again, the run reports and
 stops with its checkpoint (#2920) intact and names the failed step and its
 round. No root and no step re-dispatches a single round subagent, on either
@@ -6987,7 +6987,11 @@ grants, work_dir, status_file, state_dir, run_id, session_mode}`. A checkpoint
 is never fatal: a failed push leaves the previous marker standing. On
 `--resume` with no clean stop kept, `checkpoint.zsh read` refuses when the
 remote head is not the marker's SHA. Otherwise it restores the kept state,
-dropping any half-finished later round. The run then skips §0b–§3 and starts
+dropping any half-finished later round but for that round's handoff, outcome
+and verdict files and the work-dir files they name (#3452). The root runs
+`round-op.zsh resume-point` for that round with the worktree's tree identity:
+when it names a step, the root keeps the uncommitted changes and launches the
+round from that step, and when it names none, the resume goes on as before. The run then skips §0b–§3 and starts
 the loop fresh at round 1 from `last_round: 0`, or with the loop's `--resume` at
 round k+1. A clean stop supersedes a checkpoint: writing one deletes
 `checkpoint.json`, and when both are found `clean-stop.zsh read` resumes the

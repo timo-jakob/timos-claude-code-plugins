@@ -30,6 +30,17 @@
 #       read-verdict. Prints {"outcome", "outcome_error", "verdict",
 #       "verdict_error"}: each document or null, each error the script's one
 #       stderr reason or null.
+#   resume-point   --work-dir W --round R --status-file S --tree T
+#       Name round R's last finished step (#3452), the step a relaunch of the
+#       round resumes after. Prints {"resume_from": "panel" | "decide" |
+#       "risk" | "loop" | null}. A panel, decide or risk step is finished when
+#       step-result reads its outcome with status verdict_written, its
+#       verdict's outcome is ok, and the tree_id of its handoff-<R>-<K>.json
+#       equals T. A decide or risk step with no handoff did not run this round
+#       and is passed over. The loop is finished when <W>/loop-<R> holds
+#       loop.done and S records AWAITING_FIX with blocking > 0 for round R
+#       (its `rounds`); it has no tree check. No step after the first
+#       unfinished one counts. Judges nothing else and changes no file.
 #   write-handoffs --work-dir W --json ARRAY
 #       For each round-handoff/v1 object in ARRAY, in order: delete what an
 #       earlier dispatch of the same round and kind left behind
@@ -75,6 +86,7 @@ usage() {
   print -u2 -r -- "usage: round-op.zsh gate-wait --gate-dir G [--max-s N]"
   print -u2 -r -- "       round-op.zsh gate-read --gate-dir G"
   print -u2 -r -- "       round-op.zsh step-result --work-dir W --round R --kind K"
+  print -u2 -r -- "       round-op.zsh resume-point --work-dir W --round R --status-file S --tree T"
   print -u2 -r -- "       round-op.zsh write-handoffs --work-dir W --json ARRAY"
   print -u2 -r -- "       round-op.zsh loop --status-file S --run-dir D [--max-s N] [--start -- ARGV...]"
   print -u2 -r -- "exit 0 printed, 2 usage, 1 internal."
@@ -88,7 +100,7 @@ local scripts="${here:h}/scripts"
 (( $# >= 1 )) || { usage; exit 2; }
 local op="$1"; shift
 
-local gate_dir="" work_dir="" round="" kind="" json="" status_file="" run_dir="" max_s=540 start=0
+local gate_dir="" work_dir="" round="" kind="" json="" status_file="" run_dir="" tree="" max_s=540 start=0
 local -a argv_loop
 while (( $# > 0 )); do
   case "$1" in
@@ -100,6 +112,7 @@ while (( $# > 0 )); do
     --status-file) (( $# >= 2 )) || { usage; exit 2; }; status_file="$2"; shift 2 ;;
     --max-s)       (( $# >= 2 )) || { usage; exit 2; }; max_s="$2"; shift 2 ;;
     --run-dir)     (( $# >= 2 )) || { usage; exit 2; }; run_dir="$2"; shift 2 ;;
+    --tree)        (( $# >= 2 )) || { usage; exit 2; }; tree="$2"; shift 2 ;;
     --start)       start=1; shift ;;
     --) shift; argv_loop=("$@"); break ;;
     -h|--help) usage; exit 0 ;;
@@ -127,6 +140,30 @@ _wait() {
   print -r -- done
 }
 
+# _step_result W R K — step-result's one JSON object for round R's step K.
+_step_result() {
+  local ofile="$1/outcome-$2-$3.json" out errf
+  local outcome=null outcome_error=null verdict=null verdict_error=null
+  errf="$(mktemp)" || { print -u2 -r -- "round-op: mktemp failed"; return 1; }
+  if out="$("$scripts/round-outcome.zsh" validate --file "$ofile" 2>"$errf")"; then
+    outcome="$out"
+    if [[ "$(jq -r '.status' <<<"$outcome")" == verdict_written ]]; then
+      local vfile; vfile="$(jq -r '.verdict_file' <<<"$outcome")"
+      if out="$("$scripts/round-handoff.zsh" read-verdict --file "$vfile" 2>"$errf")"; then
+        verdict="$out"
+      else
+        verdict_error="$(jq -Rn --arg e "$(_reason "$(<"$errf")")" '$e')"
+      fi
+    fi
+  else
+    outcome_error="$(jq -Rn --arg e "$(_reason "$(<"$errf")")" '$e')"
+  fi
+  rm -f -- "$errf"
+  jq -cn --argjson o "$outcome" --argjson oe "$outcome_error" \
+    --argjson v "$verdict" --argjson ve "$verdict_error" \
+    '{outcome:$o, outcome_error:$oe, verdict:$v, verdict_error:$ve}'
+}
+
 case "$op" in
   gate-wait)
     [[ -n "$gate_dir" ]] || { print -u2 -r -- "round-op: gate-wait needs --gate-dir"; exit 2; }
@@ -152,26 +189,31 @@ case "$op" in
   step-result)
     [[ -n "$work_dir" && "$round" == <1-> && "$kind" == (panel|fix|decide|risk) ]] \
       || { print -u2 -r -- "round-op: step-result needs --work-dir, --round >= 1 and --kind panel|fix|decide|risk"; exit 2; }
-    local ofile="$work_dir/outcome-$round-$kind.json" out err errf
-    local outcome=null outcome_error=null verdict=null verdict_error=null
-    errf="$(mktemp)" || { print -u2 -r -- "round-op: mktemp failed"; exit 1; }
-    if out="$("$scripts/round-outcome.zsh" validate --file "$ofile" 2>"$errf")"; then
-      outcome="$out"
-      if [[ "$(jq -r '.status' <<<"$outcome")" == verdict_written ]]; then
-        local vfile; vfile="$(jq -r '.verdict_file' <<<"$outcome")"
-        if out="$("$scripts/round-handoff.zsh" read-verdict --file "$vfile" 2>"$errf")"; then
-          verdict="$out"
-        else
-          verdict_error="$(jq -Rn --arg e "$(_reason "$(<"$errf")")" '$e')"
-        fi
-      fi
-    else
-      outcome_error="$(jq -Rn --arg e "$(_reason "$(<"$errf")")" '$e')"
+    _step_result "$work_dir" "$round" "$kind" || exit 1
+    ;;
+
+  resume-point)
+    [[ -n "$work_dir" && "$round" == <1-> && -n "$status_file" && -n "$tree" ]] \
+      || { print -u2 -r -- "round-op: resume-point needs --work-dir, --round >= 1, --status-file and --tree"; exit 2; }
+    local last="" k sr htree all=1
+    for k in panel decide risk; do
+      # decide and risk with no handoff did not run this round: passed over
+      [[ "$k" != panel && ! -e "$work_dir/handoff-$round-$k.json" ]] && continue
+      sr="$(_step_result "$work_dir" "$round" "$k")" || exit 1
+      [[ "$(jq -r '(.outcome.status // "") + "/" + (.verdict.outcome // "")' <<<"$sr")" == verdict_written/ok ]] \
+        || { all=0; break; }
+      htree="$("$scripts/round-handoff.zsh" read-handoff --file "$work_dir/handoff-$round-$k.json" 2>/dev/null \
+        | jq -r '.tree_id // empty' 2>/dev/null)"
+      [[ -n "$htree" && "$htree" == "$tree" ]] || { all=0; break; }
+      last="$k"
+    done
+    # the loop counts only once every step before it is finished
+    if (( all )) && [[ -e "$work_dir/loop-$round/loop.done" ]] \
+       && jq -e --argjson r "$round" '.status == "AWAITING_FIX" and .rounds == $r
+            and ((.final_changelist.summary.blocking // 0) > 0)' -- "$status_file" >/dev/null 2>&1; then
+      last=loop
     fi
-    rm -f -- "$errf"
-    jq -cn --argjson o "$outcome" --argjson oe "$outcome_error" \
-      --argjson v "$verdict" --argjson ve "$verdict_error" \
-      '{outcome:$o, outcome_error:$oe, verdict:$v, verdict_error:$ve}'
+    jq -cn --arg s "$last" '{resume_from: (if $s == "" then null else $s end)}'
     ;;
 
   write-handoffs)

@@ -87,19 +87,51 @@ records with its handle and writes verdict `stopped`, cause `tooling`, with a
 reason naming the round, and never asks for that round again. Only on a clean
 result does it take the round's next step from the loop status, as the round
 protocol's terminal arms say. It never re-launches the round itself: every round
-it needs, the next one included, is a new `round-requested` verdict. A fix pass
-the result's `outcomes.fix` records is never run again: on `AWAITING_FIX` the
-step then goes straight to the next round boundary.
+it needs, the next one included, is a new `round-requested` verdict. When the
+result's `stopped_at` is not `fix`, a fix pass whose verdict the result's
+`verdicts.fix` records is never run again: on `AWAITING_FIX` the step then goes
+straight to the next round boundary. A result stopped at `fix` with
+`verdicts.fix` set, a fix verdict that is not `ok` or a fix that changed nothing
+and parked fewer than every blocker, takes the fix step's report-and-stop and
+never asks for the next round.
 `development/agents/resolve-step.md` states the step's side.
 
-**Every recovery that would resume mid-round is relaunched as a whole new round,
-starting at the panel.** Until #3452 adds a resume point to the launch input,
-a recovery that resumes or restarts a round, such as a re-run panel, a restarted
-boundary, a findings-file or loop re-invoke, a CADENCE discard or a re-dispatched
-fix pass, is a new `round-requested` through this same hand-off, for the round
-the loop's status expects next. That round starts at the panel on the current
-tree, which is always correct there, at the cost of one more panel.
-`review-round.js` takes no resume argument; that is #3452's later optimisation.
+**A recovery that would resume mid-round relaunches the round from its resume
+point (#3452).** A recovery that resumes or restarts a round, such as a re-run
+panel, a restarted boundary, a findings-file or loop re-invoke, a CADENCE
+discard or a re-dispatched fix pass, is a new `round-requested` through this
+same hand-off, and the relaunched round starts after its last finished step.
+A recovery whose remedy is to run a step again first deletes that step's
+`<work_dir>/outcome-<R>-<kind>.json`, so the step no longer counts as finished.
+A recovery that dispatches a panel in any mode, a CARRY-UNACCOUNTED
+`carry-repair` or `carry-redispatch` included, deletes `outcome-<R>-panel.json`,
+and the relaunch's round-mode panel stands in for that panel.
+The step then runs `<skill-base-dir>/workflows/round-op.zsh resume-point` for
+the result's round R, with `--tree` the `tree_id` of the kept
+`handoff-<R>-panel.json`. **When it names `loop`, the relaunch is round R
+itself, not the next round.** Its boundary mints no new tree identity and
+starts no gate. It writes no panel handoff and deletes none of round R's
+handoff, outcome, verdict or findings files, so they stay as they are, but it
+still deletes the earlier `round-<R>-result.json` before it writes the launch
+input, as step 1 says. The launch input carries
+that `tree_id`, `gate: null` and `resume_from: "loop"`, and the workflow
+dispatches only the fix pass.
+**Otherwise the round the loop's status expects next is relaunched through the
+usual boundary, in this order.** The boundary always mints `T` and starts the
+gate as step 1 says for a round after a fix pass, even with no fix pass since
+the last boundary: step 1's no-fix-pass arm, and the round protocol's
+findings-file arm, never apply to a relaunch. A gate from the earlier launch is
+never reused. Then the step runs `resume-point` for that round again with
+`--tree T` and puts the step it names, or `null`, into the launch input's
+`resume_from`. When it names a panel, decide or risk step, the boundary
+keeps the round's kept panel handoff in place of writing a new one, and the
+workflow observes the new gate right after the skipped panel, as it does after a
+dispatched one. When it names none, the round starts at the panel on `T`, with
+that gate. A round can be resumed from its panel, decide, risk or loop step,
+never from its fix step, because a finished fix ends the round. On a
+findings-file alias refusal, the recovery deletes `outcome-<R>-panel.json`, so
+the relaunched round re-runs the panel into its own findings path; this replaces
+that recovery's re-invoke without a panel re-run.
 Only a recovery that reports and stops, or fixes a red gate or suite in-session,
 runs in the step's own dispatch.
 
@@ -170,8 +202,9 @@ between the root's launch of round R and the step's re-dispatch resumes with
 consolidates, so a round R the workflow consolidated is `last_round: R` in the
 restored work-dir, and `reference/checkpoint.md` § Resuming from a checkpoint
 takes round R's exit from the status file and never launches round R again. A
-round stopped before its loop consolidated left no checkpoint; relaunching it
-is #3452's, not this hand-off's.
+round stopped before its loop consolidated left no checkpoint of its own:
+`checkpoint.zsh read` keeps its handoff, outcome and verdict files, and the
+root launches it from the step `resume-point` names, as that section says.
 
 **A pipeline-started run, and an attended `--resume` run in the root session,
 launch the round directly. They hand nothing off.** Each runs its rounds in its

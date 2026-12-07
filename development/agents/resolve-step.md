@@ -81,12 +81,15 @@ records. When its stopped_at is launch, the round never ran: write verdict
 stopped, cause tooling, with a reason naming the round, and never ask for that
 round again. Only on a clean result take the round's next step from the loop
 status, the status file the launch input names, as
-reference/chain-steps/round-handoff.md § The round hand-off (#3493) says. Never
-run a fix pass the result's outcomes.fix records again: on AWAITING_FIX, go
-straight to the next round boundary. Until #3452 adds a resume point to the
-launch input, relaunch every recovery that would resume mid-round as a whole new
-round starting at the panel: a new round-requested, for the round the loop's
-status expects next. First read <work_dir>/round-<R>-attempts.json, before
+reference/chain-steps/round-handoff.md § The round hand-off (#3493) says. When
+the result's stopped_at is not fix, never run again a fix pass whose verdict the
+result's verdicts.fix records: on AWAITING_FIX, go straight to the next round
+boundary. When its stopped_at is fix and verdicts.fix is set, the fix verdict is
+not ok or the fix changed nothing: take the fix step's report-and-stop, and never
+ask for the next round. Relaunch every recovery that would resume
+mid-round from its resume point (#3452): a new round-requested whose launch
+input's resume_from is the step round-op.zsh resume-point names, as
+reference/chain-steps/round-handoff.md § The round hand-off (#3493) says. First read <work_dir>/round-<R>-attempts.json, before
 you record anything and before the relaunch's boundary mints T or starts a
 gate; when it already holds this stopped_at with this cause, the failed step's
 own ground as the round hand-off defines it, write verdict stopped, cause

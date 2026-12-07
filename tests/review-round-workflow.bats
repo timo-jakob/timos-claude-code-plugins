@@ -63,13 +63,19 @@ res() { jq -c ".result$1" <<<"$OUT"; }
 
 @test "#3444 no skill or reference text names the script, so none asks a model to write or change it" {
   # #3493's round hand-off names it, to launch it as checked in, and #3449's
-  # SKILL.md §3.5 and workflow-round.md name it as the round both launch paths run
+  # SKILL.md §3.5 and workflow-round.md name it as the round both launch paths run;
+  # #3452's checkpoint.md and resolve-step.md name round-op.zsh resume-point, to run it
   local hits handoff="$REPO_ROOT/development/skills/resolve-issue/reference/chain-steps/round-handoff.md"
   local skill="$REPO_ROOT/development/skills/resolve-issue/SKILL.md"
   local wr="$REPO_ROOT/development/skills/resolve-issue/reference/review-loop/workflow-round.md"
+  local cp="$REPO_ROOT/development/skills/resolve-issue/reference/checkpoint.md"
+  local rs="$REPO_ROOT/development/agents/resolve-step.md"
   hits="$(grep -rln -e 'review-round\.js' -e 'round-op\.zsh' \
     "$REPO_ROOT/development/skills" "$REPO_ROOT/development/agents" \
-    --include='*.md' | grep -vxF -e "$handoff" -e "$skill" -e "$wr" || true)"
+    --include='*.md' | grep -vxF -e "$handoff" -e "$skill" -e "$wr" -e "$cp" -e "$rs" || true)"
+  # those two name the script only to run resume-point, never to write it
+  run -1 grep -n 'review-round\.js' "$cp" "$rs"
+  [ "$(grep -ho 'round-op\.zsh [a-z-]*' "$cp" "$rs" | sort -u)" = 'round-op.zsh resume-point' ]
   [ -z "$hits" ] || { printf 'named in: %s\n' "$hits" >&2; return 1; }
   contains "$(tr '\n' ' ' < "$handoff" | tr -s ' ')" 'The workflow is launched as it is checked in, never written or changed at run time.'
 }
@@ -271,6 +277,9 @@ loop_argv|.args.loop_argv[-1] = "/elsewhere/status.json"
 loop_argv|.args.loop_argv[6] = "/other-wd"
 gate_wait_calls|.args.gate_wait_calls = 0
 gate_wait_s|.args.gate_wait_s = "540"
+resume_from|.args.resume_from = "fix"
+resume_from|.args.resume_from = 1
+resume_from|.args.resume_from = "loop"
 EOF
 }
 
@@ -492,6 +501,91 @@ EOF
   contains "$(res '.failed_steps[0].reason')" 'body is missing'
 }
 
+# --- the resume point (#3452), stubbed -------------------------------------------
+
+# the fields an uninterrupted round and a resumed one must agree on
+same() { jq -c '.result | {clean, stopped_at, loop, verdicts, outcomes, open_decisions}' <<<"$OUT"; }
+subagents() { jq -c '[.calls[] | select(.agentType != null) | .label]' <<<"$OUT"; }
+
+@test "#3452 resume_from panel: no panel dispatch, the gate still observed, the rest dispatched, the result an uninterrupted run's" {
+  scenario
+  round
+  local whole; whole="$(same)"
+  scenario '.args.resume_from = "panel"'
+  round
+  [ "$(labels)" = '["panel-result","gate-wait","gate-read","handoffs","decide","decide-result","risk","risk-result","loop"]' ]
+  [ "$(subagents)" = '["decide","risk"]' ]
+  [ "$(same)" = "$whole" ]
+  [ "$(res .gate.state)" = '"green"' ]
+  contains "$(jq -r '.calls[] | select(.label == "panel-result") | .cmd' <<<"$OUT")" "step-result --work-dir '/wd' --round 1 --kind panel"
+}
+
+@test "#3452 a kept step's open decisions and notices reach the result" {
+  scenario '.args.resume_from = "panel" | .stubs["panel-result"][0].stdout.outcome.open_decisions = [.library.open_decision] | .stubs["panel-result"][0].stdout.outcome.notices = ["a kept notice"]'
+  round
+  [ "$(res '.open_decisions[0] | [.kind, .id]')" = '["panel","od-1"]' ]
+  [ "$(res '.notices')" = '["a kept notice"]' ]
+}
+
+@test "#3452 resume_from decide and risk: neither is dispatched again nor has its handoff rewritten" {
+  scenario '.args.resume_from = "decide" | .stubs.handoffs = [.stubs.handoffs[0] | .stdout.written = ["/wd/handoff-1-risk.json"]]'
+  round
+  [ "$(subagents)" = '["risk"]' ]
+  local h; h="$(jq -r '.calls[] | select(.label == "handoffs") | .cmd' <<<"$OUT" | sed -n "s/.*--json '\\(.*\\)'\$/\\1/p")"
+  [ "$(jq -c 'map(.kind)' <<<"$h")" = '["risk"]' ]
+  scenario '.args.resume_from = "risk" | del(.stubs.handoffs)'
+  round
+  [ "$(subagents)" = '[]' ]
+  [ "$(labels)" = '["panel-result","gate-wait","gate-read","decide-result","risk-result","loop"]' ]
+  [ "$(res .clean)" = true ]
+}
+
+@test "#3452 resume_from loop with gate null on an AWAITING_FIX round dispatches only the fix subagent" {
+  scenario '.args.resume_from = "loop" | .args.gate = null
+            | del(.stubs["gate-wait"], .stubs["gate-read"], .stubs.loop)
+            | .stubs["loop-result"] = [.library.loop_awaiting_fix]
+            | .stubs["fix-handoff"] = [.library.fix_handoff]
+            | .stubs.fix = [.library.fix] | .stubs["fix-result"] = [.library.fix_result]'
+  round
+  [ "$(subagents)" = '["fix"]' ]
+  [ "$(labels)" = '["panel-result","decide-result","risk-result","loop-result","fix-handoff","fix","fix-result"]' ]
+  local cmd; cmd="$(jq -r '.calls[] | select(.label == "loop-result") | .cmd' <<<"$OUT")"
+  contains "$cmd" "loop --status-file '/wd/status.json' --run-dir '/wd/loop-1'"
+  lacks "$cmd" '--start'
+  [ "$(res .clean)" = true ]
+  [ "$(res .loop.status)" = '"AWAITING_FIX"' ]
+}
+
+@test "#3452 no resume point, null or absent, dispatches every step as before" {
+  scenario '.args.resume_from = null'
+  round
+  [ "$(subagents)" = '["panel","decide","risk"]' ]
+  [ "$(labels | jq -r 'first')" = panel ]
+}
+
+@test "#3452 a kept result that cannot be read is a failed step, never a dispatch" {
+  scenario '.args.resume_from = "decide" | .stubs["decide-result"][0].stdout |= (.outcome = null
+            | .outcome_error = "round-outcome: cannot read outcome-1-decide.json")'
+  round
+  [ "$(subagents)" = '[]' ]
+  [ "$(res .clean)" = false ]
+  [ "$(res '.failed_steps[0].step')" = '"decide"' ]
+  contains "$(res '.failed_steps[0].reason')" 'its kept result could not be read: round-outcome: cannot read'
+  lacks "$(labels)" '"loop"'
+  scenario '.args.resume_from = "panel" | .stubs["panel-result"][0].stdout.verdict = null
+            | .stubs["panel-result"][0].stdout.verdict_error = "round-handoff: missing --file"'
+  round
+  [ "$(res '.failed_steps[0].step')" = '"panel"' ]
+  [ "$(labels)" = '["panel-result"]' ]
+  scenario '.args.resume_from = "loop" | .args.gate = null
+            | del(.stubs.loop)
+            | .stubs["loop-result"] = [{"exit_code":0,"stdout":{"state":"loop-gone"}}]'
+  round
+  [ "$(res '.failed_steps[0].step')" = '"loop"' ]
+  contains "$(res '.failed_steps[0].reason')" 'its kept result could not be read'
+  [ "$(jq '[.calls[] | select(.label == "loop" or .label == "loop-result")] | length' <<<"$OUT")" = 1 ]
+}
+
 # --- round-op.zsh, for real -----------------------------------------------------
 
 @test "#3444 round-op gate-wait: done, gone (no pgid), and pending while the group lives" {
@@ -568,6 +662,105 @@ real_wd() {
   [ ! -e "$WD/verdict-1-decide.json" ]
   [ ! -s "$WD/decides-ran-1.txt" ]
   [ ! -e "$WD/handoff-1-risk.json" ]
+}
+
+# rp_step KIND [TREE] — round 3's KIND step finished in a real work-dir: its
+# handoff (for TREE, default $T), ok verdict and outcome, each written through
+# the contracts' own doors.
+rp_step() {
+  local k="$1" tree="${2:-$T}" own verdict
+  case "$k" in
+    panel) own='{mode:"round",delta_base:null,carried_finding_ids:[],carry_entries:[],base:"main"}'
+           verdict='{aggregate_findings_file:($w+"/findings-round-3.json"),carry_accounting_file:null,carry_lines_file:null,findings_count:1}' ;;
+    decide) own='{aggregate_findings_file:($w+"/findings-round-3.json"),retired_file:($w+"/decides-retired.txt")}'
+            verdict='{decided_red:0,decided_green:1,malformed:0,ran_commands_file:($w+"/decides-ran-3.txt")}' ;;
+    risk) own='{aggregate_findings_file:($w+"/findings-round-3.json")}'
+          verdict='{risk_file:($w+"/risk-3.json"),assessed_count:1}' ;;
+  esac
+  jq -n --arg w "$WD" --arg k "$k" --arg t "$tree" "{schema:\"round-handoff/v1\",kind:\$k,round:3,tree_id:\$t,
+    work_dir:\$w,status_file:(\$w+\"/status.json\"),worktree_root:\"/repo\"} + $own" \
+    | "$SCRIPTS/round-handoff.zsh" write-handoff --work-dir "$WD" >/dev/null
+  jq -n --arg w "$WD" --arg k "$k" "{schema:\"round-verdict/v1\",kind:\$k,round:3,outcome:\"ok\",cause:null} + $verdict" \
+    | "$SCRIPTS/round-handoff.zsh" write-verdict --work-dir "$WD" >/dev/null
+  jq -n --arg w "$WD" --arg k "$k" '{schema:"round-outcome/v1",round:3,kind:$k,status:"verdict_written",
+    verdict_file:($w+"/verdict-3-"+$k+".json"),open_decisions:[],notices:[]}' \
+    | "$SCRIPTS/round-outcome.zsh" write --work-dir "$WD" >/dev/null
+}
+rp_wd() { WD="$BATS_TEST_TMPDIR/rp"; mkdir -p "$WD"; WD="$(cd "$WD" && pwd -P)"; }
+# rp_loop BLOCKING [ROUND] — round 3's detached loop finished on AWAITING_FIX
+rp_loop() {
+  mkdir -p "$WD/loop-3"; : > "$WD/loop-3/loop.done"
+  jq -n --argjson b "$1" --argjson r "${2:-3}" '{status:"AWAITING_FIX",rounds:$r,final_changelist:{summary:{blocking:$b}}}' \
+    > "$WD/status.json"
+}
+rp() { "$OP" resume-point --work-dir "$WD" --round 3 --status-file "$WD/status.json" --tree "$T"; }
+
+@test "#3452 round-op resume-point: null with no finished step; panel, decide, risk and loop as each is the last finished" {
+  rp_wd
+  [ "$(rp)" = '{"resume_from":null}' ]
+  rp_step panel
+  [ "$(rp)" = '{"resume_from":"panel"}' ]
+  rp_step decide
+  [ "$(rp)" = '{"resume_from":"decide"}' ]
+  rp_step risk
+  [ "$(rp)" = '{"resume_from":"risk"}' ]
+  rp_loop 2
+  [ "$(rp)" = '{"resume_from":"loop"}' ]
+}
+
+@test "#3452 round-op resume-point: the loop counts only with loop.done, AWAITING_FIX, blocking > 0 and its own round" {
+  rp_wd; rp_step panel; rp_step decide; rp_step risk
+  rp_loop 0
+  [ "$(rp)" = '{"resume_from":"risk"}' ]
+  rp_loop 2 2
+  [ "$(rp)" = '{"resume_from":"risk"}' ]
+  rp_loop 2; jq '.status = "STALE_FINDINGS"' "$WD/status.json" > "$WD/s" && mv "$WD/s" "$WD/status.json"
+  [ "$(rp)" = '{"resume_from":"risk"}' ]
+  rp_loop 2; rm "$WD/loop-3/loop.done"
+  [ "$(rp)" = '{"resume_from":"risk"}' ]
+}
+
+@test "#3452 round-op resume-point: a half-written verdict, a verdict not ok and a verdict for another tree do not count" {
+  rp_wd; rp_step panel; rp_step decide
+  # half-written: the verdict file is cut short
+  head -c 20 "$WD/verdict-3-decide.json" > "$WD/v" && mv "$WD/v" "$WD/verdict-3-decide.json"
+  [ "$(rp)" = '{"resume_from":"panel"}' ]
+  rp_step decide
+  jq '.outcome = "failed" | .cause = "wrong-worktree-root"' "$WD/verdict-3-decide.json" > "$WD/v" \
+    && mv "$WD/v" "$WD/verdict-3-decide.json"
+  [ "$(rp)" = '{"resume_from":"panel"}' ]
+  rp_step decide "$(printf 'b%.0s' {1..40})"
+  [ "$(rp)" = '{"resume_from":"panel"}' ]
+  rp_step panel "$(printf 'b%.0s' {1..40})"
+  [ "$(rp)" = '{"resume_from":null}' ]
+}
+
+@test "#3452 round-op resume-point: no step after the first unfinished one counts, and a step the round did not run is passed over" {
+  rp_wd; rp_step panel; rp_step decide; rp_step risk; rp_loop 2
+  rm "$WD/outcome-3-decide.json"
+  [ "$(rp)" = '{"resume_from":"panel"}' ]
+  # decide off this round: no decide handoff, so it is passed over
+  rm "$WD/handoff-3-decide.json" "$WD/verdict-3-decide.json"
+  [ "$(rp)" = '{"resume_from":"loop"}' ]
+  rm "$WD/handoff-3-risk.json"
+  [ "$(rp)" = '{"resume_from":"loop"}' ]
+  rm "$WD/outcome-3-panel.json"
+  [ "$(rp)" = '{"resume_from":null}' ]
+}
+
+@test "#3452 round-op resume-point: usage errors exit 2, and it changes no file" {
+  rp_wd; rp_step panel
+  run -2 "$OP" resume-point --work-dir "$WD" --round 3 --status-file "$WD/status.json"
+  run -2 "$OP" resume-point --work-dir "$WD" --round 0 --status-file "$WD/status.json" --tree "$T"
+  run -2 "$OP" resume-point --round 3 --status-file "$WD/status.json" --tree "$T"
+  run -2 "$OP" resume-point --work-dir "$WD" --round 3 --tree "$T"
+  run -2 "$OP" resume-point --work-dir "$WD" --round 3 --status-file "$WD/status.json" --tree
+  # no relaunch counter: round-op has no record or reset
+  run -2 "$OP" record --work-dir "$WD" --round 3
+  run -2 "$OP" reset --work-dir "$WD" --round 3
+  local before; before="$(ls -l "$WD")"
+  run -0 "$OP" resume-point --work-dir "$WD" --round 3 --status-file "$WD/status.json" --tree "$T"
+  [ "$(ls -l "$WD")" = "$before" ]
 }
 
 # A stub loop that writes the status the test names to its --status-file.

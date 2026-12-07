@@ -80,8 +80,9 @@ WR_NEEDLES=(
   "**A round's result is read as \`round-handoff.md\` says, on both launch paths, and so are its recoveries.** This shard restates none of those rules."
   "No root and no step re-derives a verdict from a subagent's prose."
   'see `reference/chain-steps/round-handoff.md` § The round hand-off (#3493)'
+  '**A failed step relaunches its round once, from its resume point, then the run stops.**'
   "When a round's result reports a round subagent's step as failed (it returned nothing, or a document \`round-outcome/v1\` rejects), the round is relaunched once,"
-  'the round is relaunched once, as a whole new round starting at the panel, under the one-retry cap `round-handoff.md` keeps.'
+  'the round is relaunched once, from its resume point as `round-handoff.md` says, under the one-retry cap `round-handoff.md` keeps.'
   'Every other failed step, a launch included, takes the recovery `round-handoff.md` names for its `stopped_at`.'
   'If the same cause fails again, the run names the failed step and its round, opens no PR and stops, and its checkpoint (#2920) keeps it resumable. This is the same on both launch paths.'
   '**The one re-dispatch of `**Stall retry.**` in `reference/review-loop/subagents.md` is superseded for every step the workflow owns:** no root and no step re-dispatches a single round subagent.'
@@ -109,7 +110,7 @@ WR_NEEDLES=(
 
 ARCH_DISPATCH_NEEDLE="**The checked-in round workflow, \`development/skills/resolve-issue/workflows/review-round.js\`, is the dispatcher of the round subagents, and the root is its launcher (#3449):** a root in session launches it directly, and a chain step's root launches it on the step's hand-off. Each reads the round's result as \`development/skills/resolve-issue/reference/chain-steps/round-handoff.md\` says."
 
-ARCH_FAILED_NEEDLE='**A failed round step (#3449).** A round step that the workflow reports as failed (a subagent that returned nothing, or a document `round-outcome/v1` rejects) relaunches the round once, as a whole new round starting at the panel, under the one-retry cap `reference/chain-steps/round-handoff.md` keeps in `round-<R>-attempts.json`. If the same cause fails again, the run reports and stops with its checkpoint (#2920) intact and names the failed step and its round. No root and no step re-dispatches a single round subagent, on either launch path.'
+ARCH_FAILED_NEEDLE='**A failed round step (#3449).** A round step that the workflow reports as failed (a subagent that returned nothing, or a document `round-outcome/v1` rejects) relaunches the round once, from its resume point as `reference/chain-steps/round-handoff.md` says, under the one-retry cap `reference/chain-steps/round-handoff.md` keeps in `round-<R>-attempts.json`. If the same cause fails again, the run reports and stops with its checkpoint (#2920) intact and names the failed step and its round. No root and no step re-dispatches a single round subagent, on either launch path.'
 
 # A copy of file $1 with literal $2 cut out of its squeezed text, printed as a
 # path. The cut copy is one line, which every reader below accepts.
@@ -314,7 +315,7 @@ CP_NEEDLES=(
   'Each one that no `decisions-asked.json` or `decisions-taken.json` entry names by `question` it asks and records as `reference/review-loop/workflow-round.md` has an attended root in session do.'
   "When the validator rejects a file, the root relays its stderr line, emits the run's record as \`failed\` and stops."
   'A restored `CONVERGED` status whose decisions are all answered goes on to the PR.'
-  "An \`AWAITING_FIX\` round's fix pass ran after its checkpoint, so step 4 redoes it as round k+1, a whole round whose open decisions come with its result; the root never dispatches a fix pass on its own."
+  "An \`AWAITING_FIX\` round's fix pass ran after its checkpoint, so step 4 goes on to round k+1 from step 2's resume point, and that round's open decisions come with its result; the root never dispatches a fix pass on its own."
   "From \`last_round: k\`, with k >= 1, step 5 runs before step 4's path: the root takes the path step 4 names only once step 5 has handled round k's open decisions (#3450)."
 )
 
@@ -483,4 +484,26 @@ wr_3503_pins() {  # [shard file]
   { flat "$(cut_copy "$WR" "$WR_3503_NEEDLE")"; printf ' %s\n' "$WR_3503_NEEDLE"; } > "$f"
   run wr_3503_pins "$f"
   [ "$status" -ne 0 ]
+}
+
+# --- #3452: a failed step relaunches from its resume point ------------------------
+#
+# The shard's failed-step heading follows the resume-point rule; the old
+# whole-round wording is retired.
+
+WR_3452_RETIRED='one whole-round relaunch'
+
+@test "#3452: workflow-round.md lacks the retired whole-round relaunch wording" {
+  lacks "$(flat "$WR")" "$WR_3452_RETIRED"
+}
+
+@test "#3452 MUTATION: restoring the whole-round heading reds the absence check, cutting it restores green" {
+  local f s
+  f="$BATS_TEST_TMPDIR/wr-3452.md"
+  perl -0pe 's/\*\*A failed step relaunches its round once, from its resume point, then the run\s+stops\.\*\*/**A failed step gets one whole-round relaunch, then the run stops.**/' "$WR" > "$f"
+  s="$(flat "$f")"
+  run lacks "$s" "$WR_3452_RETIRED"
+  [ "$status" -ne 0 ]
+  run lacks "${s//"$WR_3452_RETIRED"/}" "$WR_3452_RETIRED"
+  [ "$status" -eq 0 ]
 }
