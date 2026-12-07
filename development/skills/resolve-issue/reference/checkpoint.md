@@ -75,17 +75,18 @@ decisions (#3450).
    every work-dir file they name (#3452).
    Note `resumed_from: checkpoint` for the run's record, run §0a's dependency
    precheck and, on `PROCEED`, check out the marker's `branch` from `origin`.
-   Its uncommitted changes are the half-finished round; from k >= 1 they hold
-   round k's fix pass. First run
+   After `AWAITING_FIX` its uncommitted changes hold round k's fix pass.
+   First run
    `"<skill-base-dir>/workflows/round-op.zsh" resume-point --work-dir <work_dir>
    --round <next_round> --status-file <status_file> --tree <T>`, with the
    marker's `work_dir` and `status_file` and T the worktree's `git-tree-id.zsh`
    identity. When it names a step, keep the uncommitted changes: steps 3 and 4
    launch round `next_round` from it as the relaunch paragraph (#3452) of
    `reference/chain-steps/round-handoff.md` says, never as its step 1 says.
-   When it names none from k >= 1, keep them too: step 4 runs round k+1's
-   boundary on that tree by that paragraph's **Otherwise** sentence: new T,
-   new gate, panel at T. Only from `last_round: 0` does step 3 run round 1's
+   When it names none after `AWAITING_FIX`, keep them too: step 4 runs round
+   k+1's boundary on that tree by that paragraph's **Otherwise** sentence: new
+   T, new gate, panel at T. Other k >= 1 statuses take step 4's terminal path.
+   Only from `last_round: 0` does step 3 run round 1's
    boundary as step 1 says; ask the human whether to discard them first, and
    on "keep" launch round 1 from it on the dirty tree.
    Then make

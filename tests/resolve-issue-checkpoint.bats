@@ -616,7 +616,7 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   contains "$ref" 'On any of them, relay the stderr line, emit the run'"'"'s record as `failed` and stop.'
   contains "$ref" 'Only from `last_round: 0` does step 3 run round 1'"'"'s boundary as step 1 says; ask the human whether to discard them first, and on "keep" launch round 1 from it on the dirty tree.'
   contains "$ref" 'It kept round `next_round`'"'"'s `handoff-`, `outcome-` and `verdict-` files and every work-dir file they name (#3452).'
-  contains "$ref" 'Its uncommitted changes are the half-finished round; from k >= 1 they hold round k'"'"'s fix pass. First run `"<skill-base-dir>/workflows/round-op.zsh" resume-point --work-dir <work_dir> --round <next_round> --status-file <status_file> --tree <T>`, with the marker'"'"'s `work_dir` and `status_file` and T the worktree'"'"'s `git-tree-id.zsh` identity.'
+  contains "$ref" 'After `AWAITING_FIX` its uncommitted changes hold round k'"'"'s fix pass. First run `"<skill-base-dir>/workflows/round-op.zsh" resume-point --work-dir <work_dir> --round <next_round> --status-file <status_file> --tree <T>`, with the marker'"'"'s `work_dir` and `status_file` and T the worktree'"'"'s `git-tree-id.zsh` identity.'
   contains "$ref" 'When it names a step, keep the uncommitted changes: steps 3 and 4 launch round `next_round` from it as the relaunch paragraph (#3452) of `reference/chain-steps/round-handoff.md` says,'
   contains "$ref" '**From `last_round: k`, with k >= 1** (`loop_resume: true`), round k ended on the restored status file'"'"'s `status`. Take that exit'"'"'s branch in §3.5, exactly as the interrupted run would have:'
   contains "$ref" 'Every other status is that terminal'"'"'s own path with the restored status file.'
@@ -648,8 +648,9 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
 
 CP_3452_NEEDLES=(
   'When it names a step, keep the uncommitted changes: steps 3 and 4 launch round `next_round` from it as the relaunch paragraph (#3452) of `reference/chain-steps/round-handoff.md` says, never as its step 1 says.'
-  'Its uncommitted changes are the half-finished round; from k >= 1 they hold round k'"'"'s fix pass.'
-  'When it names none from k >= 1, keep them too: step 4 runs round k+1'"'"'s boundary on that tree by that paragraph'"'"'s **Otherwise** sentence: new T, new gate, panel at T.'
+  'After `AWAITING_FIX` its uncommitted changes hold round k'"'"'s fix pass.'
+  'When it names none after `AWAITING_FIX`, keep them too: step 4 runs round k+1'"'"'s boundary on that tree by that paragraph'"'"'s **Otherwise** sentence: new T, new gate, panel at T.'
+  'Other k >= 1 statuses take step 4'"'"'s terminal path.'
   'Only from `last_round: 0` does step 3 run round 1'"'"'s boundary as step 1 says;'
   'ask the human whether to discard them first, and on "keep" launch round 1 from it on the dirty tree.'
   "enter §3.5 at round 1 and start the loop fresh, **without** the loop's \`--resume\`, from round 1's boundary as step 2 says."
@@ -663,6 +664,8 @@ CP_3452_RETIRED=(
   "Round 1's boundary starts the gate as usual."
   'the working tree must be clean first'
   'When it names none, they run it as that step 1 says'
+  'the half-finished round; from k >= 1'
+  'When it names none from k >= 1'
 )
 
 cp_3452_pins() {  # <checkpoint.md text, squeezed>
