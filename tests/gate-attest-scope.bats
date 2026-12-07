@@ -577,22 +577,6 @@ jq '[.[] | {file, dimension, title, confirmed:[\"r\"], re_raised:[], unconfirmed
          and .history[1].step_wall_s.decide == null and .history[1].step_wall_s.risk == null' "$ST"
 }
 
-@test "#2197 step-2-invocation.md tells the conductor to time and pass --step-timings, outside every moved block" {
-  local f="$REPO_ROOT/development/skills/resolve-issue/reference/review-loop/step-2-invocation.md"
-  local outside inside
-  # the text outside every <!-- moved: --> span, and the spans themselves
-  outside="$(awk '/<!-- moved: /{m=1} !m{print} /<!-- \/moved: /{m=0}' "$f" | tr -s ' \n' '  ')"
-  inside="$(awk '/<!-- moved: /{m=1} m{print} /<!-- \/moved: /{m=0}' "$f")"
-  contains "$outside" 'read `date +%s` when you dispatch the panel, decide, risk and fix subagents and again when you observe each one'"'"'s verdict'
-  contains "$outside" 'Write the differences as one JSON object, `{"panel": s, "decide": s, "risk": s, "fix": s}`, in whole seconds, with `null` for a step that did not run or was not timed.'
-  contains "$outside" 'pass it on the invocation that consolidates the round as `--step-timings <file>`'
-  contains "$outside" 'is the sum of its dispatches, each measured from dispatch to verdict'
-  contains "$outside" 'Rewrite it before any re-invoke that followed a re-dispatch; re-pass it unchanged only when nothing was re-dispatched.'
-  contains "$outside" 'The loop records it as that round'"'"'s `history[].step_wall_s`, which `estimate-step.zsh` reads to build priors.'
-  contains "$outside" 'It is telemetry only: a file the loop cannot use costs a stderr note and nulls, never the round.'
-  lacks "$inside" '--step-timings'
-}
-
 @test "the loop's code never invokes the selector or passes --select-base" {
   # comments may name the flag to explain the rule; no code line may use it
   run ! grep -nE '^[^#]*(select-base|select-tests)' "$S"
@@ -634,19 +618,18 @@ selected_section() {
     'the loop exits `AWAITING_FIX` with no blockers and a verdict naming the red' \
     '(on the last budgeted round, `BUDGET_EXHAUSTED` instead)' \
     'the boundary after its fix starts the **full** gate, not item 2'"'"'s selected one' \
-    'give it the tool'"'"'s largest timeout' \
     'that queues the closing sweep in `<work-dir>/.closing-sweep`, so the boundary after its fix starts the **full** gate' \
     'A no-edit re-run of a flaky red is a legitimate fix there.' \
-    'round 1'"'"'s gate selected. With no blockers, that consolidating invocation runs the whole suite inside it, so give it the tool'"'"'s largest timeout' \
-    'a signal exit (129/130/137/143) there is no verdict, so re-issue the same invocation' \
+    '`--gate-summary`: those are how the loop knows round 1'"'"'s gate selected.' \
     'the loop runs `--test-cmd` first, and refuses a selected attestation or summary that comes without one (exit 2)' \
-    'Pass it only when this boundary started a gate.' \
-    'A boundary that skipped the gate (a zero-blocker promotion held on a full run'"'"'s attestation, the findings-file recovery re-invokes) omits it' \
+    'round 1'"'"'s included, and **only when this boundary started a gate.**' \
+    'A boundary that skipped the gate (a zero-blocker promotion held on a full run'"'"'s attestation) omits it' \
+    'Mint `T` and start the full gate exactly as steps 1 and 2 say;' \
     '**The whole suite runs once per story**: at the closing sweep, and in the required `script-tests` CI job' \
     '§3'"'"'s gate **starts `<full gate>` with `--select-base <base>` appended** (#2926)' \
     'the loop runs `--test-cmd` — the whole suite — on that tree first, and only its green converges the round' \
     'A red there is not an `ERROR`' \
-    'passing the whole reported `selected:` value as `--gate-attest` and the summary as `--gate-summary`' \
+    'Round 1 is consolidated as step 5 says for a selected run, with the whole reported `selected:` value as `--gate-attest` and the summary as `--gate-summary`' \
     '**A selected gate can never stand in for the full one before a round that may open a PR (#2926)**' \
     'it refuses a `CONVERGED` status whose final round'"'"'s gate record still reads `"scope":"selected"`' \
     'when they are equal it maps the file to the tests of `check-manifests.zsh`' \
@@ -654,6 +637,8 @@ selected_section() {
     'The loop accepts a `selected:` attestation as a skip **only on a `--resume` into a delta round**; into the closing sweep it runs `--test-cmd`.'; do
     grep -qF -- "$needle" <<< "$s" || { echo "review-loop.md lost: $needle"; return 1; }
   done
+  # #3466 removed the panel from item 3's gate start: the workflow runs the panel
+  run ! grep -qF -- 'steps 1–4 say' <<< "$s"
 }
 
 @test "resolve-issue SKILL.md: the #604 amendment selects round 1, keeps the sweep, hook mode and CI full" {

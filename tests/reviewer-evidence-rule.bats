@@ -547,7 +547,8 @@ $victim" ]
   # suffices; a needle that also matches a second sentence keeps passing when
   # the sentence it guards is deleted. `needle_once` enforces both.
   for needle in \
-    'After the boundary'\''s **step 4** has observed the gate' \
+    'After the gate has finished and the boundary'\''s **step 5**' \
+    'closing-sweep promotion — mints nothing and **skips step 2**, so there is no' \
     'and before the step-2 invocation, which runs' \
     'skip this pass entirely: in both cases the' \
     'On a round the boundary runs with **no gate**' \

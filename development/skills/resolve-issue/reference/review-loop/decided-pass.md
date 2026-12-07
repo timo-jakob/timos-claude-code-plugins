@@ -22,9 +22,8 @@ reviewers carry the rule (#1644), so on any stack a tool-verdict claim arrives
 capped with its `decides:` line. A round whose findings carry none leaves the
 pass nothing to run — a no-op, not a misfire.)
 
-**When to run it.** After the boundary's **step 4** has observed the gate's
-completion and **step 5** has judged it green — **never while the gate is
-live** — and before the step-2 invocation, which runs
+**When to run it.** After the gate has finished and the boundary's **step 5**
+has judged it green — **never while the gate is live** — and before the step-2 invocation, which runs
 `consolidate-findings.zsh` for you and so is too late. The ordering is not
 cosmetic: a `decides:` command is often the gate script itself, and launching a
 second whole suite over the running one is precisely what the boundary's step 3
@@ -37,9 +36,10 @@ verdict meaningless anyway.
 
 **On a round the boundary runs with **no gate**, run it after the panel.** The
 *no fix pass ran since the last boundary* case above — the zero-blocker
-closing-sweep promotion and the findings-file recovery re-invokes — mints
-nothing and **skips steps 2 and 4**, so there is no gate to observe and the
-green-gate trigger can never be satisfied. The "never while the gate is live"
+closing-sweep promotion — mints nothing and **skips step 2**, so there is no
+gate to observe and the green-gate trigger can never be satisfied. A
+findings-file recovery and the CADENCE refusal are not this case: each is a
+relaunch, and its relaunched round takes the boundary it runs. The "never while the gate is live"
 constraint is then vacuous, and the pass runs between the panel and the step-2
 invocation exactly as on a green-gate round. This is not a corner: the promoted
 closing sweep is the round whose zero-blocker outcome **is** the `CONVERGED`

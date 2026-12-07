@@ -15,7 +15,7 @@ gate selects. **This section governs wherever the text
 above names the gate a boundary starts or the attestation it holds and
 disagrees with it**: the round protocol's opening paragraph (its whole-suite
 sentence), the boundary's steps 2, 5 and 7, the *No fix pass ran since the last
-boundary* bullet, the invariant paragraph's cadence recovery, and step 3's
+boundary* bullet, and step 3's
 `AWAITING_FIX` hand-off, which names the full gate — and the round-1 example in
 `step-2-invocation.md`, whose bare `"$T"` attest value becomes the gate's
 reported `selected:` value (item 1).
@@ -45,13 +45,9 @@ and every delta round's are `selected`:
    **full** gate, not item 2's selected one — the selection that missed the test
    would miss it again — consolidating with that gate's own bare `tree` and
    summary. A no-edit re-run of a flaky red is a legitimate fix there.
-   Consolidate round 1 as step 5 says for a selected run, passing the whole
+   Round 1 is consolidated as step 5 says for a selected run, with the whole
    reported `selected:` value as `--gate-attest` and the summary as
-   `--gate-summary`: those are how the loop knows round 1's gate selected. With
-   no blockers, that consolidating invocation runs the whole suite inside it, so
-   give it the tool's largest timeout, as the gate's own foreground call takes;
-   a signal exit (129/130/137/143) there is no verdict, so re-issue the same
-   invocation.
+   `--gate-summary`: those are how the loop knows round 1's gate selected.
 2. **A boundary into a delta round** — any round ≥ 2 that is **not** the closing
    sweep, including rounds a human grant bought and possible-false-trip
    continuations — **starts `<full gate>` with `--select-base <base>` appended**
@@ -64,8 +60,8 @@ and every delta round's are `selected`:
    includes the sweep a zero-blocker delta round promotes **whenever the
    attestation held from that round is `selected:`**: there the *No fix pass
    ran since the last boundary* exemption does **not** apply, because no full
-   gate has proved this tree. Mint `T` and start the full gate beside the
-   sweep's panel exactly as steps 1–4 say; a red is step 6's (fix, restart the
+   gate has proved this tree. Mint `T` and start the full gate exactly as steps
+   1 and 2 say; a red is step 6's (fix, restart the
    boundary), and a green consolidates with its own bare `tree` **and its
    summary as `--gate-summary`** — the tree has not moved, so that bare id
    equals the selected one, and the summary (green, `"scope":"full"`, that
@@ -78,9 +74,8 @@ and every delta round's are `selected`:
 **The held attestation is the gate's reported `tree`, exactly as printed.** For
 a selected run that is `selected:` followed by the hex — keep the prefix and
 never rebuild the value from `T`, which would claim a full run. That holds at
-step 5 and wherever the text above re-passes a *held* attestation: the
-findings-file recovery re-invokes and the cadence recovery (the zero-blocker
-promotion after a selected gate starts a full gate instead, item 3). (The loop
+step 5 and wherever the text above re-passes a *held* attestation (the
+zero-blocker promotion after a selected gate starts a full gate instead, item 3). (The loop
 also remembers every selected identity it accepted and runs
 its own full gate when a bare copy of it reaches the closing sweep — unless a
 `--gate-summary` proves a green full run on that tree, as item 3's does — but
@@ -102,12 +97,12 @@ first, and refuses a selected attestation or summary that comes without one
 whose final round's gate record still reads `"scope":"selected"`.
 
 **`--gate-summary` — the gate's timings, and item 3's proof of a full run.** It is one more flag
-on step 2's invocation template (which sits in the byte-frozen span): save the
-gate's JSON summary outside the repo, beside the findings files, and pass it as
+on step 2's invocation template (which sits in the byte-frozen span): the
+gate's JSON summary, saved outside the repo beside the findings files, rides as
 `--gate-summary <file>` on the invocation that consolidates the round **that
-gate** preceded — round 1's included. **Pass it only when this boundary started
-a gate.** A boundary that skipped the gate (a zero-blocker promotion held on a
-full run's attestation, the findings-file recovery re-invokes) omits it, so no
+gate** preceded — round 1's included, and **only when this boundary started a
+gate.** A boundary that skipped the gate (a zero-blocker promotion held on a
+full run's attestation) omits it, so no
 round is credited with another round's gate; a re-invoke of the same round
 re-passes that round's own file. The loop records the summary's `scope`,
 `wall_s` and 10 slowest files as that round's `history[].gate` (`attested:
@@ -148,9 +143,8 @@ whenever it is given `--prior-tree` — the same condition as `delta_files`, and
 the fix pass's diff, `kind` `"added"` or `"changed"`, pure deletions omitted.
 The claude-plugin review skill's Step 1 adds a `Fix-pass hunks (delta round):`
 line to every reviewer prompt **only when the plan's `scope_mode` is
-`"delta"`**. Both are contracts every caller of the panel already reads, so the
-rule behaves the same whether the conductor or the panel subagent dispatches it,
-and nothing in this file's round protocol changes. Hook mode hands the panel no
+`"delta"`**. Both are contracts every caller of the panel already reads, so
+nothing in this file's round protocol changes. Hook mode hands the panel no
 descriptor, so no hunk list reaches it and the rule never applies there.
 
 **Round 1 and every full round keep today's bar.** A closing sweep plans with

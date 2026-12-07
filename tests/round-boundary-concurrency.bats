@@ -144,9 +144,9 @@ setup() {
   STEP_GATES=(
     '1. Mint the tree identity once, before either activity starts.'
     '2. Start the gate out of band, so that it runs without blocking the panel'
-    '3. Plan and dispatch the panel (the Each round panel step below) against'
-    "4. Observe the gate's completion before consolidating"
-    '5. Green → consolidate (the Each round loop-invocation step below),'
+    "3. When the round's panel step refuses or aborts the round — an unreadable"
+    '4. A gate that returned no verdict is never consolidated.'
+    '5. Green → the round is consolidated with --findings-tree'
     '6. Red → the round is not consolidated and neither attest is passed.'
     '7. Green on a REPORTED tree that is not T — reachable on a plugin repo'
   )
@@ -316,7 +316,7 @@ _roster_hits() {
   # and the same sentence tells the session to pass a flag SKILL.md's own four
   # rules forbid off plugin repos.
   local ln body
-  ln="$(prose_gate_lines "$CORE" '5. Green → consolidate (the Each round loop-invocation step below),')"
+  ln="$(prose_gate_lines "$CORE" '5. Green → the round is consolidated with --findings-tree')"
   [ -n "$ln" ]
   body="$(prose_window "$CORE" "$ln" 22)"
   contains "$body" 'a plugin repo whose <full gate> is run-gate.zsh and reported a tree — the only stack that reports one — additionally requires that tree to equal T, and passes --gate-attest "$T"'
@@ -334,7 +334,7 @@ _roster_hits() {
   # …and the third arm: run-gate.zsh documents an EMPTY tree as a degradation,
   # and reading it as drift would abort the run on two consecutive GREEN gates
   contains "$body" "a plugin repo whose reported tree is empty is run-gate.zsh's documented degradation, not drift"
-  contains "$body" 'omit --gate-attest so the loop runs its own gate'
+  contains "$body" 'omits --gate-attest, so the loop runs its own gate'
   # The drifted-green arm has to inherit the same scope, or it becomes the
   # never-converging arm on every non-plugin stack — pinned on its own anchor
   # below, since it sits past this window.
@@ -346,7 +346,7 @@ _roster_hits() {
   # the blind spot the seven numbered steps already close. Counted structurally
   # between step 5's gate line and step 6's, the way that pin counts.
   local start end n
-  start="$(prose_gate_lines "$CORE" '5. Green → consolidate (the Each round loop-invocation step below),')"
+  start="$(prose_gate_lines "$CORE" '5. Green → the round is consolidated with --findings-tree')"
   [ -n "$start" ]
   end="$(prose_gate_lines "$CORE" '6. Red → the round is not consolidated and neither attest is passed.')"
   [ -n "$end" ]
@@ -394,19 +394,17 @@ _roster_hits() {
   [ -n "$ln" ]
   body="$(prose_window "$CORE" "$ln" 48)"
   contains "$body" 'No fix pass ran since the last boundary'
-  contains "$body" 'The tree has not moved: mint nothing and skip steps 2 and 4'
-  # …and step 3 is NOT skipped on the promotion: its full-diff panel is the
-  # whole point of the sweep, and skipping it converges on an unreviewed round
-  contains "$body" 'Step 3 still applies on the closing-sweep promotion'
-  contains "$body" 'Only the findings-file recovery re-invokes skip it too'
-  # …and only those whose aggregate exists: a missing/empty refusal caused by a
-  # panel that NEVER ran must still dispatch one, or the re-invoke is refused
-  # again on the same absent file
-  contains "$body" 'but only those whose aggregate really is intact'
-  contains "$body" 'caused by a panel that never ran takes step 3 like any other round'
+  contains "$body" 'The tree has not moved: mint nothing and skip step 2 — there is no gate to start'
+  # …and only the closing-sweep promotion: the findings-file re-invokes left the
+  # set when they became relaunches (#3466)
+  lacks "$body" 'recovery re-invokes (missing/empty, byte-identical, alias)'
   # …and the flags, because step 5's arms all branch on a gate report that does
-  # not exist on a round where no gate ran
-  contains "$body" 'passing --findings-tree "$T" and, on a plugin repo whose <full gate> is run-gate.zsh, the held --gate-attest "$T"'
+  # not exist on a round where no gate ran: the launch input carries no gate and
+  # the attestation the root holds (#3466 deleted the panel and consolidation
+  # sequencing this bullet used to give the conductor, which the round workflow
+  # owns)
+  contains "$body" 'The round'"'"'s launch input carries gate: null and, on a plugin repo whose <full gate> is run-gate.zsh, the held --gate-attest "$T" as held_gate_attest'
+  contains "$body" 'so the round consolidates on --findings-tree "$T" with it'
   # …and the compound case, where the previous boundary omitted the attest so
   # there is nothing to hold — without it this bullet overrides step 5's
   # compound arm and the loop skips the whole compound on a tree match
@@ -414,9 +412,11 @@ _roster_hits() {
   contains "$body" "a compound <full gate> omitted it (step 5's compound arm), and so did an empty reported tree (step 5's documented-degradation arm)"
   contains "$body" 'the four rules license T only once a gate reported green on that same T, which a blanked field never did'
   contains "$body" "Step 5's reported-tree arms do not apply at all, because no gate ran this round"
-  # …and the exclusion that keeps the cadence refusal out of that set, which is
-  # the one recovery where the tree really did move
-  contains "$body" 'The CADENCE refusal is not one of these'
+  # …and the exclusion that keeps both recoveries out of that set, said outright
+  # so "The tree has not moved" cannot read as covering them: each is a
+  # relaunch, whose boundary round-handoff.md states (#3466)
+  contains "$body" 'A findings-file recovery and the CADENCE refusal are not one of these: each is a relaunch, whose boundary reference/chain-steps/round-handoff.md states.'
+  lacks "$body" 'it re-mints --findings-tree and holds --gate-attest'
   # …and the writing-gate fallback, whose rule an earlier round INVERTED: the
   # gate runs first and T is minted once the suite has settled, and
   # run-gate.zsh's reported tree is explicitly NOT used there (it is captured
@@ -435,6 +435,7 @@ _roster_hits() {
   # it captures its tree BEFORE the suite runs
   contains "$body" "Do not take run-gate.zsh's reported tree there: it is captured before the suite runs"
   contains "$body" 'every round would be refused by the cadence guard'
+  contains "$body" 'T is still fixed before the panel reads anything, so the invariant holds'
   contains "$body" "step 5's equality check no longer gates consolidation and step 7 does not fire"
   # the compound-gate omission rule — this clause IS round 8's remedy, and an
   # unpinned remedy is one a later fix pass can revert green
@@ -472,10 +473,10 @@ _roster_hits() {
   # starts a second full-suite gate over the first — both worse than the serial
   # shape the overlap replaced.
   local ln body
-  ln="$(prose_gate_lines "$CORE" '3. Plan and dispatch the panel (the Each round panel step below) against')"
+  ln="$(prose_gate_lines "$CORE" "3. When the round's panel step refuses or aborts the round — an unreadable")"
   [ -n "$ln" ]
   body="$(prose_window "$CORE" "$ln" 22)"
-  contains "$body" 'If that step refuses or aborts the round'
+  contains "$body" "When the round's panel step refuses or aborts the round"
   # kill, not merely ignore: a second gate over a live one oversubscribes the
   # host, and a byte the abandoned suite writes lands after the next mint
   contains "$body" 'stop the gate using the handle step 2 recorded'
@@ -485,17 +486,14 @@ _roster_hits() {
   contains "$body" "the handle's process group is the driving session's own, and killing it takes down the run"
   contains "$body" 'On a round where step 2 was skipped there is no handle and nothing to stop'
   contains "$body" 'a byte the abandoned suite writes lands after the next mint'
-  # …and the no-fix carve-out on the RESUME half, or step 3 sends the promoted
-  # closing sweep to re-mint the T the no-fix bullet just told it to hold
-  contains "$body" 'Unless step 2 was skipped and the recovery did not move the tree'
-  contains "$body" 're-dispatch against the same held T and mint nothing'
+  # #3466 deleted the no-fix carve-out on the RESUME half: a resuming recovery
+  # is a relaunch, whose boundary always mints T (chain-steps/round-handoff.md)
+  lacks "$body" 'Unless step 2 was skipped and the recovery did not move the tree'
   # …and the arm does not override the recoveries it names, three of which are
   # report-and-stop — a universal "return to step 1" would loop on them
   contains "$body" "take that arm's own recovery, which this step never overrides"
   contains "$body" 'several are report-and-stop, and stopping is the whole recovery'
   contains "$body" 'Only where the recovery resumes the round'
-  # …and the OVERLAP itself, which is what a serial rewrite would quietly drop
-  contains "$body" 'against that same tree, while the gate is still running'
 }
 
 @test "#1497 AC1 the invariant names ONE tree, minted before BOTH activities" {
@@ -511,11 +509,9 @@ _roster_hits() {
   contains "$body" 'matches the working tree trivially and certifies nothing'
   # …that this is an ordering, not new machinery — the story's own bound
   contains "$body" 'This needs no new flag and no new script'
-  # …and the exception, without which the invariant licenses passing a FRESH
-  # mint as `--gate-attest` on a cadence-refusal recovery, skipping a gate that
-  # never ran on the post-fix tree
-  contains "$body" 'Outside a boundary the two legitimately differ.'
-  contains "$body" 'never pass the fresh mint as --gate-attest, which would skip a gate that never ran on the post-fix tree'
+  # …and no out-of-boundary exception: the cadence recovery it described is a
+  # relaunch now, whose boundary mints T and starts the gate (#3466)
+  lacks "$body" 'Outside a boundary the two legitimately differ.'
 }
 
 # --- the two sentences that make the boundary reachable at all --------------
@@ -974,20 +970,14 @@ _roster_hits() {
   # bytes under the tree between the mint and the gate's hashing
   contains "$body" 'Everything it writes goes outside the repo'
 
-  ln="$(prose_gate_lines "$CORE" "4. Observe the gate's completion before consolidating")"
+  # #3466 deleted step 4's wait, which the round workflow observes; what stays
+  # is the arm for a gate that never returns, without which the session either
+  # spins or consolidates anyway
+  ln="$(prose_gate_lines "$CORE" '4. A gate that returned no verdict is never consolidated.')"
   [ -n "$ln" ]
-  body="$(prose_window "$CORE" "$ln" 18)"
-  contains "$body" "wait for step 2's signal with the gate loop below, in the end-the-turn wait rule (#3044), then read the verdict it recorded"
-  # #3044: no fixed bound, since a whole suite on a shared host outruns any
-  # figure the old parenthetical allowed; the loop ends on its own
-  contains "$body" 'The loop has no fixed bound'
-  lacks "$body" 'a full suite runs minutes, not hours'
-  # the ban is SCOPED — an unqualified one would forbid the only wait a
-  # signal-file mechanism has
-  contains "$body" 'What is banned is a poll that runs while the panel could have been running'
-  # …and the arm for a gate that never returns, without which the bound is a
-  # detection with no action and the session either spins or consolidates anyway
-  contains "$body" "A gate whose signal never arrives — the loop's gate-gone line — or whose recorded verdict cannot be read, is neither green nor red"
+  body="$(prose_window "$CORE" "$ln" 10)"
+  lacks "$body" "wait for step 2's signal"
+  contains "$body" "A gate whose signal never arrives — the gate loop's gate-gone line — or whose recorded verdict cannot be read, is neither green nor red"
   contains "$body" "stop it with step 3's handle, do not consolidate, and report and stop"
   contains "$body" "never read a missing verdict as step 5's empty-tree arm"
   contains "$body" 'Never consolidate a gate that has not returned.'
@@ -1138,11 +1128,11 @@ _roster_hits() {
   # branch the serial-wording control already covers — leaving the order
   # comparison, which is the only thing this control exists to exercise,
   # untouched.
-  step4="$(grep -n '^4\. \*\*Observe the gate' "$CORE" | head -1 | cut -d: -f2-)"
+  step4="$(grep -n '^4\. \*\*A gate that returned no verdict' "$CORE" | head -1 | cut -d: -f2-)"
   [ -n "$step4" ]
   awk -v s4="$step4" '
-    index($0, "4. **Observe the gate") > 0 { dropped = 1; next }
-    index($0, "3. **Plan and dispatch the panel") > 0 { print s4; inserted = 1 }
+    index($0, "4. **A gate that returned no verdict") > 0 { dropped = 1; next }
+    index($0, "3. **When the round") > 0 { print s4; inserted = 1 }
     { print }
     END {
       if (!dropped || !inserted) {
@@ -1189,7 +1179,7 @@ _roster_hits() {
   local F="$BATS_TEST_TMPDIR/skill-unscoped.md" ln body
   sed 's/every other stack emits no `tree` at all/every stack reports a `tree`/' \
     "$CORE" > "$F"
-  ln="$(prose_gate_lines "$F" '5. Green → consolidate (the Each round loop-invocation step below),')"
+  ln="$(prose_gate_lines "$F" '5. Green → the round is consolidated with --findings-tree')"
   [ -n "$ln" ]
   body="$(prose_window "$F" "$ln" 22)"
   lacks "$body" 'every other stack emits no tree at all, so green alone is the condition and --gate-attest is omitted entirely'
@@ -1367,7 +1357,7 @@ _roster_hits() {
        index($0, "a plugin repo whose reported") > 0 {
          print "   - a compound gate whose embedded run-gate.zsh matched may pass it." }' \
     "$CORE" > "$F"
-  start="$(prose_gate_lines "$F" '5. Green → consolidate (the Each round loop-invocation step below),')"
+  start="$(prose_gate_lines "$F" '5. Green → the round is consolidated with --findings-tree')"
   [ -n "$start" ]
   end="$(prose_gate_lines "$F" '6. Red → the round is not consolidated and neither attest is passed.')"
   [ -n "$end" ]
@@ -1380,7 +1370,7 @@ _roster_hits() {
   # the shape that motivates the pin: a wait reinstated as its own step, which
   # order and locality both accept
   awk '{ print }
-       index($0, "3. **Plan and dispatch the panel") > 0 {
+       index($0, "3. **When the round") > 0 {
          print "8. **Block on the gate before dispatching** — not a real step." }' \
     "$CORE" > "$F"
   start="$(prose_gate_lines "$F" "$BANNER")"
@@ -1397,10 +1387,10 @@ _roster_hits() {
   # wrapped, so the pin's whole-body counting is what catches it rather than a
   # per-line matcher that a reflow would defeat
   {
-    printf '\n5. **Green** → consolidate (the *Each round* loop-invocation step\n'
-    printf '   below), passing more or less the same thing.\n'
+    printf '\n5. **Green** → the round is consolidated with\n'
+    printf '   `--findings-tree`, more or less the same thing.\n'
   } >> "$F"
-  n="$(_body_hits "$F" '5. Green → consolidate (the Each round loop-invocation step below),')" || return 1
+  n="$(_body_hits "$F" '5. Green → the round is consolidated with --findings-tree')" || return 1
   [ "$n" -eq 2 ]
 }
 
@@ -1481,19 +1471,6 @@ _roster_hits() {
   contains "$body" 'verify that; never assume it'
 }
 
-@test "#3044 non-vacuity: giving step 4 a fixed bound again reds its pin" {
-  # The fixed bound is what stranded a step for hours (#3044): a sentence that
-  # brings one back must red, while the loop's own wording still matches.
-  local F="$BATS_TEST_TMPDIR/skill-fixed-bound.md" ln body
-  sed 's/The loop has \*\*no fixed bound\*\*:/The loop has a bound of thirty minutes:/' \
-    "$CORE" > "$F"
-  ln="$(prose_gate_lines "$F" "4. Observe the gate's completion before consolidating")"
-  [ -n "$ln" ]
-  body="$(prose_window "$F" "$ln" 18)"
-  lacks "$body" 'The loop has no fixed bound'
-  contains "$body" "wait for step 2's signal with the gate loop below"
-}
-
 @test "#1497 non-vacuity: deleting property 4's wrapper-pid QUALIFICATION reds its pin" {
   # Isolates the qualification from the requirement: the two needles holding
   # "stops the SUITE" survive this mutation, so only the extended needle catches
@@ -1521,16 +1498,4 @@ _roster_hits() {
   [ -n "$ln" ]
   body="$(prose_window "$F" "$ln" 42)"
   lacks "$body" 'a shape reference, never a runner you hand the gate to'
-}
-
-@test "#1497 non-vacuity: step 3 rewritten to wait for green reds the overlap pin" {
-  # The subtlest regression of all: the seven steps survive, the banner
-  # survives, and only the clause that says the panel does not wait is gone.
-  local F="$BATS_TEST_TMPDIR/skill-step3-serial.md" ln body
-  sed 's/that same tree, while the gate is still running\./that same tree, once the gate has come back green./' \
-    "$CORE" > "$F"
-  ln="$(prose_gate_lines "$F" '3. Plan and dispatch the panel (the Each round panel step below) against')"
-  [ -n "$ln" ]
-  body="$(prose_window "$F" "$ln" 12)"
-  lacks "$body" 'against that same tree, while the gate is still running'
 }

@@ -9,10 +9,9 @@ can take as long. Before each one, tell the human how long it is likely to take
 — so they can decide whether to step away, free CPU or stop the run — but only
 with a figure that has a source. A reported number is reliable or withheld.
 
-**Which waits.** The gate, panel, decide, risk and fix steps, every time the
-round protocol dispatches them, closing-sweep and promotion-sub-loop rounds
-included. No other wait is covered, and there is no time threshold: a short
-wait is narrated like a long one.
+**Which waits.** The gate, every time a round boundary starts it,
+closing-sweep and promotion-sub-loop rounds included. No other wait is covered,
+and there is no time threshold: a short wait is narrated like a long one.
 
 **What to print.** Run `<skill-base-dir>/scripts/narrate-estimate.zsh` and print
 its one stdout line verbatim — no paraphrase, no rounding, nothing added. The
@@ -22,8 +21,6 @@ earlier round, not one worked out from the progress block. When the line says
 `no estimate (no data)`, say exactly that.
 
 ```bash
-"<skill-base-dir>/scripts/narrate-estimate.zsh" --step panel|decide|risk|fix \
-  [--repo-type <repo_type>] [--sink <the run's sink>]
 "<skill-base-dir>/scripts/narrate-estimate.zsh" --step gate \
   --gate-log <work-dir>/gate-<R>.stderr [--repo-type <repo_type>] [--sink <the run's sink>]
 ```
@@ -56,12 +53,9 @@ earlier round, not one worked out from the progress block. When the line says
   With neither, omit `--sink`: the script's default is the user-level
   `~/.claude/telemetry/<repo-slug>.jsonl` the records land in (#1972).
 
-**When to print it.** Panel, decide, risk and fix are narrated once,
-immediately before their dispatch. A gate launched out of band is narrated
-once immediately after its launch, before the panel is planned; once more
-before step 4's wait when the panel returned in the same turn; and once more in
-each later turn the conductor is woken in anyway while the gate's completion
-signal is absent. A gate run as a foreground call is narrated once, immediately
+**When to print it.** A gate launched out of band is narrated once
+immediately after its launch, and once more in each later turn the conductor
+is woken in anyway while the gate's completion signal is absent. A gate run as a foreground call is narrated once, immediately
 before the call, and never again: not when it returns, and not when a gate that
 outlived its call notifies its exit.
 Never schedule a wake-up or poll in order to re-narrate: the round protocol's

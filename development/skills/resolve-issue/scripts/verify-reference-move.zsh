@@ -24,9 +24,8 @@
 # separately; see #1548.) Nor does it prove anything about text sitting BETWEEN
 # two chunks of a SPLIT span — the #1582 gap inside `round-protocol`, which since
 # #3168 runs on through the whole of round step 1, and the #3169 gap holding
-# step 3's narration paragraph, and the two #3044 gaps in review-loop/core.md
-# holding round step 4 and the *How to wait* paragraph — which is verified by
-# nothing; see the manifest comment below.
+# step 3's narration paragraph — which is verified by nothing; see the manifest
+# comment below.
 #
 # Normalisation, stated so the claim is honest: leading and trailing BLANK or
 # WHITESPACE-ONLY lines are stripped from BOTH sides before comparison (they are
@@ -59,7 +58,7 @@
 #      round-protocol-step-2's first anchor no longer adjacent to round step 1 in
 #      the pinned commit (#1582, #3168), a re-cut span's seam leaving an
 #      original line uncovered or out of order (#2055), or a gapped seam whose
-#      gap is no longer exactly the paragraph it was opened for (#3169, #3044).
+#      gap is no longer exactly the paragraph it was opened for (#3169).
 #      Chunk differences and sweep failures are counted and reported separately
 #      — they are different defects — but both land here.
 #   2  usage error
@@ -213,20 +212,18 @@ fi
 # on, stays where it was. The paragraph between them is verified by nothing, and
 # the gapped-seam check below pins that gap to exactly that paragraph.
 #
-# #3044 cut the old `round-protocol-head` span twice, because it replaced the
-# marker-file wait in two places inside it: round step 4, and the *How to wait*
-# paragraph just above `Each round:`. The span is now three chunks:
-#   - `round-protocol-boundary`, from the boundary's banner through round step
-#     3, closed by an INDENTED sentinel inside step 3's list item (#3169's
-#     form, so the list is unbroken);
-#   - `round-protocol-boundary-steps-5-7`, from step 5 through the attestation
-#     invariant's paragraph, opened by an indented sentinel at the end of step 4;
-#   - `round-protocol-head`, now the single line `Each round:`. It keeps the old
-#     name and its column-0 closer, which the adjacency check below and other
-#     suites anchor on. `Each round:` occurs once in the pinned commit, so a
-#     one-line range whose two anchors are equal extracts exactly it.
-# Step 4 and the *How to wait* paragraph sit in the two gaps, verified by
-# nothing; the gapped-seam check below pins each gap to exactly that text.
+# #3044 cut the old `round-protocol-head` span into three chunks, and #3466
+# retired the first two, `round-protocol-boundary` (the boundary's banner
+# through round step 3) and `round-protocol-boundary-steps-5-7` (step 5 through
+# the attestation invariant's paragraph). Deleting the conductor's dispatch and
+# sequencing prose, which the round workflow superseded (#3449), edited round
+# steps 3, 4 and 5, so no part of either chunk could stay byte-frozen: their
+# rows, their sentinels and the two gapped seams around step 4 and the *How to
+# wait* paragraph are gone, and the whole boundary is verified by nothing.
+# `round-protocol-head` stays, the single line `Each round:`. It keeps the old
+# name and its column-0 closer, which the adjacency check below and other
+# suites anchor on. `Each round:` occurs once in the pinned commit, so a
+# one-line range whose two anchors are equal extracts exactly it.
 #
 # One anchor that looks obvious is UNUSABLE, recorded so nobody re-derives it:
 # `   **How to wait** (this section) governs the wait — it is not restated here.`
@@ -236,10 +233,6 @@ fi
 typeset -a MANIFEST
 MANIFEST=(
 "interactive-remediation	interactive/remediation.md	Applies **only** with a human present, and only to a **shape (i)**	  what the gate exists to prevent.
-"
-"round-protocol-boundary	review-loop/core.md	**The round boundary is concurrent — one minted tree, two readers (#1497).**	   held \`--gate-attest\`, which is the self-attestation the invariant forbids.
-"
-"round-protocol-boundary-steps-5-7	review-loop/core.md	5. **Green** → consolidate (the *Each round* loop-invocation step below),	That is the one recovery the *no fix pass ran* case above excludes.
 "
 "round-protocol-head	review-loop/core.md	Each round:	Each round:
 "
@@ -677,9 +670,10 @@ done
 # --- a gapped seam holds exactly the paragraph it was opened for (#3169) -----
 # Each gapped seam is a pair of chunks that are NOT adjacent: original text sits
 # between them, verified by nothing. #3169 opened the first, around step 3's
-# narration paragraph (`round-protocol-step-3-head` → `round-protocol-steps-3-4`);
+# narration paragraph (`round-protocol-step-3-head` → `round-protocol-steps-3-4`).
 # #3044 opened two more inside the old round-protocol head, around round step 4
-# and around the *How to wait* paragraph. The hazard is the seam check's own:
+# and around the *How to wait* paragraph, and #3466 retired both with the chunks
+# that bounded them. The hazard is the seam check's own:
 # move the earlier chunk's LAST anchor up, or the later chunk's FIRST anchor
 # down, and more original lines join the unverified gap with every comparison
 # green. So the non-blank lines between the two anchors in the pinned commit
@@ -691,8 +685,6 @@ done
 #
 # GAPPED_SEAMS: one row per gap, PREV<TAB>NEXT<TAB>GAP_FIRST<TAB>GAP_LAST.
 typeset -a GAPPED_SEAMS=(
-  "round-protocol-boundary	round-protocol-boundary-steps-5-7	4. **Observe the gate's completion before consolidating** — wait for step 2's	   has not returned."
-  "round-protocol-boundary-steps-5-7	round-protocol-head	**How to wait — end the turn (#1513).** Once the boundary has dispatched — the	boundary's own signal-never-arrived arm instead of blocking again."
   "round-protocol-step-3-head	round-protocol-steps-3-4	   Otherwise blockers remain and budget is left:	   fresh problems or re-read the last fix pass's own edits)."
 )
 typeset gap_row gap_prev gap_next gap_first gap_last gap_prev_last gap_next_first gap_text

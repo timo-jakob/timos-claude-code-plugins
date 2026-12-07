@@ -5727,7 +5727,7 @@ status JSON's `rounds` stays the integer count; the per-round record lives in
 **Per-round step telemetry (#2197).** Each `history.jsonl` line also carries
 `step_wall_s: {panel, decide, risk, fix}` — every key present, a non-negative
 number of seconds or `null`, where `null` means not run or not timed and never
-0. In step mode the conductor times its round subagents and passes the times as
+0. In step mode a caller that timed the round's subagents passes the times as
 `--step-timings FILE` on the consolidating invocation (refused in hook mode and
 beside `--no-review`); hook mode times `--review-cmd` as `panel` and
 `--fix-cmd` as `fix` itself, and records `decide` and `risk` as `null`. `fix`

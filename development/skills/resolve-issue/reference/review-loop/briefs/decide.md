@@ -15,8 +15,9 @@ decide subagent dispatches nothing.
 
 - **When.** Dispatch it after the boundary's step 5 has judged the gate green,
   or straight after the panel on a round that runs with no gate — the
-  closing-sweep promotion and the findings-file recovery re-invokes — and
-  straight after the panel a CADENCE recovery re-runs, over its new aggregate.
+  closing-sweep promotion. A findings-file recovery or a CADENCE refusal is a
+  relaunch: its relaunched round dispatches it as that round's boundary says,
+  over the new aggregate when the panel re-runs.
   Never on a red gate, and never on a green gate that reported a tree other than
   `T`.
 - **The handoff.** Write `handoff-<R>-decide.json` with `round-handoff.zsh
@@ -101,15 +102,18 @@ your handoff path names. Otherwise its `status` is `verdict_written`, with
   `malformed` counts and the `decided-<R>.log` path. Findings are named in
   `decided-<R>.log` only.
 - **Non-ok and stall.** A decide verdict that is not `ok` is report-and-stop,
-  with no consolidation. The stall retry above applies unchanged: one fresh
-  re-dispatch on a `read-verdict` exit 3, then report-and-stop.
-- **A CADENCE refusal right after a decide pass**, in this order:
+  with no consolidation. A stalled decide pass is never re-dispatched: its
+  round is relaunched once from its resume point, as
+  `<skill-base-dir>/reference/chain-steps/round-handoff.md` says, then
+  report-and-stop.
+- **A CADENCE refusal right after a decide pass** is a relaunch, in this order:
   1. append `decides-ran-<R>.txt` to `decides-retired.txt` without reading it;
-  2. dispatch a fresh decide subagent over the same aggregate, which re-settles
-     the retired commands' findings and runs none of them — a recovery dispatch,
-     not a stall re-dispatch;
-  3. only then take either of that arm's recoveries. Re-running the panel
-     needs a decide pass over its new aggregate, as *When* says.
+  2. delete `outcome-<R>-decide.json`, so the relaunch resumes at decide and
+     re-settles the retired commands over the same aggregate. On the panel
+     re-run arm, delete `outcome-<R>-panel.json` too; the new aggregate then
+     gets its own decide pass;
+  3. relaunch as `<skill-base-dir>/reference/chain-steps/round-handoff.md`
+     says.
 - **A CARRY-UNACCOUNTED refusal on the *neither confirmed nor re-raised* ground
   naming a tool-verdict carry** (*The decided pass*'s KNOWN LIMITATION;
   *Verdict recovery arms*). To report the entry and its `decides:` command, the
