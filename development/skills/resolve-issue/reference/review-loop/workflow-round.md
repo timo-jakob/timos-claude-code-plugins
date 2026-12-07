@@ -35,7 +35,8 @@ and so are its recoveries.** This shard restates none of those rules. No root
 and no step re-derives a verdict from a subagent's prose.
 see `reference/chain-steps/round-handoff.md` § The round hand-off (#3493)
 
-**A failed step gets one whole-round relaunch, then the run stops.** When a
+**A failed step relaunches its round once, from its resume point, then the run
+stops.** When a
 round's result reports a round subagent's step as failed (it returned nothing,
 or a document `round-outcome/v1` rejects), the round is relaunched once, from its
 resume point as `round-handoff.md` says, under the one-retry cap

@@ -21,7 +21,7 @@ the PR merges.
 work-dir and status file are the durable pair `clean-stop.zsh dir` prints, so
 the state a checkpoint keeps is one a later session can find.
 
-- **Round 0 — the first green gate.** The moment §3's first gate reports green,
+- **Round 0 — the first green gate.** When §3's first gate reports green,
   before round 1 consolidates, run:
 
   ```bash
@@ -36,12 +36,12 @@ the state a checkpoint keeps is one a later session can find.
   on every invocation of the blocking loop, round 1 and every `--resume` alike.
   After a round consolidates on a green gate, the loop commits
   `wip(resolve-issue #<N>): round <k>`, pushes it and records `last_round: k`.
-  A round whose gate is red never consolidates, so it commits nothing and the
-  marker stays as it was.
+  A red-gate round never consolidates, so it commits nothing and the marker
+  stays.
 
-**A checkpoint is never fatal.** On exit 0 it printed the marker. On exit 1 —
-the push failed, say — the previous marker stands and the commit stays local,
-so the next checkpoint pushes it too. Relay the stderr line once and carry on:
+**A checkpoint is never fatal.** On exit 0 it printed the marker. On exit 1 (a
+failed push, say) the previous marker stands and the commit stays local for the
+next checkpoint to push. Relay the stderr line once and carry on:
 the run loses only that recovery point. When no Maintenance App token can be
 minted, the script pushes to `origin` as the user and says so; open-pr still
 pushes the final commit as the bot. Exit 2 is your own malformed call: fix it
@@ -66,32 +66,34 @@ decisions (#3450).
 
    Exit 3 (no checkpoint either) and exit 4 (mode `unattended`) refuse the
    resume. Exit 5 refuses it too: the remote branch head is not the marker's
-   SHA, so something moved the branch after the checkpoint. Exit 1 is an
-   internal failure. On any of them, relay the stderr line, emit the run's
-   record as `failed` and stop. Exit 2 is your own malformed call: fix it and
-   re-run once.
+   SHA. Exit 1 is an internal failure. On any of them, relay the stderr line,
+   emit the run's record as `failed` and stop. Exit 2 is your own malformed
+   call: fix it and re-run once.
 2. **On exit 0**, the script has already dropped any half-finished later round
    from the work-dir and restored the checkpoint's work-dir and status file. It
    kept round `next_round`'s `handoff-`, `outcome-` and `verdict-` files and
    every work-dir file they name (#3452).
    Note `resumed_from: checkpoint` for the run's record, run §0a's dependency
-   precheck as usual and, on `PROCEED`, check out the marker's `branch` from
-   `origin`. Its uncommitted changes are the half-finished round. First run
+   precheck and, on `PROCEED`, check out the marker's `branch` from `origin`.
+   Its uncommitted changes are the half-finished round; from k >= 1 they hold
+   round k's fix pass. First run
    `"<skill-base-dir>/workflows/round-op.zsh" resume-point --work-dir <work_dir>
    --round <next_round> --status-file <status_file> --tree <T>`, with the
    marker's `work_dir` and `status_file` and T the worktree's `git-tree-id.zsh`
-   identity. When it names a step, keep the uncommitted
-   changes: round `next_round` is launched from that step, as
-   `reference/chain-steps/round-handoff.md` says: steps 3 and 4 run that
-   round's boundary as that file's relaunch paragraph (#3452) says, never as
-   its step 1 says. When it names none, they run it as that step 1 says, and the
-   working tree must be clean first, so ask the human before you discard them.
+   identity. When it names a step, keep the uncommitted changes: steps 3 and 4
+   launch round `next_round` from it as the relaunch paragraph (#3452) of
+   `reference/chain-steps/round-handoff.md` says, never as its step 1 says.
+   When it names none from k >= 1, keep them too: step 4 runs round k+1's
+   boundary on that tree by that paragraph's **Otherwise** sentence: new T,
+   new gate, panel at T. Only from `last_round: 0` does step 3 run round 1's
+   boundary as step 1 says; ask the human whether to discard them first, and
+   on "keep" launch round 1 from it on the dirty tree.
    Then make
    its submodules ready with `init-submodules.zsh`, as §1 does after a fresh
    branch (#3080): its exit 3 is an environment error, never a red gate, so
    report it as one, emit the run's record as `failed` and stop. Then run
    §1b. Skip §0b, §1, §2 and §3, and record `gate_verdict: READY`: the
-   interrupted run passed the readiness gate and implemented the story. The
+   interrupted run passed readiness and built the story. The
    skip of §1 does not leave out its target-architecture lookup (#3354): run it
    right after `init-submodules.zsh`.
 3. **From `last_round: 0`** (`loop_resume: false`), enter §3.5 at round 1 and
@@ -105,8 +107,8 @@ decisions (#3450).
    `--max-rounds <the marker's ceiling>`. Every other status is
    that terminal's own path with the restored status file. Pass the marker's
    `work_dir` and `status_file`, `--checkpoint <mode>` and the run's
-   `loop_args` on every invocation. A grant the interrupted run recorded is in
-   the restored work-dir, and the loop adopts it.
+   `loop_args` on every invocation. The loop adopts any grant in the restored
+   work-dir.
 5. **Before step 4's path, the restored round's open decisions (#3450).**
    From `last_round: k`, with k >= 1, before the root takes the restored
    status's path, it reads round k's open decisions from the
@@ -144,7 +146,7 @@ cut the branch, and before §2, either one runs:
   may replace — the kept checkpoint's SHA, else the branch's remote head — and
   that push uses
   `--force-with-lease=<branch>:<that SHA>`. It can replace only that head, so a
-  branch someone pushed to since is refused.
+  branch pushed to since is refused.
 - **Exit 1** — report the stderr line and stop before round 1. One cause is a
   branch on the remote with nothing kept whose head is not a killed run's wip
   checkpoint, or has an open PR: no lease may replace it, so the run could
@@ -170,8 +172,8 @@ git commit --allow-empty   # §5's message, with `Closes #N`
 ```
 
 `--allow-empty` is for the run whose last checkpoint already holds the whole
-change: the commit then carries only the message. Pre-commit still runs, and §3
-already ran it over the whole tree. Squash auto-merge folds the wip commits and
+change: the commit then carries only the message. Pre-commit still runs; §3
+already ran it on the whole tree. Squash auto-merge folds the wip commits and
 this one into a single commit on `main`, titled from the PR.
 
 **Once the run's record is emitted (§7), clear the durable folder** —

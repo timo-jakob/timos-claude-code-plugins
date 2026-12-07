@@ -80,6 +80,7 @@ WR_NEEDLES=(
   "**A round's result is read as \`round-handoff.md\` says, on both launch paths, and so are its recoveries.** This shard restates none of those rules."
   "No root and no step re-derives a verdict from a subagent's prose."
   'see `reference/chain-steps/round-handoff.md` § The round hand-off (#3493)'
+  '**A failed step relaunches its round once, from its resume point, then the run stops.**'
   "When a round's result reports a round subagent's step as failed (it returned nothing, or a document \`round-outcome/v1\` rejects), the round is relaunched once,"
   'the round is relaunched once, from its resume point as `round-handoff.md` says, under the one-retry cap `round-handoff.md` keeps.'
   'Every other failed step, a launch included, takes the recovery `round-handoff.md` names for its `stopped_at`.'
@@ -483,4 +484,26 @@ wr_3503_pins() {  # [shard file]
   { flat "$(cut_copy "$WR" "$WR_3503_NEEDLE")"; printf ' %s\n' "$WR_3503_NEEDLE"; } > "$f"
   run wr_3503_pins "$f"
   [ "$status" -ne 0 ]
+}
+
+# --- #3452: a failed step relaunches from its resume point ------------------------
+#
+# The shard's failed-step heading follows the resume-point rule; the old
+# whole-round wording is retired.
+
+WR_3452_RETIRED='one whole-round relaunch'
+
+@test "#3452: workflow-round.md lacks the retired whole-round relaunch wording" {
+  lacks "$(flat "$WR")" "$WR_3452_RETIRED"
+}
+
+@test "#3452 MUTATION: restoring the whole-round heading reds the absence check, cutting it restores green" {
+  local f s
+  f="$BATS_TEST_TMPDIR/wr-3452.md"
+  perl -0pe 's/\*\*A failed step relaunches its round once, from its resume point, then the run\s+stops\.\*\*/**A failed step gets one whole-round relaunch, then the run stops.**/' "$WR" > "$f"
+  s="$(flat "$f")"
+  run lacks "$s" "$WR_3452_RETIRED"
+  [ "$status" -ne 0 ]
+  run lacks "${s//"$WR_3452_RETIRED"/}" "$WR_3452_RETIRED"
+  [ "$status" -eq 0 ]
 }
