@@ -312,7 +312,6 @@ _roster_hits() {
   # …and WHY ending is safe, which is the fact a driver has to believe before
   # it will stop polling: the notifications bring it back.
   contains "$body" 'arrives as a harness notification that re-invokes you'
-  contains "$body" 'the boundary resumes when the last one lands'
   # …and that the claim stops at the reviewers. The gate is launched out of
   # band, so nothing re-invokes the session when it finishes: a paragraph that
   # swept it into the same sentence would send a driver back to ending its turn
@@ -369,7 +368,7 @@ _roster_hits() {
   contains "$body" 'if ! kill -0 -- "-$(cat "$G/gate.pgid" 2>/dev/null)" 2>/dev/null; then'
   contains "$body" 'echo "gate-gone: the process group ended without gate.done"; exit 3'
   contains "$body" 'echo "gate-done: gate.done exists"'
-  contains "$body" "gate-done takes step 4's verdict read, and gate-gone — an unreadable gate.pgid included — is step 4's signal-never-arrived arm."
+  contains "$body" "gate-done means the gate recorded a verdict, read as steps 4 to 7 say, and gate-gone — an unreadable gate.pgid included — is step 4's signal-never-arrived arm."
   # …and how the driver learns which way the call ended. The loop's exit status
   # is 0 whether the signal arrived or not, so a rule that says what to do on
   # expiry without saying how to detect it sends a healthy round to report-and-stop.
@@ -517,12 +516,9 @@ _round_dispatch_carveout() {
   body="$(prose_window "$CORE" "$((ln + 28))" 28)"
   contains "$body" "$POINTER"
   contains "$body" 'it is not restated here'
-  # The TRIGGER, which is the half a pointer alone gets wrong here: this step
-  # only launches the gate, and step 3 has not dispatched the panel yet. A
-  # pointer reading "once it is launched" sends the driver to end its turn
-  # between the two steps, with a detached suite running and no agent spawned —
-  # nothing then re-invokes it and the round never reaches the observe step.
-  contains "$body" 'The wait itself begins after step 3, not here'
+  # #3466 deleted the trigger sentence that sequenced the gate's wait after the
+  # panel dispatch: the round workflow observes the gate, after its panel step
+  lacks "$body" 'The wait itself begins after step 3'
   for needle in "${RESTATEMENT_NEEDLES[@]}"; do
     lacks "$body" "$needle"
   done
@@ -930,11 +926,6 @@ _monitor_sweep_files() {
   local body ln
   body="$(prose_body "$CORE")"
   lacks "$body" 'a full suite runs minutes, not hours'
-  ln="$(prose_gate_lines "$CORE" "4. Observe the gate's completion before consolidating")"
-  [ -n "$ln" ]
-  body="$(prose_window "$CORE" "$ln" 18)"
-  contains "$body" 'The loop has no fixed bound: a whole suite on a shared host can run for more than an hour'
-  contains "$body" "Where a ceiling is wanted, take it from gate-eta.zsh's estimate, never a fixed figure."
 }
 
 @test "#3044 AC4 non-vacuity: restoring one Monitor sentence reds the sweep" {
@@ -1134,5 +1125,6 @@ _verdict_loop() {
   # The gap record lives in the move verifier's header since #3293 cut the
   # index's moved-block narration down to a pointer at that script.
   body="$(prose_body "$REPO_ROOT/development/skills/resolve-issue/scripts/verify-reference-move.zsh")"
-  contains "$body" 'the two #3044 gaps in review-loop/core.md holding round step 4 and the How to wait paragraph'
+  # #3466 retired the two #3044 gaps with the chunks that bounded them
+  contains "$body" 'the two gapped seams around step 4 and the How to wait paragraph are gone, and the whole boundary is verified by nothing'
 }

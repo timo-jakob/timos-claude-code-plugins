@@ -222,7 +222,6 @@ needle_held() {
   needle_held "$RULE" 'print its one stdout line verbatim — no paraphrase, no rounding, nothing added'
   needle_held "$RULE" 'not an estimate carried over from an earlier round, not one worked out from the progress block'
   needle_held "$RULE" 'When the line says `no estimate (no data)`, say exactly that.'
-  needle_held "$RULE" '--step panel|decide|risk|fix'
   needle_held "$RULE" '--step gate \ --gate-log <work-dir>/gate-<R>.stderr'
   needle_held "$RULE" "is the round gate"
   needle_held "$RULE" "captured stderr. When you launch the gate out of band — at step 2"
@@ -238,7 +237,6 @@ needle_held() {
   needle_held "$RULE" 'With a `telemetry_dir` instead, it is `<telemetry_dir>/<slug>.jsonl`, and the slug is the emitter'"'"'s own — never composed by hand'
   needle_held "$RULE" 'tlm_repo_slug "$(tlm_derive_repo .)"'"'"' _ "<skill-base-dir>/../../scripts/telemetry/telemetry-sink-lib.zsh"`.'
   needle_held "$RULE" 'With neither, omit `--sink`: the script'"'"'s default is the user-level `~/.claude/telemetry/<repo-slug>.jsonl` the records land in (#1972).'
-  needle_held "$RULE" 'narrated once, immediately before their dispatch.'
   needle_held "$RULE" "Never schedule a wake-up or poll in order to re-narrate"
   needle_held "$RULE" "a narration is never a reason to hold a turn open."
   needle_held "$RULE" "It never stops the round, and it never licenses a figure of your own in place of the line."
@@ -255,9 +253,8 @@ GATE_NEEDLES=(
   "a serial boundary (\`reference/review-loop/core.md\`) whose gate is run in the foreground."
   "Immediately before the call, print the literal \`estimate for gate: no estimate (no data)\` without running the script."
   "before the call there is no scope or job share to scale a prior to."
-  "A gate launched out of band is narrated once immediately after its launch, before the panel is planned;"
-  "once more before step 4"
-  "s wait when the panel returned in the same turn;"
+  "A gate launched out of band is narrated once immediately after its launch, and once more in each later turn"
+  "**Which waits.** The gate, every time a round boundary starts it,"
   "and once more in each later turn the conductor is woken in anyway while the gate's completion signal is absent."
   "A gate run as a foreground call is narrated once, immediately before the call, and never again:"
   "not when it returns, and not when a gate that outlived its call notifies its exit."
@@ -281,6 +278,15 @@ GATE_NEEDLES=(
   run needle_held "$RULE" "after step 3"
   [ "$status" -ne 0 ]
   run needle_held "$RULE" "panel dispatch"
+  [ "$status" -ne 0 ]
+}
+
+@test "estimates.md narrates no round subagent: the round workflow dispatches them (#3466)" {
+  run needle_held "$RULE" "--step panel"
+  [ "$status" -ne 0 ]
+  run needle_held "$RULE" "immediately before their dispatch"
+  [ "$status" -ne 0 ]
+  run needle_held "$RULE" "before the panel is planned"
   [ "$status" -ne 0 ]
 }
 

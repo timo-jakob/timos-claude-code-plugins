@@ -3,7 +3,6 @@
 
 ## The round protocol
 
-<!-- moved: round-protocol-boundary -->
 **The round boundary is concurrent — one minted tree, two readers (#1497).**
 The full-suite gate and the reviewer panel are both **readers** of the working
 tree, so the boundary starts them together instead of making the panel queue
@@ -78,13 +77,11 @@ The ordering, and it is the whole of it:
    files already do: a byte landing under the worktree between step 1's mint and
    the gate's own hashing is step 7's drift, every round.
 
-   The wait itself begins after step 3, not here.
    **How to wait** (this section) governs the wait — it is not restated here.
-3. **Plan and dispatch the panel** (the *Each round* panel step below) against
-   that same tree, while the gate is still running. **If that step refuses or
-   aborts the round** — an unreadable carry, a non-zero `plan`, a FAILED panel,
-   an empty `"full"` scope — **stop the gate using the handle step 2 recorded**,
-   rather than waiting on it: a second gate started over a live one
+3. **When the round's panel step refuses or aborts the round** — an unreadable
+   carry, a non-zero `plan`, a FAILED panel, an empty `"full"` scope — **stop
+   the gate using the handle step 2 recorded**, rather than waiting on it: a
+   second gate started over a live one
    oversubscribes the host, and a byte the abandoned suite writes lands after
    the next mint. **Never derive something to kill from that handle** — on a
    plain background detach the handle's process group is the driving session's
@@ -95,33 +92,19 @@ The ordering, and it is the whole of it:
    recovery **resumes** the round — a re-planned `plan`, a re-run panel after a
    fixed FAILED cause, a return from §2 — resume at step 1 here, since the tree
    may have moved meanwhile. **Unless step 2 was skipped and the recovery did
-   not move the tree**: there the round is still a no-fix round, so re-dispatch
-   against the same held `T` and mint nothing — a fresh mint would forfeit the
-   held `--gate-attest`, which is the self-attestation the invariant forbids.
-
-   <!-- /moved: round-protocol-boundary -->
-
-4. **Observe the gate's completion before consolidating** — wait for step 2's
-   signal with the **gate loop** below, in the end-the-turn wait rule (#3044),
-   then read the
-   verdict it recorded. The loop has **no fixed bound**: a whole suite on a
-   shared host can run for more than an hour, and the loop ends on its own when
-   the signal appears or the gate's process group dies without it. Where a
-   ceiling is wanted, take it from `gate-eta.zsh`'s estimate, never a fixed
-   figure. What is banned is a poll that runs **while
-   the panel could have been running**: that spends the overlap this boundary
-   exists to buy. A gate whose signal **never arrives** — the loop's
-   `gate-gone` line — or whose recorded
-   verdict cannot be read, is neither green nor red: stop it with step 3's
-   handle, do **not** consolidate, and **report and stop** — never read a
+   not move the tree**: there the round is still a no-fix round, so relaunch
+   the round against the same held `T` and mint nothing — a fresh mint would
+   forfeit the held `--gate-attest`, which is the self-attestation the
+   invariant forbids.
+4. **A gate that returned no verdict is never consolidated.** A gate whose
+   signal **never arrives** — the gate loop's `gate-gone` line — or whose
+   recorded verdict cannot be read, is neither green nor red: stop it with step
+   3's handle, do **not** consolidate, and **report and stop** — never read a
    missing verdict as step 5's empty-`tree` arm. Never consolidate a gate that
    has not returned.
-
-   <!-- moved: round-protocol-boundary-steps-5-7 -->
-
-5. **Green** → consolidate (the *Each round* loop-invocation step below),
-   passing `--findings-tree "$T"`. Whether `--gate-attest "$T"` rides along is
-   decided by what the gate **reported**, in four arms:
+5. **Green** → the round is consolidated with `--findings-tree "$T"`. Whether
+   `--gate-attest "$T"` rides along is decided by what the gate **reported**,
+   in four arms:
    - a **plugin repo** whose `<full gate>` **is** `run-gate.zsh` and reported a
      `tree` — the only stack that reports one — additionally requires that
      `tree` to equal `T`, and passes `--gate-attest "$T"`;
@@ -133,9 +116,10 @@ The ordering, and it is the whole of it:
      that run never executed;
    - a plugin repo whose reported `tree` is **empty** is `run-gate.zsh`'s
      documented degradation, not drift (it blanks the field when it cannot
-     compute one). Consolidate on green, pass `--findings-tree "$T"`, **omit**
-     `--gate-attest` so the loop runs its own gate — #981's fail-closed
-     direction, unchanged — and relay its stderr note where it printed one;
+     compute one). It consolidates on green with `--findings-tree "$T"` and
+     **omits** `--gate-attest`, so the loop runs its own gate — #981's
+     fail-closed direction, unchanged — and its stderr note is relayed where it
+     printed one;
    - **every other stack emits no `tree` at all**, so green alone is the
      condition and `--gate-attest` is **omitted entirely**, per the four rules
      below.
@@ -165,20 +149,12 @@ than qualified into each step.**
 - **No fix pass ran since the last boundary** — the zero-blocker closing-sweep
   promotion (the *Each round* `AWAITING_FIX` step below) and the
   **findings-file** recovery re-invokes (missing/empty, byte-identical, alias).
-  The tree has not moved: mint nothing and **skip steps 2 and 4** — there is no
-  gate to start and none to wait for. **Step 3 still applies on the
-  closing-sweep promotion**: its full-diff panel is the whole point of that
-  promotion, and skipping it would consolidate a full round with no findings
-  file — which the loop refuses, or which tempts a session into authoring `[]`
-  and converging on a sweep nobody reviewed. Only the findings-file recovery
-  re-invokes skip it too — but only those whose aggregate really is intact (an
-  alias, a wrong path re-passed, a byte-identical file that exists). A
-  missing/empty refusal caused by a panel that **never ran** takes step 3 like
-  any other round, per that recovery's own arm. Then consolidate as at step 5,
-  passing `--findings-tree "$T"` **and**, on a plugin repo whose `<full gate>`
-  **is** `run-gate.zsh`, the held `--gate-attest "$T"` — the previous round's
-  green gate proved that exact `T`, which is the re-run #981's attest-skip
-  exists to remove. **Nothing is held unless that boundary actually passed one**:
+  The tree has not moved: mint nothing and **skip step 2** — there is no gate
+  to start. The round's launch input carries `gate: null` and, on a plugin
+  repo whose `<full gate>` **is** `run-gate.zsh`, the held `--gate-attest "$T"`
+  as `held_gate_attest`, so the round consolidates on `--findings-tree "$T"`
+  with it — the previous round's green gate proved that exact `T`, which is
+  the re-run #981's attest-skip exists to remove. **Nothing is held unless that boundary actually passed one**:
   a compound `<full gate>` omitted it (step 5's compound arm), and so did an
   **empty reported `tree`** (step 5's documented-degradation arm) — in both
   cases this round omits it too, since the four rules license `T` only once a
@@ -196,8 +172,8 @@ than qualified into each step.**
   `run-gate.zsh`'s reported `tree` there: it is captured *before* the suite
   runs, on the documented assumption that the suite is read-only, so on a
   writing gate it names a pre-write tree the panel never sees, and every round
-  would be refused by the cadence guard. Dispatch the panel against the
-  post-settle mint. The serial boundary — correct, and merely slower. `T` is
+  would be refused by the cadence guard. The serial boundary — correct, and
+  merely slower. `T` is
   still fixed before the panel reads anything, so the invariant holds; step 5's
   equality check no longer **gates** consolidation and step 7 does not fire. On
   a **compound**
@@ -218,15 +194,13 @@ you re-pass the **held** `--gate-attest` (it mismatches, so the loop re-runs the
 gate, which is correct) or omit it — never pass the fresh mint as
 `--gate-attest`, which would skip a gate that never ran on the post-fix tree.
 That is the one recovery the *no fix pass ran* case above excludes.
-<!-- /moved: round-protocol-boundary-steps-5-7 -->
 
-**How to wait — end the turn (#1513).** Once the boundary has dispatched — the
-gate started out of band, the panel's agents spawned — there is nothing left for
-this turn to do, so **end it**. Every reviewer's result arrives as a harness
-notification that re-invokes you, and the harness queues them, so the boundary
-resumes when the last one lands. **The gate is not one of these**: step 2 puts
-it out of band, so its completion is the file case below, collected by the one
-background loop where the boundary says to observe it. A turn that has
+**How to wait — end the turn (#1513).** Once a turn has dispatched — a gate
+started out of band, a subagent spawned — there is nothing left for this turn
+to do, so **end it**. Every subagent's result arrives as a harness
+notification that re-invokes you, and the harness queues them. **The gate is
+not one of these**: step 2 puts it out of band, so its completion is the file
+case below. A turn that has
 dispatched and has nothing else to do **ends**: it does not run `date`, `sleep`,
 `echo`, `git status` or any other heartbeat to hold itself open, and it does not
 schedule short wake-ups to poll work the harness already tracks. That
@@ -268,8 +242,9 @@ done
 echo "gate-done: gate.done exists"
 ```
 
-`gate-done` takes step 4's verdict read, and `gate-gone` — an unreadable
-`gate.pgid` included — is step 4's signal-never-arrived arm. The two-second
+`gate-done` means the gate recorded a verdict, read as steps 4 to 7 say, and
+`gate-gone` — an unreadable `gate.pgid` included — is step 4's
+signal-never-arrived arm. The two-second
 re-check before `gate-gone` covers a launch whose `gate.done` writer sits outside
 the group and lands just after it ends. A **verdict-file
 loop** waits on a file a subagent writes (`subagents.md`); it ends when the file
@@ -292,7 +267,7 @@ Each round:
 <!-- /moved: round-protocol-head -->
 
 **Capture the loop's logical start at round 1's boundary (#1976).** Step 1
-above predates it and sits in a byte-frozen span, so it is recorded here: on a
+above predates it, so it is recorded here: on a
 loop's **first** round boundary, step 1 also reads `T0=$(date +%s)` first,
 before the `T` mint, the gate and the panel, and holds it with `T`. Round 1's
 panel runs before the loop's first invocation, so the loop's own clock would
