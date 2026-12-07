@@ -26,9 +26,10 @@
 #     its shebang goes through `env`), and every exec under a PATH that drops
 #     the shim directory or under `env -i`;
 #   * shell builtins and functions, which start no process.
-# A profiled test that runs bats itself (run-gate.bats does) is counted in full
-# for its file, but the inner run sets its own test numbers, so its processes
-# can land on the wrong test row of that file.
+# A profiled test that runs bats itself (run-gate.bats does) is not counted
+# faithfully: the inner run sets its own test numbers, so a process it starts
+# lands on the file's test row of that number, the wrong one, or, where the
+# file has no test of that number, in no total at all.
 #
 # bats' own per-test processes (it runs `date`, `mkdir` and `rm` around each
 # test) are not the test's. Before the real run the script profiles a one-test
@@ -69,7 +70,11 @@
 #     fork_ms_est = Σ count × the measured start-up cost of that executable
 #     (`other` for one not measured; sh costs as bash). The shim's own cost,
 #     shim_ms per process, is estimated apart as shim_overhead_ms_est, and wall
-#     times include it.
+#     times include it. shim_ms is the median, over 21 pairs, of a shimmed
+#     `true` less a real `true` started right before it: each pair is timed in
+#     the same moment, because under load a start can cost ten times more one
+#     second than the next, and two means taken at different moments can differ
+#     by more than the shim costs.
 #     sleep_s is the sleep the file's tests asked for (each `sleep`'s first
 #     argument), capped per test at that test's wall time, since a sleep that
 #     is killed early or runs beside another never waited that long. A sleep
@@ -84,13 +89,28 @@
 #   report.md: a table of the top N files by wall time.
 #   stderr: `profile-gate: workdir=<dir>` first, then one line per file.
 #
+# Fixed inputs (a seam for tests of the class rule, which must not rest on how
+# loaded the host is; the counts are still taken from the real run):
+#   PROFILE_GATE_FIXED_COSTS   a JSON object of exactly zsh, bash, jq, git,
+#       sed, awk, other and shim, each a number >= 0: used as startup_ms and
+#       shim_ms instead of measuring them.
+#   PROFILE_GATE_FIXED_WALL_MS a JSON object from a file, as given on the
+#       command line, to a number >= 0: used as that file's wall_ms instead of
+#       the measured one. A file it does not name keeps its measured wall time.
+#   Either one set but malformed, an empty value included, is a usage error.
+#   PROFILE_GATE_SHIM_PAIRS    a file: each of the 21 pairs shim_ms is the
+#       median of is appended to it as one line, `<real ms> <shimmed ms>
+#       <difference ms>`. Ignored when the costs are fixed.
+#   All three are unset before any bats run, so a profiled test does not
+#   inherit them.
+#
 # Exit codes:
 #   0    the report was written (a red bats file is recorded in its `exit`,
 #        and is not a profiler failure; its counts and class describe a failed
 #        run, so draw no decision from that row)
 #   1    internal failure (no shim, calibration failed, a report not written)
 #   2    usage error (bad flag, no files, a file that is not a regular file,
-#        an unwritable --out)
+#        an unwritable --out, a malformed fixed input)
 #   127  bats or jq not found
 #   129/130/143  SIGHUP/SIGINT/SIGTERM: the bats runs are ended, the workdir
 #        removed, and no report is written
@@ -131,6 +151,26 @@ bats_bin=${commands[bats]:-}; [[ -n "$bats_bin" ]] || { print -ru2 -- "profile-g
 [[ "$bats_bin" == */libexec/bats-core/bats && -x "${bats_bin%/libexec/bats-core/bats}/bin/bats" ]] \
   && bats_bin="${bats_bin%/libexec/bats-core/bats}/bin/bats"
 jq_bin=${commands[jq]:-};     [[ -n "$jq_bin" ]] || { print -ru2 -- "profile-gate: jq not found"; exit 127 }
+
+# Set means set: an empty value (a table builder that failed inside "$(...)")
+# is malformed, never read as unset. -s with length == 1 refuses a value that
+# holds more than one JSON document, which `jq -e` alone would judge by its last.
+local fixed_costs="" fixed_wall='{}'
+if (( ${+PROFILE_GATE_FIXED_COSTS} )); then
+  print -r -- "$PROFILE_GATE_FIXED_COSTS" | "$jq_bin" -e -s 'length == 1 and (.[0] | type == "object"
+      and keys == ["awk","bash","git","jq","other","sed","shim","zsh"]
+      and all(.[]; type == "number" and . >= 0))' >/dev/null 2>&1 \
+    || die_usage "PROFILE_GATE_FIXED_COSTS is not a cost table"
+  fixed_costs=$(print -r -- "$PROFILE_GATE_FIXED_COSTS" | "$jq_bin" -c .)
+fi
+if (( ${+PROFILE_GATE_FIXED_WALL_MS} )); then
+  print -r -- "$PROFILE_GATE_FIXED_WALL_MS" | "$jq_bin" -e -s 'length == 1 and (.[0] | type == "object"
+      and all(.[]; type == "number" and . >= 0))' >/dev/null 2>&1 \
+    || die_usage "PROFILE_GATE_FIXED_WALL_MS is not a table of wall times"
+  fixed_wall=$(print -r -- "$PROFILE_GATE_FIXED_WALL_MS" | "$jq_bin" -c .)
+fi
+local shim_pairs=${PROFILE_GATE_SHIM_PAIRS:-}
+unset PROFILE_GATE_FIXED_COSTS PROFILE_GATE_FIXED_WALL_MS PROFILE_GATE_SHIM_PAIRS
 
 mkdir -p -- "$out" 2>/dev/null && [[ -w "$out" ]] || die_usage "--out is not a writable directory: $out"
 
@@ -218,24 +258,49 @@ measure() {
   for i in {1..20}; do "$@" >/dev/null 2>&1 </dev/null; done
   LC_ALL=C printf '%.3f' $(( (EPOCHREALTIME - t0) * 1000.0 / 20 ))
 }
+# The shim's cost per process: the median of 21 pairs, each a real `true` and
+# then the shimmed one, timed back to back (the header says why).
+# Every clock is read in this shell, never inside a $(...), whose fork would be
+# timed into one leg only.
+measure_shim() {
+  local i t0 t1 t2 a b diff real_true=${commands[true]:-/usr/bin/true}
+  local -a d=()
+  for i in {1..21}; do
+    t0=$EPOCHREALTIME; "$real_true" >/dev/null 2>&1 </dev/null
+    t1=$EPOCHREALTIME; PATH="$shim:$PATH" "$shim/true" >/dev/null 2>&1 </dev/null
+    t2=$EPOCHREALTIME
+    LC_ALL=C printf -v a '%.4f' $(( (t1 - t0) * 1000.0 ))
+    LC_ALL=C printf -v b '%.4f' $(( (t2 - t1) * 1000.0 ))
+    LC_ALL=C printf -v diff '%.4f' $(( ((t2 - t1) - (t1 - t0)) * 1000.0 ))
+    d+=($diff)
+    [[ -z "$shim_pairs" ]] || print -r -- "$a $b $diff" >> "$shim_pairs"
+  done
+  print -rl -- "${d[@]}" | LC_ALL=C sort -g | sed -n 11p
+}
 local -A cost
-local real
-for x in zsh bash jq git sed awk true; do
-  real=${commands[$x]:-}
-  if [[ -z "$real" ]]; then cost[$x]=0; continue; fi
-  case $x in
-  zsh)  cost[$x]=$(measure "$real" -c :) ;;
-  bash) cost[$x]=$(measure "$real" -c :) ;;
-  jq)   cost[$x]=$(measure "$real" -n 1) ;;
-  git)  cost[$x]=$(measure "$real" --version) ;;
-  sed)  cost[$x]=$(measure "$real" -n 1p) ;;
-  awk)  cost[$x]=$(measure "$real" 'BEGIN{}') ;;
-  true) cost[$x]=$(measure "$real") ;;
-  esac
-done
-local shim_ms
-shim_ms=$(LC_ALL=C printf '%.3f' $(( $(PATH="$shim:$PATH" measure "$shim/true") - cost[true] )))
-(( shim_ms < 0 )) && shim_ms=0
+local real shim_ms
+if [[ -n "$fixed_costs" ]]; then
+  local -a fc
+  fc=(${(f)"$(print -r -- "$fixed_costs" | "$jq_bin" -r '.zsh, .bash, .jq, .git, .sed, .awk, .other, .shim')"})
+  cost=(zsh $fc[1] bash $fc[2] jq $fc[3] git $fc[4] sed $fc[5] awk $fc[6] true $fc[7])
+  shim_ms=$fc[8]
+else
+  for x in zsh bash jq git sed awk true; do
+    real=${commands[$x]:-}
+    if [[ -z "$real" ]]; then cost[$x]=0; continue; fi
+    case $x in
+    zsh)  cost[$x]=$(measure "$real" -c :) ;;
+    bash) cost[$x]=$(measure "$real" -c :) ;;
+    jq)   cost[$x]=$(measure "$real" -n 1) ;;
+    git)  cost[$x]=$(measure "$real" --version) ;;
+    sed)  cost[$x]=$(measure "$real" -n 1p) ;;
+    awk)  cost[$x]=$(measure "$real" 'BEGIN{}') ;;
+    true) cost[$x]=$(measure "$real") ;;
+    esac
+  done
+  shim_ms=$(LC_ALL=C printf '%.3f' "$(measure_shim)")
+  (( shim_ms < 0 )) && shim_ms=0
+fi
 
 # --- one bats run under the shim ----------------------------------------------
 # run_one IDX FILE: TAP to $work/tap.IDX, log to $work/log.IDX, exit status and
@@ -309,12 +374,14 @@ for f in "${files[@]}"; do
   tapjson "$work/tap.$i" > "$work/tapj.$i" || die "cannot read the TAP of $f"
   "$jq_bin" -n --arg file "$f" --argjson rc "${rc_line% *}" --argjson wall "${rc_line#* }" \
     --argjson refs "$refs" --argjson cost "$costs_json" --argjson shim "$shim_ms" \
+    --argjson fixed_wall "$fixed_wall" \
     --slurpfile calib "$work/calib.json" --slurpfile calib2 "$work/calib2.json" \
     --slurpfile log "$work/logj.$i" --slurpfile tap "$work/tapj.$i" '
     def counts: group_by(.n) | map({key: .[0].n, value: length}) | from_entries;
     def minus($b): with_entries(.value -= ($b[.key] // 0)) | with_entries(select(.value > 0));
     def total: [.[]] | add // 0;
-    ($calib[0] | map(select(.t != "")) | counts) as $base_test
+    ($fixed_wall[$file] // $wall) as $wall
+    | ($calib[0] | map(select(.t != "")) | counts) as $base_test
     | ($calib[0] | map(select(.t == "")) | counts) as $base_out
     | ($calib2[0] | map(select(.t == "")) | counts | minus($base_out)) as $per_test_out
     | ($base_out | minus($per_test_out)) as $fixed_out
