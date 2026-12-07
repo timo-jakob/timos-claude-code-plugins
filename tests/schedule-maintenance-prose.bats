@@ -47,6 +47,11 @@ setup() {
   contains "$FLAT" '2. `scripts/launchd-agent.zsh install` — run it on every `enable`'
   contains "$FLAT" 'Exit 3: say every day is off, so no agent is installed, though the repo stays registered.'
   contains "$FLAT" "Show each day's window from its output, with whether it is the default or an override."
+  contains "$FLAT" 'When the checkout has uncommitted changes or is not on its default branch, say that each night it is left so records `could-not-start`.'
+}
+
+@test "a night needs the registered checkout left clean on its default branch" {
+  contains "$FLAT" 'The registered checkout must be left clean on its default branch: the wave fast-forwards it before each session and never touches a dirty checkout or another branch.'
 }
 
 @test "disable unregisters the checkout and removes the agent only with the last repo" {

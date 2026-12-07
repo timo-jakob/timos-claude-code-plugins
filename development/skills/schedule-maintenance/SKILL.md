@@ -43,7 +43,8 @@ A non-zero exit a step does not handle is a failure: relay the script's line and
 2. `scripts/launchd-agent.zsh install` — run it on every `enable`, so a changed `CLAUDE_MAINTENANCE_WINDOWS`
    takes effect. Exit 3: say every day is off, so no agent is installed, though the repo stays registered.
 3. Show each day's window from its output, with whether it is the default or
-   an override.
+   an override. When the checkout has uncommitted changes or is not on its
+   default branch, say that each night it is left so records `could-not-start`.
 
 ## disable
 
@@ -73,7 +74,9 @@ A non-zero exit a step does not handle is a failure: relay the script's line and
 The agent starts `scripts/run-wave.zsh` at each enabled day's start time; its
 header states what a night does: due repos one after another, each as a
 headless Claude Code session running `/development:maintenance --scheduled`.
-The Mac needs a logged-in user session, the Keychain unlocked and sleep
+The registered checkout must be left clean on its default branch: the wave
+fast-forwards it before each session and never touches a dirty checkout or
+another branch. The Mac needs a logged-in user session, the Keychain unlocked and sleep
 disabled, since launchd runs the agent inside that session. The headless
 session cannot answer a permission prompt, so the user's Claude Code settings
 must already allow the tools a scheduled maintenance run uses (Bash for `git`,
