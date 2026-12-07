@@ -260,6 +260,15 @@ EOF
   CLAUDE_MAINTENANCE_REPORT_DIR="$HOME/new" agent status
   [ "$status$stderr" = "4launchd-agent.zsh: the installed report folder differs from CLAUDE_MAINTENANCE_REPORT_DIR — run enable again" ]
   [ "$(printf '%s' "$output" | jq -r '"\(.report_dir_agrees) [\(.installed_report_dir)] \(.current_report_dir)"')" = "false [] $HOME/new" ]
+  # only the spelling differs: the default folder named outright agrees with an unset install
+  CLAUDE_MAINTENANCE_REPORT_DIR="$HOME/Documents/Maintenance Reports" agent status
+  [ "$status" -eq 0 ]
+  # install records the report folder, and status reads it back
+  CLAUDE_MAINTENANCE_REPORT_DIR="$HOME/r" agent install
+  [ "$(jq -r .report_dir "$AGENT")" = "$HOME/r" ]
+  CLAUDE_MAINTENANCE_REPORT_DIR="$HOME/r" agent status
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | jq -r '"\(.report_dir_agrees) \(.installed_report_dir)"')" = "true $HOME/r" ]
 }
 
 @test "status exits 4 when the agent runs another version's run-wave.zsh, or one that is gone" {

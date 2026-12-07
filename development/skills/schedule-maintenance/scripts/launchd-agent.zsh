@@ -84,13 +84,19 @@ EOF
     [[ -f "$plist" && -f "$agent" ]] || { print -r -- '{"installed":false}'; exit 3; }
     current="$(zsh "$here/parse-windows.zsh")" || exit 1
     program="$(sed -n 's|.*<string>/bin/zsh</string><string>\(.*\)</string></array>.*|\1|p' "$plist")"
-    # the source of a day does not matter, only the window launchd starts it at
+    installed_r="$(jq -r '.report_dir // ""' "$agent" 2>/dev/null)" || die "cannot read $agent"
+    # the folder a value names, as build-nightly-report.zsh resolves it
+    folder() { local d="${1:-$HOME/Documents/Maintenance Reports}"; [[ "$d" != "~" ]] || d="$HOME"
+      [[ "$d" != "~/"* ]] || d="$HOME/${d#\~/}"; print -r -- "${d:a}"; }
+    # the source of a day does not matter, only the window launchd starts it at;
+    # the spelling of a report folder does not matter, only the folder it names
     doc="$(jq -c --argjson c "$current" --arg p "$program" --arg w "$(xml "$here/run-wave.zsh")" \
-      --arg r "${CLAUDE_MAINTENANCE_REPORT_DIR:-}" '
+      --arg r "${CLAUDE_MAINTENANCE_REPORT_DIR:-}" --arg fi "$(folder "$installed_r")" \
+      --arg fc "$(folder "${CLAUDE_MAINTENANCE_REPORT_DIR:-}")" '
       {installed: true, program: $p, program_current: ($p == $w), installed_windows: .windows,
        current_windows: $c, agree: ((.windows | map(del(.source))) == ($c | map(del(.source)))),
        installed_report_dir: (.report_dir // ""), current_report_dir: $r,
-       report_dir_agrees: ((.report_dir // "") == $r)}' \
+       report_dir_agrees: ($fi == $fc)}' \
       "$agent" 2>/dev/null)" || die "cannot read $agent"
     print -r -- "$doc"
     rc=0
