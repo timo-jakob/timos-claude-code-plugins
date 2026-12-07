@@ -39,6 +39,7 @@ setup() {
 
 @test "the skill never writes the declaration or the scripts' files itself" {
   contains "$FLAT" 'Never add the key yourself unless the user asks you to'
+  contains "$FLAT" 'The key counts only once it is committed on the default branch of the checkout `add` registers'
   contains "$FLAT" 'never edit the registry, the plist or a record by hand'
 }
 

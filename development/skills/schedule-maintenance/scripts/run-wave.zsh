@@ -11,8 +11,8 @@
 #    day, every due repo is `skipped-running`; otherwise it is taken over.
 # 3. The registry, in order, one repo at a time. Due: `schedule:` enabled and listing the window's
 #    day, read before the checkout is updated. Reached at or after the cutoff: `outside-window`. A
-#    gone or dirty checkout, one not on its default branch or unable to fast-forward it, or a failed
-#    token mint: `could-not-start`. Otherwise a headless Claude Code session runs
+#    gone or dirty checkout, one not on its default branch, a failed git fetch, a branch unable to
+#    fast-forward, or a failed token mint: `could-not-start`. Otherwise a headless Claude Code session runs
 #    `/development:maintenance --scheduled` in the checkout, with MAINTENANCE_CUTOFF_EPOCH and
 #    MAINTENANCE_RUN_DIR (runs/<window date>/) exported; ending without writing its record is
 #    `could-not-start`. Records go through write-run-record.zsh; the log is logs/<date>.log.
@@ -120,12 +120,15 @@ preflight() {  # <dir>; prints the reason it cannot start
   branch="$(git -C "$dir" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null)"
   branch="${branch#origin/}"
   [[ -n "$branch" ]] || { print -r -- "the default branch is unknown: origin/HEAD is not set"; return 1; }
-  { [[ "$(git -C "$dir" symbolic-ref --short -q HEAD)" == "$branch" ]] && git -C "$dir" fetch origin "$branch" &&
-    git -C "$dir" merge --ff-only "origin/$branch"; } >/dev/null 2>&1 ||
-    { print -r -- "the checkout is not on $branch or cannot fast-forward it"; return 1; }
+  [[ "$(git -C "$dir" symbolic-ref --short -q HEAD)" == "$branch" ]] ||
+    { print -r -- "the checkout is not on $branch"; return 1; }
+  git -C "$dir" fetch -q origin "$branch" >/dev/null 2>"$state/.fetch.err" ||
+    { print -r -- "git fetch failed: $(head -n 1 "$state/.fetch.err")"; return 1; }
+  git -C "$dir" merge -q --ff-only "origin/$branch" >/dev/null 2>&1 ||
+    { print -r -- "$branch cannot fast-forward to origin/$branch"; return 1; }
   tokfile="$(cd -- "$dir" && zsh "$mint" 2>"$state/.mint.err")" || {
     print -r -- "the token mint failed: $(head -n 1 "$state/.mint.err")"; return 1; }
-  rm -f -- "$tokfile" "$state/.mint.err"
+  rm -f -- "$tokfile" "$state/.mint.err" "$state/.fetch.err"
 }
 
 for dir repo problem in "${due[@]}"; do
@@ -141,7 +144,7 @@ for dir repo problem in "${due[@]}"; do
     ( cd -- "$dir" && MAINTENANCE_CUTOFF_EPOCH="$cutoff" \
         claude -p "/development:maintenance --scheduled" ) >> "$log" 2>&1
     rc=$?
-    [[ -f "$rf" ]] || record "$repo" could-not-start "the session ended (exit $rc) without writing its record"
+    [[ -f "$rf" ]] || record "$repo" could-not-start "the session ended (exit $rc) without writing its record; see $log"
   fi
 done
 say "wave for the $wdate window done"

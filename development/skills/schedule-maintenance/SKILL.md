@@ -32,7 +32,11 @@ A non-zero exit a step does not handle is a failure: relay the script's line and
      the short form — `schedule: true` in `.maintenance.yml`, which means every
      night, every concern, the default caps. Install nothing and stop. Never
      add the key yourself unless the user asks you to; the declaration is the
-     repo's decision, not this Mac's.
+     repo's decision, not this Mac's. The key counts only once it is committed
+     on the default branch of the checkout `add` registers, through the repo's
+     normal PR flow: an uncommitted or feature-branch edit lets `enable` succeed
+     but makes every night `could-not-start`, so say so rather than report the
+     schedule as working.
    - **Exit 3 on a repo already maintained from another checkout**: relay the
      line, which names that checkout. To maintain it from here instead, the
      user runs `disable`, then `enable` again; install nothing and stop.
@@ -70,4 +74,8 @@ The agent starts `scripts/run-wave.zsh` at each enabled day's start time; its
 header states what a night does: due repos one after another, each as a
 headless Claude Code session running `/development:maintenance --scheduled`.
 The Mac needs a logged-in user session, the Keychain unlocked and sleep
-disabled, since launchd runs the agent inside that session.
+disabled, since launchd runs the agent inside that session. The headless
+session cannot answer a permission prompt, so the user's Claude Code settings
+must already allow the tools a scheduled maintenance run uses (Bash for `git`,
+`gh` and `zsh`, Edit and Write); a session they deny ends without its record,
+and the wave's `could-not-start` reason points at its log.

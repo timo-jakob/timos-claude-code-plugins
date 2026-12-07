@@ -9765,7 +9765,8 @@ starts, so a group in progress always finishes and nothing new starts after
 the cutoff. A repo overrides the figures in the optional `budget:` block of
 `.maintenance.yml` (`caps.<concern>`, `queue_cap`); with no block every
 default holds. A run reads no other key for them: the `caps` and
-`open_queue_cap` of `schedule:` (#3216) are declared, not applied.
+`open_queue_cap` of `schedule:` (#3216) are declared, not applied, and so are
+its `concerns`.
 `--scheduled` also makes the run never ask: each prompt of the
 skill has a scheduled path in `development/skills/maintenance/reference/scheduled.md`
 § 1, and `tests/maintenance-scheduled-prose.bats` sweeps the skill for a
@@ -9865,7 +9866,8 @@ The declaration says only that the repo wants scheduled maintenance; it makes
 no machine run it until `/development:schedule-maintenance enable` registers a
 checkout on a Mac (*Honouring a schedule on a Mac*, below), and every reader
 goes through `read-schedule.zsh`. A run does
-not apply `schedule.caps` or `schedule.open_queue_cap`: the figures a run
+not apply `schedule.concerns`, `schedule.caps` or `schedule.open_queue_cap`:
+every scheduled run covers every concern, and the figures a run
 applies are the ones in the `budget:` block (`caps.<concern>`, `queue_cap`),
 which *The run budget and `--scheduled`* above states (#3214).
 
@@ -9899,7 +9901,8 @@ night after it reaches the checkout; a changed window does, since launchd sees
 no Claude Code `env` and the agent carries the windows it was installed with.
 A plugin update does too: the agent starts the `run-wave.zsh` of the plugin
 version that installed it, and `status` says so when that is not the current
-version's.
+version's. The wave runs every concern on each due repo; `schedule.concerns` is
+not applied.
 
 *Rationale:* launchd is the macOS scheduler that survives a reboot, runs a
 missed start once on wake and runs inside the logged-in session, where the

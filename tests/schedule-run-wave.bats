@@ -116,19 +116,21 @@ outcome() {
     "$(git -C "$BATS_TEST_TMPDIR/origin/alpha.git" rev-parse main)" ]
 }
 
-@test "dirty, diverged, on another branch, failed mint: each could-not-start with its reason, and the wave continues" {
+@test "dirty, diverged, on another branch, failed fetch, failed mint: each could-not-start with its reason, and the wave continues" {
   local r
-  for r in alpha beta epsilon gamma delta; do repo "$r" 'schedule: true'; done
+  for r in alpha beta epsilon zeta gamma delta; do repo "$r" 'schedule: true'; done
   printf 'work in progress\n' > "$BATS_TEST_TMPDIR/alpha/notes.txt"
   advance_origin beta
   git -C "$BATS_TEST_TMPDIR/beta" -c user.name=t -c user.email=t@x commit -q --allow-empty -m local  # diverged
   git -C "$BATS_TEST_TMPDIR/epsilon" checkout -qb feature
+  git -C "$BATS_TEST_TMPDIR/zeta" remote set-url origin "$BATS_TEST_TMPDIR/origin/gone.git"
   printf 'gamma' > "$BATS_TEST_TMPDIR/mint-fails"
   wave "$(epoch '2026-11-30 02:00')"
   [ "$status" -eq 0 ]
   [ "$(outcome alpha)" = "could-not-start: the checkout has uncommitted changes" ]
-  [ "$(outcome beta)" = "could-not-start: the checkout is not on main or cannot fast-forward it" ]
-  [ "$(outcome epsilon)" = "could-not-start: the checkout is not on main or cannot fast-forward it" ]
+  [ "$(outcome beta)" = "could-not-start: main cannot fast-forward to origin/main" ]
+  [ "$(outcome epsilon)" = "could-not-start: the checkout is not on main" ]
+  matches "$(outcome zeta)" '^could-not-start: git fetch failed: .+'
   [ "$(outcome gamma)" = "could-not-start: the token mint failed: Keychain is locked" ]
   [ "$(cut -d' ' -f1,2 "$CALLS" | paste -sd, -)" = "start delta,end delta" ]
 }
@@ -146,7 +148,7 @@ outcome() {
 @test "a session that ends without its record is could-not-start" {
   repo alpha 'schedule: true'
   NO_RECORD=1 wave "$(epoch '2026-11-30 02:00')"
-  [ "$(outcome alpha)" = "could-not-start: the session ended (exit 0) without writing its record" ]
+  [ "$(outcome alpha)" = "could-not-start: the session ended (exit 0) without writing its record; see $STATE/logs/2026-11-30.log" ]
 }
 
 @test "woken at or after the cutoff: outside-window for every due repo and no session" {
