@@ -81,5 +81,13 @@ setup() {
     [ -x "$SKILL_DIR/$s" ] || { printf 'missing: %s\n' "$s" >&2; return 1; }
     n=$((n + 1))
   done
-  [ "$n" -eq 4 ]
+  [ "$n" -eq 5 ]
+}
+
+@test "#3218 status names the newest report and never opens or sends it; a night ends with the report" {
+  contains "$FLAT" '4. Name the newest nightly report, `latest.html` in the report folder (*How a night runs*), when it exists. Never open it or send it anywhere.'
+  contains "$FLAT" 'Each night ends with one report across every repo the wave reached: `scripts/build-nightly-report.zsh`'
+  contains "$FLAT" "in \`CLAUDE_MAINTENANCE_REPORT_DIR\` (from Claude Code's \`settings.json\` \`env\`; default \`~/Documents/Maintenance Reports\`)."
+  contains "$FLAT" 'a changed `CLAUDE_MAINTENANCE_REPORT_DIR` takes effect once `enable` runs again.'
+  contains "$FLAT" 'so a changed `CLAUDE_MAINTENANCE_WINDOWS` or `CLAUDE_MAINTENANCE_REPORT_DIR` takes effect.'
 }

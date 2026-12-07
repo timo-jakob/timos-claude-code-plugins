@@ -16,6 +16,10 @@
 #    `/development:maintenance --scheduled` in the checkout, with MAINTENANCE_CUTOFF_EPOCH and
 #    MAINTENANCE_RUN_DIR (runs/<window date>/) exported; ending without writing its record is
 #    `could-not-start`. Records go through write-run-record.zsh; the log is logs/<date>.log.
+# 4. The report: once the window is chosen and is not one a wave already started, every exit
+#    builds the night's HTML report from runs/<window date>/ with build-nightly-report.zsh
+#    (#3218) — a night where nothing could start and a skipped-running wave included — and logs
+#    its path, or why there is none; it never changes the wave's exit code.
 #
 # Usage: run-wave.zsh   (no arguments). Environment: CLAUDE_MAINTENANCE_WINDOWS;
 #   MAINTENANCE_NOW_FILE, for tests, a file whose epoch is the clock each time
@@ -81,6 +85,15 @@ record() {  # <repo> <outcome> <reason>
   zsh "$maint/write-run-record.zsh" --repo "$1" --outcome "$2" --reason "$3" >/dev/null ||
     say "$1: the record could not be written"
 }
+report() {  # the night's report (#3218), from whatever records the window has; never changes the exit
+  local out
+  if out="$(zsh "$here/build-nightly-report.zsh" "$MAINTENANCE_RUN_DIR" --date "$wdate" 2>&1)"; then
+    say "report: ${out//$'\n'/ }"
+  else
+    say "no report: ${out//$'\n'/ }"
+  fi
+}
+trap report EXIT
 
 registry="$(zsh "$here/registry.zsh" list 2>&1)" || { say "no wave: $registry"; exit 1; }
 due=()
@@ -108,7 +121,7 @@ if ! take_lock; then
   rm -f -- "$lock"
   take_lock || { say "no wave: another wave took the lock first"; exit 0; }
 fi
-trap 'rm -f -- "$lock"' EXIT
+trap 'report; rm -f -- "$lock"' EXIT
 print -r -- "$wdate" > "$state/last-wave"
 say "wave for the $wdate window ($wday $start-$cut), $(( ${#due} / 3 )) repo(s) due"
 

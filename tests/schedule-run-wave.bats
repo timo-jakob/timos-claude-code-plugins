@@ -10,7 +10,8 @@ bats_require_minimum_version 1.5.0
 load assertions
 
 setup() {
-  unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GITHUB_ACTIONS CLAUDE_MAINTENANCE_WINDOWS
+  unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GITHUB_ACTIONS CLAUDE_MAINTENANCE_WINDOWS \
+    CLAUDE_MAINTENANCE_REPORT_DIR
   ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   WAVE="$ROOT/development/skills/schedule-maintenance/scripts/run-wave.zsh"
   export HOME="$BATS_TEST_TMPDIR/home" TZ=UTC
@@ -261,4 +262,59 @@ outcome() {
   [ "$status" -eq 2 ]
   wave 'tomorrow'
   [ "$status$stderr" = "2run-wave.zsh: MAINTENANCE_NOW_FILE holds no epoch" ]
+}
+
+# #3218: the night's report, built at the end of every wave that chose a window
+REPORTS="Documents/Maintenance Reports"
+
+@test "the wave ends by building the night's report, dated for its window, and logs its path" {
+  repo alpha 'schedule: true'
+  repo beta 'schedule: true'
+  wave "$(epoch '2026-11-30 02:00')"
+  [ "$status" -eq 0 ]
+  local html="$HOME/$REPORTS/2026-11-30.html"
+  cmp "$html" "$HOME/$REPORTS/latest.html"
+  [ "$(grep -o '<section class="repo"><h2>[^<]*</h2>' "$html" | paste -sd, -)" = \
+    '<section class="repo"><h2>acme/alpha</h2>,<section class="repo"><h2>acme/beta</h2>' ]
+  contains "$(cat "$STATE/logs/2026-11-30.log")" "report: $html"
+  # building the report is the wave's last logged act
+  [ "$(tail -n 1 "$STATE/logs/2026-11-30.log" | cut -d' ' -f2-)" = "report: $html" ]
+}
+
+@test "a night where nothing could start still gets a report, each repo with its reason" {
+  repo alpha 'schedule: true'
+  repo beta 'schedule: true'
+  wave "$(epoch '2026-11-30 07:00')"
+  [ "$status" -eq 0 ]
+  [ ! -e "$CALLS" ]
+  local html
+  html="$(cat "$HOME/$REPORTS/2026-11-30.html")"
+  contains "$html" '<h2>acme/alpha</h2><p><span class="outcome outcome-outside-window">outside the window</span></p><p class="reason">reached at 07:00, at or after the cutoff 07:00</p>'
+  contains "$html" '<h2>acme/beta</h2>'
+  printf 'work in progress\n' > "$BATS_TEST_TMPDIR/alpha/notes.txt"
+  rm "$STATE/last-wave"
+  wave "$(epoch '2026-11-30 02:00')"
+  contains "$(cat "$HOME/$REPORTS/2026-11-30.html")" '<p class="reason">the checkout has uncommitted changes</p>'
+  [ "$(grep -o '<tr><th>Could not start</th><td>[0-9]*</td>' "$HOME/$REPORTS/2026-11-30.html")" = \
+    '<tr><th>Could not start</th><td>1</td>' ]
+}
+
+@test "a skipped-running wave builds the report too, and a failed report never changes the exit" {
+  repo alpha 'schedule: true'
+  printf '{"pid":%s,"started_at":%s}' "$$" "$(epoch '2026-11-30 01:00')" > "$STATE/wave.lock"
+  wave "$(epoch '2026-11-30 02:00')"
+  [ "$status" -eq 0 ]
+  contains "$(cat "$HOME/$REPORTS/2026-11-30.html")" 'outcome-skipped-running'
+  # nothing due: no record, so no report, logged and exit 0
+  rm -rf "$STATE/runs" "$STATE/wave.lock" "$HOME/Documents"
+  printf '[]' > "$STATE/registry.json"
+  wave "$(epoch '2026-12-01 02:00')"
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/Documents" ]
+  contains "$(cat "$STATE/logs/2026-12-01.log")" "no report: build-nightly-report.zsh: no maintenance-run/v1 record in $STATE/runs/2026-12-01; no report written"
+  # an unreadable registry is still exit 1 after the report step
+  printf '{"not":"a list"}' > "$STATE/registry.json"
+  wave "$(epoch '2026-12-02 02:00')"
+  [ "$status" -eq 1 ]
+  contains "$(cat "$STATE/logs/2026-12-02.log")" "no report: "
 }

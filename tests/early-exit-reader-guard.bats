@@ -76,7 +76,7 @@ setup() {
 }
 
 # The pinned size of the sweep: every tracked tests/*.bats + tests/*.bash.
-SWEPT_FILES=351
+SWEPT_FILES=352
 
 exceptions() {
   cat <<'EOF'

@@ -41,7 +41,8 @@ A non-zero exit a step does not handle is a failure: relay the script's line and
      line, which names that checkout. To maintain it from here instead, the
      user runs `disable`, then `enable` again; install nothing and stop.
 2. `scripts/launchd-agent.zsh install` — run it on every `enable`, so a changed `CLAUDE_MAINTENANCE_WINDOWS`
-   takes effect. Exit 3: say every day is off, so no agent is installed, though the repo stays registered.
+   or `CLAUDE_MAINTENANCE_REPORT_DIR` takes effect. Exit 3: say every day is off, so no agent is installed,
+   though the repo stays registered.
 3. Show each day's window from its output, with whether it is the default or
    an override. When the checkout has uncommitted changes or is not on its
    default branch, say that each night it is left so records `could-not-start`.
@@ -68,6 +69,8 @@ A non-zero exit a step does not handle is a failure: relay the script's line and
    `~/.claude/maintenance-schedule/runs/<date>/<owner>__<name>.json`, with its
    `outcome` and `reason`, or `no run yet`. The wave's log is
    `~/.claude/maintenance-schedule/logs/<date>.log`.
+4. Name the newest nightly report, `latest.html` in the report folder
+   (*How a night runs*), when it exists. Never open it or send it anywhere.
 
 ## How a night runs
 
@@ -82,3 +85,11 @@ session cannot answer a permission prompt, so the user's Claude Code settings
 must already allow the tools a scheduled maintenance run uses (Bash for `git`,
 `gh` and `zsh`, Edit and Write); a session they deny ends without its record,
 and the wave's `could-not-start` reason points at its log.
+
+Each night ends with one report across every repo the wave reached:
+`scripts/build-nightly-report.zsh` renders the night's records into a
+self-contained HTML file, `<window date>.html` plus an identical `latest.html`,
+in `CLAUDE_MAINTENANCE_REPORT_DIR` (from Claude Code's `settings.json` `env`;
+default `~/Documents/Maintenance Reports`). Its header is the contract. Like the
+windows, the folder reaches the agent only through `enable`: a changed
+`CLAUDE_MAINTENANCE_REPORT_DIR` takes effect once `enable` runs again.

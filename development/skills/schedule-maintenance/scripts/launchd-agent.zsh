@@ -3,9 +3,10 @@
 # com.claude-plugins.development.maintenance, plist in ~/Library/LaunchAgents/,
 # running run-wave.zsh with one StartCalendarInterval per day that is not off.
 # launchd sees no `env` block of Claude Code's settings.json, so `install`
-# writes CLAUDE_MAINTENANCE_WINDOWS and PATH into the plist and records the
-# windows in ~/.claude/maintenance-schedule/agent.json: a changed variable takes
-# effect only when `install` runs again.
+# writes CLAUDE_MAINTENANCE_WINDOWS, CLAUDE_MAINTENANCE_REPORT_DIR (#3218) and
+# PATH into the plist and records the windows in
+# ~/.claude/maintenance-schedule/agent.json: a changed variable takes effect only
+# when `install` runs again.
 #
 # Usage: launchd-agent.zsh install | remove | status
 #   install prints the installed windows (parse-windows.zsh's array); status
@@ -61,6 +62,7 @@ $intervals
   <dict>
     <key>PATH</key><string>$(xml "$PATH")</string>
     <key>CLAUDE_MAINTENANCE_WINDOWS</key><string>$(xml "${CLAUDE_MAINTENANCE_WINDOWS:-}")</string>
+    <key>CLAUDE_MAINTENANCE_REPORT_DIR</key><string>$(xml "${CLAUDE_MAINTENANCE_REPORT_DIR:-}")</string>
   </dict>
   <key>StandardOutPath</key><string>$(xml "$state/logs/launchd.log")</string>
   <key>StandardErrorPath</key><string>$(xml "$state/logs/launchd.log")</string>

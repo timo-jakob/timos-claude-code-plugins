@@ -1,0 +1,95 @@
+{
+  "schema": "maintenance-run/v1",
+  "repo": "acme/gadgets",
+  "started_at": "2026-11-28T03:12:55Z",
+  "ended_at": "2026-11-28T07:00:00Z",
+  "outcome": "cut-off",
+  "reason": "the cutoff 07:00 was reached",
+  "concerns": {
+    "security": {
+      "merged": [],
+      "opened": [],
+      "waiting": [],
+      "parked": [],
+      "deferred": []
+    },
+    "dependencies": {
+      "merged": [],
+      "opened": [],
+      "waiting": [],
+      "parked": [],
+      "deferred": []
+    },
+    "bugs": {
+      "merged": [],
+      "opened": [],
+      "waiting": [],
+      "parked": [],
+      "deferred": []
+    },
+    "codequality": {
+      "merged": [
+        {
+          "number": 7,
+          "title": "refactor: split the parser",
+          "url": "https://github.com/acme/gadgets/pull/7",
+          "note": null
+        }
+      ],
+      "opened": [],
+      "waiting": [],
+      "parked": [],
+      "deferred": [
+        {
+          "number": null,
+          "title": "sonarcloud",
+          "url": null,
+          "note": "deferred_by: cutoff"
+        },
+        {
+          "number": null,
+          "title": "semgrep",
+          "url": null,
+          "note": "deferred_by: cutoff"
+        }
+      ]
+    },
+    "topic": {
+      "merged": [],
+      "opened": [],
+      "waiting": [
+        {
+          "number": 8,
+          "title": "docs: reconcile the C4 diagram",
+          "url": "https://github.com/acme/gadgets/pull/8",
+          "note": null
+        }
+      ],
+      "parked": [],
+      "deferred": []
+    }
+  },
+  "bugs": {
+    "analysed": [
+      {
+        "number": 3,
+        "title": "Crash on empty input",
+        "url": "https://github.com/acme/gadgets/issues/3",
+        "note": "verdict: bug"
+      }
+    ],
+    "awaiting_confirmation": [
+      {
+        "number": 3,
+        "title": "Crash on empty input",
+        "url": "https://github.com/acme/gadgets/issues/3",
+        "note": null
+      }
+    ],
+    "fixed": [],
+    "not_a_bug": [],
+    "not_eligible": [],
+    "not_reproducing": []
+  },
+  "log_comment_url": null
+}

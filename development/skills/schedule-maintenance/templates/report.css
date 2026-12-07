@@ -1,0 +1,21 @@
+/* The nightly maintenance report's stylesheet (#3218). build-nightly-report.zsh
+   inlines it into the report's <style>; it names no font file, image or other
+   resource, so the report stays one self-contained file. */
+body { font: 15px/1.5 -apple-system, "Helvetica Neue", Arial, sans-serif; color: #1f2328; background: #fff;
+  max-width: 60em; margin: 2em auto; padding: 0 1em; }
+h1 { font-size: 1.6em; margin-bottom: 0.2em; }
+h2 { font-size: 1.25em; border-bottom: 1px solid #d0d7de; padding-bottom: 0.2em; margin-top: 1.8em; }
+h3 { font-size: 1.05em; margin: 1.2em 0 0.3em; }
+h4 { font-size: 0.95em; margin: 0.6em 0 0.2em; color: #59636e; }
+ul { margin: 0.2em 0 0.6em; padding-left: 1.4em; }
+a { color: #0969da; }
+.meta, .times { color: #59636e; font-size: 0.9em; }
+.summary { border-collapse: collapse; }
+.summary th, .summary td { text-align: left; padding: 0.25em 1em 0.25em 0; border-bottom: 1px solid #eaeef2; }
+.summary td { text-align: right; font-variant-numeric: tabular-nums; }
+.outcome { display: inline-block; padding: 0.1em 0.6em; border-radius: 1em; font-size: 0.85em; background: #eaeef2; }
+.outcome-completed { background: #dafbe1; }
+.outcome-cut-off, .outcome-outside-window, .outcome-skipped-running { background: #fff8c5; }
+.outcome-could-not-start { background: #ffebe9; }
+.reason { margin: 0.4em 0; }
+.nothing { color: #59636e; font-style: italic; }

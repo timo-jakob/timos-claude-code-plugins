@@ -10,7 +10,8 @@ bats_require_minimum_version 1.5.0
 load assertions
 
 setup() {
-  unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GITHUB_ACTIONS CLAUDE_MAINTENANCE_WINDOWS
+  unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GITHUB_ACTIONS CLAUDE_MAINTENANCE_WINDOWS \
+    CLAUDE_MAINTENANCE_REPORT_DIR
   SCRIPTS="$(cd "$BATS_TEST_DIRNAME/.." && pwd)/development/skills/schedule-maintenance/scripts"
   export HOME="$BATS_TEST_TMPDIR/home"
   mkdir -p "$HOME" "$BATS_TEST_TMPDIR/bin" "$BATS_TEST_TMPDIR/no-jq"
@@ -175,7 +176,14 @@ EOF
   contains "$p" "<string>$SCRIPTS/run-wave.zsh</string>"
   contains "$p" "<key>CLAUDE_MAINTENANCE_WINDOWS</key><string>mon-fri=02:00-07:00,sat=03:30-12:00,sun=off<"
   contains "$p" "<key>PATH</key><string>$PATH</string>"
+  contains "$p" "<key>CLAUDE_MAINTENANCE_REPORT_DIR</key><string></string>"
   [ "$(sed -n 2p "$LAUNCHCTL_LOG")" = "bootstrap gui/$(id -u) $PLIST" ]
+}
+
+@test "install carries the report folder into the agent, escaped, since launchd sees no settings env (#3218)" {
+  CLAUDE_MAINTENANCE_REPORT_DIR="$HOME/Night & Day <reports>" agent install
+  [ "$status" -eq 0 ]
+  contains "$(cat "$PLIST")" "<key>CLAUDE_MAINTENANCE_REPORT_DIR</key><string>$HOME/Night &amp; Day &lt;reports&gt;</string>"
 }
 
 @test "install, exit 1: invalid windows, jq missing, a failed write and a failed load; remove: a failed delete" {
