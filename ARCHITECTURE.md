@@ -9765,7 +9765,8 @@ starts, so a group in progress always finishes and nothing new starts after
 the cutoff. A repo overrides the figures in the optional `budget:` block of
 `.maintenance.yml` (`caps.<concern>`, `queue_cap`); with no block every
 default holds. A run reads no other key for them: the `caps` and
-`open_queue_cap` of `schedule:` (#3216) are declared, not applied.
+`open_queue_cap` of `schedule:` (#3216) are declared, not applied, and so are
+its `concerns`.
 `--scheduled` also makes the run never ask: each prompt of the
 skill has a scheduled path in `development/skills/maintenance/reference/scheduled.md`
 § 1, and `tests/maintenance-scheduled-prose.bats` sweeps the skill for a
@@ -9862,8 +9863,11 @@ every default filled in:
   mapping, or a missing yq or jq, also exits 1; exit 2 is a usage error.
 
 The declaration says only that the repo wants scheduled maintenance; it makes
-no machine run it, and nothing but `read-schedule.zsh` reads it yet. A run does
-not apply `schedule.caps` or `schedule.open_queue_cap`: the figures a run
+no machine run it until `/development:schedule-maintenance enable` registers a
+checkout on a Mac (*Honouring a schedule on a Mac*, below), and every reader
+goes through `read-schedule.zsh`. A run does
+not apply `schedule.concerns`, `schedule.caps` or `schedule.open_queue_cap`:
+every scheduled run covers every concern, and the figures a run
 applies are the ones in the `budget:` block (`caps.<concern>`, `queue_cap`),
 which *The run budget and `--scheduled`* above states (#3214).
 
@@ -9873,6 +9877,41 @@ one Mac works through all its repos in one wave, so a time per repo would have
 no meaning, and keeping times out of the file altogether leaves no second place
 to disagree with the Mac's own setting. Refusing a time key loudly, rather than
 ignoring it, keeps a maintainer from believing a window was set.
+
+### Honouring a schedule on a Mac (`/development:schedule-maintenance`) (#3217)
+
+`/development:schedule-maintenance enable|disable|status` makes one Mac run
+the repos that declare `schedule:`. Four scripts under
+`development/skills/schedule-maintenance/scripts/` do the work, and each
+header is that script's contract — interface, outcomes and exit codes:
+`parse-windows.zsh` (the working window per day, per Mac: 02:00 to 07:00 by
+default, overridden by `CLAUDE_MAINTENANCE_WINDOWS` from Claude Code's
+`settings.json` `env`), `registry.zsh` (the checkouts this Mac maintains, in
+`~/.claude/maintenance-schedule/registry.json`), `launchd-agent.zsh` (the one
+launchd agent per Mac, `com.claude-plugins.development.maintenance`) and
+`run-wave.zsh` (the night's wave, which runs due repos one after another, each
+as a headless Claude Code session running `/development:maintenance
+--scheduled`, and writes a `maintenance-run/v1` record for every repo it does
+not start).
+
+A repo runs on a day only when its declaration lists the day and the Mac has a
+window on it. The declaration is read each night from the checkout before the
+wave updates it, so a changed `schedule:` needs no `enable` and counts from the
+night after it reaches the checkout; a changed window does, since launchd sees
+no Claude Code `env` and the agent carries the windows it was installed with.
+A plugin update does too: the agent starts the `run-wave.zsh` of the plugin
+version that installed it, and `status` says so when that is not the current
+version's. The wave runs every concern on each due repo; `schedule.concerns` is
+not applied.
+
+*Rationale:* launchd is the macOS scheduler that survives a reboot, runs a
+missed start once on wake and runs inside the logged-in session, where the
+Keychain the token mint reads is unlocked. Starting the session is the one
+place a script launches Claude Code: it is a human's `enable`, not a Claude
+session, that arms it. Picking the window on the wall clock and refusing a
+second wave for the same window is what makes a daylight-saving night, whose
+start time is missing or happens twice, run exactly once. Repos run one at a
+time because the gate is slower and flakier under load.
 
 ### From worktrees to PRs
 
