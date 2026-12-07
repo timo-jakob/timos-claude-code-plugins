@@ -77,6 +77,7 @@ The ordering, and it is the whole of it:
    files already do: a byte landing under the worktree between step 1's mint and
    the gate's own hashing is step 7's drift, every round.
 
+   The wait begins once the round is launched or handed off, not here.
    **How to wait** (this section) governs the wait — it is not restated here.
 3. **When the round's panel step refuses or aborts the round** — an unreadable
    carry, a non-zero `plan`, a FAILED panel, an empty `"full"` scope — **stop
@@ -91,11 +92,7 @@ The ordering, and it is the whole of it:
    are report-and-stop, and stopping is the whole recovery. Only where the
    recovery **resumes** the round — a re-planned `plan`, a re-run panel after a
    fixed FAILED cause, a return from §2 — resume at step 1 here, since the tree
-   may have moved meanwhile. **Unless step 2 was skipped and the recovery did
-   not move the tree**: there the round is still a no-fix round, so relaunch
-   the round against the same held `T` and mint nothing — a fresh mint would
-   forfeit the held `--gate-attest`, which is the self-attestation the
-   invariant forbids.
+   may have moved meanwhile.
 4. **A gate that returned no verdict is never consolidated.** A gate whose
    signal **never arrives** — the gate loop's `gate-gone` line — or whose
    recorded verdict cannot be read, is neither green nor red: stop it with step
@@ -147,8 +144,8 @@ The ordering, and it is the whole of it:
 than qualified into each step.**
 
 - **No fix pass ran since the last boundary** — the zero-blocker closing-sweep
-  promotion (the *Each round* `AWAITING_FIX` step below) and the
-  **findings-file** recovery re-invokes (missing/empty, byte-identical, alias).
+  promotion (the *Each round* `AWAITING_FIX` step below). A findings-file
+  recovery is a relaunch, as `reference/chain-steps/round-handoff.md` says.
   The tree has not moved: mint nothing and **skip step 2** — there is no gate
   to start. The round's launch input carries `gate: null` and, on a plugin
   repo whose `<full gate>` **is** `run-gate.zsh`, the held `--gate-attest "$T"`
@@ -195,9 +192,10 @@ gate, which is correct) or omit it — never pass the fresh mint as
 `--gate-attest`, which would skip a gate that never ran on the post-fix tree.
 That is the one recovery the *no fix pass ran* case above excludes.
 
-**How to wait — end the turn (#1513).** Once a turn has dispatched — a gate
-started out of band, a subagent spawned — there is nothing left for this turn
-to do, so **end it**. Every subagent's result arrives as a harness
+**How to wait — end the turn (#1513).** Once a turn has dispatched — at a
+boundary, the round launched or handed off, its workflow observing the gate
+itself; elsewhere, a subagent spawned — there is nothing left for this turn to
+do, so **end it**. Every subagent's result arrives as a harness
 notification that re-invokes you, and the harness queues them. **The gate is
 not one of these**: step 2 puts it out of band, so its completion is the file
 case below. A turn that has

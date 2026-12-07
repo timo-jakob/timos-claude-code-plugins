@@ -623,7 +623,8 @@ selected_section() {
     '`--gate-summary`: those are how the loop knows round 1'"'"'s gate selected.' \
     'the loop runs `--test-cmd` first, and refuses a selected attestation or summary that comes without one (exit 2)' \
     'round 1'"'"'s included, and **only when this boundary started a gate.**' \
-    'A boundary that skipped the gate (a zero-blocker promotion held on a full run'"'"'s attestation, the findings-file recovery re-invokes) omits it' \
+    'A boundary that skipped the gate (a zero-blocker promotion held on a full run'"'"'s attestation) omits it' \
+    'Mint `T` and start the full gate exactly as steps 1 and 2 say;' \
     '**The whole suite runs once per story**: at the closing sweep, and in the required `script-tests` CI job' \
     '§3'"'"'s gate **starts `<full gate>` with `--select-base <base>` appended** (#2926)' \
     'the loop runs `--test-cmd` — the whole suite — on that tree first, and only its green converges the round' \
@@ -636,6 +637,8 @@ selected_section() {
     'The loop accepts a `selected:` attestation as a skip **only on a `--resume` into a delta round**; into the closing sweep it runs `--test-cmd`.'; do
     grep -qF -- "$needle" <<< "$s" || { echo "review-loop.md lost: $needle"; return 1; }
   done
+  # #3466 removed the panel from item 3's gate start: the workflow runs the panel
+  run ! grep -qF -- 'steps 1–4 say' <<< "$s"
 }
 
 @test "resolve-issue SKILL.md: the #604 amendment selects round 1, keeps the sweep, hook mode and CI full" {

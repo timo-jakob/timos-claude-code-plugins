@@ -75,7 +75,7 @@ and every delta round's are `selected`:
 a selected run that is `selected:` followed by the hex — keep the prefix and
 never rebuild the value from `T`, which would claim a full run. That holds at
 step 5 and wherever the text above re-passes a *held* attestation: the
-findings-file recovery re-invokes and the cadence recovery (the zero-blocker
+cadence recovery (the zero-blocker
 promotion after a selected gate starts a full gate instead, item 3). (The loop
 also remembers every selected identity it accepted and runs
 its own full gate when a bare copy of it reaches the closing sweep — unless a
@@ -103,7 +103,7 @@ gate's JSON summary, saved outside the repo beside the findings files, rides as
 `--gate-summary <file>` on the invocation that consolidates the round **that
 gate** preceded — round 1's included, and **only when this boundary started a
 gate.** A boundary that skipped the gate (a zero-blocker promotion held on a
-full run's attestation, the findings-file recovery re-invokes) omits it, so no
+full run's attestation) omits it, so no
 round is credited with another round's gate; a re-invoke of the same round
 re-passes that round's own file. The loop records the summary's `scope`,
 `wall_s` and 10 slowest files as that round's `history[].gate` (`attested:

@@ -395,6 +395,10 @@ _roster_hits() {
   body="$(prose_window "$CORE" "$ln" 48)"
   contains "$body" 'No fix pass ran since the last boundary'
   contains "$body" 'The tree has not moved: mint nothing and skip step 2 — there is no gate to start'
+  # …and only the closing-sweep promotion: a findings-file recovery relaunches,
+  # and a relaunch's boundary mints T and starts a gate (#3466)
+  contains "$body" 'A findings-file recovery is a relaunch, as reference/chain-steps/round-handoff.md says'
+  lacks "$body" 'recovery re-invokes (missing/empty, byte-identical, alias)'
   # …and the flags, because step 5's arms all branch on a gate report that does
   # not exist on a round where no gate ran: the launch input carries no gate and
   # the attestation the root holds (#3466 deleted the panel and consolidation
@@ -430,6 +434,7 @@ _roster_hits() {
   # it captures its tree BEFORE the suite runs
   contains "$body" "Do not take run-gate.zsh's reported tree there: it is captured before the suite runs"
   contains "$body" 'every round would be refused by the cadence guard'
+  contains "$body" 'T is still fixed before the panel reads anything, so the invariant holds'
   contains "$body" "step 5's equality check no longer gates consolidation and step 7 does not fire"
   # the compound-gate omission rule — this clause IS round 8's remedy, and an
   # unpinned remedy is one a later fix pass can revert green
@@ -480,10 +485,9 @@ _roster_hits() {
   contains "$body" "the handle's process group is the driving session's own, and killing it takes down the run"
   contains "$body" 'On a round where step 2 was skipped there is no handle and nothing to stop'
   contains "$body" 'a byte the abandoned suite writes lands after the next mint'
-  # …and the no-fix carve-out on the RESUME half, or step 3 sends the promoted
-  # closing sweep to re-mint the T the no-fix bullet just told it to hold
-  contains "$body" 'Unless step 2 was skipped and the recovery did not move the tree'
-  contains "$body" 'relaunch the round against the same held T and mint nothing'
+  # #3466 deleted the no-fix carve-out on the RESUME half: a resuming recovery
+  # is a relaunch, whose boundary always mints T (chain-steps/round-handoff.md)
+  lacks "$body" 'Unless step 2 was skipped and the recovery did not move the tree'
   # …and the arm does not override the recoveries it names, three of which are
   # report-and-stop — a universal "return to step 1" would loop on them
   contains "$body" "take that arm's own recovery, which this step never overrides"

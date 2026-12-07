@@ -309,6 +309,9 @@ _roster_hits() {
   # AC1 is false. The AC2 and AC4 pins are forward-only for the same reason.
   body="$(prose_window "$CORE" "$((ln + 9))" 9)"
   contains "$body" 'there is nothing left for this turn to do, so end it'
+  # …and what "dispatched" means at a boundary: the round launched or handed
+  # off, never the gate's start alone, since the workflow observes the gate
+  contains "$body" 'at a boundary, the round launched or handed off, its workflow observing the gate itself'
   # …and WHY ending is safe, which is the fact a driver has to believe before
   # it will stop polling: the notifications bring it back.
   contains "$body" 'arrives as a harness notification that re-invokes you'
@@ -519,6 +522,9 @@ _round_dispatch_carveout() {
   # #3466 deleted the trigger sentence that sequenced the gate's wait after the
   # panel dispatch: the round workflow observes the gate, after its panel step
   lacks "$body" 'The wait itself begins after step 3'
+  # …and replaced it with the trigger the workflow round needs: ending the turn
+  # once the gate starts, before the round is launched, stalls the run
+  contains "$body" 'The wait begins once the round is launched or handed off, not here'
   for needle in "${RESTATEMENT_NEEDLES[@]}"; do
     lacks "$body" "$needle"
   done
