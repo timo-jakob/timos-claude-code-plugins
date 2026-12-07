@@ -168,7 +168,10 @@ _background_wait_pins() {
     [ "$(grep -cx 'effort: low' "$AGENTS/round-panel.md")" -eq 1 ]
     [ "$(grep -cx 'model: opus' "$AGENTS/round-panel.md")" -eq 1 ]
     [ "$(grep -cx 'name: round-fix' "$AGENTS/round-fix.md")" -eq 1 ]
-    contains "$section" 'The conductor dispatches `subagent_type: round-panel` and `subagent_type: round-fix`'
+    # #3467: the round workflow dispatches the steps it owns; the conductor keeps
+    # only the red gate's fix dispatch.
+    contains "$section" 'The round workflow makes every dispatch of a step it owns (`workflow-round.md`); the conductor'"'"'s own is the `round-fix` dispatch on a red gate.'
+    lacks "$section" 'The conductor dispatches `subagent_type: round-panel` and `subagent_type: round-fix`'
     contains "$section" 'one fresh subagent per job — a recovery or a retry is a **new** dispatch, never a resumed one'
     # #2022: the conductor's own round dispatches run in the foreground, since
     # on an E3 child they are nested and would default to a background launch.
@@ -270,10 +273,12 @@ _background_wait_pins() {
 
 # --- AC 5: the gate stays with the conductor ----------------------------------
 
-@test "AC5: no subagent touches the gate; the conductor mints, launches, waits and dispatches concurrently" {
+@test "AC5: no subagent touches the gate; the conductor mints T and launches the gate" {
   load_section
   contains "$section" 'No subagent launches or waits on the gate.'
-  contains "$section" 'It mints `T`, launches the detached gate, waits on it, and dispatches the panel subagent while the gate runs'
+  # #3467: waiting on the gate and dispatching the panel are the round workflow's.
+  contains "$section" 'It mints `T` and launches the detached gate — *The round boundary is concurrent* above'
+  lacks "$section" 'waits on it, and dispatches the panel subagent while the gate runs'
   contains "$section" "The panel handoff's \`tree_id\` is \`T\`."
 }
 
@@ -381,14 +386,13 @@ _background_wait_pins() {
   contains "$panel" '| you have no `Agent` tool | `failed` / `no-agent-tool` |'
 }
 
-# --- AC 8: consolidation stays with the conductor -----------------------------
+# --- AC 8: consolidation is the round workflow's (#3467) ---------------------
 
-@test "AC8: the conductor runs the loop itself with the verdict's two paths and opens neither" {
+@test "AC8: the round workflow consolidates; the conductor only narrates the round" {
   load_section
-  contains "$section" 'the conductor runs step-mode `resolve-story-loop.zsh` itself'
-  contains "$section" 'as `--findings-file`'
-  contains "$section" 'when it is non-null, its `carry_accounting_file` as `--carry-accounting`'
-  contains "$section" 'It opens neither file.'
+  contains "$section" '**The conductor narrates the round** from the panel verdict'"'"'s `findings_count`, the status JSON and the loop'"'"'s progress block; the round workflow consolidates (`workflow-round.md`).'
+  lacks "$section" 'Consolidation stays with the conductor'
+  lacks "$section" 'the conductor runs step-mode `resolve-story-loop.zsh` itself'
 }
 
 # --- AC 9: fix triggers -------------------------------------------------------
@@ -396,7 +400,9 @@ _background_wait_pins() {
 @test "AC9: awaiting-fix runs only on a non-zero blocking count; a zero is the closing-sweep promotion" {
   load_section
   contains "$section" 'read `final_changelist.summary.blocking`'
-  contains "$section" '**non-zero** → dispatch the fix subagent with `trigger: awaiting-fix`'
+  contains "$section" '**non-zero** → the round workflow runs the fix pass (`workflow-round.md`).'
+  contains "$section" "After its \`ok\` verdict, take the next round's boundary."
+  lacks "$section" '**non-zero** → dispatch the fix subagent with `trigger: awaiting-fix`'
   contains "$section" '**zero** → the closing-sweep promotion (step 3). No fix runs'
 }
 
@@ -524,7 +530,7 @@ _background_wait_pins() {
 @test "AC15: neither the decided pass nor the risk pass is an exception (#1936, #2025)" {
   load_section
   contains "$section" 'There is one named exception, human-driven'
-  contains "$section" 'The risk pass (#1921) is not an exception: while `corner_case_risk_threshold` is on, the risk subagent assesses the aggregate and the conductor passes its verdict'"'"'s `risk_file` as `--risk` unopened; when the threshold is off or ignored, no risk subagent is dispatched.'
+  contains "$section" 'The risk pass (#1921) is not an exception: while `corner_case_risk_threshold` is on, the risk subagent assesses the aggregate and the round workflow passes its verdict'"'"'s `risk_file` as `--risk` unopened; when the threshold is off or ignored, no risk subagent is dispatched.'
   lacks "$section" 'The risk pass (#1921) is the one exception that is not human-driven'
   lacks "$section" '#2025 moves it into a subagent.'
   lacks "$section" 'The decided pass is a temporary third exception'
@@ -571,7 +577,9 @@ load_decided_pass() {
       contains "$decide" 'The conductor dispatches `subagent_type: round-decide`'
       lacks "$decide" 'subagent_type: general-purpose'
       load_section
-      contains "$section" '`subagent_type: round-decide` for the decided pass, one fresh subagent per job'
+      # #3467: the round workflow dispatches the decide subagent, not the conductor.
+      contains "$section" 'The round workflow makes every dispatch of a step it owns (`workflow-round.md`)'
+      lacks "$section" '`subagent_type: round-decide` for the decided pass, one fresh subagent per job'
       ;;
     *)
       [ ! -e "$AGENTS/round-decide.md" ]
@@ -649,8 +657,11 @@ load_decided_pass() {
   lacks "$decide" 'On a promotion sub-loop'"'"'s round 1'
   contains "$decide" 'Open neither the aggregate, `decides-ran-<R>.txt` nor `decides-retired.txt`.'
   lacks "$decide" 'except through the risk pass, as the structural criterion says'
+  # #3467: the loop invocation after an ok decide verdict is the round workflow's,
+  # so the conductor-side sequencing sentence is gone and workflow-round.md governs.
   load_section
-  contains "$section" 'and then an `ok` decide verdict where the round'"'"'s decided pass runs'
+  lacks "$section" 'and then an `ok` decide verdict where the round'"'"'s decided pass runs'
+  contains "$(squeeze < "$RL/workflow-round.md")" 'For every round step #3442'"'"'s split assigns to the workflow, the workflow governs wherever `SKILL.md` or another shard has the conductor dispatch or sequence that step.'
 }
 
 @test "#1936 AC7: the CADENCE sequence, in order, is a relaunch (#3466)" {

@@ -1039,11 +1039,14 @@ _roster_hits() {
   # serial restatement into a pointer. The pointer COUNT alone was holding it:
   # rewriting the site to "re-run §3's gate to green and re-dispatch" keeps the
   # pointer phrase, so the count stays 8 and the serial shape comes back green.
-  ln="$(prose_gate_lines "$STEP1" 'concurrent (§3.5) — which mints T, starts the gate and re-dispatches this')"
+  # #3467: the round workflow runs the panel, so the site no longer has the
+  # conductor re-dispatch it; the boundary still starts the gate before it.
+  ln="$(prose_gate_lines "$STEP1" 'concurrent (§3.5) — which mints T and starts the gate, and the round')"
   [ -n "$ln" ]
   body="$(prose_window "$STEP1" "$ln" 4)"
-  contains "$body" "starts the gate and re-dispatches this round's panel together"
+  contains "$body" "starts the gate, and the round workflow then runs this round's panel on T (workflow-round.md)"
   contains "$body" 'do not gate to green first'
+  lacks "$body" "re-dispatches this round's panel"
 }
 
 @test "#1497 the Each-round step-2 pointers stay disambiguated from the boundary's" {
@@ -1429,15 +1432,15 @@ _roster_hits() {
   # Keeps the pointer — so the count stays 8 — and restores exactly the serial
   # ordering round 1 blocked on.
   local F="$BATS_TEST_TMPDIR/skill-scope-serial.md" G="$BATS_TEST_TMPDIR/step1-scope-serial.md" ln body n
-  sed "s/starts the gate and re-dispatches this/re-runs §3's gate to green, then re-dispatches this/" \
+  sed "s/and starts the gate, and the round/and re-runs §3's gate to green, then the round/" \
     "$CADENCE" > "$F"
   # #2055: the clause pin reads step-1-panel.md, so its control mutates that shard
-  sed "s/starts the gate and re-dispatches this/re-runs §3's gate to green, then re-dispatches this/" \
+  sed "s/and starts the gate, and the round/and re-runs §3's gate to green, then the round/" \
     "$STEP1" > "$G"
-  ln="$(prose_gate_lines "$G" "concurrent (§3.5) — which mints T, re-runs §3's gate to green, then re-dispatches this")"
+  ln="$(prose_gate_lines "$G" "concurrent (§3.5) — which mints T and re-runs §3's gate to green, then the round")"
   [ -n "$ln" ]
   body="$(prose_window "$G" "$ln" 4)"
-  lacks "$body" "starts the gate and re-dispatches this round's panel together"
+  lacks "$body" "starts the gate, and the round workflow then runs this round's panel on T (workflow-round.md)"
   # …and the pointer count is untouched, which is why the clause pin is needed
   n="$(_body_hits "$F" "$POINTER")"
   [ "$n" -eq 8 ]

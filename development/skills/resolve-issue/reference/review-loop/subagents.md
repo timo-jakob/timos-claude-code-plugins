@@ -8,8 +8,7 @@ context: a **panel** subagent reviews, a **decide** subagent settles the
 round's `decides:` claims, a **risk** subagent assesses its blockers while
 `corner_case_risk_threshold` is on and in an extension round (#2577), a **fix**
 subagent fixes. The conductor
-keeps the round boundary, the gate, consolidation and every human decision,
-exchanging work with subagents only through the `round-handoff/v1` and
+keeps the round boundary and every human decision, exchanging work with subagents only through the `round-handoff/v1` and
 `round-verdict/v1` files (ARCHITECTURE.md, *Round handoff and verdict
 contracts*). **Where *Each round* above has the conductor plan and dispatch the
 panel itself (step 1) or apply the fix pass itself (step 3), this section
@@ -33,9 +32,10 @@ A panel subagent with no `Agent` tool cannot dispatch reviewers: it returns
 paragraph records a probe **pass**, so the four kinds ship as plugin agents:
 `development/agents/round-risk.md` and its `round-panel.md`, `round-fix.md` and
 `round-decide.md` siblings;
-the risk kind is dispatched per *Risk subagent brief* below. The conductor dispatches `subagent_type:
-round-panel` and `subagent_type: round-fix`, and `subagent_type: round-decide`
-for the decided pass, one fresh subagent per job — a recovery or a retry is a **new**
+the risk kind is dispatched per *Risk subagent brief* below. The round
+workflow makes every dispatch of a step it owns (`workflow-round.md`); the
+conductor's own is the `round-fix` dispatch on a red gate. Each is one fresh
+subagent per job — a recovery or a retry is a **new**
 dispatch, never a resumed one — with a prompt that names the handoff file and
 `<skill-base-dir>`. Make every `round-panel`, `round-fix`, `round-decide` and
 `round-risk` dispatch in the foreground (`run_in_background: false`), as
@@ -55,8 +55,7 @@ with `round-handoff.zsh write-verdict`, each writer passing `--work-dir
 <work-dir>`. Neither side hand-writes or hand-parses those files.
 
 **The round boundary is unchanged, and the conductor owns all of it.** It mints
-`T`, launches the detached gate, waits on it, and dispatches the panel subagent
-while the gate runs — *The round boundary is concurrent* above, or
+`T` and launches the detached gate — *The round boundary is concurrent* above, or
 `reference/sequential.md`'s serial boundary when that mode is on. No subagent
 launches or waits on the gate. The panel handoff's `tree_id` is `T`.
 
@@ -82,13 +81,9 @@ values only the conductor can supply:
 A non-zero `round-handoff.zsh write-handoff` exit, or a `read-verdict` exit 1 or
 2, is report-and-stop.
 
-**Consolidation stays with the conductor.** On an `ok` panel verdict, and then
-an `ok` decide verdict where the round's decided pass runs (*Decide subagent
-brief*), the conductor runs step-mode `resolve-story-loop.zsh` itself, as step 2
-says, passing the verdict's `aggregate_findings_file` as `--findings-file` and,
-when it is non-null, its `carry_accounting_file` as `--carry-accounting`. It
-opens neither file. It narrates the round from the verdict's `findings_count`,
-the status JSON and the loop's progress block. When the line naming both
+**The conductor narrates the round** from the panel verdict's
+`findings_count`, the status JSON and the loop's progress block; the round
+workflow consolidates (`workflow-round.md`). When the line naming both
 panels arrives in the `notices` of the panel's outcome document beside an `ok`
 verdict, the fallback engaged this round (#2909): print that line first, as
 `reference/ask-branches.md` § RS-06a
@@ -97,9 +92,8 @@ says. A non-`ok` panel verdict takes *Verdict recovery arms (#1937)* below.
 **When the fix subagent runs.** On exit 20, read `final_changelist.summary.blocking`
 from the status JSON:
 
-- **non-zero** → dispatch the fix subagent with `trigger: awaiting-fix`, and
-  `changelist` naming `<work-dir>/changelist-<R>.json`, which the loop wrote.
-  After an `ok` verdict, take the next round's boundary.
+- **non-zero** → the round workflow runs the fix pass (`workflow-round.md`).
+  After its `ok` verdict, take the next round's boundary.
 - **zero** → the closing-sweep promotion (step 3). No fix runs; take the next
   round's boundary as step 3 says.
 - **zero, with a verdict naming a red whole suite (#2926)** → not the zero arm:
@@ -217,8 +211,8 @@ diff. There is one named exception, human-driven: NOT APPLICABLE option (2) on
 a full round (step 2), *"you read the story diff yourself"*, which only the
 human can choose. The risk pass (#1921) is not an
 exception: while `corner_case_risk_threshold` is on, the risk subagent assesses
-the aggregate and the conductor passes its verdict's `risk_file` as `--risk`
-unopened; when the threshold is off or ignored, no risk subagent is dispatched.
+the aggregate and the round workflow passes its verdict's `risk_file` as
+`--risk` unopened; when the threshold is off or ignored, no risk subagent is dispatched.
 An extension round (#2577) is the exception: it is assessed even then, as *The
 risk pass* says.
 
