@@ -54,8 +54,9 @@
 # separate reporting of chunk failures vs sentinel problems; and (#1582, #3168)
 # the head-closer arms it drives — the closer in the WRONG SHARD, MISSING, and
 # DUPLICATED (the last of which the stray sweep cannot see, since it greps only
-# the opening form) — and (#2055) both arms of the re-cut's SEAM check, an anchor
-# that leaves original lines uncovered and seam anchors out of order — plus the inherited
+# the opening form) — and (#3168, #3517) both arms of each step-2 adjacency
+# check, on its first anchor and on its last, an anchor no longer adjacent and
+# its neighbour line not present in order — plus the inherited
 # GIT_DIR/GIT_WORK_TREE scrub, driven under both names together and under
 # GIT_DIR alone; and (#1588) BOTH halves of the malformed-manifest-row guard —
 # a row whose REF_FILE field is removed (too few fields, refused), and a row
@@ -798,6 +799,9 @@ PY
   # #3168 retired the first, and #3517 the last three, so step-2 is all that is
   # left of the old tail span — its FIRST anchor pinned in full.
   grep -qF -- "\"round-protocol-step-2	review-loop/step-2-invocation.md	2. **One loop invocation.**	" "$v"
+  # ...and its LAST anchor in full too, as the whole row line, which bounds
+  # step 2 from below now no recover seam does (#3517)
+  grep -qxF -- "\"round-protocol-step-2	review-loop/step-2-invocation.md	2. **One loop invocation.**	     actually read. The stderr names both identities and the files that moved." "$v"
   run grep -qE -- '^"round-protocol-(recover|step-3-head|steps-3-4)	' "$v"
   [ "$status" -ne 0 ]
 
@@ -1401,5 +1405,44 @@ _mutate_anchor() {
   run zsh "$mutant" --base "$PRE_MOVE_SHA" --repo "$REPO_ROOT"
   [ "$status" -eq 1 ]
   contains "$stderr$output" "round step 1's last line and round-protocol-step-2's first anchor are not both present, in order"
+  lacks "$stderr$output" "no longer adjacent"
+}
+
+@test "#3517 the step-2 adjacency invariant FIRES when step 2's last anchor is moved up" {
+  # Step 2's closing edge: with round-protocol-recover retired (#3517), moving
+  # round-protocol-step-2's LAST anchor up together with its closer leaves every
+  # byte comparison green while step 2's closing lines leave the verified
+  # region. The fake tree moves the closer, so only the adjacency arm can red.
+  _require_pre_move_commit
+  local fake; fake="$(_fake_tree step2-last-moved)"
+  local shard="$fake/development/skills/resolve-issue/reference/review-loop/step-2-invocation.md"
+  local closer='<!-- /moved: round-protocol-step-2 -->'
+  local tail_line='     actually read. The stderr names both identities and the files that moved.'
+  # drop the chunk's last line, so the closer now follows the line above it
+  TAIL="$tail_line" perl -ni -e 'print unless $_ eq "$ENV{TAIL}\n"' "$shard"
+  run ! grep -qxF -- "$tail_line" "$shard"
+  run -0 grep -qxF -- "$closer" "$shard"
+  local mutant="$BATS_TEST_TMPDIR/verify-step2-last-moved.zsh"
+  OLD="$tail_line" NEW='     discarding the fix that moved the tree and re-consolidating what the panel' \
+    perl -pe 'BEGIN { $o = $ENV{OLD}; $n = $ENV{NEW} } s/\t\Q$o\E(?=\t|$)/\t$n/g' "$VERIFY" > "$mutant"
+  run ! grep -qF -- "	$tail_line" "$mutant"
+
+  run zsh "$mutant" --base "$PRE_MOVE_SHA" --repo "$fake"
+  [ "$status" -eq 1 ]
+  contains "$output" "ok   round-protocol-step-2"
+  contains "$stderr$output" "round-protocol-step-2's last anchor is no longer adjacent to the retired recover arm"
+  contains "$stderr$output" "actually read. The stderr names both identities and the files that moved."
+}
+
+@test "#3517 the step-2 last-anchor invariant FAILS when the retired recover line is not in the pinned commit" {
+  _require_pre_move_commit
+  local mutant="$BATS_TEST_TMPDIR/verify-step2-next-missing.zsh"
+  sed "s|^typeset -r STEP2_NEXT=.*\$|typeset -r STEP2_NEXT='no such line in the pinned commit'|" \
+    "$VERIFY" > "$mutant"
+  run -0 grep -qxF "typeset -r STEP2_NEXT='no such line in the pinned commit'" "$mutant"
+
+  run zsh "$mutant" --base "$PRE_MOVE_SHA" --repo "$REPO_ROOT"
+  [ "$status" -eq 1 ]
+  contains "$stderr$output" "round-protocol-step-2's last anchor and the retired recover arm's first line are not both present, in order"
   lacks "$stderr$output" "no longer adjacent"
 }

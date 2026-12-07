@@ -5150,10 +5150,11 @@ with the phase it described. `interactive.md` is the fourth and last (#2058):
 `reference/interactive/` holds `remediation.md` (the §0a remediation),
 `extension.md` (the extension and steps 1–4), `extension-grant.md` (steps 5–7)
 and `extension-ceiling.md` (the #1226, #1576 and #1583 amendments to step 5). A
-frozen span is re-cut along the same seams: one `moved:` chunk per shard, and
-`verify-reference-move.zsh` checks each seam stays adjacent in the pinned commit,
-so no original line falls out of the verified region; its `CUT_GROUPS` list names
-each re-cut span. `tests/reference-size-guard.bats`
+frozen span is re-cut along the same seams: one `moved:` chunk per shard. A
+re-cut seam is verified by nothing, except round step 1's two edges and the
+bottom of `round-protocol-step-2`, whose anchors `verify-reference-move.zsh`
+still requires to stay adjacent in the pinned commit (#3168, #3517).
+`tests/reference-size-guard.bats`
 holds the size limit and the rule that every H2–H4 heading of a split file lands
 in exactly one place. Since #2058 both guards cover **all of `reference/**`**,
 searched recursively, with no exemption list, so a reference file added later is

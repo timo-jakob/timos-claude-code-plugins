@@ -55,7 +55,8 @@
 #      vacuous rather than satisfied), the round-protocol head closer not
 #      appearing exactly once, in core.md, or the head's last anchor or
 #      round-protocol-step-2's first anchor no longer adjacent to round step 1 in
-#      the pinned commit (#1582, #3168).
+#      the pinned commit (#1582, #3168), or round-protocol-step-2's last anchor
+#      no longer adjacent to the retired recover arm (#3517).
 #      Chunk differences and sweep failures are counted and reported separately
 #      — they are different defects — but both land here.
 #   2  usage error
@@ -199,8 +200,10 @@ fi
 # and 4). Deleting the conductor's dispatch and sequencing prose, which the
 # round workflow superseded (#3449), edited all three, so their rows, their
 # sentinels and the seam checks that paired them are gone, and the exit shards
-# are verified by nothing. `extract_chunk` and the stray-sentinel sweep still
-# accept leading blanks before a sentinel, as #3169's indented pair needed: an
+# are verified by nothing. One adjacency assertion below replaces the step-2 ->
+# recover seam check, so step-2's last anchor cannot move up unnoticed.
+# `extract_chunk` and the stray-sentinel sweep still accept leading blanks
+# before a sentinel, as #3169's indented pair needed: an
 # HTML comment indented to a list item's content column is part of the item,
 # so it keeps the list unbroken where a column-0 one would not.
 #
@@ -574,6 +577,43 @@ else
     (( sweep_failures++ ))
   elif [[ -n "$between" ]]; then
     print -u2 -- "FAIL: round-protocol-step-2's first anchor is no longer adjacent to round step 1 in ${base}:${SKILL_REL} — original prose now sits between them, outside every verified chunk:"
+    print -u2 -- "$between"
+    (( sweep_failures++ ))
+  fi
+fi
+
+# And on step-2's closing edge (#3517): move round-protocol-step-2's LAST anchor
+# up (with its closer) and step 2's closing lines leave the verified region with
+# every comparison green. Before #3517 the step-2 -> recover seam check caught
+# that; with `round-protocol-recover` retired, step-2's last anchor is required
+# to sit directly above the retired recover row's first anchor in the pinned
+# commit, modulo blank lines. The step-2 anchor is read out of the manifest, so
+# the assertion moves with the edit it exists to catch.
+typeset -r STEP2_NEXT='   **Recover by cause, then re-invoke** — the round is not lost. One arm below'
+typeset step2_last=""
+for mrow in "${MANIFEST[@]}"; do
+  mrow="${mrow%$'\n'}"
+  typeset mrow_tabs="${mrow//[^$'\t']/}"
+  (( ${#mrow_tabs} >= 3 )) || continue
+  [[ "${mrow%%$'\t'*}" == round-protocol-step-2 ]] || continue
+  step2_last="${${${mrow#*$'\t'}#*$'\t'}#*$'\t'}"
+done
+if [[ -z "$step2_last" ]]; then
+  print -u2 -- "FAIL: the manifest no longer declares round-protocol-step-2, so its last anchor cannot be checked"
+  (( sweep_failures++ ))
+else
+  awk_rc=0
+  between=$(awk -v h="$step2_last" -v t="$STEP2_NEXT" '
+    !seen && $0 == h { seen = 1; next }
+    seen && $0 == t  { done = 1; exit }
+    seen && $0 ~ /[^[:space:]]/ { print }
+    END { if (!seen || !done) exit 3 }
+  ' <<< "$pre") || awk_rc=$?
+  if (( awk_rc )); then
+    print -u2 -- "FAIL: round-protocol-step-2's last anchor and the retired recover arm's first line are not both present, in order, in ${base}:${SKILL_REL} — step-2-last <<${step2_last}>>"
+    (( sweep_failures++ ))
+  elif [[ -n "$between" ]]; then
+    print -u2 -- "FAIL: round-protocol-step-2's last anchor is no longer adjacent to the retired recover arm in ${base}:${SKILL_REL} — original prose now sits between them, outside every verified chunk:"
     print -u2 -- "$between"
     (( sweep_failures++ ))
   fi

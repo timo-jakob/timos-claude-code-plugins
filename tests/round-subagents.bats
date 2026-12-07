@@ -1173,6 +1173,18 @@ answers_pin() {  # <squeezed brief text>
   lacks "$x2" 'run round R'"'"'s panel'
   lacks "$x2" 're-run the panel, or stop'
   lacks "$x2" 'running the panel first if it never ran'
+  # the recovery arms' own rules, unpinned since the byte freeze was retired
+  contains "$x2" 'Treat an unconfirmed one exactly like a FAILED round: do **not** pass it to `--findings-file`.'
+  contains "$x2" 'A `[]` is the starkest case, but two *new* findings with nothing said about the carry retire the carried blockers just as unconfirmed'
+  contains "$x2" 'Do **not** write `[]` and do **not** re-invoke:'
+  contains "$x2" '**Never clear it by dropping `--findings-tree`**'
+  contains "$x2" '(don'"'"'t re-run the panel)'
+  contains "$x2" '**You never author a review round'"'"'s findings file yourself.**'
+  contains "$x2" '**Never invent a code change just to move the tree.**'
+  contains "$x2" '**Re-pass the same `--gate-attest` on the recovery re-invoke**'
+  contains "$x2" '**never hand-edit findings to make the bytes differ** — that fakes a round.'
+  contains "$x2" '`STALE_FINDINGS` is never an escalation: don'"'"'t run `build-escalation.zsh` on it'
+  contains "$x2" '**The panel'"'"'s report to you is the primary signal**'
   # exit-20: the closing sweep and the next round are the boundary's and the panel's
   contains "$x20" 'then take the next round'"'"'s boundary, whose panel plans **with `--final`** (step 1)'
   contains "$x20" 'The blockers are fixed as on any ordinary round, and the next round'"'"'s panel plans with `--final`.'
@@ -1181,6 +1193,13 @@ answers_pin() {  # <squeezed brief text>
   lacks "$x20" 'on your own `plan`'
   lacks "$x20" 'run the next panel'
   lacks "$x20" 'run the panel, write findings-round-N.json'
+  # round step 3's own rules, unpinned since the byte freeze was retired
+  contains "$x20" '**non-zero blocking, and `<work-dir>/.closing-sweep` holds THIS round'"'"'s number + 1** → the residue promotion.'
+  contains "$x20" 'a ZERO there is not a fix turn.'
+  contains "$x20" '**apply no fix at all**'
+  contains "$x20" 'Only that closing sweep can declare `CONVERGED`;'
+  contains "$x20" '**Read the content, never the mere existence**'
+  contains "$x20" 'It is a **refusal, not a repair**'
   # and neither shard keeps a frozen block
   lacks "$x2" '<!-- moved:'
   lacks "$x20" '<!-- moved:'
