@@ -15,8 +15,9 @@ decide subagent dispatches nothing.
 
 - **When.** Dispatch it after the boundary's step 5 has judged the gate green,
   or straight after the panel on a round that runs with no gate — the
-  closing-sweep promotion and the findings-file recovery re-invokes — and
-  straight after the panel a CADENCE recovery re-runs, over its new aggregate.
+  closing-sweep promotion. A findings-file recovery or a CADENCE refusal is a
+  relaunch: its relaunched round dispatches it as that round's boundary says,
+  over the new aggregate when the panel re-runs.
   Never on a red gate, and never on a green gate that reported a tree other than
   `T`.
 - **The handoff.** Write `handoff-<R>-decide.json` with `round-handoff.zsh

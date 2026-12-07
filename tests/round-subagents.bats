@@ -588,14 +588,26 @@ load_decided_pass() {
 @test "#1936 AC3: the dispatch point and the decide handoff" {
   load_decide_brief
   contains "$decide" 'Dispatch it after the boundary'"'"'s step 5 has judged the gate green, or straight after the panel on a round that runs with no gate'
-  contains "$decide" 'the closing-sweep promotion and the findings-file recovery re-invokes'
+  # #3466: the no-gate set is the promotion alone; both recoveries relaunch.
+  contains "$decide" 'or straight after the panel on a round that runs with no gate — the closing-sweep promotion. A findings-file recovery or a CADENCE refusal is a relaunch: its relaunched round dispatches it as that round'"'"'s boundary says, over the new aggregate when the panel re-runs.'
+  lacks "$decide" 'findings-file recovery re-invokes'
   contains "$decide" 'Never on a red gate, and never on a green gate that reported a tree other than `T`.'
-  contains "$decide" 'the findings-file recovery re-invokes — and straight after the panel a CADENCE recovery re-runs, over its new aggregate.'
   contains "$decide" 'Write `handoff-<R>-decide.json` with `round-handoff.zsh write-handoff`'
   contains "$decide" '`aggregate_findings_file` from the panel verdict'
   contains "$decide" '`worktree_root` as *What the conductor puts in a handoff* says for every kind — the same value as the panel handoff'"'"'s'
   lacks "$decide" 'from the dispatch descriptor'
   contains "$decide" '`retired_file` = `<work-dir>/decides-retired.txt`'
+}
+
+# #3466: core.md narrowed the no-fix-pass set to the closing-sweep promotion; a
+# findings-file recovery relaunches. No review-loop shard or brief may still put
+# the recovery re-invokes in the no-gate set.
+@test "#3466: no review-loop shard or brief keeps the findings-file recovery in the no-gate set" {
+  local f
+  for f in "$RL"/*.md "$BRIEFS"/*.md; do
+    lacks "$(squeeze < "$f")" 'findings-file recovery re-invokes'
+  done
+  contains "$(squeeze < "$RL/decided-pass.md")" 'closing-sweep promotion — mints nothing and **skips step 2**'
 }
 
 @test "#1936 AC4: the decide subagent's duties" {
@@ -1006,7 +1018,7 @@ load_risk_pass() {
   lacks "$(squeeze < "$RL/risk-pass.md")" 'enable_suggestions'
   # the two other mechanisms that share the word stay
   contains "$(squeeze < "$SUBS")" '**zero** → the closing-sweep promotion (step 3).'
-  contains "$(squeeze < "$BRIEFS/decide.md")" 'the closing-sweep promotion and the findings-file recovery re-invokes'
+  contains "$(squeeze < "$BRIEFS/decide.md")" 'a round that runs with no gate — the closing-sweep promotion.'
   contains "$(squeeze < "$RL/risk-pass.md")" 'That includes a finding the decided pass promoted: it is exempt from demotion'
 }
 
