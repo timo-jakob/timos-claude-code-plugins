@@ -123,8 +123,9 @@ waited on in-turn, as *A background round dispatch* (Round subagents) says.
    diff, so an empty one means the implementation produced nothing. Do not spawn
    a panel, and do not write `[]` — go back to **§2 (Implement)** and write the
    code, then take this round's boundary again — *The round boundary is
-   concurrent* (§3.5) — which mints `T`, starts the gate and re-dispatches this
-   round's panel together; do not gate to green first. Or, if the story
+   concurrent* (§3.5) — which mints `T` and starts the gate, and the round
+   workflow then runs this round's panel on `T` (`workflow-round.md`); do not
+   gate to green first. Or, if the story
    genuinely needs no code change, say so and stop. The loop will refuse
    such a round rather than converge it (`STALE_FINDINGS`, naming the full
    round), so there is nothing to recover by re-running the panel: this is the
