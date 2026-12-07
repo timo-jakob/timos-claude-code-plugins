@@ -23,9 +23,8 @@
 # chunk moved verbatim", never as "nothing was lost". (Conservation is tracked
 # separately; see #1548.) Nor does it prove anything about text sitting BETWEEN
 # two chunks of a SPLIT span — the #1582 gap inside `round-protocol`, which since
-# #3168 runs on through the whole of round step 1, and the #3169 gap holding
-# step 3's narration paragraph — which is verified by nothing; see the manifest
-# comment below.
+# #3168 runs on through the whole of round step 1 — which is verified by
+# nothing; see the manifest comment below.
 #
 # Normalisation, stated so the claim is honest: leading and trailing BLANK or
 # WHITESPACE-ONLY lines are stripped from BOTH sides before comparison (they are
@@ -56,9 +55,8 @@
 #      vacuous rather than satisfied), the round-protocol head closer not
 #      appearing exactly once, in core.md, or the head's last anchor or
 #      round-protocol-step-2's first anchor no longer adjacent to round step 1 in
-#      the pinned commit (#1582, #3168), a re-cut span's seam leaving an
-#      original line uncovered or out of order (#2055), or a gapped seam whose
-#      gap is no longer exactly the paragraph it was opened for (#3169).
+#      the pinned commit (#1582, #3168), or round-protocol-step-2's last anchor
+#      no longer adjacent to the retired recover arm (#3517).
 #      Chunk differences and sweep failures are counted and reported separately
 #      — they are different defects — but both land here.
 #   2  usage error
@@ -194,23 +192,20 @@ fi
 #     a column-0 sentinel inside its list item would break the list, so the
 #     whole step is verified by nothing.
 # The steps-2-4 / steps-6-7 seam is no longer checked: step 5 sits between them,
-# so the two are not adjacent in the pinned commit, and no CUT_GROUPS entry names
-# them any more.
+# so the two are not adjacent in the pinned commit.
 #
-# #3169 cut `round-protocol-steps-3-4` around ONE paragraph of round step 3, the
-# narration paragraph that begins `Otherwise blockers remain and budget is
-# left:`. Dropping the waived-suggestion carry edited it, and step 3 is one list
-# item of some 240 lines, so retiring the whole step (as #3168 did for step 1)
-# would have left all of it verified by nothing. The cut instead puts an
-# INDENTED sentinel pair at the paragraph boundaries inside the list item: an
-# HTML comment indented to the item's content column is part of the item, so
-# the list is unbroken, which a column-0 one is not (see the markdown note
-# above). `extract_chunk` and the stray-sentinel sweep therefore accept leading
-# blanks before a sentinel. The chunk before the paragraph is
-# `round-protocol-step-3-head`, and the one after it keeps the name
-# `round-protocol-steps-3-4`, so its column-0 closer, which other suites anchor
-# on, stays where it was. The paragraph between them is verified by nothing, and
-# the gapped-seam check below pins that gap to exactly that paragraph.
+# #3517 retired the three chunks after round step 2's opening:
+# `round-protocol-recover` (step 2's STALE_FINDINGS recovery arms),
+# `round-protocol-step-3-head` and `round-protocol-steps-3-4` (round steps 3
+# and 4). Deleting the conductor's dispatch and sequencing prose, which the
+# round workflow superseded (#3449), edited all three, so their rows, their
+# sentinels and the seam checks that paired them are gone, and the exit shards
+# are verified by nothing. One adjacency assertion below replaces the step-2 ->
+# recover seam check, so step-2's last anchor cannot move up unnoticed.
+# `extract_chunk` and the stray-sentinel sweep still accept leading blanks
+# before a sentinel, as #3169's indented pair needed: an
+# HTML comment indented to a list item's content column is part of the item,
+# so it keeps the list unbroken where a column-0 one would not.
 #
 # #3044 cut the old `round-protocol-head` span into three chunks, and #3466
 # retired the first two, `round-protocol-boundary` (the boundary's banner
@@ -237,12 +232,6 @@ MANIFEST=(
 "round-protocol-head	review-loop/core.md	Each round:	Each round:
 "
 "round-protocol-step-2	review-loop/step-2-invocation.md	2. **One loop invocation.**	     actually read. The stderr names both identities and the files that moved.
-"
-"round-protocol-recover	review-loop/exit-2-stale-findings.md	   **Recover by cause, then re-invoke** — the round is not lost. One arm below	   dispatch \`findings_path\`) needs no digest tool and always applies.
-"
-"round-protocol-step-3-head	review-loop/exit-20-awaiting-fix.md	3. **On \`AWAITING_FIX\` (exit 20)** — the round is over and the run continues.	   claim true rather than merely well-formed.
-"
-"round-protocol-steps-3-4	review-loop/exit-20-awaiting-fix.md	   **That row is this round's fix-pass trigger (#1496).** Sum the last two	   is how the two statements of it came to disagree once already.
 "
 "escalation-head	escalation.md	A bad escalation costs a human an afternoon; a good one costs two minutes. On	tell the human the opposite of what happened.
 "
@@ -325,7 +314,7 @@ for row in "${MANIFEST[@]}"; do
   # reference file, unlocatable range, missing sentinel block, empty chunk) —
   # not an `exit 1` mid-loop. The script's design is report-everything-exit-once:
   # aborting here would report only the FIRST malformed row, skip the
-  # sentinel/duplicate sweeps and the head-closer and seam checks, and print
+  # sentinel/duplicate sweeps and the head-closer and adjacency checks, and print
   # neither summary line. The run still ends at exit 1 via the `chunk_failures`
   # arm below, so the observable contract — exit 1, naming the offending row — is
   # unchanged, and the reconciliation `verified + chunk_failures != ${#MANIFEST}`
@@ -558,7 +547,7 @@ fi
 
 # The same hazard on the gap's other edge: move round-protocol-step-2's FIRST
 # anchor down (with its opener) and step 2's opening lines leave the verified
-# region with every comparison green. Before #3168 the tail -> step-2 seam below
+# region with every comparison green. Before #3168 a tail -> step-2 seam check
 # caught that; with the tail retired, step-2's first anchor is required to sit
 # directly below round step 1's last line in the pinned commit (the retired tail
 # row's last anchor), modulo blank lines. The step-2 anchor is read out of the
@@ -593,136 +582,42 @@ else
   fi
 fi
 
-# --- each re-cut span covers its source with no gap and no overlap -----------
-# A frozen span re-cut into chunks across several shards: the former
-# `round-protocol-tail`, cut into four, one per step shard (#2055), of which
-# #3168 retired the first (round step 1), leaving three; the retired tail ->
-# step-2 seam is replaced by the step-2 adjacency check above. #3169 cut the
-# last of them around a paragraph, so the group ends at
-# `round-protocol-step-3-head`, and its seam to `round-protocol-steps-3-4` is
-# the gapped seam checked after this loop. The former
-# `suggestion-promotion`, cut into five (#2057), left the manifest when #3121
-# deleted its shards. The former `interactive-extension`, cut into two across
-# reference/interactive/ (#2058), was a group too until #3121 took step 5 out of
-# the frozen text, leaving no adjacent pair to check (see the manifest comment).
-# Each chunk is byte-checked on its own above, which proves nothing about the
-# SEAMS: move one chunk's last anchor up and its neighbour's first anchor stays
-# put, and the lines between them leave the verified region with every
-# comparison green. So, for each consecutive pair within a group, the earlier
-# chunk's LAST anchor and the later chunk's FIRST anchor must be adjacent modulo
-# blank lines in the pinned commit — the exact statement the #1582 head/tail
-# block made until #3168 retired the tail — and the later first anchor must come
-# AFTER the earlier last one, which is what rules out overlap. Anchors are read
-# out of the MANIFEST, never restated as literals: `$pre` is a pinned, immutable
-# commit, so an assertion built from literals is a CONSTANT that could never
-# fire on the one edit — a manifest anchor moved — it exists to catch.
-#
-# CUT_GROUPS is the extendable list: one space-separated group per re-cut span,
-# its chunks in source order. A later split that re-cuts a span appends its
-# group here.
-typeset -a CUT_GROUPS=(
-  "round-protocol-step-2 round-protocol-recover round-protocol-step-3-head"
-)
-typeset -a CUT_NAMES=(${=CUT_GROUPS})
-typeset -A cut_first cut_last
-typeset cname crow
-for crow in "${MANIFEST[@]}"; do
-  crow="${crow%$'\n'}"
-  typeset crow_tabs="${crow//[^$'\t']/}"
-  (( ${#crow_tabs} >= 3 )) || continue
-  cname="${crow%%$'\t'*}"
-  (( ${CUT_NAMES[(Ie)$cname]} )) || continue
-  cut_first[$cname]="${${crow#*$'\t'}#*$'\t'}"; cut_first[$cname]="${cut_first[$cname]%%$'\t'*}"
-  cut_last[$cname]="${${${crow#*$'\t'}#*$'\t'}#*$'\t'}"
+# And on step-2's closing edge (#3517): move round-protocol-step-2's LAST anchor
+# up (with its closer) and step 2's closing lines leave the verified region with
+# every comparison green. Before #3517 the step-2 -> recover seam check caught
+# that; with `round-protocol-recover` retired, step-2's last anchor is required
+# to sit directly above the retired recover row's first anchor in the pinned
+# commit, modulo blank lines. The step-2 anchor is read out of the manifest, so
+# the assertion moves with the edit it exists to catch.
+typeset -r STEP2_NEXT='   **Recover by cause, then re-invoke** — the round is not lost. One arm below'
+typeset step2_last=""
+for mrow in "${MANIFEST[@]}"; do
+  mrow="${mrow%$'\n'}"
+  typeset mrow_tabs="${mrow//[^$'\t']/}"
+  (( ${#mrow_tabs} >= 3 )) || continue
+  [[ "${mrow%%$'\t'*}" == round-protocol-step-2 ]] || continue
+  step2_last="${${${mrow#*$'\t'}#*$'\t'}#*$'\t'}"
 done
-# Declared ONCE, outside the loop: a bare `typeset seam` on a parameter that
-# already exists PRINTS it, which would leak `seam=''` onto stdout every pass.
-typeset -i ci seam_rc
-typeset prev_c next_c seam cgroup
-typeset -a group_cuts
-for cgroup in "${CUT_GROUPS[@]}"; do
-  group_cuts=(${=cgroup})
-  for (( ci = 1; ci < ${#group_cuts}; ci++ )); do
-    prev_c="${group_cuts[$ci]}" next_c="${group_cuts[$(( ci + 1 ))]}"
-    if [[ -z "${cut_last[$prev_c]-}" || -z "${cut_first[$next_c]-}" ]]; then
-      print -u2 -- "FAIL: the manifest no longer declares both $prev_c and $next_c, so their seam cannot be checked"
-      (( sweep_failures++ ))
-      continue
-    fi
-    seam_rc=0
-    seam=$(awk -v h="${cut_last[$prev_c]}" -v t="${cut_first[$next_c]}" '
-      !seen && $0 == h { seen = 1; next }
-      seen && $0 == t  { done = 1; exit }
-      seen && $0 ~ /[^[:space:]]/ { print }
-      END { if (!seen || !done) exit 3 }
-    ' <<< "$pre") || seam_rc=$?
-    if (( seam_rc )); then
-      print -u2 -- "FAIL: the seam $prev_c → $next_c is not in order in ${base}:${SKILL_REL} — last <<${cut_last[$prev_c]}>>, first <<${cut_first[$next_c]}>>"
-      (( sweep_failures++ ))
-    elif [[ -n "$seam" ]]; then
-      print -u2 -- "FAIL: the seam $prev_c → $next_c leaves original lines uncovered in ${base}:${SKILL_REL}:"
-      print -u2 -- "$seam"
-      (( sweep_failures++ ))
-    fi
-  done
-done
-
-# --- a gapped seam holds exactly the paragraph it was opened for (#3169) -----
-# Each gapped seam is a pair of chunks that are NOT adjacent: original text sits
-# between them, verified by nothing. #3169 opened the first, around step 3's
-# narration paragraph (`round-protocol-step-3-head` → `round-protocol-steps-3-4`).
-# #3044 opened two more inside the old round-protocol head, around round step 4
-# and around the *How to wait* paragraph, and #3466 retired both with the chunks
-# that bounded them. The hazard is the seam check's own:
-# move the earlier chunk's LAST anchor up, or the later chunk's FIRST anchor
-# down, and more original lines join the unverified gap with every comparison
-# green. So the non-blank lines between the two anchors in the pinned commit
-# must begin with the gap's FIRST line and end with its LAST line, the bounds of
-# the text the gap was opened for. The pinned commit is immutable, so a gap
-# moves only when a manifest anchor does, and the anchors are read out of the
-# manifest, so the assertion moves with the edit it exists to catch. The gap
-# bounds are constants here, which no manifest edit can move.
-#
-# GAPPED_SEAMS: one row per gap, PREV<TAB>NEXT<TAB>GAP_FIRST<TAB>GAP_LAST.
-typeset -a GAPPED_SEAMS=(
-  "round-protocol-step-3-head	round-protocol-steps-3-4	   Otherwise blockers remain and budget is left:	   fresh problems or re-read the last fix pass's own edits)."
-)
-typeset gap_row gap_prev gap_next gap_first gap_last gap_prev_last gap_next_first gap_text
-for gap_row in "${GAPPED_SEAMS[@]}"; do
-  gap_prev="${gap_row%%$'\t'*}";  gap_row="${gap_row#*$'\t'}"
-  gap_next="${gap_row%%$'\t'*}";  gap_row="${gap_row#*$'\t'}"
-  gap_first="${gap_row%%$'\t'*}"; gap_last="${gap_row#*$'\t'}"
-  gap_prev_last="" gap_next_first=""
-  for mrow in "${MANIFEST[@]}"; do
-    mrow="${mrow%$'\n'}"
-    typeset mrow_tabs="${mrow//[^$'\t']/}"
-    (( ${#mrow_tabs} >= 3 )) || continue
-    case "${mrow%%$'\t'*}" in
-      "$gap_prev") gap_prev_last="${${${mrow#*$'\t'}#*$'\t'}#*$'\t'}" ;;
-      "$gap_next") gap_next_first="${${mrow#*$'\t'}#*$'\t'}"; gap_next_first="${gap_next_first%%$'\t'*}" ;;
-    esac
-  done
-  if [[ -z "$gap_prev_last" || -z "$gap_next_first" ]]; then
-    print -u2 -- "FAIL: the manifest no longer declares both $gap_prev and $gap_next, so their gapped seam cannot be checked"
-    (( sweep_failures++ ))
-    continue
-  fi
+if [[ -z "$step2_last" ]]; then
+  print -u2 -- "FAIL: the manifest no longer declares round-protocol-step-2, so its last anchor cannot be checked"
+  (( sweep_failures++ ))
+else
   awk_rc=0
-  gap_text=$(awk -v h="$gap_prev_last" -v t="$gap_next_first" '
+  between=$(awk -v h="$step2_last" -v t="$STEP2_NEXT" '
     !seen && $0 == h { seen = 1; next }
     seen && $0 == t  { done = 1; exit }
     seen && $0 ~ /[^[:space:]]/ { print }
     END { if (!seen || !done) exit 3 }
   ' <<< "$pre") || awk_rc=$?
   if (( awk_rc )); then
-    print -u2 -- "FAIL: the gapped seam $gap_prev → $gap_next is not in order in ${base}:${SKILL_REL} — last <<${gap_prev_last}>>, first <<${gap_next_first}>>"
+    print -u2 -- "FAIL: round-protocol-step-2's last anchor and the retired recover arm's first line are not both present, in order, in ${base}:${SKILL_REL} — step-2-last <<${step2_last}>>"
     (( sweep_failures++ ))
-  elif [[ "${gap_text%%$'\n'*}" != "$gap_first" || "${gap_text##*$'\n'}" != "$gap_last" ]]; then
-    print -u2 -- "FAIL: the gapped seam $gap_prev → $gap_next no longer holds exactly its paragraph in ${base}:${SKILL_REL} — original lines between the two chunks:"
-    print -u2 -- "$gap_text"
+  elif [[ -n "$between" ]]; then
+    print -u2 -- "FAIL: round-protocol-step-2's last anchor is no longer adjacent to the retired recover arm in ${base}:${SKILL_REL} — original prose now sits between them, outside every verified chunk:"
+    print -u2 -- "$between"
     (( sweep_failures++ ))
   fi
-done
+fi
 
 # An EMPTIED MANIFEST (a bad merge, a botched edit to the multi-line array
 # literal) would otherwise leave every counter at 0 and print "all 0 declared

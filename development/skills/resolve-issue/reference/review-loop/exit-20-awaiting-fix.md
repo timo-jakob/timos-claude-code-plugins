@@ -1,12 +1,9 @@
 <!-- Shard of reference/review-loop.md (#2055), read in its index's order:
      round steps 3–4: AWAITING_FIX (exit 20), the fix pass, and terminal statuses. -->
-<!-- The frozen chunks below continue the round protocol's numbered list at
-     item 3, so its numbering cannot restart at 1 here. Step 3's narration
-     paragraph sits between two indented sentinels and outside both chunks: #3169
-     edited it, and a column-0 sentinel inside the list item would end the list. -->
+<!-- The text below continues the round protocol's numbered list at item 3,
+     so its numbering cannot restart at 1 here. -->
 <!-- markdownlint-disable MD029 -->
 
-<!-- moved: round-protocol-step-3-head -->
 3. **On `AWAITING_FIX` (exit 20)** — the round is over and the run continues.
 
    **The cadence, and it is an invariant, not a preference: a round's findings
@@ -18,15 +15,10 @@
    are then computed from a tree the reviewers never saw. The arithmetic stays
    internally consistent while every input is false, which is exactly how a
    residue run files follow-up issues for findings already fixed in the same PR.
-   Attest it rather than remembering it — mint the identity your panel read and
-   pass it back:
-
-   ```bash
-   T=<the round boundary's single guarded mint, §3.5 step 1>
-   # …start the gate, run the panel, write findings-round-N.json…
-   resolve-story-loop.zsh … --resume --findings-file <…> --findings-tree "$T" \
-     --gate-attest "$T"   # plugin repos only — omit on any other stack
-   ```
+   It is attested rather than remembered: the round is consolidated with
+   `--findings-tree "$T"`, the identity the round boundary minted before the
+   panel read the tree (§3.5 step 1), and on plugin repos with
+   `--gate-attest "$T"` too.
 
    The loop refuses the round (`STALE_FINDINGS`, exit 2) when that identity
    disagrees with the working tree, naming both and the files that moved. It is
@@ -42,13 +34,13 @@
    `<work-dir>/.closing-sweep` and promoted the **next** round to a closing full
    sweep over the whole story diff. Say so, **apply no fix at all** (there is
    nothing to fix, and an invented one would change the tree the sweep is about
-   to read), then run the next round's panel **with `--final` on your own `plan`
-   call** (step 1) so it is scoped `"full"`, and `--resume`. The `--final` is
+   to read), then take the next round's boundary, whose panel plans **with
+   `--final`** (step 1) so it is scoped `"full"`. The `--final` is
    not optional: no fix ran, so a plan without it returns an **empty** delta and
-   your panel would review nothing while the loop — which passes `--final`
+   the panel would review nothing while the loop — which passes `--final`
    itself — records a full-sweep round with zero blockers and converges, turning
-   the safety net into a no-op. **Re-pass the same `--gate-attest`** on that
-   resume (plugin repos): no fix ran, so the attestation you are holding still
+   the safety net into a no-op. **That round holds the same `--gate-attest`**
+   (plugin repos): no fix ran, so the attestation you are holding still
    matches and the sweep need not re-run the whole suite. Only that closing
    sweep can declare `CONVERGED`; treating this exit as a normal fix turn would
    either stall the run or, worse, invent changes nothing reviewed. If the promoted sweep sits past `--max-rounds`,
@@ -67,12 +59,12 @@
 
    - **zero blocking** → the #1434 case above; apply no fix.
    - **non-zero blocking, and `<work-dir>/.closing-sweep` holds THIS round's
-     number + 1** → the residue promotion. Fix the blockers as on any ordinary
-     round, then run the next panel with `--final` and `--resume`.
+     number + 1** → the residue promotion. The blockers are fixed as on any
+     ordinary round, and the next round's panel plans with `--final`.
    - **non-zero blocking, and the marker is absent, UNREADABLE, or holds
-     anything other than this round's number + 1** → an ordinary fix turn. Fix,
-     take the next round's boundary — *The round boundary is concurrent*
-     (§3.5) — and plan that round **without** `--final`. (An
+     anything other than this round's number + 1** → an ordinary fix turn. The
+     blockers are fixed, then take the next round's boundary — *The round
+     boundary is concurrent* (§3.5) — whose panel plans **without** `--final`. (An
      unreadable or out-of-range marker is a reachable state — a partial write, a
      kill mid-promotion — and the loop *ignores* it, saying so on stderr, and
      plans that round as a delta. So the ordinary fix turn is exactly what
@@ -83,16 +75,14 @@
    The marker persists for the rest of the run (a sweep that finds blockers does
    not end it), so "the closing sweep ran, found blockers, exited AWAITING_FIX"
    has non-zero blocking *and* a marker, and is an ordinary fix turn. Keying on
-   existence sends you back through `--final` on a round the loop is planning as
-   a delta: the panel re-reviews the whole diff (the independent repeat step 1
-   forbids) while you wait for an exit 14 that round cannot produce.
+   existence plans `--final` on a round the loop is planning as a delta: the
+   panel re-reviews the whole diff (the independent repeat step 1 forbids)
+   while you wait for an exit 14 that round cannot produce.
 
    The progress line corroborates it (*residue conditions hold, but on a DELTA
    round*), but corroboration is not the test. Only the sweep may exit 14, and it
    declares it against the whole story diff — which is what makes the dossier's
    claim true rather than merely well-formed.
-
-   <!-- /moved: round-protocol-step-3-head -->
 
    Otherwise blockers remain and budget is left:
    **narrate the round in the conversation** (round number; the
@@ -104,8 +94,6 @@
    #1435 — whenever the round's blockers are class-stamped, which is what says
    whether the round found fresh problems or re-read the last fix pass's own
    edits).
-
-   <!-- moved: round-protocol-steps-3-4 -->
 
    **That row is this round's fix-pass trigger (#1496).** Sum the last two
    rounds' `- by class:` cells — the **literal** last two, the same window
@@ -153,15 +141,14 @@
    and means only that the loop did not take the rung this round; what to do
    with it follows from the round's exit, not from the line — the escalation
    branch below on an escalating exit, and those exits' own arms on an
-   `AWAITING_FIX` or a residue ending. Then implement the
+   `AWAITING_FIX` or a residue ending. The fix pass implements the
    blockers from the status JSON's `final_changelist.blocking` exactly as
    step 2 implements — **sibling-sweeping each blocker's pattern across the whole
    diff and fixing every instance this round** (#982), so a repeating defect is
    cleared in one round, not dribbled across several — Low suggestions never
    loop — while **subtracting rather than adding**, per the rule stated
    immediately below. Then take the next round's boundary — *The round boundary
-   is concurrent* (§3.5) — which mints `T`, starts the full gate and dispatches
-   that round's panel together.
+   is concurrent* (§3.5) — which mints `T` and starts the full gate.
 
    **A fix pass subtracts (#1496) — it deletes, narrows or collapses; it never
    adds arms, cases, flags, paragraphs or restatements.** #982 above says how
@@ -253,11 +240,9 @@
    ordering relative to the promotion phase is stated; escalations →
    *Escalation*. No ordering is restated here on purpose: a partial restatement
    is how the two statements of it came to disagree once already.
-<!-- /moved: round-protocol-steps-3-4 -->
 
-**A regression is restored, never parked (#3075).** Rule 1 sits inside the
-byte-frozen span above, so its regression arm is recorded here, and it governs
-where the span disagrees. The base is the story's merge-base with the loop's
+**A regression is restored, never parked (#3075).** Rule 1's regression arm is
+recorded here, and it governs where rule 1 disagrees. The base is the story's merge-base with the loop's
 base. When a finding asks for behaviour that exists at that base and the
 story's own diff removed or broke it, the fix pass applies the restoration and
 never parks it, even when restoring it adds a branch, an arm or a paragraph
@@ -278,7 +263,7 @@ the follow-up and writes the `- parked:` note; it also posts one origin comment
 on the filed issue, which the fix brief (`reference/review-loop/briefs/fix.md`)
 says how to do.
 
-**The residue terminal is retired (#2580).** The block above still has a delta
+**The residue terminal is retired (#2580).** Step 3 above still has a delta
 round promote the closing sweep rather than declare `CONVERGED_WITH_RESIDUE`, and
 waits for an exit 14 only the sweep could produce. Neither applies any more: the
 loop never emits that status, only a **zero-blocker** delta round promotes the
@@ -286,7 +271,7 @@ closing sweep, and a round with non-critical blockers left ends
 `ESCALATE_NO_CONVERGENCE` or `BUDGET_EXHAUSTED`. `CONVERGED` is the only ending
 that opens a PR.
 
-**Residue condition 2 was removed (#1571).** The span above still names the
+**Residue condition 2 was removed (#1571).** Step 3 above still names the
 fix-touched set as an input to the **residue decision**; it no longer is one.
 The residue terminal takes **two** conditions — 1 (the last two rounds are both
 zero-CRITICAL) and 3 (the declaring round ran as a full sweep). Condition 2
@@ -295,8 +280,7 @@ The fix-touched set still drives the per-blocker `class` and the `by class:`
 row. Only the residue predicate stopped reading it.
 
 **Every fix pass also applies the loaded profile's fix-pass rule (#1805).**
-Step 3's fix pass sits inside the byte-frozen span, so this is recorded here:
-read the heading below and apply its rule to each fix pass, unless its body
+Read the heading below and apply its rule to each fix pass, unless its body
 begins with `none` (the conductor's §1b test). With no profile loaded there is
 nothing to apply.
 profile: `development-<repo_type>:resolve-profile` § Fix-pass rules

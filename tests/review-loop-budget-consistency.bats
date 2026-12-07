@@ -924,13 +924,10 @@ _outside_moved_spans() {  # $1 = file
   # the frozen-span exclusion is itself controlled: the same spelling INSIDE a
   # span is not found, so the exclusion is real rather than a no-op.
   local scratch="$BATS_TEST_TMPDIR/control.md"
-  # The shard whose frozen span still carries 'it could not confirm' (step-1's
-  # 'cannot confirm landed' until #3168 unfroze and fixed it), so the first
-  # assertion proves the span exclusion hides a REAL occurrence (the
-  # precondition below pins that it is there).
+  # No frozen span carries a retired spelling any more: #3517 unfroze the last,
+  # exit-2's carry arm, and dropped its 'it could not confirm'. So the control
+  # copies a swept shard and plants the spelling inside a span of its own.
   cp "$REPO_ROOT/development/skills/resolve-issue/reference/review-loop/exit-2-stale-findings.md" "$scratch"
-  grep -Fq -e 'it could not confirm' -- "$scratch"
-  run -1 grep -Fq -e 'it could not confirm' <<< "$(_outside_moved_spans "$scratch")"
   printf '\n<!-- moved: control -->\nor re-raises what it could not confirm.\n<!-- /moved: control -->\n' >> "$scratch"
   run -1 grep -Fq -e 're-raises what it could not confirm' <<< "$(_outside_moved_spans "$scratch")"
   printf '\nor that the reviewer cannot confirm landed, must be re-raised\n' >> "$scratch"
