@@ -395,9 +395,8 @@ _roster_hits() {
   body="$(prose_window "$CORE" "$ln" 48)"
   contains "$body" 'No fix pass ran since the last boundary'
   contains "$body" 'The tree has not moved: mint nothing and skip step 2 — there is no gate to start'
-  # …and only the closing-sweep promotion: a findings-file recovery relaunches,
-  # and a relaunch's boundary mints T and starts a gate (#3466)
-  contains "$body" 'A findings-file recovery is a relaunch, as reference/chain-steps/round-handoff.md says'
+  # …and only the closing-sweep promotion: the findings-file re-invokes left the
+  # set when they became relaunches (#3466)
   lacks "$body" 'recovery re-invokes (missing/empty, byte-identical, alias)'
   # …and the flags, because step 5's arms all branch on a gate report that does
   # not exist on a round where no gate ran: the launch input carries no gate and
@@ -413,9 +412,11 @@ _roster_hits() {
   contains "$body" "a compound <full gate> omitted it (step 5's compound arm), and so did an empty reported tree (step 5's documented-degradation arm)"
   contains "$body" 'the four rules license T only once a gate reported green on that same T, which a blanked field never did'
   contains "$body" "Step 5's reported-tree arms do not apply at all, because no gate ran this round"
-  # …and the exclusion that keeps the cadence refusal out of that set, which is
-  # the one recovery where the tree really did move
-  contains "$body" 'The CADENCE refusal is not one of these'
+  # …and the exclusion that keeps both recoveries out of that set, said outright
+  # so "The tree has not moved" cannot read as covering them: each is a
+  # relaunch, whose boundary round-handoff.md states (#3466)
+  contains "$body" 'A findings-file recovery and the CADENCE refusal are not one of these: each is a relaunch, whose boundary reference/chain-steps/round-handoff.md states.'
+  lacks "$body" 'it re-mints --findings-tree and holds --gate-attest'
   # …and the writing-gate fallback, whose rule an earlier round INVERTED: the
   # gate runs first and T is minted once the suite has settled, and
   # run-gate.zsh's reported tree is explicitly NOT used there (it is captured
@@ -508,11 +509,9 @@ _roster_hits() {
   contains "$body" 'matches the working tree trivially and certifies nothing'
   # …that this is an ordering, not new machinery — the story's own bound
   contains "$body" 'This needs no new flag and no new script'
-  # …and the exception, without which the invariant licenses passing a FRESH
-  # mint as `--gate-attest` on a cadence-refusal recovery, skipping a gate that
-  # never ran on the post-fix tree
-  contains "$body" 'Outside a boundary the two legitimately differ.'
-  contains "$body" 'never pass the fresh mint as --gate-attest, which would skip a gate that never ran on the post-fix tree'
+  # …and no out-of-boundary exception: the cadence recovery it described is a
+  # relaunch now, whose boundary mints T and starts the gate (#3466)
+  lacks "$body" 'Outside a boundary the two legitimately differ.'
 }
 
 # --- the two sentences that make the boundary reachable at all --------------

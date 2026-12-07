@@ -144,10 +144,9 @@ The ordering, and it is the whole of it:
 than qualified into each step.**
 
 - **No fix pass ran since the last boundary** — the zero-blocker closing-sweep
-  promotion (the *Each round* `AWAITING_FIX` step below). A findings-file
-  recovery is a relaunch, as `reference/chain-steps/round-handoff.md` says.
-  The tree has not moved: mint nothing and **skip step 2** — there is no gate
-  to start. The round's launch input carries `gate: null` and, on a plugin
+  promotion (the *Each round* `AWAITING_FIX` step below). The tree has not
+  moved: mint nothing and **skip step 2** — there is no gate to start. The
+  round's launch input carries `gate: null` and, on a plugin
   repo whose `<full gate>` **is** `run-gate.zsh`, the held `--gate-attest "$T"`
   as `held_gate_attest`, so the round consolidates on `--findings-tree "$T"`
   with it — the previous round's green gate proved that exact `T`, which is
@@ -157,9 +156,9 @@ than qualified into each step.**
   cases this round omits it too, since the four rules license `T` only once a
   gate reported green on that same `T`, which a blanked field never did.
   Step 5's reported-tree arms do not apply at all, because no gate ran this
-  round. **The CADENCE refusal is not one of these**: it
-  fires *because* the tree moved, so it re-mints `--findings-tree` and holds
-  `--gate-attest`, per the invariant below.
+  round. **A findings-file recovery and the CADENCE refusal are not
+  one of these**: each is a relaunch, whose boundary
+  `reference/chain-steps/round-handoff.md` states.
 - **The `<full gate>` SUITE writes into the tree** — a suite that regenerates a
   fixture, or a compound `--test-cmd` with a fixing step inside it. Fixing
   `pre-commit` hooks are **not** this case: §3 runs them before the mint, and
@@ -185,12 +184,7 @@ and `--findings-tree` name the **same minted tree, minted before both** the gate
 and the panel start. A value re-minted after either has run matches the working
 tree trivially and certifies nothing — the self-attestation #981 and #1435 §10
 each forbid. This needs no new flag and no new script: it is an ordering over
-the two flags that already exist. **Outside a boundary the two legitimately
-differ.** The cadence-refusal recovery re-mints only `--findings-tree`; there
-you re-pass the **held** `--gate-attest` (it mismatches, so the loop re-runs the
-gate, which is correct) or omit it — never pass the fresh mint as
-`--gate-attest`, which would skip a gate that never ran on the post-fix tree.
-That is the one recovery the *no fix pass ran* case above excludes.
+the two flags that already exist.
 
 **How to wait — end the turn (#1513).** Once a turn has dispatched — at a
 boundary, the round launched or handed off, its workflow observing the gate
@@ -198,7 +192,9 @@ itself; elsewhere, a subagent spawned — there is nothing left for this turn to
 do, so **end it**. Every subagent's result arrives as a harness
 notification that re-invokes you, and the harness queues them. **The gate is
 not one of these**: step 2 puts it out of band, so its completion is the file
-case below. A turn that has
+case below. At a concurrent boundary the
+workflow observes and judges it; the gate loop below is only for a step that
+waits on the gate itself, before the serial boundary's mint. A turn that has
 dispatched and has nothing else to do **ends**: it does not run `date`, `sleep`,
 `echo`, `git status` or any other heartbeat to hold itself open, and it does not
 schedule short wake-ups to poll work the harness already tracks. That
@@ -240,7 +236,8 @@ done
 echo "gate-done: gate.done exists"
 ```
 
-`gate-done` means the gate recorded a verdict, read as steps 4 to 7 say, and
+`gate-done` means the serial boundary's gate recorded a verdict, read as steps 4
+to 7 say, and
 `gate-gone` — an unreadable `gate.pgid` included — is step 4's
 signal-never-arrived arm. The two-second
 re-check before `gate-gone` covers a launch whose `gate.done` writer sits outside

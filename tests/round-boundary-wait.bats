@@ -371,7 +371,10 @@ _roster_hits() {
   contains "$body" 'if ! kill -0 -- "-$(cat "$G/gate.pgid" 2>/dev/null)" 2>/dev/null; then'
   contains "$body" 'echo "gate-gone: the process group ended without gate.done"; exit 3'
   contains "$body" 'echo "gate-done: gate.done exists"'
-  contains "$body" "gate-done means the gate recorded a verdict, read as steps 4 to 7 say, and gate-gone — an unreadable gate.pgid included — is step 4's signal-never-arrived arm."
+  # …and only a step waiting before the serial boundary's mint runs that loop;
+  # at a concurrent boundary the workflow judges the gate (#3466)
+  contains "$body" "At a concurrent boundary the workflow observes and judges it; the gate loop below is only for a step that waits on the gate itself, before the serial boundary's mint."
+  contains "$body" "gate-done means the serial boundary's gate recorded a verdict, read as steps 4 to 7 say, and gate-gone — an unreadable gate.pgid included — is step 4's signal-never-arrived arm."
   # …and how the driver learns which way the call ended. The loop's exit status
   # is 0 whether the signal arrived or not, so a rule that says what to do on
   # expiry without saying how to detect it sends a healthy round to report-and-stop.

@@ -15,7 +15,7 @@ gate selects. **This section governs wherever the text
 above names the gate a boundary starts or the attestation it holds and
 disagrees with it**: the round protocol's opening paragraph (its whole-suite
 sentence), the boundary's steps 2, 5 and 7, the *No fix pass ran since the last
-boundary* bullet, the invariant paragraph's cadence recovery, and step 3's
+boundary* bullet, and step 3's
 `AWAITING_FIX` hand-off, which names the full gate — and the round-1 example in
 `step-2-invocation.md`, whose bare `"$T"` attest value becomes the gate's
 reported `selected:` value (item 1).
@@ -74,9 +74,8 @@ and every delta round's are `selected`:
 **The held attestation is the gate's reported `tree`, exactly as printed.** For
 a selected run that is `selected:` followed by the hex — keep the prefix and
 never rebuild the value from `T`, which would claim a full run. That holds at
-step 5 and wherever the text above re-passes a *held* attestation: the
-cadence recovery (the zero-blocker
-promotion after a selected gate starts a full gate instead, item 3). (The loop
+step 5 and wherever the text above re-passes a *held* attestation (the
+zero-blocker promotion after a selected gate starts a full gate instead, item 3). (The loop
 also remembers every selected identity it accepted and runs
 its own full gate when a bare copy of it reaches the closing sweep — unless a
 `--gate-summary` proves a green full run on that tree, as item 3's does — but
