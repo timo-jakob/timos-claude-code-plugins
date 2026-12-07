@@ -57,10 +57,13 @@ setup() {
 @test "status shows each day's window and its source, each repo's last outcome, and a stale agent" {
   contains "$FLAT" "show each day's window and its source, \`default\` or \`override\`"
   contains "$FLAT" '`scripts/launchd-agent.zsh status` — exit 3: no agent is installed.'
-  contains "$FLAT" 'Exit 4: **the installed agent and the variable disagree**'
+  contains "$FLAT" 'Exit 4: relay each stderr line, one per cause.'
+  contains "$FLAT" 'When `agree` is false, **the installed agent and the variable disagree**'
   contains "$FLAT" 'show both and say that `enable` must run again for the variable to take effect'
-  contains "$FLAT" 'When its line says the agent runs another `run-wave.zsh`'
-  contains "$FLAT" 'relay it: `enable` must run again for the agent to run this version.'
+  contains "$FLAT" 'When `program_current` is false, the agent runs another `run-wave.zsh`'
+  contains "$FLAT" 'say that `enable` must run again for the agent to run this version.'
+  # exit 4 alone is no cause: the windows rule is keyed on `agree`, never on the code
+  lacks "$FLAT" 'Exit 4: **the installed agent and the variable disagree**'
   contains "$FLAT" 'for each repo, its last outcome'
   contains "$FLAT" 'schedule/runs/<date>/<owner>__<name>.json`, with its `outcome` and `reason`, or `no run yet`'
   contains "$FLAT" "The wave's log is \`~/.claude/maintenance-schedule/logs/<date>.log\`."

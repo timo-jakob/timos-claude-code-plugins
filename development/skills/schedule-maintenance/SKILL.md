@@ -5,7 +5,8 @@ description: >
   repos that ask for it. enable registers the current checkout and installs one
   launchd agent per Mac; disable unregisters it and removes the agent with the
   last repo; status shows each day's working window and its source, each repo's
-  last outcome, and whether the installed agent still matches the windows. The
+  last outcome, and whether the installed agent still matches the windows and
+  this plugin version. The
   working window is per Mac and per day — 02:00 to 07:00 by default, overridden
   by CLAUDE_MAINTENANCE_WINDOWS. A repo opts in with `schedule:` in its
   .maintenance.yml; with none, enable offers the short form and installs nothing.
@@ -52,10 +53,11 @@ A non-zero exit a step does not handle is a failure: relay the script's line and
 1. `scripts/parse-windows.zsh` — show each day's window and its source,
    `default` or `override`.
 2. `scripts/launchd-agent.zsh status` — exit 3: no agent is installed. Exit 4:
-   **the installed agent and the variable disagree**; show both and say that
-   `enable` must run again for the variable to take effect. When its line says
-   the agent runs another `run-wave.zsh` — one an earlier plugin version left —
-   relay it: `enable` must run again for the agent to run this version.
+   relay each stderr line, one per cause. When `agree` is false, **the
+   installed agent and the variable disagree**; show both and say that `enable`
+   must run again for the variable to take effect. When `program_current` is
+   false, the agent runs another `run-wave.zsh` — one an earlier plugin version
+   left; say that `enable` must run again for the agent to run this version.
 3. `scripts/registry.zsh list` — for each repo, its last outcome: the newest
    `maintenance-run/v1` record for it under
    `~/.claude/maintenance-schedule/runs/<date>/<owner>__<name>.json`, with its
