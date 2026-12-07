@@ -461,7 +461,13 @@ _background_wait_pins() {
   load_section
   contains "$section" "\`acceptance_criteria_file\` (#3074): \`acceptance-criteria.md\` in the handoff's work-dir, which the conductor composes once per run from the issue body it already fetched"
   contains "$section" "the body's acceptance criteria verbatim, followed by its \`story-spec/v1\` block when one exists"
-  contains "$section" "writes into the blocking loop's work-dir before its first fix handoff of the run, replacing any copy an earlier run left"
+  contains "$section" "writes into the blocking loop's work-dir before the first round launch or fix handoff of the run, whichever comes first, replacing any copy an earlier run left"
+  lacks "$section" 'before its first fix handoff of the run'
+  contains "$section" "The gate-red handoff the conductor writes, and the launch input's \`fix\` object the round workflow builds the awaiting-fix handoff from, both carry the round's \`grant\` (or \`null\`)"
+  lacks "$section" 'In both cases the handoff also carries'
+  contains "$section" "The gate-red handoff also carries \`rule2_mandatory\` (step 3's histogram trigger); the round workflow reads it from the loop."
+  contains "$section" "on the workflow route the root passes that body as \`fix.profile_fix_rules_body\`, and the workflow's fix prompt carries it"
+  contains "$section" 'Both also carry `acceptance_criteria_file` (#3074)'
   lacks "$section" "each promotion sub-loop's"
   contains "$section" 'With neither, as on a run on a bare branch, the field is `null` and any copy an earlier run left is deleted'
 }
