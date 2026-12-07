@@ -332,10 +332,10 @@ _gap_text() {  # $1 = the reference/review-loop/ directory
 
 # --- the happy path, and that it is not vacuous ------------------------------
 
-@test "#1547 the real tree verifies, reporting all eleven declared chunks" {
+@test "#1547 the real tree verifies, reporting all eight declared chunks" {
   _require_pre_move_commit
   run -0 zsh "$VERIFY" --base "$PRE_MOVE_SHA" --repo "$REPO_ROOT"
-  contains "$output" "all 11 declared chunks are byte-identical"
+  contains "$output" "all 8 declared chunks are byte-identical"
 }
 
 @test "#1547 --quiet suppresses the ok lines and the summary, leaving stdout empty" {
@@ -366,7 +366,7 @@ _gap_text() {  # $1 = the reference/review-loop/ directory
   _require_pre_move_commit
   cd "$BATS_TEST_TMPDIR"
   run -0 zsh "$VERIFY" --base "$PRE_MOVE_SHA"
-  contains "$output" "all 11 declared chunks are byte-identical"
+  contains "$output" "all 8 declared chunks are byte-identical"
 }
 
 # --- per-chunk failures ------------------------------------------------------
@@ -794,16 +794,12 @@ PY
   grep -qF -- '"round-protocol-head	review-loop/core.md	Each round:	Each round:' "$v"
   run grep -qE -- '^"round-protocol-boundary(-steps-5-7)?	' "$v"
   [ "$status" -ne 0 ]
-  # #2055 re-cut the tail into four chunks (tail, step-2, recover, steps-3-4) and
-  # #3168 retired the first, so step-2's FIRST anchor now opens what is left of
-  # the old tail span and the steps-3-4 row's LAST anchor is its end — pinned in
-  # full. #3169 cut steps-3-4 around step 3's narration paragraph, so
-  # step-3-head now opens step 3. The seams between them are the script's own
-  # seam and gapped-seam checks' job.
+  # #2055 re-cut the tail into four chunks (tail, step-2, recover, steps-3-4),
+  # #3168 retired the first, and #3517 the last three, so step-2 is all that is
+  # left of the old tail span — its FIRST anchor pinned in full.
   grep -qF -- "\"round-protocol-step-2	review-loop/step-2-invocation.md	2. **One loop invocation.**	" "$v"
-  grep -qF -- "	   is how the two statements of it came to disagree once already." "$v"
-  grep -qF -- "\"round-protocol-steps-3-4	review-loop/exit-20-awaiting-fix.md	" "$v"
-  grep -qF -- "\"round-protocol-step-3-head	review-loop/exit-20-awaiting-fix.md	3. **On \\\`AWAITING_FIX\\\` (exit 20)**" "$v"
+  run grep -qE -- '^"round-protocol-(recover|step-3-head|steps-3-4)	' "$v"
+  [ "$status" -ne 0 ]
 
   # sentinels: every round-protocol chunk present exactly once across
   # reference/, as a whole line (leading blanks allowed, #3169), IN the shard
@@ -811,23 +807,17 @@ PY
   # match that way.
   local n shard
   for n in round-protocol-head:core.md \
-           round-protocol-step-2:step-2-invocation.md \
-           round-protocol-recover:exit-2-stale-findings.md \
-           round-protocol-step-3-head:exit-20-awaiting-fix.md \
-           round-protocol-steps-3-4:exit-20-awaiting-fix.md; do
+           round-protocol-step-2:step-2-invocation.md; do
     shard="${n#*:}"; n="${n%%:*}"
     [ "$(grep -rxE -- " *<!-- moved: $n -->" "$ref" | wc -l | tr -d ' ')" -eq 1 ]
     [ "$(grep -rxE -- " *<!-- /moved: $n -->" "$ref" | wc -l | tr -d ' ')" -eq 1 ]
     [ "$(grep -cxE -- " *<!-- moved: $n -->" "$ref/review-loop/$shard")" -eq 1 ]
     [ "$(grep -cxE -- " *<!-- /moved: $n -->" "$ref/review-loop/$shard")" -eq 1 ]
   done
-  # #3169: the cut inside step 3's list item is the INDENTED pair, and the
-  # outer sentinels stay at column 0, where other suites anchor on them
-  local x20="$ref/review-loop/exit-20-awaiting-fix.md"
-  [ "$(grep -cxF -- '   <!-- /moved: round-protocol-step-3-head -->' "$x20")" -eq 1 ]
-  [ "$(grep -cxF -- '   <!-- moved: round-protocol-steps-3-4 -->' "$x20")" -eq 1 ]
-  [ "$(grep -cxF -- '<!-- moved: round-protocol-step-3-head -->' "$x20")" -eq 1 ]
-  [ "$(grep -cxF -- '<!-- /moved: round-protocol-steps-3-4 -->' "$x20")" -eq 1 ]
+  # #3517 retired the three chunks of the exit shards: no sentinel of any of
+  # them survives anywhere in reference/, at any indentation
+  run grep -rqE -- '^ *<!-- /?moved: round-protocol-(recover|step-3-head|steps-3-4) -->$' "$ref"
+  [ "$status" -ne 0 ]
   # #3466 retired the two #3044 chunks around round step 4: no sentinel of
   # either survives anywhere in reference/, and the head's stays at column 0
   local core="$ref/review-loop/core.md"
@@ -848,11 +838,9 @@ PY
   grep -qxF 'typeset -a MANIFEST' "$v"
   lacks "$flat_idx" 'cut into seven such blocks'
   flat_v="$(tr '\n' ' ' < "$v" | tr -s ' ')"
-  contains "$flat_v" 'the #1582 gap inside `round-protocol`, which since # #3168 runs on through the whole of round step 1, and the #3169 gap holding # step 3'"'"'s narration paragraph'
-  # ...nor does a CUT_GROUPS entry still name it, and the group ends where the
-  # #3169 gap begins
-  grep -qF -- '  "round-protocol-step-2 round-protocol-recover round-protocol-step-3-head"' "$v"
-  run grep -qE -- '^  "round-protocol-tail ' "$v"
+  contains "$flat_v" 'the #1582 gap inside `round-protocol`, which since # #3168 runs on through the whole of round step 1 — which is verified by # nothing'
+  # ...and no cut group or gapped seam is left to check (#3517)
+  run grep -qE -- '^typeset -a (CUT_GROUPS|GAPPED_SEAMS)' "$v"
   [ "$status" -ne 0 ]
   run grep -rxF -- '<!-- moved: round-protocol -->' "$ref"
   [ "$status" -ne 0 ]
@@ -916,8 +904,9 @@ PY
   # check, which is backwards on both counts.
 }
 
-@test "#1582 the split still verifies byte-identical, at eleven chunks" {
-  # Eleven since #3466 retired the round-protocol boundary and its steps 5-7;
+@test "#1582 the split still verifies byte-identical, at eight chunks" {
+  # Eight since #3517 retired the exit shards' recover, step-3-head and
+  # steps-3-4; eleven since #3466 retired the round-protocol boundary and its steps 5-7;
   # thirteen after #3044 cut the round-protocol head into three around round
   # step 4 and the How to wait paragraph; eleven after #3169 cut steps-3-4 around step 3's narration paragraph; ten
   # after #3168 retired the round-protocol tail; eleven after #3146 deleted the five suggestion-promotion chunks with their
@@ -931,7 +920,7 @@ PY
   # tail into four.
   _require_pre_move_commit
   run -0 zsh "$VERIFY" --base "$PRE_MOVE_SHA" --repo "$REPO_ROOT"
-  contains "$output" "all 11 declared chunks are byte-identical"
+  contains "$output" "all 8 declared chunks are byte-identical"
   # every round-protocol chunk accounted for, IN its shard, so a row silently
   # dropped from the manifest cannot leave this green
   lacks "$output" "round-protocol-boundary"
@@ -939,9 +928,9 @@ PY
   contains "$output" "→ reference/review-loop/core.md"
   lacks "$output" "round-protocol-tail"
   contains "$output" "ok   round-protocol-step-2"
-  contains "$output" "ok   round-protocol-recover"
-  contains "$output" "ok   round-protocol-step-3-head"
-  contains "$output" "ok   round-protocol-steps-3-4"
+  lacks "$output" "round-protocol-recover"
+  lacks "$output" "round-protocol-step-3-head"
+  lacks "$output" "round-protocol-steps-3-4"
 }
 
 @test "#1582 the unverified gap is DECLARED in the script, not discovered later" {
@@ -1052,115 +1041,6 @@ PY
   contains "$stderr$output" "the round-protocol head closer is in the wrong shard"
 }
 
-# --- #2055: the seam check over the tail's re-cut, DRIVEN ----------------------
-# The tail was cut into four chunks, of which #3168 retired the first; each of
-# the three left is byte-checked alone, and the seams between them are what
-# `verify-reference-move.zsh`'s seam block asserts. The cases run
-# a sed-mutated copy of the SCRIPT, the same technique as the adjacency cases
-# below, because the seam anchors are read out of the MANIFEST.
-
-@test "#2055 the seam check FIRES on the step-2 → recover seam" {
-  _require_pre_move_commit
-  local mutant="$BATS_TEST_TMPDIR/verify-seam-gap-2.zsh"
-  sed 's|	     actually read\. The stderr names both identities and the files that moved\.$|	     and it is **not** a re-pass case: what moved is the tree, not the file.|' \
-    "$VERIFY" > "$mutant"
-  run -0 grep -qF '	     and it is **not** a re-pass case: what moved is the tree, not the file.' "$mutant"
-  run zsh "$mutant" --base "$PRE_MOVE_SHA" --repo "$REPO_ROOT"
-  [ "$status" -eq 1 ]
-  contains "$stderr$output" "the seam round-protocol-step-2 → round-protocol-recover leaves original lines uncovered"
-  # ...and it names the stranded original prose
-  contains "$stderr$output" "actually read. The stderr names both identities and the files that moved."
-}
-
-@test "#2055 the seam check FIRES on the recover → step-3-head seam" {
-  _require_pre_move_commit
-  local mutant="$BATS_TEST_TMPDIR/verify-seam-gap-3.zsh"
-  sed 's|	   dispatch \\`findings_path\\`) needs no digest tool and always applies\.$|	   the escalation is phantom — ignore it (don'"'"'t post or extend on it) and|' \
-    "$VERIFY" > "$mutant"
-  run -0 grep -qF "	   the escalation is phantom — ignore it (don't post or extend on it) and" "$mutant"
-  run zsh "$mutant" --base "$PRE_MOVE_SHA" --repo "$REPO_ROOT"
-  [ "$status" -eq 1 ]
-  contains "$stderr$output" "the seam round-protocol-recover → round-protocol-step-3-head leaves original lines uncovered"
-}
-
-@test "#2055 the seam check FIRES when consecutive tail chunks' anchors are out of order" {
-  # Rewriting recover's FIRST anchor to a line that precedes step-2's last
-  # anchor in the pinned commit is overlap: the seam awk never reaches it after
-  # the earlier chunk's end, and must say so rather than pass on an empty seam.
-  # (The tail → step-2 seam until #3168 retired the tail.)
-  _require_pre_move_commit
-  local mutant="$BATS_TEST_TMPDIR/verify-seam-order.zsh"
-  sed 's|^"round-protocol-recover	review-loop/exit-2-stale-findings.md	[^	]*	|"round-protocol-recover	review-loop/exit-2-stale-findings.md	2. **One loop invocation.**	|' \
-    "$VERIFY" > "$mutant"
-  run -0 grep -qF '"round-protocol-recover	review-loop/exit-2-stale-findings.md	2. **One loop invocation.**	' "$mutant"
-
-  run zsh "$mutant" --base "$PRE_MOVE_SHA" --repo "$REPO_ROOT"
-  [ "$status" -eq 1 ]
-  contains "$stderr$output" "the seam round-protocol-step-2 → round-protocol-recover is not in order"
-  lacks "$stderr$output" "leaves original lines uncovered"
-}
-
-@test "#2055 the seam check FAILS when the manifest stops declaring a tail chunk" {
-  _require_pre_move_commit
-  local mutant="$BATS_TEST_TMPDIR/verify-seam-norow.zsh"
-  sed 's|^"round-protocol-recover	|"round-protocol-renamed	|' "$VERIFY" > "$mutant"
-  run ! grep -qF '"round-protocol-recover	' "$mutant"
-
-  run zsh "$mutant" --base "$PRE_MOVE_SHA" --repo "$REPO_ROOT"
-  [ "$status" -eq 1 ]
-  contains "$stderr$output" "the manifest no longer declares both round-protocol-step-2 and round-protocol-recover, so their seam cannot be checked"
-}
-
-# --- #3169: the gapped seam around step 3's narration paragraph --------------
-
-@test "#3169 the gapped seam FIRES when step-3-head's last anchor moves up" {
-  _require_pre_move_commit
-  local mutant="$BATS_TEST_TMPDIR/verify-gap-up.zsh"
-  _mutate_anchor "$mutant" '   claim true rather than merely well-formed.' \
-    "   declares it against the whole story diff — which is what makes the dossier's"
-  run zsh "$mutant" --base "$PRE_MOVE_SHA" --repo "$REPO_ROOT"
-  [ "$status" -eq 1 ]
-  contains "$stderr$output" "the gapped seam round-protocol-step-3-head → round-protocol-steps-3-4 no longer holds exactly its paragraph"
-  # ...and it names the stranded original line
-  contains "$stderr$output" "   claim true rather than merely well-formed."
-}
-
-@test "#3169 the gapped seam FIRES when steps-3-4's first anchor moves down" {
-  _require_pre_move_commit
-  local mutant="$BATS_TEST_TMPDIR/verify-gap-down.zsh"
-  OLD="   **That row is this round's fix-pass trigger (#1496).** Sum the last two" \
-  NEW="   is noise. When the totals give" \
-    perl -pe 'BEGIN { $o = $ENV{OLD}; $n = $ENV{NEW} } s/\t\Q$o\E\t/\t$n\t/' "$VERIFY" > "$mutant"
-  grep -qF -- "	   is noise. When the totals give	" "$mutant"
-  run zsh "$mutant" --base "$PRE_MOVE_SHA" --repo "$REPO_ROOT"
-  [ "$status" -eq 1 ]
-  contains "$stderr$output" "the gapped seam round-protocol-step-3-head → round-protocol-steps-3-4 no longer holds exactly its paragraph"
-  contains "$stderr$output" "**That row is this round's fix-pass trigger (#1496).**"
-}
-
-@test "#3169 the gapped seam FIRES when its two chunks' anchors are out of order" {
-  # step-3-head's LAST anchor rewritten to a line that follows steps-3-4's FIRST
-  # anchor in the pinned commit: the gap awk never finds the second anchor after
-  # the first, and must say so rather than pass on an empty gap.
-  _require_pre_move_commit
-  local mutant="$BATS_TEST_TMPDIR/verify-gap-order.zsh"
-  _mutate_anchor "$mutant" '   claim true rather than merely well-formed.' '   is noise. When the totals give'
-  run zsh "$mutant" --base "$PRE_MOVE_SHA" --repo "$REPO_ROOT"
-  [ "$status" -eq 1 ]
-  contains "$stderr$output" "the gapped seam round-protocol-step-3-head → round-protocol-steps-3-4 is not in order"
-  lacks "$stderr$output" "no longer holds exactly its paragraph"
-}
-
-@test "#3169 the gapped seam FAILS when the manifest stops declaring step-3-head" {
-  _require_pre_move_commit
-  local mutant="$BATS_TEST_TMPDIR/verify-gap-norow.zsh"
-  sed 's|^"round-protocol-step-3-head	|"round-protocol-renamed	|' "$VERIFY" > "$mutant"
-  run ! grep -qE '^"round-protocol-step-3-head	' "$mutant"
-  run zsh "$mutant" --base "$PRE_MOVE_SHA" --repo "$REPO_ROOT"
-  [ "$status" -eq 1 ]
-  contains "$stderr$output" "the manifest no longer declares both round-protocol-step-3-head and round-protocol-steps-3-4, so their gapped seam cannot be checked"
-}
-
 @test "#3169 an INDENTED undeclared sentinel is swept like a column-0 one" {
   # extract_chunk accepts leading blanks, so a sweep that saw only column-0
   # openers would leave an indented chunk unverified with the script exiting 0.
@@ -1174,18 +1054,6 @@ PY
   run -1 zsh "$VERIFY" --base "$PRE_MOVE_SHA" --repo "$fake"
   contains "$output" "indented-undeclared"
   contains "$output" "does not verify"
-}
-
-@test "#3169 the indented pair really bounds the chunks: an edit inside step-3-head still fails" {
-  # Non-vacuity for the indented cut: the gap paragraph is unverified, but the
-  # chunk above it is not, so a byte changed just above the indented closer reds.
-  _require_pre_move_commit
-  local fake; fake="$(_fake_tree indented-edit)"
-  local x20="$fake/development/skills/resolve-issue/reference/review-loop/exit-20-awaiting-fix.md"
-  perl -0pi -e 's/   claim true rather than merely well-formed\.\n/   claim true rather than merely well formed.\n/' "$x20"
-  grep -qxF '   claim true rather than merely well formed.' "$x20"
-  run -1 zsh "$VERIFY" --base "$PRE_MOVE_SHA" --repo "$fake"
-  contains "$output" "FAIL round-protocol-step-3-head"
 }
 
 # --- #2056/#2600/#2601: the residue branch, retired --------------------------

@@ -1001,10 +1001,13 @@ _roster_hits() {
   # interactive sites (step 5, since #2058 in
   # reference/interactive/extension-grant.md) never lived in review-loop.md and
   # keep the corpus.
-  ln="$(prose_gate_lines "$EXIT20" 'is concurrent (§3.5) — which mints T, starts the full gate and dispatches')"
+  # #3517: the round workflow runs the panel, so the site no longer has the
+  # conductor dispatch it; the boundary still mints T and starts the gate.
+  ln="$(prose_gate_lines "$EXIT20" 'is concurrent (§3.5) — which mints T and starts the full gate.')"
   [ -n "$ln" ]
   body="$(prose_window "$EXIT20" "$ln" 4)"
-  contains "$body" "starts the full gate and dispatches that round's panel together"
+  contains "$body" "which mints T and starts the full gate."
+  lacks "$body" "dispatches that round's panel"
 
   ln="$(prose_gate_lines "$SKILL" "T, starts the gate and dispatches that round's panel in-session together,")"
   [ -n "$ln" ]
@@ -1025,10 +1028,10 @@ _roster_hits() {
   # held by the pointer COUNT alone. Each needle spans the insertion point, so
   # a "gate to green, then" clause added beside an intact pointer breaks the
   # contiguous match rather than sailing past a count that is still 8.
-  ln="$(prose_gate_lines "$EXIT20" "anything other than this round's number + 1 → an ordinary fix turn. Fix,")"
+  ln="$(prose_gate_lines "$EXIT20" "anything other than this round's number + 1 → an ordinary fix turn. The")"
   [ -n "$ln" ]
   body="$(prose_window "$EXIT20" "$ln" 4)"
-  contains "$body" "an ordinary fix turn. Fix, take the next round's boundary — The round boundary is concurrent (§3.5) — and plan that round without --final"
+  contains "$body" "an ordinary fix turn. The blockers are fixed, then take the next round's boundary — The round boundary is concurrent (§3.5) — whose panel plans without --final"
 
   ln="$(prose_gate_lines "$SKILL" 'On AWAITING_FIX (20) → continue the §3.5 round protocol (narrate, fix')"
   [ -n "$ln" ]
@@ -1068,16 +1071,17 @@ _roster_hits() {
   fi
 }
 
-@test "#1497 AC3 both shell examples carry the plugin-repo-only qualifier" {
-  # The examples show `--gate-attest "$T"`, which the four rules forbid off a
-  # plugin repo. The spelling sweep only reads the placeholder token and the
+@test "#1497 AC3 the shell example carries the plugin-repo-only qualifier" {
+  # The example shows `--gate-attest "$T"`, which the four rules forbid off a
+  # plugin repo. #3517 deleted exit-20's example with the dispatch prose, so
+  # step 2's invocation template is the one left. The spelling sweep only reads the placeholder token and the
   # tripwire only counts occurrences, so deleting the qualifying comment leaves
   # both green while the skill again shows a pytest/Gradle/Go session passing a
   # flag no gate output can confirm.
   local n
   n="$(_body_hits "$SKILL" '--gate-attest "$T" # plugin repos only — omit on any other stack')" || return 1
-  if [ "$n" -ne 2 ]; then
-    printf 'expected 2 qualified --gate-attest examples, found %s\n' "$n" >&2
+  if [ "$n" -ne 1 ]; then
+    printf 'expected 1 qualified --gate-attest example, found %s\n' "$n" >&2
     return 1
   fi
 }
@@ -1455,7 +1459,7 @@ _roster_hits() {
        END { if (!done) { print "control: no qualifier matched" > "/dev/stderr"; exit 1 } }' \
     "$SKILL" > "$F"
   n="$(_body_hits "$F" '--gate-attest "$T" # plugin repos only — omit on any other stack')" || return 1
-  [ "$n" -eq 1 ]
+  [ "$n" -eq 0 ]
 }
 
 @test "#1497 non-vacuity: dropping property 1's CONDITION reds the step-2 pin" {

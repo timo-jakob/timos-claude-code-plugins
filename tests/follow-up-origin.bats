@@ -223,9 +223,9 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   local t; t="$(flat "$RI/reference/review-loop/exit-20-awaiting-fix.md")"
   grep -qF '**Parked follow-ups carry their origin (#2581).**' <<< "$t"
   grep -qF 'it also posts one origin comment on the filed issue, which the fix brief (`reference/review-loop/briefs/fix.md`) says how to do.' <<< "$t"
-  # the note sits after the frozen span closes, and the span still verifies
+  # the note sits after round step 4 ends, and the moved chunks still verify
   local close note
-  close="$(grep -nxF '<!-- /moved: round-protocol-steps-3-4 -->' "$RI/reference/review-loop/exit-20-awaiting-fix.md" | cut -d: -f1)"
+  close="$(grep -nxF '   is how the two statements of it came to disagree once already.' "$RI/reference/review-loop/exit-20-awaiting-fix.md" | cut -d: -f1)"
   note="$(grep -nF '**Parked follow-ups carry their origin (#2581).**' "$RI/reference/review-loop/exit-20-awaiting-fix.md" | cut -d: -f1)"
   [ -n "$close" ]
   [ -n "$note" ]

@@ -653,9 +653,9 @@ selected_section() {
   run ! grep -qF -- 'round 1'"'"'s gate (this one), the closing sweep, hook mode and CI stay on the whole suite' <<< "$s"
 }
 
-@test "#2926 exit-20 shard: an AWAITING_FIX with no blockers can name a red suite, outside the moved block" {
+@test "#2926 exit-20 shard: an AWAITING_FIX with no blockers can name a red suite, after round step 4" {
   local f="$REPO_ROOT/development/skills/resolve-issue/reference/review-loop/exit-20-awaiting-fix.md" s
-  s="$(awk '/^<!-- \/moved: round-protocol-steps-3-4 -->$/ { on = 1; next } on { print }' "$f" | flat)"
+  s="$(awk '$0 == "   is how the two statements of it came to disagree once already." { on = 1; next } on { print }' "$f" | flat)"
   grep -qF -- '**An `AWAITING_FIX` with no blockers can name a red suite (#2926), and that one IS a fix turn.**' <<< "$s"
   grep -qF -- 'red, queuing the closing sweep in `.closing-sweep` (`delta-rounds.md`, item 1)' <<< "$s"
   grep -qF -- 'So zero blocking on a full-scope round is this case, and it takes precedence over step 3'"'"'s zero-blocker test' <<< "$s"

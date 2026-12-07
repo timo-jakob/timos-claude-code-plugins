@@ -6,7 +6,7 @@
 # tests/review-dispatch.bats and tests/resolve-story-loop-panel.bats. This suite pins
 # the prose half: the panel brief's routing and fallback-unavailable sentences,
 # the recovery-arms.md `not-applicable` row (in subagents.md until #3293), the RS-06a / RS-06b inventory rows,
-# the note after the exit-2 frozen span, and that span's bytes.
+# and the note after the exit-2 recovery arms.
 
 bats_require_minimum_version 1.5.0
 
@@ -104,9 +104,9 @@ setup() {
   contains "$(flat "$REPO_ROOT/development/skills/resolve-issue/SKILL.md")" '**When the fallback review panel engaged (#2909):** see `reference/ask-branches.md` § RS-06a — the fallback review panel default (#2909)'
 }
 
-@test "the note after the exit-2 frozen span states the routing and which panels report NOT APPLICABLE on a non-empty diff (#2909)" {
+@test "the note after the exit-2 recovery arms states the routing and which panels report NOT APPLICABLE on a non-empty diff (#2909)" {
   local after
-  after="$(sed -n '/^<!-- \/moved: round-protocol-recover -->$/,$p' "$EXIT2" | tr '\n' ' ' | tr -s ' ')"
+  after="$(sed -n '/^   dispatch `findings_path`) needs no digest tool and always applies\.$/,$p' "$EXIT2" | tr '\n' ' ' | tr -s ' ')"
   contains "$after" '**A full round'"'"'s NOT APPLICABLE goes to the fallback panel first (#2909).**'
   contains "$after" 'Today the `kubernetes` and `javascript` panels report NOT APPLICABLE on a non-empty diff'
   contains "$after" '- **step mode** — the panel brief re-plans with `review-dispatch.zsh plan --fallback`'
@@ -115,15 +115,6 @@ setup() {
   contains "$after" '`REVIEW_SKILL=development-claude-plugin:review` and the repo-type plan'"'"'s `REVIEW_TOPIC_SKILLS`, and records the same marker'
   lacks "$after" "REVIEW_TOPIC_SKILLS='[]'"
   contains "$after" 'Step 2'"'"'s arm, its autonomous stop and its three interactive options, applies only when the fallback is NOT APPLICABLE or unavailable (`development-claude-plugin` not installed), or on a round that never engages it (a carried round, or a repo whose own panel is the fallback), and in either case only when no topic panel reviewed anything. Engaging the fallback asks nothing;'
-}
-
-@test "the exit-2 round-protocol-recover frozen span is byte-unchanged (#2909)" {
-  local sum
-  sum="$(sed -n '/^<!-- moved: round-protocol-recover -->$/,/^<!-- \/moved: round-protocol-recover -->$/p' "$EXIT2" | shasum -a 256 | cut -d' ' -f1)"
-  [ "$sum" = "a34c0c6d74ad561daa442d2f895435d83a9d217b9a62e9cbe1ae4f5f86a610ac" ]
-  # and the routing note sits outside it
-  run sh -c "sed -n '/^<!-- moved: round-protocol-recover -->\$/,/^<!-- \\/moved: round-protocol-recover -->\$/p' '$EXIT2' | grep -c '#2909'"
-  [ "$output" = "0" ]
 }
 
 @test "ARCHITECTURE.md's review-panel contract states the fallback panel (#2909)" {
@@ -162,9 +153,9 @@ setup() {
   lacks "$t" 'fires on the **language** panel'"'"'s verdict alone'
 }
 
-@test "the note after the exit-2 frozen span keeps a reviewing topic panel's findings in both wirings (#3427)" {
+@test "the note after the exit-2 recovery arms keeps a reviewing topic panel's findings in both wirings (#3427)" {
   local after
-  after="$(sed -n '/^<!-- \/moved: round-protocol-recover -->$/,$p' "$EXIT2" | tr '\n' ' ' | tr -s ' ')"
+  after="$(sed -n '/^   dispatch `findings_path`) needs no digest tool and always applies\.$/,$p' "$EXIT2" | tr '\n' ' ' | tr -s ' ')"
   contains "$after" '**A topic panel that reviewed keeps its findings (#3427).** The fallback replaces only the language panel.'
   contains "$after" 'In step mode, every topic panel that returned a findings array on such a round keeps it, joined unchanged with the fallback panel'"'"'s, and the round is `ok` on the topic findings alone when the fallback reviews nothing; a topic panel that reported NOT APPLICABLE adds nothing.'
   contains "$after" 'In hook mode, the hook joins every panel'"'"'s array itself, so a round on which a topic panel wrote findings already has a findings file and engages nothing.'

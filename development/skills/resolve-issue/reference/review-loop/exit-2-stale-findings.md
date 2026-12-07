@@ -1,14 +1,13 @@
 <!-- Shard of reference/review-loop.md (#2055), read in its index's order:
      round step 2's STALE_FINDINGS recovery arms (exit 2). -->
-<!-- The frozen chunk below is the tail of round step 2's list item, cut off
-     from the item's own line, so its indentation is the item's. -->
+<!-- The text below is the tail of round step 2's list item, cut off from the
+     item's own line, so its indentation is the item's. -->
 <!-- markdownlint-disable MD007 MD032 -->
 
 Whether a human is present is §0a's determination, read from
 `scripts/resolve-session.zsh`: `attended` takes the interactive arm, `unattended`
 takes the autonomous arm and never prompts.
 
-<!-- moved: round-protocol-recover -->
    **Recover by cause, then re-invoke** — the round is not lost. One arm below
    (the missing-confirmation-count one) is a **pre-invocation** check rather than a
    recovery: the loop cannot refuse that shape for you, so it is on you to spot
@@ -22,8 +21,9 @@ takes the autonomous arm and never prompts.
      this arm there re-passes a file the loop has just told you describes the
      wrong tree;
    - on the **CADENCE** refusal (`--findings-tree` disagreed with the working
-     tree) → re-run round R's panel against the **current** tree, minting a fresh
-     `--findings-tree` **before** that panel runs, and pass its aggregate. Or
+     tree) → relaunch round R, as `reference/chain-steps/round-handoff.md`
+     says, so its panel re-reads the **current** tree under a fresh
+     `--findings-tree` minted **before** that panel runs. Or
      discard the fix that moved the tree and re-consolidate what the panel
      actually read. **Never clear it by dropping `--findings-tree`** — the guard
      is fail-quiet, so that consolidates the very round it just refused, which is
@@ -32,14 +32,14 @@ takes the autonomous arm and never prompts.
      not run, a render step that failed, or (on a round ≥ 2) a
      `fix_verification_path` that was **null or unreadable** — it deliberately
      wrote no findings file and named the cause. That last shape splits: a **null**
-     carry is *your own* omitted `--fix-verification` — re-plan the round with
-     the carry path (step 1's precondition) and re-run the panel; an
+     carry is *your own* omitted `--fix-verification` — supply the carry path
+     (step 1's precondition) and relaunch the round; an
      **unreadable** one means the path was passed but the panel could not read
      it (a relative path resolved against a different cwd, a file outside the
      agent's reach), which step 1's read-before-plan precondition should already
-     have caught — fix the path so the agent can read it, then re-run. Either
-     way, re-running the panel *unchanged* reproduces the same report. Do **not** write `[]` and do **not** re-invoke:
-     fix what it named and re-run the panel, or, if it cannot be fixed, report
+     have caught — fix the path so the agent can read it, then relaunch. Either
+     way, relaunching the round *unchanged* reproduces the same report. Do **not** write `[]` and do **not** re-invoke:
+     fix what it named and relaunch the round, or, if it cannot be fixed, report
      it in the conversation and stop. Writing `[]` here records a clean round
      over a dimension nobody reviewed, and on a delta round that also promotes
      the closing sweep — so the run can reach CONVERGED and open a PR on an
@@ -53,14 +53,13 @@ takes the autonomous arm and never prompts.
      the panel ran cleanly. (On a loop-driven **delta** round that carries
      nothing, the `kubernetes` panel reports **not applicable** by writing `[]`
      itself plus that sidecar — the opposite case, with nothing to recover.
-     With a non-empty carry it either dispatches with the carry or re-raises what
-     it could not confirm. A **full** round's not-applicable verdict has its own
+     With a non-empty carry it dispatches with the carry. A **full** round's not-applicable verdict has its own
      arm below.);
    - **any** panel, on a round carrying a non-empty `verify-<R>.json`, that
      does not account for **every** carried entry took the wrong branch —
      whatever it wrote to the findings file. Two shapes: it states **no count
-     at all**, or it states `N of M` with `N < M` and does **not** re-raise, at
-     its original severity, each of the `M − N` it could not confirm. A `[]` is
+     at all**, or it states `N of M` with `N < M` and leaves the other `M − N`
+     neither confirmed nor re-raised (`carry.md`, *Carry accounting*). A `[]` is
      the starkest case, but two *new* findings with nothing said about the carry
      retire the carried blockers just as unconfirmed — and so does a partial
      count with no re-raises to reconcile it. The count and the findings file
@@ -69,8 +68,8 @@ takes the autonomous arm and never prompts.
      that you confirmed N carried entries"), so this is not a kubernetes-only
      shape — a confirmed-clean `[]` is legitimate and says so. Treat an
      unconfirmed one exactly like a FAILED round: do **not** pass it to
-     `--findings-file`. Re-run the round's panel, telling it explicitly to
-     confirm each carried entry and to report how many it confirmed; if the
+     `--findings-file`. Relaunch the round, so its panel runs again to confirm
+     each carried entry and report how many it confirmed; if the
      re-run again reports no confirmation count, report it in the conversation
      and stop. Consuming it retires carried blockers no reviewer
      confirmed: the entries this round did not re-raise never reach
@@ -102,15 +101,15 @@ takes the autonomous arm and never prompts.
      step 1's `"full"` plan branch and go back to **§2 (Implement)**;
    - if it **never** ran, and you can establish that positively (no panel was
      dispatched this round, or it was interrupted before any dimension
-     completed), run round R's panel (step 1) and write **its** aggregate —
-     which is `[]` only when that panel really found nothing — then re-invoke.
+     completed), relaunch round R, so its panel (step 1) writes **its**
+     aggregate — which is `[]` only when that panel really found nothing.
 
    **You never author a review round's findings file yourself.** In every arm
    above the `[]` that reaches `--findings-file` is a panel's own output; there
    is no state in which the right move is to write `[]` on a panel's behalf. If
    you cannot positively establish that this round's panel ran to completion
-   over **every** dimension, the absent aggregate is ambiguous — re-run the
-   panel, or stop. Filling it in yourself converges the round on a review nobody
+   over **every** dimension, the absent aggregate is ambiguous — relaunch the
+   round, or stop. Filling it in yourself converges the round on a review nobody
    performed. The loop enforces the same rule from its side: on a **full** round
    a missing or empty `--findings-file` is refused as `STALE_FINDINGS` rather
    than read as `[]`, because zero blockers there is the CONVERGED condition.
@@ -175,14 +174,13 @@ takes the autonomous arm and never prompts.
    you passed was round R's own freshly-aggregated path. If it was **stale**,
    the escalation is phantom — ignore it (don't post or extend on it) and
    recover as the `STALE_FINDINGS` case (re-invoke `--resume` with round R's
-   real findings, running the panel first if it never ran). The missing/empty
+   real findings, relaunching the round first if its panel never ran). The missing/empty
    half of the guard (and the alias guard — `--findings-file` must never be the
    dispatch `findings_path`) needs no digest tool and always applies.
-<!-- /moved: round-protocol-recover -->
 
 **A full round's NOT APPLICABLE goes to the fallback panel first (#2909).**
-Step 2's NOT APPLICABLE arm above predates the fallback panel and sits inside
-the byte-frozen span, so the routing is recorded here. Today the `kubernetes`
+Step 2's NOT APPLICABLE arm above predates the fallback panel, so the routing is
+recorded here. Today the `kubernetes`
 and `javascript` panels report NOT APPLICABLE on a non-empty diff (a `.bats`-only
 or docs-only story, say); the other repo-type panels report it only when the
 story diff itself is empty, which the EMPTY-STORY-DIFF arm below keeps. On a
@@ -224,8 +222,7 @@ see `reference/ask-branches.md` § RS-06a — the fallback review panel default 
 **An empty story diff is refused on a written `[]` too (#1485).** Step 1's
 `"full"` plan branch says that the loop refuses a full round with an empty
 scope. Step 2's `STALE_FINDINGS` list states only the no-findings-file half of
-that refusal. Both sit inside the byte-frozen span, so the other half is
-recorded here. It is the **EMPTY-STORY-DIFF** arm. A **full** round whose
+that refusal, so the other half is recorded here. It is the **EMPTY-STORY-DIFF** arm. A **full** round whose
 scope is **empty** is refused as `STALE_FINDINGS` whether its findings file is
 absent or an actual `[]` that consolidated to zero blockers, because that `[]`
 means the panel saw nothing. The arm fires in both wirings. It covers an
@@ -239,6 +236,6 @@ the run without a re-invocation.
 
 **This note governs wherever step 2's recovery arms would otherwise match.**
 Whether the panel wrote an aggregate or, as its contract says, none at all,
-step 2's arms that re-invoke with the `--findings-file` or re-run the panel look
-like they apply. Take neither. Both plan the same empty scope and are refused
+step 2's arms that re-invoke with the `--findings-file` or relaunch the round
+look like they apply. Take neither. Both plan the same empty scope and are refused
 again.

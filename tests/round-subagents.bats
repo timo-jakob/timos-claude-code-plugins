@@ -1158,3 +1158,30 @@ answers_pin() {  # <squeezed brief text>
     [ "$status" -ne 0 ] || { echo "pin held with the sentence moved"; return 1; }
   done
 }
+
+@test "#3517 AC1: the exit shards leave the panel to the round workflow, recovering by relaunch" {
+  local x2 x20
+  x2="$(squeeze < "$RL/exit-2-stale-findings.md")"
+  x20="$(squeeze < "$RL/exit-20-awaiting-fix.md")"
+  # exit-2: every recovery that needs the panel again relaunches the round
+  contains "$x2" 'relaunch round R, as `reference/chain-steps/round-handoff.md` says, so its panel re-reads the **current** tree'
+  contains "$x2" 'supply the carry path (step 1'"'"'s precondition) and relaunch the round'
+  contains "$x2" 'fix what it named and relaunch the round, or, if it cannot be fixed, report it in the conversation and stop.'
+  contains "$x2" 'relaunch round R, so its panel (step 1) writes **its** aggregate'
+  contains "$x2" 'relaunching the round first if its panel never ran'
+  contains "$x2" 'leaves the other `M − N` neither confirmed nor re-raised (`carry.md`, *Carry accounting*)'
+  lacks "$x2" 'run round R'"'"'s panel'
+  lacks "$x2" 're-run the panel, or stop'
+  lacks "$x2" 'running the panel first if it never ran'
+  # exit-20: the closing sweep and the next round are the boundary's and the panel's
+  contains "$x20" 'then take the next round'"'"'s boundary, whose panel plans **with `--final`** (step 1)'
+  contains "$x20" 'The blockers are fixed as on any ordinary round, and the next round'"'"'s panel plans with `--final`.'
+  contains "$x20" 'Keying on existence plans `--final` on a round the loop is planning as a delta'
+  contains "$x20" '**That round holds the same `--gate-attest`** (plugin repos)'
+  lacks "$x20" 'on your own `plan`'
+  lacks "$x20" 'run the next panel'
+  lacks "$x20" 'run the panel, write findings-round-N.json'
+  # and neither shard keeps a frozen block
+  lacks "$x2" '<!-- moved:'
+  lacks "$x20" '<!-- moved:'
+}

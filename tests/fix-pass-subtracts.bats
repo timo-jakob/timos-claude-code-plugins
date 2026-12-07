@@ -667,15 +667,15 @@ _roster_hits() {
 # Rule 1 sits in a byte-frozen `moved:` span, so its regression arm lives AFTER
 # the span in the same shard, and the fix brief carries how to check the base.
 
-@test "#3075 the regression arm sits after the frozen span and governs rule 1" {
+@test "#3075 the regression arm sits after round step 4 and governs rule 1" {
   local span_end ln body
-  span_end="$(grep -n '^<!-- /moved: round-protocol-steps-3-4 -->' "$PROTO" | cut -d: -f1)"
+  span_end="$(grep -nxF '   is how the two statements of it came to disagree once already.' "$PROTO" | cut -d: -f1)"
   [ -n "$span_end" ]
   ln="$(prose_gate_lines "$PROTO" 'A regression is restored, never parked (#3075).')"
   [ -n "$ln" ]
   [ "$ln" -gt "$span_end" ]
   body="$(prose_window "$PROTO" "$((ln + 10))" 10)"
-  contains "$body" 'it governs where the span disagrees'
+  contains "$body" 'it governs where rule 1 disagrees'
   contains "$body" "The base is the story's merge-base with the loop's base."
   contains "$body" "exists at that base and the story's own diff removed or broke it, the fix pass applies the restoration and never parks it"
   contains "$body" 'even when restoring it adds a branch, an arm or a paragraph back'
