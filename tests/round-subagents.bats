@@ -653,19 +653,22 @@ load_decided_pass() {
   contains "$section" 'and then an `ok` decide verdict where the round'"'"'s decided pass runs'
 }
 
-@test "#1936 AC7: the CADENCE sequence, in order" {
+@test "#1936 AC7: the CADENCE sequence, in order, is a relaunch (#3466)" {
   load_decide_brief
   local seq
-  seq="${decide#*'**A CADENCE refusal right after a decide pass**, in this order:'}"
+  seq="${decide#*'**A CADENCE refusal right after a decide pass** is a relaunch, in this order:'}"
   [ "$seq" != "$decide" ]
-  contains "$seq" '1. append `decides-ran-<R>.txt` to `decides-retired.txt` without reading it; 2. dispatch a fresh decide subagent over the same aggregate, which re-settles the retired commands'"'"' findings and runs none of them — a recovery dispatch, not a stall re-dispatch; 3. only then take either of that arm'"'"'s recoveries.'
-  contains "$seq" '3. only then take either of that arm'"'"'s recoveries. Re-running the panel needs a decide pass over its new aggregate, as *When* says.'
+  contains "$seq" '1. append `decides-ran-<R>.txt` to `decides-retired.txt` without reading it; 2. delete `outcome-<R>-decide.json`, so the relaunch resumes at decide and re-settles the retired commands over the same aggregate.'
+  contains "$seq" 'On the panel re-run arm, delete `outcome-<R>-panel.json` too; the new aggregate then gets its own decide pass; 3. relaunch as `<skill-base-dir>/reference/chain-steps/round-handoff.md` says.'
+  lacks "$decide" 'dispatch a fresh decide subagent'
+  lacks "$decide" 'a recovery dispatch, not a stall re-dispatch'
 }
 
-@test "#1936 AC8: a non-ok decide verdict is report-and-stop, and the stall retry applies unchanged" {
+@test "#1936 AC8: a non-ok decide verdict is report-and-stop, and a stall relaunches the round (#3466)" {
   load_decide_brief
   contains "$decide" 'A decide verdict that is not `ok` is report-and-stop, with no consolidation.'
-  contains "$decide" 'The stall retry above applies unchanged: one fresh re-dispatch on a `read-verdict` exit 3, then report-and-stop.'
+  contains "$decide" 'A stalled decide pass is never re-dispatched: its round is relaunched once from its resume point, as `<skill-base-dir>/reference/chain-steps/round-handoff.md` says, then report-and-stop.'
+  lacks "$decide" 'The stall retry above applies unchanged'
 }
 
 @test "#1936 AC9: narration reports only the counts and the log path" {
