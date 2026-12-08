@@ -77,11 +77,14 @@ whatever the suite does — and the gate is **never launched out of band**:
 - **Then mint `T`**, once the gate has returned, and launch the round on it as
   `reference/review-loop/workflow-round.md` says. The round consolidates by the
   round protocol's step 5 arms, exactly as the serial boundary does. No gate
-  directory records a foreground gate, so the launch input carries `gate: null`
-  and you take step 5's arms in `held_gate_attest`: `"$T"` only when
-  `<full gate>` is `run-gate.zsh` and the `tree` it reported equals `T`, and
-  `null` on every other arm. A reported `tree` that is neither empty nor `T` is
-  step 7, and the round is not launched.
+  directory records a foreground gate, so a foreground round consolidates with
+  no gate summary: the launch input carries `gate: null`, and no
+  `--gate-summary` is passed. You take step 5's arms in `held_gate_attest`.
+  `held_gate_attest` is the tree `run-gate.zsh` reported, exactly as printed,
+  with any `selected:` prefix kept. It is set only when `<full gate>` is
+  `run-gate.zsh` alone and the hex after any `selected:` prefix equals `T`, and
+  it is `null` on every other arm. A reported hex that is neither empty nor `T`
+  is step 7, and the round is not launched.
 - **A red gate** is step 6, fixed before the round is launched — so no panel
   findings are ever discarded in this mode.
 
