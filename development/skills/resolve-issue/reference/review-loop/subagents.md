@@ -72,8 +72,8 @@ values only the conductor can supply:
   implementation worktree (*Build each reviewer's scope block* above),
   resolved with `:A`;
 - **panel:** `base` is the loop's `--base`, resolved to a commit; `mode` is
-  `round`, so `carry_entries` is `[]`, except on the two carry recoveries
-  (*Verdict recovery arms (#1937)*); `delta_base` is the tree identity
+  `round`, so `carry_entries` is `[]`, on every panel handoff the conductor
+  writes, a relaunched round's included; `delta_base` is the tree identity
   **read from** `<work-dir>/tree-<R-1>.txt` on every round ≥ 2 — its content,
   never the path — and `null` on round 1; `carried_finding_ids` names the
   entries of `verify-<R>.json`, and is `[]` when it holds none.

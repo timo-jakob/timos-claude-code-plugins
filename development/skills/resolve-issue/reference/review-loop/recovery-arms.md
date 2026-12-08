@@ -22,10 +22,10 @@ outcome/cause pair is off this table is report-and-stop.
 
 | `cause` | `outcome` | arm |
 |---|---|---|
-| `dimension-not-run`, `render-failed` | `failed` | step 2's **FAILED** arm: one fresh round-mode panel; the same cause again is report-and-stop |
-| `fix-verification-null` | `failed` | the FAILED arm's null carry: re-run the carry precondition on `verify-<R>.json`, then one fresh round-mode panel, whose brief plans with `--fix-verification`; the same cause again is report-and-stop |
-| `fix-verification-unreadable` | `failed` | the FAILED arm's unreadable carry: re-run the carry precondition — an unreadable `verify-<R>.json` is report-and-stop — then one fresh round-mode panel; the same cause again is report-and-stop |
-| `carry-unconfirmed` | `failed` | the **missing-confirmation** arm: one fresh round-mode panel, and "if the re-run again reports no confirmation count, report it in the conversation and stop" |
+| `dimension-not-run`, `render-failed` | `failed` | step 2's **FAILED** arm: relaunch the round; the same cause again is report-and-stop |
+| `fix-verification-null` | `failed` | the FAILED arm's null carry: re-run the carry precondition on `verify-<R>.json`, then relaunch the round, whose panel plans with `--fix-verification`; the same cause again is report-and-stop |
+| `fix-verification-unreadable` | `failed` | the FAILED arm's unreadable carry: re-run the carry precondition — an unreadable `verify-<R>.json` is report-and-stop — then relaunch the round; the same cause again is report-and-stop |
+| `carry-unconfirmed` | `failed` | the **missing-confirmation** arm: relaunch the round, and "if the re-run again reports no confirmation count, report it in the conversation and stop" |
 | `plan-failed` | `failed` | report-and-stop: the panel brief has already fixed and re-run a `plan` exit 2 once |
 | `wrong-worktree-root` | `failed` | report-and-stop: the panel brief has already re-planned against the implementation worktree |
 | `empty-excerpt` | `failed` | report-and-stop: the panel brief has already applied *An empty excerpt is not always a stop*, and a fresh panel "fails the same way" |
@@ -39,8 +39,7 @@ takes the autonomous arm and never prompts.
 
 **The never-ran arm is not a verdict.** It applies only when the conductor can
 show that no panel subagent was dispatched this round — on a missing/empty
-STALE_FINDINGS refusal, say. Dispatch one round-mode panel, then a decide
-subagent over its aggregate, then re-invoke. A
+STALE_FINDINGS refusal, say. Relaunch the round. A
 panel that was dispatched and returned no valid verdict is a stall, not
 never-ran.
 
@@ -58,46 +57,25 @@ it, whatever else `verify-<R>.json` holds. Otherwise, by ground (*Carry
 accounting → Recover by ground*):
 
 - **no accounting supplied, a file of the wrong shape, a record naming no
-  carried identity** → one panel in **`carry-repair`** mode, `carry_entries`
-  every carried identity projected from `verify-<R>.json`. On `ok`, re-invoke
-  with the same `--findings-file` and the rebuilt `--carry-accounting`; no
-  decide dispatch follows;
-- **an unevidenced re-raise, an entry neither confirmed nor re-raised** → one
-  panel in **`carry-redispatch`** mode, `carry_entries` the refused identities
-  only. On `ok`, dispatch a decide subagent over the merged aggregate, then
-  re-invoke.
+  carried identity** → relaunch the round, whose round-mode panel stands in
+  for a **`carry-repair`** panel;
+- **an unevidenced re-raise, an entry neither confirmed nor re-raised** →
+  relaunch the round, whose round-mode panel stands in for a
+  **`carry-redispatch`** panel.
 
 The cap is that arm's own, per ground: "If the re-run again leaves an entry
 unaccounted, report it in the conversation and stop". A different ground takes
 its own arm once.
 
-**A stalled `carry-redispatch` is restored, not re-merged.** Before that
-dispatch, copy `findings-round-<R>.json` and `carry-lines-<R>.txt` to
-`<work-dir>/findings-round-<R>.pre-carry.json` and
-`<work-dir>/carry-lines-<R>.pre-carry.txt` without opening them, and before its
-stall re-dispatch restore both over the originals, so the retry merges and
-appends exactly once. A failed copy or restore is report-and-stop.
-`carry-repair` takes no snapshot: it only reads the lines and rebuilds the
-accounting, so a re-dispatch repeats it exactly.
+**Every relaunch is `round-handoff.md`'s.** Each arm above that relaunches
+the round does so as `reference/chain-steps/round-handoff.md` says for a
+recovery that dispatches a panel in any mode: it deletes
+`outcome-<R>-panel.json` and relaunches the round from its resume point, under
+the one-retry cap that file keeps.
 
-**Every recovery is a fresh subagent with a fresh handoff.** The FAILED re-run,
-the missing-confirmation arm, the never-ran arm and the CADENCE re-run dispatch
-in `round` mode, reusing the original `delta_base` and `carried_finding_ids`
-with `carry_entries` `[]`. Before every recovery dispatch, rewrite
-`handoff-<R>-panel.json` with `round-handoff.zsh write-handoff` and clear as
-*Before every dispatch, clear* says for its mode, which always deletes the
-previous `verdict-<R>-panel.json`, so a stalled recovery reads as a stall and
-never as the superseded verdict.
+**The CADENCE refusal, in full.** The *Decide subagent brief*'s sequence,
+unchanged: both recoveries, the panel re-run and discarding the fix, relaunch
+the round as that sequence says.
 
-**The CADENCE refusal, in full.** First the *Decide subagent brief*'s sequence,
-unchanged. Then, for the panel re-run recovery: mint a fresh `--findings-tree`,
-dispatch a new round-mode panel, dispatch a decide subagent over its aggregate,
-and consolidate with the fresh `--findings-tree` and the **held**
-`--gate-attest`, or with it omitted — never the fresh mint. The other recovery,
-discarding the fix and re-consolidating, dispatches no panel.
-
-**Caps and the stall retry are separate.** Each arm's cap is its own, and never
-the stall retry. The stall retry applies to every recovery dispatch as to any
-other — for a `carry-redispatch`, after the snapshot restore — and a recovery
-dispatch neither consumes nor resets it. A verdict that validates but is not
-`ok` is never a stall.
+**Each arm's cap is its own**, and a verdict that validates but is not `ok`
+is never a stall.

@@ -237,7 +237,7 @@ echo "gate-done: gate.done exists"
 ```
 
 `gate-done` means the serial boundary's gate recorded a verdict, read as steps 4
-to 7 say, and
+to 6 say, and
 `gate-gone` — an unreadable `gate.pgid` included — is step 4's
 signal-never-arrived arm. The two-second
 re-check before `gate-gone` covers a launch whose `gate.done` writer sits outside

@@ -53,10 +53,9 @@ TOTAL`, where TOTAL is the length of its own dimension's file. The per-entry
 lines are what you assemble; each triple is the checksum that its reviewer's
 list is complete, and the reviewers' TOTALs together sum to the length of
 the file the split ran on. A reviewer that leaves any entry of its own
-dimension's file without a per-entry line took the wrong branch —
-re-dispatch **the panel** for that reviewer's dimension only (you never spawn
-a reviewer agent directly: the panel's Step 1 is what wires the JSON layer and
-the fix-verification line into its prompt), never invent a record.
+dimension's file without a per-entry line took the wrong branch: the panel
+re-dispatches that reviewer once, as its brief's step 3 says, and never
+invents a record.
 
 **Supply the accounting — without it the loop refuses.** On every round whose
 `verify-<R>.json` is non-empty, assemble one file from the reviewers' per-entry
@@ -109,24 +108,19 @@ empty-delta, full-round and cadence arms it is wiring-independent and fires in
 hook mode too, where the panel writes the same records to
 `<findings-path>.carry.json`.
 
-**Recover by ground.** For the first three grounds — no accounting supplied,
-a file of the wrong shape, a record naming no carried identity — the panel
-already ran and its per-entry lines are in `carry-lines-R.txt`: rebuild
-`carry-round-R.json` from them with the panel brief's `carry-repair` mode and
-re-invoke; no reviewer runs. For an
-**unevidenced re-raise** the reviewer's finding sits under the wrong identity:
-re-dispatch **the panel** for that entry, quoting the carried `{file,
-dimension, title}` verbatim and saying the finding must carry it — the re-dispatch
-reaches **only the owning dimension's reviewer** (#2010), never the whole
-panel — with an **empty** scope (a delta-round panel reviews nothing and only accounts for the
-carry) and a `fix_verification_path` naming only that entry. For an entry
-**neither confirmed nor re-raised**, re-dispatch the panel the same way for
-those entries only — **except a tool-verdict carry** (one stamped
-`"decided": "red"`, or one *The decided pass*'s KNOWN LIMITATION identifies from
-`decided-<R>.log`): that re-dispatch cannot succeed until #1647 lands, because
-the reviewers it dispatches are the ones the evidence rule forbids from stating
-that verdict, so it burns a full panel round to reach the identical refusal.
-Report that entry and its `decides:` command, and stop.
+**Recover by ground.** Every ground — no accounting supplied, a file of the
+wrong shape, a record naming no carried identity, an **unevidenced re-raise**
+(the reviewer's finding sits under the wrong identity) and an entry **neither
+confirmed nor re-raised** — is recovered by relaunching the round, as
+`reference/chain-steps/round-handoff.md` says for a recovery that dispatches a
+panel in a carry mode: the relaunch's round-mode panel stands in for the
+`carry-repair` or `carry-redispatch` panel. The one exception is **a
+tool-verdict carry** (one stamped `"decided": "red"`, or one *The decided
+pass*'s KNOWN LIMITATION identifies from `decided-<R>.log`) on the *neither
+confirmed nor re-raised* ground: no panel can account for it until #1647
+lands, because its reviewers are the ones the evidence rule forbids from
+stating that verdict, so a relaunch burns a full panel round to reach the
+identical refusal. Report that entry and its `decides:` command, and stop.
 
 **A re-dispatch writes to its own path** —
 `findings-round-R-carry.json`, never `findings-round-R.json`, which still holds
@@ -134,8 +128,7 @@ the first pass's findings — and the panel brief's `carry-redispatch` mode merg
 the two arrays into `findings-round-R.json` (`jq -s 'add' findings-round-R.json
 findings-round-R-carry.json`): panel output, never a hand edit; never retype or
 reword a finding yourself (a record-only `re_raised[]` is refused, and a
-re-raise that never reaches `.blocking` never reaches the next carry).
-Re-assemble the accounting from all the per-entry lines and re-invoke. If the
+re-raise that never reaches `.blocking` never reaches the next carry). If the
 re-run again leaves an entry unaccounted, report it in the conversation and
 stop. A confirmed-clean `[]` is legitimate and says so in its triple; the
 `kubernetes` panel's not-applicable arm above likewise dispatches each agent with

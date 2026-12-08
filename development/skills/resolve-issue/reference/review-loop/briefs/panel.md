@@ -90,8 +90,7 @@ modes* names.
    sum to the length of the file step 1 split;
    re-dispatch, once, only a reviewer that left any entry of its own
    dimension's file without a per-entry line, with the prompt step 2 built
-   for it — inside the panel subagent, that is what *Carry accounting*'s
-   "re-dispatch the panel" means — and keep only its second reply. Then append
+   for it, and keep only its second reply. Then append
    every reviewer's per-entry lines to `<work-dir>/carry-lines-<R>.txt` — one
    owner's line per entry. A script reviewer counts as one (#2008): the
    claude-plugin panel's `check-manifests.zsh` writes its per-entry lines and

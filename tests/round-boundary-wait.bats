@@ -374,7 +374,9 @@ _roster_hits() {
   # …and only a step waiting before the serial boundary's mint runs that loop;
   # at a concurrent boundary the workflow judges the gate (#3466)
   contains "$body" "At a concurrent boundary the workflow observes and judges it; the gate loop below is only for a step that waits on the gate itself, before the serial boundary's mint."
-  contains "$body" "gate-done means the serial boundary's gate recorded a verdict, read as steps 4 to 7 say, and gate-gone — an unreadable gate.pgid included — is step 4's signal-never-arrived arm."
+  # #3519: the serial boundary never reaches step 7, which its own bullet says
+  contains "$body" "gate-done means the serial boundary's gate recorded a verdict, read as steps 4 to 6 say, and gate-gone — an unreadable gate.pgid included — is step 4's signal-never-arrived arm."
+  lacks "$body" "read as steps 4 to 7 say"
   # …and how the driver learns which way the call ended. The loop's exit status
   # is 0 whether the signal arrived or not, so a rule that says what to do on
   # expiry without saying how to detect it sends a healthy round to report-and-stop.
