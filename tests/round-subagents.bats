@@ -358,6 +358,9 @@ _background_wait_pins() {
   contains "$panel" 'Write each agent reviewer'"'"'s prompt, and list it, as *The dispatch request* says; the workflow dispatches them all at once.'
   contains "$panel" 'The aggregate phase after pass 2 never asks for a pass 3: the workflow refuses it as a failed panel step. So the fallback panel and the carry re-dispatch each run at most once per round.'
   lacks "$panel" '**Dispatch every reviewer in the foreground**'
+  local step1; step1="$(squeeze < "$RL/step-1-panel.md")"
+  contains "$step1" 'The round workflow dispatches every listed reviewer, since a subagent it starts has no **Agent tool** (#3536); the panel brief'"'"'s *The dispatch request* says how they are listed.'
+  lacks "$step1" 'spawn the reviewers of the skill it names in `review_skill` via the **Agent tool**'
 }
 
 @test "#3536 the panel brief: the dispatch request, the kept plan and the replies the aggregate phase reads" {
@@ -365,13 +368,23 @@ _background_wait_pins() {
   contains "$panel" 'write `<work_dir>/panel-dispatch-<R>-<P>.json` with `jq -n`: `{"schema": "panel-dispatch/v1", "round": <R>, "pass": <P>, "reviewers": [{"id", "agent_type", "prompt_file", "dimension"}]}`'
   contains "$panel" 'return `{"schema": "panel-dispatch/v1", "round": <R>, "pass": <P>}` as the whole of your result, and write no verdict and no outcome document.'
   contains "$panel" 'where `<id>` is the reviewer'"'"'s dimension, prefixed `fallback:` for a fallback panel reviewer'
-  contains "$panel" 'A request with no agent reviewer is never written: with nothing to dispatch, go on to steps 3 to 5 in the same phase.'
+  contains "$panel" 'A request with no agent reviewer is never written: with nothing to dispatch, and no stop of step 1, step 2 or the table below applying, go on to steps 3 to 5 in the same phase; a stop returns its verdict and outcome document instead.'
+  contains "$panel" 'In the plan phase, a topic panel whose Step 1 found the scope NOT APPLICABLE counts as having returned no findings array.'
+  contains "$panel" '`agent_type` the reviewer'"'"'s `subagent_type` as its skill'"'"'s Step 1 names it, plugin-qualified (`development-claude-plugin:claude-plugin-prose-logic`);'
+  contains "$panel" 'Before it returns a request, the plan phase keeps what steps 3 to 5 need in the work-dir: each `plan` descriptor it acted on, as `<work_dir>/panel-<R>-plan.json` and, when the fallback is listed, `<work_dir>/panel-<R>-plan-fallback.json`, and the split-carry map as `<work_dir>/panel-<R>-carry-map.json`, each written with `jq` from the script'"'"'s own output.'
   contains "$panel" '**The aggregate phase never plans again.**'
   contains "$panel" 'runs neither `plan` nor `split-carry`; to list a reviewer in pass 2 it names that reviewer'"'"'s pass-1 prompt file again.'
   contains "$panel" 'A reply that reads `(returned nothing)` is a reviewer that did not run: its dimension raises `dimension-not-run` unless step 3'"'"'s one re-dispatch is still open to it.'
   contains "$panel" 'A script reviewer'"'"'s output is in its `.script.json` file, not in the prompt.'
   contains "$panel" 'Run a script reviewer, such as the claude-plugin panel'"'"'s `check-manifests.zsh`, yourself with Bash'
-  contains "$panel" 'Before anything else in the plan phase, delete what an earlier launch of this round left:'
+  contains "$panel" 'Before anything else in the plan phase, delete what an earlier launch of this round left, with the command below. A name that matches no file is no error; a clear that exits non-zero is `failed` / `plan-failed`.'
+  contains "$panel" "find <work_dir> -maxdepth 1 \\( -name 'panel-dispatch-<R>-*.json' -o -name 'panel-<R>-*.prompt.md' -o -name 'panel-<R>-*.script.json' -o -name 'panel-<R>-plan*.json' -o -name 'panel-<R>-carry-map.json' \\) -delete"
+  # zsh's nomatch aborts an rm whose glob matches nothing, before rm runs
+  lacks "$panel" 'rm -f <work_dir>/panel-'
+  local arch; arch="$(squeeze < "$REPO_ROOT/ARCHITECTURE.md")"
+  contains "$arch" '**The round workflow dispatches the reviewers (#3536).**'
+  contains "$arch" 'a `panel-dispatch/v1` list naming each reviewer'"'"'s `id`, `agent_type`, `prompt_file` (in the work-dir) and, optionally, `dimension`;'
+  contains "$arch" 'A third pass is a failed panel step.'
 }
 
 @test "AC7: the panel never authors findings, and re-dispatches a silent carry reviewer once" {

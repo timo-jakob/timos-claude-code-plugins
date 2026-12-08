@@ -617,6 +617,17 @@ No findings.'
   contains "$(prompt panel)" '=== reviewer tests (development-claude-plugin:claude-plugin-test-reviewer), dispatch pass 1 ===
 One finding.'
   lacks "$(prompt panel-plan)" '=== reviewer'
+  # one pass is one parallel() over the whole list, never a dispatch per reviewer in turn
+  grep -qF 'const got = await parallel(listed.map(r => () => agent(' "$WF"
+}
+
+@test "#3536 an object reply reaches the aggregate phase as its JSON, and a blank one marked as returned nothing" {
+  scenario '.stubs["reviewer:tests"] = [{"note":"x"}] | .stubs["reviewer:prose_logic"] = ["   "]'
+  round
+  contains "$(prompt panel)" '=== reviewer tests (development-claude-plugin:claude-plugin-test-reviewer), dispatch pass 1 ===
+{"note":"x"}'
+  contains "$(prompt panel)" '=== reviewer prose_logic (development-claude-plugin:claude-plugin-prose-logic), dispatch pass 1 ===
+(returned nothing)'
 }
 
 @test "#3536 a reviewer that returns nothing reaches the aggregate phase marked so, and the round is not dispatched again" {
@@ -691,6 +702,15 @@ Fallback reply.'
   [ "$(res '.failed_steps[0].step')" = '"panel"' ]
   contains "$(res '.failed_steps[0].reason')" "dispatch pass 1's reviewer list could not be read: no reviewer list at"
   [ "$(res .gate.state)" = '"unobserved"' ]
+  # stdout that is not JSON, then a non-zero exit that printed nothing
+  local stub
+  for stub in '{exit_code: 0, stdout: "garbage"}' '{exit_code: 2, stdout: ""}'; do
+    scenario ".stubs[\"panel-dispatch\"] = [$stub]"
+    round
+    [ "$(labels)" = '["panel-plan","panel-dispatch"]' ]
+    [ "$(res '.failed_steps[0].step')" = '"panel"' ]
+    contains "$(res '.failed_steps[0].reason')" "dispatch pass 1's reviewer list could not be read: round-op exit"
+  done
 }
 
 @test "#3536 no round agent review-round.js starts with agentType declares the Agent tool" {

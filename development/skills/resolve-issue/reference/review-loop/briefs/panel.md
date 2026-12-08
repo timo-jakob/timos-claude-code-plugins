@@ -38,10 +38,14 @@ modes* names.
    stays the loop's carry. Its exit 2 is your own malformed invocation — fix it
    and re-run once; an exit 1, or a second exit 2, is `failed` /
    `fix-verification-unreadable`. Before anything else in the plan phase,
-   delete what an earlier launch of this round left:
-   `rm -f <work_dir>/panel-dispatch-<R>-*.json <work_dir>/panel-<R>-*.prompt.md
-   <work_dir>/panel-<R>-*.script.json <work_dir>/panel-<R>-plan*.json
-   <work_dir>/panel-<R>-carry-map.json`.
+   delete what an earlier launch of this round left, with the command below.
+   A name that matches no file is no error; a clear that exits non-zero is
+   `failed` / `plan-failed`.
+
+   ```bash
+   find <work_dir> -maxdepth 1 \( -name 'panel-dispatch-<R>-*.json' -o -name 'panel-<R>-*.prompt.md' -o -name 'panel-<R>-*.script.json' -o -name 'panel-<R>-plan*.json' -o -name 'panel-<R>-carry-map.json' \) -delete
+   ```
+
 2. **List the reviewers** of the plan's `review_skill` and of every
    `topic_review_skills` entry (*Topic panels*), exactly as each skill's own
    Step 1 plans them. Its `SKILL.md` is in the same plugin cache as `<skill-base-dir>`:
@@ -156,7 +160,10 @@ pass `<P>`:
 
 The workflow checks that file before it dispatches anything; a list it refuses
 is a failed panel step. A request with no agent reviewer is never written:
-with nothing to dispatch, go on to steps 3 to 5 in the same phase.
+with nothing to dispatch, and no stop of step 1, step 2 or the table below
+applying, go on to steps 3 to 5 in the same phase; a stop returns its verdict
+and outcome document instead. In the plan phase, a topic panel whose Step 1
+found the scope NOT APPLICABLE counts as having returned no findings array.
 
 **The aggregate phase never plans again.** Before it returns a request, the
 plan phase keeps what steps 3 to 5 need in the work-dir: each `plan`
