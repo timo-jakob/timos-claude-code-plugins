@@ -1,0 +1,180 @@
+{
+  "schema": "maintenance-run/v1",
+  "repo": "acme/gadgets",
+  "started_at": "2026-11-28T03:12:55Z",
+  "ended_at": "2026-11-28T07:00:00Z",
+  "outcome": "cut-off",
+  "reason": "the cutoff 07:00 was reached",
+  "concerns": {
+    "security": {
+      "merged": [],
+      "opened": [
+        {
+          "number": 9,
+          "title": "fix: pin the TLS minimum",
+          "url": "https://github.com/acme/gadgets/pull/9",
+          "note": null
+        }
+      ],
+      "waiting": [],
+      "parked": [
+        {
+          "number": null,
+          "title": "CVE-2026-0004",
+          "url": null,
+          "note": "escalated: no fixed version"
+        },
+        {
+          "number": null,
+          "title": "CVE-2026-0005",
+          "url": null,
+          "note": "escalated: no fixed version"
+        },
+        {
+          "number": null,
+          "title": "CVE-2026-0006",
+          "url": null,
+          "note": "escalated: no fixed version"
+        },
+        {
+          "number": null,
+          "title": "CVE-2026-0007",
+          "url": null,
+          "note": "escalated: no fixed version"
+        },
+        {
+          "number": null,
+          "title": "CVE-2026-0008",
+          "url": null,
+          "note": "escalated: no fixed version"
+        }
+      ],
+      "deferred": [
+        {
+          "number": null,
+          "title": "CVE-2026-0002",
+          "url": null,
+          "note": "deferred_by: cutoff"
+        },
+        {
+          "number": null,
+          "title": "CVE-2026-0003",
+          "url": null,
+          "note": "deferred_by: cutoff"
+        }
+      ]
+    },
+    "dependencies": {
+      "merged": [],
+      "opened": [],
+      "waiting": [],
+      "parked": [],
+      "deferred": []
+    },
+    "bugs": {
+      "merged": [],
+      "opened": [],
+      "waiting": [],
+      "parked": [],
+      "deferred": []
+    },
+    "codequality": {
+      "merged": [
+        {
+          "number": 7,
+          "title": "refactor: split the parser",
+          "url": "https://github.com/acme/gadgets/pull/7",
+          "note": null
+        }
+      ],
+      "opened": [],
+      "waiting": [],
+      "parked": [],
+      "deferred": [
+        {
+          "number": null,
+          "title": "sonarcloud",
+          "url": null,
+          "note": "deferred_by: cutoff"
+        },
+        {
+          "number": null,
+          "title": "semgrep",
+          "url": null,
+          "note": "deferred_by: cutoff"
+        }
+      ]
+    },
+    "topic": {
+      "merged": [],
+      "opened": [],
+      "waiting": [
+        {
+          "number": 8,
+          "title": "docs: reconcile the C4 diagram",
+          "url": "https://github.com/acme/gadgets/pull/8",
+          "note": null
+        }
+      ],
+      "parked": [],
+      "deferred": []
+    }
+  },
+  "bugs": {
+    "analysed": [
+      {
+        "number": 3,
+        "title": "Crash on empty input",
+        "url": "https://github.com/acme/gadgets/issues/3",
+        "note": "verdict: bug"
+      }
+    ],
+    "awaiting_confirmation": [
+      {
+        "number": 3,
+        "title": "Crash on empty input",
+        "url": "https://github.com/acme/gadgets/issues/3",
+        "note": null
+      },
+      {
+        "number": 11,
+        "title": "Retry loops forever",
+        "url": "https://github.com/acme/gadgets/issues/11",
+        "note": null
+      }
+    ],
+    "fixed": [
+      {
+        "number": 4,
+        "title": "Timeout ignored",
+        "url": "https://github.com/acme/gadgets/issues/4",
+        "note": null
+      }
+    ],
+    "not_a_bug": [
+      {
+        "number": 5,
+        "title": "Works as designed",
+        "url": "https://github.com/acme/gadgets/issues/5",
+        "note": null
+      }
+    ],
+    "not_eligible": [
+      {
+        "number": 6,
+        "title": "Feature request: dark mode",
+        "url": "https://github.com/acme/gadgets/issues/6",
+        "note": null
+      }
+    ],
+    "not_reproducing": [
+      {
+        "number": 10,
+        "title": "Flaky upload",
+        "url": "https://github.com/acme/gadgets/issues/10",
+        "note": null
+      }
+    ]
+  },
+  "log_comment_url": null
+}

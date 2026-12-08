@@ -41,7 +41,8 @@ A non-zero exit a step does not handle is a failure: relay the script's line and
      line, which names that checkout. To maintain it from here instead, the
      user runs `disable`, then `enable` again; install nothing and stop.
 2. `scripts/launchd-agent.zsh install` — run it on every `enable`, so a changed `CLAUDE_MAINTENANCE_WINDOWS`
-   takes effect. Exit 3: say every day is off, so no agent is installed, though the repo stays registered.
+   or `CLAUDE_MAINTENANCE_REPORT_DIR` takes effect. Exit 3: say every day is off, so no agent is installed,
+   though the repo stays registered.
 3. Show each day's window from its output, with whether it is the default or
    an override. When the checkout has uncommitted changes or is not on its
    default branch, say that each night it is left so records `could-not-start`.
@@ -58,9 +59,9 @@ A non-zero exit a step does not handle is a failure: relay the script's line and
 1. `scripts/parse-windows.zsh` — show each day's window and its source,
    `default` or `override`.
 2. `scripts/launchd-agent.zsh status` — exit 3: no agent is installed. Exit 4:
-   relay each stderr line, one per cause. When `agree` is false, **the
-   installed agent and the variable disagree**; show both and say that `enable`
-   must run again for the variable to take effect. When `program_current` is
+   relay each stderr line, one per cause. When `agree` or `report_dir_agrees`
+   is false, **the installed agent and the variable disagree**; show both and
+   say that `enable` must run again for the variable to take effect. When `program_current` is
    false, the agent runs another `run-wave.zsh` — one an earlier plugin version
    left; say that `enable` must run again for the agent to run this version.
 3. `scripts/registry.zsh list` — for each repo, its last outcome: the newest
@@ -68,6 +69,12 @@ A non-zero exit a step does not handle is a failure: relay the script's line and
    `~/.claude/maintenance-schedule/runs/<date>/<owner>__<name>.json`, with its
    `outcome` and `reason`, or `no run yet`. The wave's log is
    `~/.claude/maintenance-schedule/logs/<date>.log`.
+4. Name the newest nightly report, `latest.html` in the folder the agent
+   writes to, step 2's `installed_report_dir`, when it exists. Never open it or send it anywhere.
+   When it does not exist but step 3 found a record, say that no report was
+   written and point at the `no report:` line in the wave's log; while that
+   folder is inside `~/Documents`, also name the access *How a night runs*
+   says `/bin/zsh` needs.
 
 ## How a night runs
 
@@ -77,8 +84,19 @@ headless Claude Code session running `/development:maintenance --scheduled`.
 The registered checkout must be left clean on its default branch: the wave
 fast-forwards it before each session and never touches a dirty checkout or
 another branch. The Mac needs a logged-in user session, the Keychain unlocked and sleep
-disabled, since launchd runs the agent inside that session. The headless
+disabled, since launchd runs the agent inside that session. While the report
+folder is inside `~/Documents`, as the default is, `/bin/zsh` also needs access
+to it (System Settings > Privacy & Security > Files and Folders, or Full Disk
+Access); without it every night's log says no report was written. The headless
 session cannot answer a permission prompt, so the user's Claude Code settings
 must already allow the tools a scheduled maintenance run uses (Bash for `git`,
 `gh` and `zsh`, Edit and Write); a session they deny ends without its record,
 and the wave's `could-not-start` reason points at its log.
+
+Each night ends with one report across every repo the wave reached:
+`scripts/build-nightly-report.zsh` renders the night's records into a
+self-contained HTML file, `<window date>.html` plus an identical `latest.html`,
+in `CLAUDE_MAINTENANCE_REPORT_DIR` (from Claude Code's `settings.json` `env`;
+default `~/Documents/Maintenance Reports`). Its header is the contract. Like the
+windows, the folder reaches the agent only through `enable`: a changed
+`CLAUDE_MAINTENANCE_REPORT_DIR` takes effect once `enable` runs again.

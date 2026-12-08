@@ -9913,6 +9913,35 @@ second wave for the same window is what makes a daylight-saving night, whose
 start time is missing or happens twice, run exactly once. Repos run one at a
 time because the gate is slower and flakier under load.
 
+### The nightly report (#3218)
+
+Every wave that chose a window ends by running
+`development/skills/schedule-maintenance/scripts/build-nightly-report.zsh`
+over that window's records, a night where nothing could start included; the
+script's header is its contract. It writes one HTML file per night,
+`<window date>.html`, and a byte-identical `latest.html` to
+`CLAUDE_MAINTENANCE_REPORT_DIR` (default `~/Documents/Maintenance Reports`),
+which `launchd-agent.zsh install` carries into the agent as it does the
+windows.
+
+- **Built from records only.** A summary across all repos comes first —
+  merged, waiting for a human, bugs awaiting confirmation, parked, deferred,
+  could not start — summed from the `maintenance-run/v1` lists, then one
+  section per repo in registry order, with its outcome, reason and links. A repo
+  the wave did not start still has a record, so it has a section.
+- **Self-contained.** The stylesheet is inlined; the file has no `<script>`,
+  no `<link>`, no `src` attribute, and a Content-Security-Policy that loads
+  nothing.
+- **Escaped.** Every title, note, reason, repo name and URL goes through jq's
+  `@html`, and a URL becomes a link only when it is `http` or `https`.
+- **Never fatal.** No record means no file (exit 1); the wave logs the report's
+  path or why there is none, and its own exit code is unchanged.
+
+*Rationale:* issue and PR titles are written by anyone who can file an issue,
+so the report treats them as untrusted text: escaped and never executable, in a
+file that fetches nothing when it is opened in a browser or a mail client. A
+file per night keeps the history; `latest.html` is the one bookmark.
+
 ### From worktrees to PRs
 
 The Agent runtime returns the worktree branch name when the agent made

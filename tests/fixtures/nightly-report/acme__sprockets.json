@@ -1,0 +1,54 @@
+{
+  "schema": "maintenance-run/v1",
+  "repo": "acme/sprockets",
+  "started_at": "2026-11-28T06:59:00Z",
+  "ended_at": "2026-11-28T06:59:00Z",
+  "outcome": "could-not-start",
+  "reason": "the token mint failed: Keychain is locked",
+  "concerns": {
+    "security": {
+      "merged": [],
+      "opened": [],
+      "waiting": [],
+      "parked": [],
+      "deferred": []
+    },
+    "dependencies": {
+      "merged": [],
+      "opened": [],
+      "waiting": [],
+      "parked": [],
+      "deferred": []
+    },
+    "bugs": {
+      "merged": [],
+      "opened": [],
+      "waiting": [],
+      "parked": [],
+      "deferred": []
+    },
+    "codequality": {
+      "merged": [],
+      "opened": [],
+      "waiting": [],
+      "parked": [],
+      "deferred": []
+    },
+    "topic": {
+      "merged": [],
+      "opened": [],
+      "waiting": [],
+      "parked": [],
+      "deferred": []
+    }
+  },
+  "bugs": {
+    "analysed": [],
+    "awaiting_confirmation": [],
+    "fixed": [],
+    "not_a_bug": [],
+    "not_eligible": [],
+    "not_reproducing": []
+  },
+  "log_comment_url": null
+}

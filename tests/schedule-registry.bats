@@ -10,7 +10,8 @@ bats_require_minimum_version 1.5.0
 load assertions
 
 setup() {
-  unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GITHUB_ACTIONS CLAUDE_MAINTENANCE_WINDOWS
+  unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GITHUB_ACTIONS CLAUDE_MAINTENANCE_WINDOWS \
+    CLAUDE_MAINTENANCE_REPORT_DIR
   SCRIPTS="$(cd "$BATS_TEST_DIRNAME/.." && pwd)/development/skills/schedule-maintenance/scripts"
   export HOME="$BATS_TEST_TMPDIR/home"
   mkdir -p "$HOME" "$BATS_TEST_TMPDIR/bin" "$BATS_TEST_TMPDIR/no-jq"
@@ -175,7 +176,14 @@ EOF
   contains "$p" "<string>$SCRIPTS/run-wave.zsh</string>"
   contains "$p" "<key>CLAUDE_MAINTENANCE_WINDOWS</key><string>mon-fri=02:00-07:00,sat=03:30-12:00,sun=off<"
   contains "$p" "<key>PATH</key><string>$PATH</string>"
+  contains "$p" "<key>CLAUDE_MAINTENANCE_REPORT_DIR</key><string></string>"
   [ "$(sed -n 2p "$LAUNCHCTL_LOG")" = "bootstrap gui/$(id -u) $PLIST" ]
+}
+
+@test "install carries the report folder into the agent, escaped, since launchd sees no settings env (#3218)" {
+  CLAUDE_MAINTENANCE_REPORT_DIR="$HOME/Night & Day <reports>" agent install
+  [ "$status" -eq 0 ]
+  contains "$(cat "$PLIST")" "<key>CLAUDE_MAINTENANCE_REPORT_DIR</key><string>$HOME/Night &amp; Day &lt;reports&gt;</string>"
 }
 
 @test "install, exit 1: invalid windows, jq missing, a failed write and a failed load; remove: a failed delete" {
@@ -248,6 +256,23 @@ EOF
   agent install
   CLAUDE_MAINTENANCE_WINDOWS='mon=02:00-07:00' agent status
   [ "$status" -eq 0 ]
+  # a changed report folder is drift too, and status names the folder the agent writes to (#3218)
+  CLAUDE_MAINTENANCE_REPORT_DIR="$HOME/new" agent status
+  [ "$status$stderr" = "4launchd-agent.zsh: the installed report folder differs from CLAUDE_MAINTENANCE_REPORT_DIR — run enable again" ]
+  [ "$(printf '%s' "$output" | jq -r '"\(.report_dir_agrees) [\(.installed_report_dir)] \(.current_report_dir)"')" = "false [$HOME/Documents/Maintenance Reports] $HOME/new" ]
+  # only the spelling differs: the default folder named outright agrees with an unset install
+  CLAUDE_MAINTENANCE_REPORT_DIR="$HOME/Documents/Maintenance Reports" agent status
+  [ "$status" -eq 0 ]
+  # install records the report folder, and status reads it back
+  CLAUDE_MAINTENANCE_REPORT_DIR="$HOME/r" agent install
+  [ "$(jq -r .report_dir "$AGENT")" = "$HOME/r" ]
+  CLAUDE_MAINTENANCE_REPORT_DIR="$HOME/r" agent status
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | jq -r '"\(.report_dir_agrees) \(.installed_report_dir)"')" = "true $HOME/r" ]
+  # a leading ~/ names the folder under $HOME, as build-nightly-report.zsh resolves it
+  CLAUDE_MAINTENANCE_REPORT_DIR='~/r' agent install
+  CLAUDE_MAINTENANCE_REPORT_DIR="$HOME/r" agent status
+  [ "$status $(printf '%s' "$output" | jq -r .installed_report_dir)" = "0 $HOME/r" ]
 }
 
 @test "status exits 4 when the agent runs another version's run-wave.zsh, or one that is gone" {

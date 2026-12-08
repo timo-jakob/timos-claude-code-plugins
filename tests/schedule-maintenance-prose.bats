@@ -64,7 +64,7 @@ setup() {
   contains "$FLAT" "show each day's window and its source, \`default\` or \`override\`"
   contains "$FLAT" '`scripts/launchd-agent.zsh status` — exit 3: no agent is installed.'
   contains "$FLAT" 'Exit 4: relay each stderr line, one per cause.'
-  contains "$FLAT" 'When `agree` is false, **the installed agent and the variable disagree**'
+  contains "$FLAT" 'When `agree` or `report_dir_agrees` is false, **the installed agent and the variable disagree**'
   contains "$FLAT" 'show both and say that `enable` must run again for the variable to take effect'
   contains "$FLAT" 'When `program_current` is false, the agent runs another `run-wave.zsh`'
   contains "$FLAT" 'say that `enable` must run again for the agent to run this version.'
@@ -81,5 +81,13 @@ setup() {
     [ -x "$SKILL_DIR/$s" ] || { printf 'missing: %s\n' "$s" >&2; return 1; }
     n=$((n + 1))
   done
-  [ "$n" -eq 4 ]
+  [ "$n" -eq 5 ]
+}
+
+@test "#3218 status names the newest report and never opens or sends it; a night ends with the report" {
+  contains "$FLAT" '4. Name the newest nightly report, `latest.html` in the folder the agent writes to, step 2'"'"'s `installed_report_dir`, when it exists. Never open it or send it anywhere. When it does not exist but step 3 found a record, say that no report was written and point at the `no report:` line in the wave'"'"'s log;'
+  contains "$FLAT" 'Each night ends with one report across every repo the wave reached: `scripts/build-nightly-report.zsh`'
+  contains "$FLAT" "in \`CLAUDE_MAINTENANCE_REPORT_DIR\` (from Claude Code's \`settings.json\` \`env\`; default \`~/Documents/Maintenance Reports\`)."
+  contains "$FLAT" 'a changed `CLAUDE_MAINTENANCE_REPORT_DIR` takes effect once `enable` runs again.'
+  contains "$FLAT" 'so a changed `CLAUDE_MAINTENANCE_WINDOWS` or `CLAUDE_MAINTENANCE_REPORT_DIR` takes effect.'
 }
