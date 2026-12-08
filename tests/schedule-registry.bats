@@ -259,7 +259,7 @@ EOF
   # a changed report folder is drift too, and status names the folder the agent writes to (#3218)
   CLAUDE_MAINTENANCE_REPORT_DIR="$HOME/new" agent status
   [ "$status$stderr" = "4launchd-agent.zsh: the installed report folder differs from CLAUDE_MAINTENANCE_REPORT_DIR — run enable again" ]
-  [ "$(printf '%s' "$output" | jq -r '"\(.report_dir_agrees) [\(.installed_report_dir)] \(.current_report_dir)"')" = "false [] $HOME/new" ]
+  [ "$(printf '%s' "$output" | jq -r '"\(.report_dir_agrees) [\(.installed_report_dir)] \(.current_report_dir)"')" = "false [$HOME/Documents/Maintenance Reports] $HOME/new" ]
   # only the spelling differs: the default folder named outright agrees with an unset install
   CLAUDE_MAINTENANCE_REPORT_DIR="$HOME/Documents/Maintenance Reports" agent status
   [ "$status" -eq 0 ]

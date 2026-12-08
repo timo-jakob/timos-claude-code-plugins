@@ -50,9 +50,9 @@ repos() {
   [ "$status" -eq 0 ]
   [ "$(row Merged)" = 3 ]
   [ "$(row 'Waiting for a human')" = 2 ]
-  [ "$(row 'Bugs awaiting confirmation')" = 3 ]
-  [ "$(row Parked)" = 1 ]
-  [ "$(row Deferred)" = 3 ]
+  [ "$(row 'Bugs awaiting confirmation')" = 4 ]
+  [ "$(row Parked)" = 6 ]
+  [ "$(row Deferred)" = 5 ]
   [ "$(row 'Could not start')" = 1 ]
   # the summary comes before the first repo section
   [ "$(grep -n -m1 '<h2>Summary</h2>' "$OUT/2026-11-28.html" | cut -d: -f1)" -lt \
@@ -136,7 +136,7 @@ repos() {
   [ "$(ls -A "$OUT" | paste -sd, -)" = "2026-11-28.html,2026-11-29.html,latest.html" ]
 }
 
-@test "a report directory with spaces, the default directory, and a leading ~/" {
+@test "a report directory with spaces, the default directory, a leading ~/ and a relative path, taken from HOME" {
   OUT="$BATS_TEST_TMPDIR/Maintenance Reports/night one"
   build
   [ "$status" -eq 0 ]
@@ -146,6 +146,8 @@ repos() {
   [ "$status" -eq 0 ]
   [ "$output" = "$HOME/Documents/Maintenance Reports/2026-11-28.html" ]
   run --separate-stderr env CLAUDE_MAINTENANCE_REPORT_DIR='~/night reports' zsh "$REPORT" "$RUNS" --date 2026-11-28
+  [ "$output" = "$HOME/night reports/2026-11-28.html" ]
+  run --separate-stderr env CLAUDE_MAINTENANCE_REPORT_DIR='night reports' zsh "$REPORT" "$RUNS" --date 2026-11-28
   [ "$output" = "$HOME/night reports/2026-11-28.html" ]
 }
 

@@ -9,8 +9,8 @@
 # else is skipped with a line on stderr) and writes <report-dir>/<date>.html and
 # a byte-identical <report-dir>/latest.html, each through a temporary file
 # renamed into place. <report-dir> is CLAUDE_MAINTENANCE_REPORT_DIR (a leading
-# ~/ is expanded), default "$HOME/Documents/Maintenance Reports"; it is created
-# when missing. <date> defaults to today's local date.
+# ~/ is expanded, and a relative path is taken from $HOME, never the cwd),
+# default "$HOME/Documents/Maintenance Reports"; it is created when missing. <date> defaults to today's local date.
 #
 # The report: a summary across all repos first (merged, waiting for a human,
 # bugs awaiting confirmation, parked, deferred, could not start), then one
@@ -128,8 +128,8 @@ html="$(jq -r -s --arg date "$date" --arg css "$css" --argjson order "$order" '
 ' "${records[@]}")" || die "the records could not be rendered"
 
 report_dir="${CLAUDE_MAINTENANCE_REPORT_DIR:-$HOME/Documents/Maintenance Reports}"
-[[ "$report_dir" != "~" ]] || report_dir="$HOME"
-[[ "$report_dir" != "~/"* ]] || report_dir="$HOME/${report_dir#\~/}"
+[[ "$report_dir" != "~" && "$report_dir" != "~/"* ]] || report_dir="$HOME${report_dir#\~}"
+[[ "$report_dir" == /* ]] || report_dir="$HOME/$report_dir"
 report_dir="${report_dir:a}"
 mkdir -p -- "$report_dir" 2>/dev/null || die "cannot create $report_dir"
 

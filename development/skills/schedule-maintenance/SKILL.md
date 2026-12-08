@@ -70,8 +70,7 @@ A non-zero exit a step does not handle is a failure: relay the script's line and
    `outcome` and `reason`, or `no run yet`. The wave's log is
    `~/.claude/maintenance-schedule/logs/<date>.log`.
 4. Name the newest nightly report, `latest.html` in the folder the agent
-   writes to — step 2's `installed_report_dir`, the default folder (*How a
-   night runs*) when it is empty — when it exists. Never open it or send it anywhere.
+   writes to, step 2's `installed_report_dir`, when it exists. Never open it or send it anywhere.
 
 ## How a night runs
 
@@ -81,7 +80,10 @@ headless Claude Code session running `/development:maintenance --scheduled`.
 The registered checkout must be left clean on its default branch: the wave
 fast-forwards it before each session and never touches a dirty checkout or
 another branch. The Mac needs a logged-in user session, the Keychain unlocked and sleep
-disabled, since launchd runs the agent inside that session. The headless
+disabled, since launchd runs the agent inside that session. While the report
+folder is inside `~/Documents`, as the default is, `/bin/zsh` also needs access
+to it (System Settings > Privacy & Security > Files and Folders, or Full Disk
+Access); without it every night's log says no report was written. The headless
 session cannot answer a permission prompt, so the user's Claude Code settings
 must already allow the tools a scheduled maintenance run uses (Bash for `git`,
 `gh` and `zsh`, Edit and Write); a session they deny ends without its record,

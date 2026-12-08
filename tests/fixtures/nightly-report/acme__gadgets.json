@@ -17,8 +17,52 @@
         }
       ],
       "waiting": [],
-      "parked": [],
-      "deferred": []
+      "parked": [
+        {
+          "number": null,
+          "title": "CVE-2026-0004",
+          "url": null,
+          "note": "escalated: no fixed version"
+        },
+        {
+          "number": null,
+          "title": "CVE-2026-0005",
+          "url": null,
+          "note": "escalated: no fixed version"
+        },
+        {
+          "number": null,
+          "title": "CVE-2026-0006",
+          "url": null,
+          "note": "escalated: no fixed version"
+        },
+        {
+          "number": null,
+          "title": "CVE-2026-0007",
+          "url": null,
+          "note": "escalated: no fixed version"
+        },
+        {
+          "number": null,
+          "title": "CVE-2026-0008",
+          "url": null,
+          "note": "escalated: no fixed version"
+        }
+      ],
+      "deferred": [
+        {
+          "number": null,
+          "title": "CVE-2026-0002",
+          "url": null,
+          "note": "deferred_by: cutoff"
+        },
+        {
+          "number": null,
+          "title": "CVE-2026-0003",
+          "url": null,
+          "note": "deferred_by: cutoff"
+        }
+      ]
     },
     "dependencies": {
       "merged": [],
@@ -90,6 +134,12 @@
         "number": 3,
         "title": "Crash on empty input",
         "url": "https://github.com/acme/gadgets/issues/3",
+        "note": null
+      },
+      {
+        "number": 11,
+        "title": "Retry loops forever",
+        "url": "https://github.com/acme/gadgets/issues/11",
         "note": null
       }
     ],
