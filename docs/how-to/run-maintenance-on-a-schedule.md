@@ -155,8 +155,12 @@ A bug is fixed in two runs, with you in between.
    comments once, and changes no code.
 2. **You confirm it.** Read the spec. If it is right, apply the `confirmed`
    label as a code owner. If the label is already on, remove it and apply it
-   again. Any edit to the issue body after the label voids the confirmation
-   until you apply it again.
+   again. If it is wrong, do not apply the label: an unconfirmed bug is never
+   fixed. Do not correct the spec's own text. A spec whose text was edited
+   cannot be confirmed, with or without the label: the next run that reaches
+   the bug analyses it again and replaces the spec, your edit included. An
+   edit anywhere else in the issue body after the label voids the confirmation
+   until you remove the label and apply it again.
 3. **A later run fixes it.** It re-checks the confirmation, then writes the
    falsifying test, shows it failing on the current code and passing with the
    fix, and opens a PR with both results in its body.

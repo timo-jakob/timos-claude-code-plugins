@@ -100,7 +100,10 @@ A bug moves through two runs with a human between them:
    is expected, and which story, spec, charter clause or position says so; the verdict; and when it counts as fixed.
    It writes to the issue only, and changes no code.
 2. **Confirmation.** A code owner applies the `confirmed` label. The run reads from the issue's history that a code
-   owner applied it, and any edit to the issue body afterwards voids it until the label is applied again.
+   owner applied it. Only the spec as the analysis wrote it can be confirmed: a spec whose text was edited is analysed
+   again and replaced by the next run that reaches it, whether or not it carries the label. Any other edit to the
+   issue body after the label voids the confirmation until the label is removed and applied again. A spec that is
+   never confirmed is never fixed.
 3. **Fix.** A later run hands the confirmed bug to `/development:resolve-issue`, which writes the falsifying test
    first, records it failing on the current code and passing with the fix, and opens a PR with that evidence. A test
    that already passes before the fix means the spec does not reproduce, and nothing is fixed.
