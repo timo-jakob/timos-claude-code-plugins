@@ -63,9 +63,9 @@ whatever the suite does — and the gate is **never launched out of band**:
   largest timeout, and read its exit status (and `run-gate.zsh`'s JSON summary
   where `<full gate>` is `run-gate.zsh`) from that call. Nothing is detached by
   you: no `setpgrp` wrapper, no `nohup`, no `&`, no `run_in_background`, no
-  `Monitor`. The round protocol's step 2 launch properties and step 4 wait do
-  not apply, and step 3's "stop the gate" has nothing to stop, because the gate
-  has returned before the round is launched.
+  `Monitor`. The round protocol's step 2 launch properties and the wait on a
+  detached gate do not apply, and step 3's "stop the gate" has nothing to stop,
+  because the gate has returned before the round is launched.
 - **A gate that outlives the call.** Claude Code moves a foreground command
   that reaches its timeout into its own tracked background task, which stays
   visible in the session and notifies you when it exits. That is still the one
@@ -76,7 +76,12 @@ whatever the suite does — and the gate is **never launched out of band**:
   green nor red — **report and stop**.
 - **Then mint `T`**, once the gate has returned, and launch the round on it as
   `reference/review-loop/workflow-round.md` says. The round consolidates by the
-  round protocol's step 5 arms, exactly as the serial boundary does.
+  round protocol's step 5 arms, exactly as the serial boundary does. No gate
+  directory records a foreground gate, so the launch input carries `gate: null`
+  and you take step 5's arms in `held_gate_attest`: `"$T"` only when
+  `<full gate>` is `run-gate.zsh` and the `tree` it reported equals `T`, and
+  `null` on every other arm. A reported `tree` that is neither empty nor `T` is
+  step 7, and the round is not launched.
 - **A red gate** is step 6, fixed before the round is launched — so no panel
   findings are ever discarded in this mode.
 

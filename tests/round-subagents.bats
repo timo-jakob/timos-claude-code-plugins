@@ -885,7 +885,8 @@ load_carry_section() {
   # ...and round-handoff.md states that rule, so the pointer resolves
   contains "$(squeeze < "$REPO_ROOT/development/skills/resolve-issue/reference/chain-steps/round-handoff.md")" 'A recovery that dispatches a panel in any mode, a CARRY-UNACCOUNTED `carry-repair` or `carry-redispatch` included, deletes `outcome-<R>-panel.json`, and the relaunch'"'"'s round-mode panel stands in for that panel.'
   load_section
-  contains "$section" '`mode` is `round`, so `carry_entries` is `[]`, except on the two carry recoveries (*Verdict recovery arms (#1937)*)'
+  contains "$section" '`mode` is `round`, so `carry_entries` is `[]`, on every panel handoff the conductor writes, a relaunched round'"'"'s included;'
+  lacks "$section" 'except on the two carry recoveries'
 }
 
 @test "#1937 AC10: the dispatch clear depends on the panel's mode" {

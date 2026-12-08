@@ -116,6 +116,17 @@ run_s() {
   [ -f "$REPO_ROOT/development/skills/resolve-issue/reference/review-loop/workflow-round.md" ]
 }
 
+@test "sequential.md names the launch input for a foreground gate, and round-handoff.md points at it (#3519)" {
+  local gate rh
+  gate="$(awk '/^### The round boundary — gate first, in the foreground$/{on=1} on{print}' "$SEQ" | tr '\n' ' ' | tr -s ' ')"
+  contains "$gate" 'No gate directory records a foreground gate, so the launch input carries `gate: null` and you take step 5'"'"'s arms in `held_gate_attest`: `"$T"` only when `<full gate>` is `run-gate.zsh` and the `tree` it reported equals `T`, and `null` on every other arm.'
+  contains "$gate" 'A reported `tree` that is neither empty nor `T` is step 7, and the round is not launched.'
+  contains "$gate" 'The round protocol'"'"'s step 2 launch properties and the wait on a detached gate do not apply'
+  lacks "$gate" 'step 4 wait'
+  rh="$(tr '\n' ' ' < "$REPO_ROOT/development/skills/resolve-issue/reference/chain-steps/round-handoff.md" | tr -s ' ')"
+  contains "$rh" 'In strictly-sequential mode the gate runs in the foreground, so the launch input carries `gate: null` and the `held_gate_attest` `reference/sequential.md` gives.'
+}
+
 @test "the how-to exists, shows the settings key, and is in the nav and settings table" {
   [ -f "$HOWTO" ]
   grep -qF '"epic_strictly_sequential": "1"' "$HOWTO"
