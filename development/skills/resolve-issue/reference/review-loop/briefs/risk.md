@@ -4,36 +4,33 @@
 #### Risk subagent brief
 
 The risk subagent makes one round's risk assessment in place of the conductor.
-This brief states what it does and what the conductor does around it; the
-assessment itself — what is eligible, how `p` and `impact` are judged, the
-`risk-<R>.json` shape — is *The risk pass*
+This brief states what the risk subagent does and what the conductor puts in
+the round's launch input; the assessment itself — what is eligible, how `p` and
+`impact` are judged, the `risk-<R>.json` shape — is *The risk pass*
 (`<skill-base-dir>/reference/review-loop/risk-pass.md`) and `reference/residue/risk-threshold.md` §
 *1. Assess every residual blocker*, and is restated by neither. The round
 workflow dispatches `subagent_type: round-risk`, one fresh subagent per job;
 the risk subagent dispatches nothing.
 
-**The conductor, before the dispatch.**
+**The conductor, in the launch input.**
 
 - **Threshold.** Read `corner_case_risk_threshold` and take one of its three
-  states, as *The risk pass* says. **Off** or **ignored**, or **hook mode**:
-  dispatch no risk subagent and pass no `--risk`; ignored keeps its narration
-  line and PR Summary note. In step mode, an extension round (#2577) is the
-  exception: dispatch it there whatever this threshold says, as *The risk pass*
-  defines that round. **On**, in step mode: dispatch it every round, the
-  closing sweep included.
-- **Sequencing.**
-  1. Pass `--risk` only with the `risk_file` of an `ok` risk verdict whose
-     dispatch came after the round's latest `ok` decide verdict.
-  2. A recovery that changes the aggregate, a CADENCE discard or a carry
-     recovery, relaunches the round, and the relaunched round's risk pass
-     assesses its new aggregate.
-- **The handoff.** Write `handoff-<R>-risk.json` with `round-handoff.zsh
-  write-handoff`: `aggregate_findings_file` the file the round passes as
-  `--findings-file` (*Risk pass, then consolidation* above),
-  `worktree_root` as *What the conductor puts in a handoff* says for every kind,
-  and `tree_id` the round's `T`.
-- **Clear before every risk dispatch.** Delete `<work-dir>/verdict-<R>-risk.json`
-  and `<work-dir>/risk-<R>.json`. A delete that fails is report-and-stop.
+  states, as *The risk pass* says. **Off** or **ignored**: set `risk: false` in
+  the round's launch input; ignored keeps its narration line and PR Summary
+  note. **Hook mode** runs no risk pass. In step mode, an extension round
+  (#2577) is the exception: set `risk: true` there whatever this threshold
+  says, as *The risk pass* defines that round. **On**, in step mode: set
+  `risk: true` every round, the closing sweep included.
+- **The round workflow does the rest.** On `risk: true` it writes
+  `handoff-<R>-risk.json`, clears what an earlier risk dispatch of the round
+  left, dispatches the risk subagent after the round's `ok` decide verdict, and
+  passes the `ok` risk verdict's `risk_file` to the loop as `--risk`. The
+  conductor writes no risk handoff, deletes no risk file, dispatches no risk
+  subagent and passes no `--risk`; it launches the round as
+  `<skill-base-dir>/reference/chain-steps/round-handoff.md` says.
+- **A recovery that changes the aggregate**, a CADENCE discard or a carry
+  recovery, relaunches the round, and the relaunched round's risk pass assesses
+  its new aggregate.
 
 **The risk subagent.** Read your handoff with `round-handoff.zsh read-handoff
 --file <the handoff path your prompt names>`; the scripts are under
@@ -83,16 +80,15 @@ included. When reading the handoff or `write-verdict` fails, you write no verdic
 handoff's `work_dir`, or, when the handoff could not be read, to the directory
 your handoff path names. Its `notices` is an empty array.
 
-**The conductor, after the verdict.**
+**The conductor, from the round result.**
 
-- **Passing it on.** On an `ok` risk verdict, pass the verdict's `risk_file` as
-  `--risk` unopened, and the handoff's `aggregate_findings_file` as
-  `--findings-file`. Open neither file. Narrate from `assessed_count`, the
-  `risk-<R>.json` path, the status JSON and the progress block; demotions show
+- **Narration.** The conductor opens neither the risk file nor the aggregate.
+  It narrates from the round result's risk verdict (`assessed_count` and the
+  `risk-<R>.json` path), the status JSON and the progress block; demotions show
   in the progress block.
 - **Not ok.** A risk verdict that validates but is not `ok` is
-  report-and-stop. Never fall back to threshold off, and never invoke the loop
-  without `--risk` while the threshold is on.
+  report-and-stop. Never fall back to threshold off: never set `risk: false`
+  in a launch input while the threshold is on.
 - **A loop exit 2 naming `--risk`** — a malformed risk file, which writes no
   status JSON: the round's recovery deletes `outcome-<R>-risk.json` and
   relaunches the round from its resume point, so the relaunched round runs its
