@@ -105,6 +105,17 @@ run_s() {
   contains "$gate" '**report and stop**'
 }
 
+@test "sequential.md launches the round after the gate and dispatches no panel itself (#3519)" {
+  local gate
+  gate="$(awk '/^### The round boundary — gate first, in the foreground$/{on=1} on{print}' "$SEQ" | tr '\n' ' ' | tr -s ' ')"
+  contains "$gate" '**Then mint `T`**, once the gate has returned, and launch the round on it as `reference/review-loop/workflow-round.md` says.'
+  contains "$gate" '**A red gate** is step 6, fixed before the round is launched'
+  contains "$gate" 'because the gate has returned before the round is launched.'
+  lacks "$gate" 'dispatch the panel against'
+  lacks "$gate" 'before any panel is dispatched'
+  [ -f "$REPO_ROOT/development/skills/resolve-issue/reference/review-loop/workflow-round.md" ]
+}
+
 @test "the how-to exists, shows the settings key, and is in the nav and settings table" {
   [ -f "$HOWTO" ]
   grep -qF '"epic_strictly_sequential": "1"' "$HOWTO"

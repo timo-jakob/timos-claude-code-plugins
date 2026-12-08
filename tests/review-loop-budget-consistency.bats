@@ -959,7 +959,7 @@ _outside_moved_spans() {  # $1 = file
     # and the addendum's panel re-dispatch and its separate output path
     "development-kubernetes/skills/review/SKILL.md|A re-raise of a CARRIED entry is the one exception"
     "development-kubernetes/skills/review/SKILL.md|reproduce each agent's per-entry lines verbatim"
-    "development/skills/resolve-issue/reference/review-loop/carry.md|re-dispatch **the panel** for that reviewer's dimension only"
+    "development/skills/resolve-issue/reference/review-loop/carry.md|re-dispatches that reviewer once, as its brief's step 3 says"
     "development/skills/resolve-issue/reference/review-loop/carry.md|A re-dispatch writes to its own path"
   )
   local p

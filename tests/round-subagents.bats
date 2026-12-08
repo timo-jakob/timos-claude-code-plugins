@@ -806,10 +806,13 @@ load_carry_section() {
 
 @test "#1937 AC4: every one of the eleven panel causes maps onto its arm" {
   load_arms
-  contains "$arms" '| `dimension-not-run`, `render-failed` | `failed` | step 2'"'"'s **FAILED** arm: one fresh round-mode panel; the same cause again is report-and-stop |'
-  contains "$arms" '| `fix-verification-null` | `failed` | the FAILED arm'"'"'s null carry: re-run the carry precondition on `verify-<R>.json`, then one fresh round-mode panel, whose brief plans with `--fix-verification`; the same cause again is report-and-stop |'
-  contains "$arms" '| `fix-verification-unreadable` | `failed` | the FAILED arm'"'"'s unreadable carry: re-run the carry precondition — an unreadable `verify-<R>.json` is report-and-stop — then one fresh round-mode panel; the same cause again is report-and-stop |'
-  contains "$arms" '| `carry-unconfirmed` | `failed` | the **missing-confirmation** arm: one fresh round-mode panel, and "if the re-run again reports no confirmation count, report it in the conversation and stop" |'
+  # #3519: a recovery that needs the panel again relaunches the round, whose
+  # workflow dispatches the panel; no arm has the conductor dispatch one
+  contains "$arms" '| `dimension-not-run`, `render-failed` | `failed` | step 2'"'"'s **FAILED** arm: relaunch the round; the same cause again is report-and-stop |'
+  contains "$arms" '| `fix-verification-null` | `failed` | the FAILED arm'"'"'s null carry: re-run the carry precondition on `verify-<R>.json`, then relaunch the round, whose panel plans with `--fix-verification`; the same cause again is report-and-stop |'
+  contains "$arms" '| `fix-verification-unreadable` | `failed` | the FAILED arm'"'"'s unreadable carry: re-run the carry precondition — an unreadable `verify-<R>.json` is report-and-stop — then relaunch the round; the same cause again is report-and-stop |'
+  contains "$arms" '| `carry-unconfirmed` | `failed` | the **missing-confirmation** arm: relaunch the round, and "if the re-run again reports no confirmation count, report it in the conversation and stop" |'
+  lacks "$arms" 'one fresh round-mode panel'
   contains "$arms" '| `plan-failed` | `failed` | report-and-stop'
   contains "$arms" '| `wrong-worktree-root` | `failed` | report-and-stop'
   contains "$arms" '| `empty-excerpt` | `failed` | report-and-stop'
@@ -828,7 +831,8 @@ load_carry_section() {
 @test "#1937 AC5: the never-ran arm is a shown absence of dispatch, and a dispatched-but-silent panel is a stall" {
   load_arms
   contains "$arms" '**The never-ran arm is not a verdict.** It applies only when the conductor can show that no panel subagent was dispatched this round'
-  contains "$arms" 'Dispatch one round-mode panel, then a decide subagent over its aggregate, then re-invoke.'
+  contains "$arms" 'on a missing/empty STALE_FINDINGS refusal, say. Relaunch the round. A panel that was dispatched'
+  lacks "$arms" 'Dispatch one round-mode panel'
   contains "$arms" 'A panel that was dispatched and returned no valid verdict is a stall, not never-ran.'
 }
 
@@ -854,26 +858,32 @@ load_carry_section() {
   lacks "$decide" '**A CARRY-UNACCOUNTED refusal naming a tool-verdict carry**'
 }
 
-@test "#1937 AC7: each ground takes its carry mode, with its own cap" {
+@test "#1937 AC7 (#3519): each ground relaunches the round, with its own cap" {
   load_arms
-  contains "$arms" 'one panel in **`carry-repair`** mode, `carry_entries` every carried identity projected from `verify-<R>.json`. On `ok`, re-invoke with the same `--findings-file` and the rebuilt `--carry-accounting`; no decide dispatch follows;'
-  contains "$arms" 'one panel in **`carry-redispatch`** mode, `carry_entries` the refused identities only. On `ok`, dispatch a decide subagent over the merged aggregate, then re-invoke.'
+  # #3519: each ground relaunches the round; its round-mode panel stands in
+  # for the carry-mode panel the conductor used to dispatch
+  contains "$arms" 'carried identity** → relaunch the round, whose round-mode panel stands in for a **`carry-repair`** panel;'
+  contains "$arms" 'an entry neither confirmed nor re-raised** → relaunch the round, whose round-mode panel stands in for a **`carry-redispatch`** panel.'
+  lacks "$arms" 'one panel in **`carry-repair`** mode'
+  lacks "$arms" 'dispatch a decide subagent over the merged aggregate'
   contains "$arms" 'The cap is that arm'"'"'s own, per ground: "If the re-run again leaves an entry unaccounted, report it in the conversation and stop". A different ground takes its own arm once.'
 }
 
-@test "#1937 AC8: a stalled carry-redispatch is restored from its pre-carry snapshots" {
+@test "#3519: the arms dispatch no carry-redispatch, so no pre-carry snapshot is taken or restored" {
   load_arms
-  contains "$arms" '**A stalled `carry-redispatch` is restored, not re-merged.** Before that dispatch, copy'
-  contains "$arms" 'copy `findings-round-<R>.json` and `carry-lines-<R>.txt` to `<work-dir>/findings-round-<R>.pre-carry.json` and `<work-dir>/carry-lines-<R>.pre-carry.txt` without opening them'
-  contains "$arms" 'before its stall re-dispatch restore both over the originals, so the retry merges and appends exactly once. A failed copy or restore is report-and-stop.'
-  contains "$arms" '`carry-repair` takes no snapshot'
+  # the round workflow owns every panel dispatch (#3449): the snapshot that
+  # guarded a conductor's stall re-dispatch went with it
+  lacks "$arms" 'A stalled `carry-redispatch` is restored'
+  lacks "$arms" 'pre-carry'
 }
 
-@test "#1937 AC9: every recovery is a fresh round-mode subagent with a rewritten handoff and a mode-aware clear" {
+@test "#1937 AC9 (#3519): every relaunch is round-handoff.md's, and the panel's own clear stays mode-aware" {
   load_arms
-  contains "$arms" 'The FAILED re-run, the missing-confirmation arm, the never-ran arm and the CADENCE re-run dispatch in `round` mode, reusing the original `delta_base` and `carried_finding_ids` with `carry_entries` `[]`.'
-  contains "$arms" 'Before every recovery dispatch, rewrite `handoff-<R>-panel.json` with `round-handoff.zsh write-handoff`'
-  contains "$arms" 'which always deletes the previous `verdict-<R>-panel.json`, so a stalled recovery reads as a stall and never as the superseded verdict'
+  contains "$arms" '**Every relaunch is `round-handoff.md`'"'"'s.** Each arm above that relaunches the round does so as `reference/chain-steps/round-handoff.md` says for a recovery that dispatches a panel in any mode: it deletes `outcome-<R>-panel.json` and relaunches the round from its resume point, under the one-retry cap that file keeps.'
+  lacks "$arms" 'Before every recovery dispatch'
+  lacks "$arms" 'the CADENCE re-run dispatch in `round` mode'
+  # ...and round-handoff.md states that rule, so the pointer resolves
+  contains "$(squeeze < "$REPO_ROOT/development/skills/resolve-issue/reference/chain-steps/round-handoff.md")" 'A recovery that dispatches a panel in any mode, a CARRY-UNACCOUNTED `carry-repair` or `carry-redispatch` included, deletes `outcome-<R>-panel.json`, and the relaunch'"'"'s round-mode panel stands in for that panel.'
   load_section
   contains "$section" '`mode` is `round`, so `carry_entries` is `[]`, except on the two carry recoveries (*Verdict recovery arms (#1937)*)'
 }
@@ -884,18 +894,22 @@ load_carry_section() {
   contains "$section" '- a **`carry-redispatch`** panel also deletes `<work-dir>/findings-round-<R>-carry.json` and `<work-dir>/verify-<R>-carry.json`, and keeps `findings-round-<R>.json`, `carry-lines-<R>.txt` and `carry-round-<R>.json`.'
 }
 
-@test "#1937 AC11: the CADENCE refusal in full — decide sequence first, held attest, never the fresh mint" {
+@test "#1937 AC11 (#3519): the CADENCE refusal in full — both recoveries relaunch the round by the decide brief's sequence" {
   load_arms
-  contains "$arms" '**The CADENCE refusal, in full.** First the *Decide subagent brief*'"'"'s sequence, unchanged.'
-  contains "$arms" 'mint a fresh `--findings-tree`, dispatch a new round-mode panel, dispatch a decide subagent over its aggregate, and consolidate with the fresh `--findings-tree` and the **held** `--gate-attest`, or with it omitted — never the fresh mint.'
-  contains "$arms" 'The other recovery, discarding the fix and re-consolidating, dispatches no panel.'
+  # #3519: both CADENCE recoveries relaunch the round, as the decide brief's
+  # sequence says; the conductor dispatches neither the panel nor decide
+  contains "$arms" '**The CADENCE refusal, in full.** The *Decide subagent brief*'"'"'s sequence, unchanged: both recoveries, the panel re-run and discarding the fix, relaunch the round as that sequence says.'
+  lacks "$arms" 'dispatch a new round-mode panel'
+  load_decide_brief
+  contains "$decide" '**A CADENCE refusal right after a decide pass** is a relaunch, in this order:'
 }
 
-@test "#1937 AC12: arm caps and the stall retry are separate" {
+@test "#1937 AC12 (#3519): each arm's cap is its own, and a non-ok verdict is never a stall" {
   load_arms
-  contains "$arms" 'Each arm'"'"'s cap is its own, and never the stall retry.'
-  contains "$arms" 'for a `carry-redispatch`, after the snapshot restore — and a recovery dispatch neither consumes nor resets it.'
-  contains "$arms" 'A verdict that validates but is not `ok` is never a stall.'
+  # #3519: no recovery is a conductor dispatch, so the stall retry has nothing
+  # here to apply to (workflow-round.md supersedes it for the workflow's steps)
+  contains "$arms" '**Each arm'"'"'s cap is its own**, and a verdict that validates but is not `ok` is never a stall.'
+  lacks "$arms" 'stall retry'
 }
 
 @test "#1937 AC13: the panel brief recovers plan exit 2, a wrong worktree and an empty excerpt inside its own dispatch" {
@@ -925,11 +939,16 @@ load_carry_section() {
   contains "$panel" 'Never retype or reword a finding.'
 }
 
-@test "#1937 AC16: Recover by ground points at the carry modes and no longer assumes the lines are in context" {
+@test "#1937 AC16 (#3519): Recover by ground relaunches the round and no longer assumes the lines are in context" {
   load_carry_section
   lacks "$carry" 'its per-entry lines are in your context'
   lacks "$carry" 'you then merge the two arrays into'
-  contains "$carry" 'rebuild `carry-round-R.json` from them with the panel brief'"'"'s `carry-repair` mode'
+  # #3519: every ground relaunches the round; the round-mode panel stands in
+  # for the carry-mode panel, and the tool-verdict carry still reports and stops
+  contains "$carry" 'is recovered by relaunching the round, as `reference/chain-steps/round-handoff.md` says for a recovery that dispatches a panel in a carry mode: the relaunch'"'"'s round-mode panel stands in for the `carry-repair` or `carry-redispatch` panel.'
+  contains "$carry" 'Report that entry and its `decides:` command, and stop.'
+  lacks "$carry" 're-dispatch **the panel** for that entry'
+  lacks "$carry" 'Re-assemble the accounting from all the per-entry lines and re-invoke.'
   contains "$carry" 'the panel brief'"'"'s `carry-redispatch` mode merges the two arrays into `findings-round-R.json`'
 }
 
