@@ -257,6 +257,22 @@ return is report-and-stop, and the conductor does **not** stop the gate or the
 subagent then. Only a gate whose group is gone with no `gate.done` takes the
 boundary's own signal-never-arrived arm instead of blocking again.
 
+**The gate's launch also starts its heartbeat writer (#3446).** The launch
+writes the suite's output to `gate.log` in `G`: its whole output, or
+`run-gate.zsh`'s stderr where its stdout is the JSON summary. Inside the gate's
+process group, before the suite starts, it runs
+`<skill-base-dir>/scripts/round-heartbeat.zsh watch --dir "$G" --leaf gate
+--output "$G/gate.log" --done "$G/gate.done" --pid <the launch's own pid>` in
+the background. The writer writes the gate's heartbeat, `heartbeat-gate.json`
+beside `gate.done` and `gate.pgid`, only while `gate.log` has grown since its
+last write, and writes the finished mark when `gate.done` appears. Stopping the
+group with `gate.pgid` stops the writer too. The workflow's gate wait reads that
+heartbeat, and a gate silent past its fixed threshold ends the round with
+`stopped_at` `"gate"` and `gate.state` `"gate-stalled"`, whose recovery
+`reference/chain-steps/round-handoff.md` gives. A strictly-sequential round runs
+its gate in the foreground: it starts no writer, its launch input carries
+`gate: null`, and it is never reported stalled.
+
 <!-- moved: round-protocol-head -->
 Each round:
 <!-- /moved: round-protocol-head -->

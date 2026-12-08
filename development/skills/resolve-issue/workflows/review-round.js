@@ -84,6 +84,11 @@ export const meta = {
 //                      --start), and one that cannot be read is a failed
 //                      step. "loop" requires gate null.
 //
+// A gate whose heartbeat is silent past its threshold ends the round at the
+// gate (#3446): gate-wait reports it, and the result's gate is
+// {state: "gate-stalled", leaf: "gate", silent_s}. A round with gate null
+// waits on no gate, so it is never reported stalled.
+//
 // Returns { round, clean, stopped_at, failed_steps, gate, loop, outcomes,
 // verdicts, open_decisions, notices, steps }. Once the loop was started, loop
 // carries run_dir, the detached run's directory (its loop.pgid), and a state:
@@ -392,6 +397,13 @@ async function waitForGate() {
     if (state === 'gate-gone') {
       result.gate = { state: 'gate-gone' }
       stop('gate', 'the gate process group ended without gate.done')
+      return false
+    }
+    // A gate whose heartbeat has been silent past its fixed threshold (#3446):
+    // the round ends here, and the party that reads the result recovers it.
+    if (state === 'gate-stalled' && Number.isInteger(r.out.silent_s)) {
+      result.gate = { state: 'gate-stalled', leaf: r.out.leaf || 'gate', silent_s: r.out.silent_s }
+      stop('gate', `the gate's heartbeat has been silent for ${r.out.silent_s}s`)
       return false
     }
     if (state !== 'gate-pending') {

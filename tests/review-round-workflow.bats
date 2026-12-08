@@ -367,6 +367,23 @@ EOF
   lacks "$(labels)" '"decide"'
 }
 
+@test "#3446 a stalled gate stops the round at the gate, naming the silent leaf and its seconds" {
+  scenario '.stubs["gate-wait"] = [{"exit_code":0,"stdout":{"state":"gate-stalled","leaf":"gate","silent_s":1260}}]'
+  round
+  [ "$(labels)" = '["panel-plan","panel-dispatch","reviewer:prose_logic","reviewer:tests","panel","panel-result","gate-wait"]' ]
+  [ "$(res .gate)" = '{"state":"gate-stalled","leaf":"gate","silent_s":1260}' ]
+  [ "$(res .stopped_at)" = '"gate"' ]
+  [ "$(res .clean)" = false ]
+  [ "$(res .failed_steps)" = '[]' ]
+}
+
+@test "#3446 a gate-stalled state with no seconds of silence is no state, a failed step" {
+  scenario '.stubs["gate-wait"] = [{"exit_code":0,"stdout":{"state":"gate-stalled","leaf":"gate"}}]'
+  round
+  [ "$(res .gate.state)" = '"unobserved"' ]
+  [ "$(res '.failed_steps[0].step')" = '"gate"' ]
+}
+
 @test "#3444 a gate wait that reports no state is a failed step, never another wait" {
   scenario '.stubs["gate-wait"] = [{"exit_code":1,"stdout":""}, {"exit_code":0,"stdout":{"state":"gate-done"}}]'
   round
@@ -760,7 +777,27 @@ Fallback reply.'
   rm "$g/gate.done"
   [ "$("$OP" gate-wait --gate-dir "$g" --max-s 0)" = '{"state":"gate-gone"}' ]
   ps -o pgid= -p $$ | tr -d ' ' > "$g/gate.pgid"
+  "$SCRIPTS/round-heartbeat.zsh" write --dir "$g" --leaf gate
   [ "$("$OP" gate-wait --gate-dir "$g" --max-s 0)" = '{"state":"gate-pending"}' ]
+}
+
+@test "#3446 round-op gate-wait: a heartbeat silent past its threshold is gate-stalled, its seconds named" {
+  local g="$BATS_TEST_TMPDIR/g"; mkdir -p "$g"
+  ps -o pgid= -p $$ | tr -d ' ' > "$g/gate.pgid"
+  jq -cn --argjson ts "$(( $(date +%s) - 5000 ))" '{leaf: "gate", ts: $ts, finished: false}' > "$g/heartbeat-gate.json"
+  out="$("$OP" gate-wait --gate-dir "$g" --max-s 0)"
+  [ "$(jq -c '[.state, .leaf]' <<<"$out")" = '["gate-stalled","gate"]' ]
+  [ "$(jq '.silent_s >= 5000 and .silent_s < 5100' <<<"$out")" = true ]
+  # a live group with no heartbeat at all is stalled too, its silence the age of gate.pgid
+  rm "$g/heartbeat-gate.json"
+  out="$("$OP" gate-wait --gate-dir "$g" --max-s 0)"
+  [ "$(jq -r '.state' <<<"$out")" = gate-stalled ]
+  [ "$(jq '.silent_s | type' <<<"$out")" = '"number"' ]
+  # a finished mark is never a stall, and gate.done still wins
+  "$SCRIPTS/round-heartbeat.zsh" write --dir "$g" --leaf gate --finished
+  [ "$("$OP" gate-wait --gate-dir "$g" --max-s 0)" = '{"state":"gate-pending"}' ]
+  rm "$g/heartbeat-gate.json"; : > "$g/gate.done"
+  [ "$("$OP" gate-wait --gate-dir "$g" --max-s 0)" = '{"state":"gate-done"}' ]
 }
 
 @test "#3444 round-op usage errors exit 2" {
