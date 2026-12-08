@@ -511,7 +511,8 @@ grep_site() {  # grep_site <file> <fixed-string>
   # as a presence check.
   grep_site "$ARCH_PANEL_DUTIES" '`fix_verification_path` holds entries'
   grep_site "$ARCH_PANEL_DUTIES" 'would retire carried'
-  grep_site "$ARCH_PANEL_DUTIES" 'the panel dispatches each reviewer'
+  # #3536: the round workflow, not the panel subagent, dispatches the reviewers
+  grep_site "$ARCH_PANEL_DUTIES" 'so each reviewer is dispatched'
   grep_site "$ARCH_PANEL_DUTIES" 'reports how many carried entries it confirmed'
   grep_site "$ARCH_PANEL_DUTIES" 'confirmation-count report'
   # (2) the SCOPE of the count duty — the widening itself, not merely that a

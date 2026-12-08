@@ -13,14 +13,15 @@ The plan also carries `topic_review_skills` — an always-present array of
 *Review-panel invocation contract*). With `[]` step 1 is exactly as written.
 Otherwise:
 
-- **Start every panel in the same round, against the same descriptor.** Spawn
-  the reviewers of `review_skill` **and** of every `topic_review_skills` entry,
-  in one message, each scoped exactly as step 1 scopes the language panel — the
+- **Start every panel in the same round, against the same descriptor.** List
+  the reviewers of `review_skill` **and** of every `topic_review_skills` entry
+  in one dispatch request, which the round workflow dispatches at once (the
+  panel brief's *The dispatch request*, #3536), each scoped exactly as step 1
+  scopes the language panel — the
   same `changed_files`, the same `worktree_root` rail and opener, the same
   split-carry map — each reviewer gets only its own dimension's path (*Carry
   accounting*, #2010). A topic panel is never given
-  a narrower or wider scope, and never planned by a second `plan` call. Wait for
-  **all** of them before step 2.
+  a narrower or wider scope, and never planned by a second `plan` call.
 - **Join their #558 arrays into the one round findings file.** Concatenate every
   panel's findings unchanged. Do no dedup, merge or re-severity of your own: the
   only dedup is `consolidate-findings.zsh`'s existing file + line + dimension
@@ -45,7 +46,8 @@ Otherwise:
   re-dispatch that panel — and never a clean contribution, since accepting it
   would retire its own blocker unreviewed.
 - **A topic panel that fails fails the round**, exactly as the language panel
-  failing does: recover by step 2's arms and re-dispatch that panel. Never
+  failing does: return the failed verdict, and never ask for a dispatch pass
+  to run that panel again. Never
   consolidate the other panels' findings as if the failed one had reported
   clean.
 - **Each panel checks the carried blockers raised by its own reviewers.**

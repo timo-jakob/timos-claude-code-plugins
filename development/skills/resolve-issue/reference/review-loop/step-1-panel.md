@@ -7,11 +7,14 @@ dispatch only through its loop (#2113).** A `round-panel`, `round-fix`,
 waited on in-turn, as *A background round dispatch* (Round subagents) says.
 
 1. **Review panel, in-session.** Get the dispatch plan (`review-dispatch.zsh
-   plan`, §#560) and spawn the reviewers of the skill it names in
-   `review_skill` via the **Agent tool** (one agent per dimension, visible to
-   the user), scoped to the plan's `changed_files` — minus anything under the
-   loop's `--work-dir`, which is loop state, never story code. Aggregate their
-   findings into one #558-schema JSON array file — the round's findings file.
+   plan`, §#560) and list the reviewers of the skill it names in
+   `review_skill` (one agent per dimension), scoped to the plan's
+   `changed_files` — minus anything under the loop's `--work-dir`, which is
+   loop state, never story code. The round workflow dispatches every listed
+   reviewer, since a subagent it starts has no **Agent tool** (#3536); the
+   panel brief's *The dispatch request* says how they are listed. Aggregate
+   their findings into one #558-schema JSON array file — the round's findings
+   file.
 
    **How to wait** (this section) governs the wait — it is not restated here.
 

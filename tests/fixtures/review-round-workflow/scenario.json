@@ -35,6 +35,46 @@
     "gate_wait_s": 1
   },
   "stubs": {
+    "panel-plan": [
+      {
+        "schema": "panel-dispatch/v1",
+        "round": 1,
+        "pass": 1
+      }
+    ],
+    "panel-dispatch": [
+      {
+        "exit_code": 0,
+        "stdout": {
+          "dispatch": {
+            "schema": "panel-dispatch/v1",
+            "round": 1,
+            "pass": 1,
+            "reviewers": [
+              {
+                "id": "prose_logic",
+                "agent_type": "development-claude-plugin:claude-plugin-prose-logic",
+                "prompt_file": "/wd/panel-1-1-prose_logic.prompt.md",
+                "dimension": "prose_logic"
+              },
+              {
+                "id": "tests",
+                "agent_type": "development-claude-plugin:claude-plugin-test-reviewer",
+                "prompt_file": "/wd/panel-1-1-tests.prompt.md",
+                "dimension": "tests"
+              }
+            ]
+          },
+          "error": null
+        }
+      }
+    ],
+    "reviewer:prose_logic": [
+      "No findings.\n\n```json\n[]\n```"
+    ],
+    "reviewer:tests": [
+      "One finding.\n\n```json\n[{\"severity\":\"WARNING\",\"dimension\":\"tests\",\"file\":\"tests/x.bats\",\"line\":3,\"title\":\"weak assertion\",\"description\":\"d\",\"suggested_fix\":\"\",\"reviewer\":\"claude-plugin-test-reviewer\",\"round\":1}]\n```"
+    ],
     "panel": [
       {
         "schema": "round-outcome/v1",
@@ -297,6 +337,55 @@
       ],
       "recommendation": "keep it",
       "blocks": "the rename finding in script_quality"
+    },
+    "carry_request": {
+      "schema": "panel-dispatch/v1",
+      "round": 1,
+      "pass": 2
+    },
+    "carry_dispatch": {
+      "exit_code": 0,
+      "stdout": {
+        "dispatch": {
+          "schema": "panel-dispatch/v1",
+          "round": 1,
+          "pass": 2,
+          "reviewers": [
+            {
+              "id": "tests",
+              "agent_type": "development-claude-plugin:claude-plugin-test-reviewer",
+              "prompt_file": "/wd/panel-1-1-tests.prompt.md",
+              "dimension": "tests"
+            }
+          ]
+        },
+        "error": null
+      }
+    },
+    "fallback_dispatch": {
+      "exit_code": 0,
+      "stdout": {
+        "dispatch": {
+          "schema": "panel-dispatch/v1",
+          "round": 1,
+          "pass": 1,
+          "reviewers": [
+            {
+              "id": "fallback:script_quality",
+              "agent_type": "development-claude-plugin:claude-plugin-script-reviewer",
+              "prompt_file": "/wd/panel-1-1-fallback:script_quality.prompt.md",
+              "dimension": "script_quality"
+            },
+            {
+              "id": "resilience",
+              "agent_type": "development-go:go-resilience-reviewer",
+              "prompt_file": "/wd/panel-1-1-resilience.prompt.md",
+              "dimension": "resilience"
+            }
+          ]
+        },
+        "error": null
+      }
     }
   }
 }

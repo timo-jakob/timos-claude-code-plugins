@@ -3924,7 +3924,7 @@ correctly wired without them. Not on a **full** round: there an empty scope
 means the story diff itself is empty, and `[]` would be the CONVERGED condition
 over a story that changed nothing. And not when the round's
 `fix_verification_path` holds entries — a bare `[]` would retire carried
-blockers with no agent confirming them, so the panel dispatches each reviewer
+blockers with no agent confirming them, so each reviewer is dispatched
 with its own dimension's carry, and every entry is accounted for by its owner
 as one of confirmed, re-raised, unconfirmed; the loop, not the panel, refuses a
 round in which an entry is neither confirmed nor re-raised by its owner (the
@@ -5891,8 +5891,8 @@ handoff carrying it is rejected as an unlisted key. A risk handoff carries no
 `retired_file`, `base` or `mode`: each is rejected there as an unlisted key.
 
 **Subagent dispatch mechanism.** The four subagent kinds ship as **plugin
-agents** — a `development/agents/` file whose `tools:` frontmatter lists
-`Agent` where the kind dispatches reviewers — and each **nested dispatch is
+agents** — a `development/agents/` file each, none of whose `tools:`
+frontmatter lists `Agent` (#3536) — and each **nested dispatch is
 made in the foreground** (`run_in_background: false`). Probed on
 `claude --version` 2.1.285 (Claude Code), 2026-10-01. To re-run the probe:
 build a throwaway plugin in a temp dir **outside** the repository —
@@ -5917,6 +5917,22 @@ of the round subagents, and the root is its launcher (#3449):** a root in
 session launches it directly, and a chain step's root launches it on the step's
 hand-off. Each reads the round's result as
 `development/skills/resolve-issue/reference/chain-steps/round-handoff.md` says.
+
+**The round workflow dispatches the reviewers (#3536).** A subagent the
+workflow starts is given no `Agent` tool, whatever its `tools:` frontmatter
+declares, so no round subagent dispatches another and none declares `Agent`
+(`tests/review-round-workflow.bats` guards it). The panel step is therefore
+three dispatches. A `round-panel` subagent **plans** the round and writes
+`panel-dispatch-<R>-<P>.json` into the work-dir, a `panel-dispatch/v1` list naming each
+reviewer's `id`, `agent_type`, `prompt_file` (in the work-dir) and, optionally,
+`dimension`; `round-op.zsh panel-dispatch` checks it. The workflow then
+dispatches every listed reviewer at once, and a `round-panel` subagent
+**aggregates** their replies, which its prompt carries, into the round's
+findings file and panel verdict. The aggregate may ask once for a second pass,
+the carry re-dispatch; the fallback panel (#2909) rides the plan's own pass,
+since its NOT APPLICABLE is known before any reviewer runs. A third pass is a
+failed panel step. The panel's handoff, outcome and verdict documents are
+unchanged.
 
 **A failed round step (#3449).** A round step that the workflow reports as
 failed (a subagent that returned nothing, or a document `round-outcome/v1`
@@ -5958,7 +5974,7 @@ The closed cause sets:
 - **panel:** `dimension-not-run`, `render-failed`, `fix-verification-null`,
   `fix-verification-unreadable`, `carry-unconfirmed`, `plan-failed`,
   `wrong-worktree-root`, `empty-excerpt`, `story-diff-empty`, `not-applicable`,
-  `no-agent-tool`;
+  `no-agent-tool` (kept in the set, though no panel raises it since #3536);
 - **fix:** `cannot-fix` — which carries `fix_applied: false`,
   `files_changed: 0`, `parked: []` and `base_checks: []`;
 - **decide:** `wrong-worktree-root`;

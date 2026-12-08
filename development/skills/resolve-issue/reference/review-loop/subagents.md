@@ -4,7 +4,8 @@
 ### Round subagents — the conductor reads only verdicts (#1935)
 
 Each round's heavy work runs in **fresh subagents**, not in the conductor's
-context: a **panel** subagent reviews, a **decide** subagent settles the
+context: a **panel** subagent plans the review and aggregates the reviewers'
+replies, while the round workflow dispatches the reviewers it lists (#3536), a **decide** subagent settles the
 round's `decides:` claims, a **risk** subagent assesses its blockers while
 `corner_case_risk_threshold` is on and in an extension round (#2577), a **fix**
 subagent fixes. The conductor
@@ -14,15 +15,17 @@ contracts*).
 
 **Depth budget.** No implementation adds a layer:
 
-- single-issue flow: conductor (0) → panel subagent (1) → reviewers (2);
-- epic E3 child flow: child conductor (1) → panel (2) → reviewers (3) —
-  Claude Code's default nesting limit;
+- every round: the round workflow → each round subagent and each reviewer,
+  side by side at one level; no round subagent dispatches another (#3536);
+- the panel subagent dispatches nothing;
 - the fix subagent dispatches nothing;
 - the decide subagent dispatches nothing;
 - the risk subagent dispatches nothing.
 
-A panel subagent with no `Agent` tool cannot dispatch reviewers: it returns
-`failed` / `no-agent-tool`, and the conductor reports and stops.
+A subagent the round workflow starts is given no `Agent` tool, so no round
+subagent declares one, and the panel lists its reviewers for the workflow to
+dispatch rather than dispatching them (#3536). The `no-agent-tool` cause stays
+in the panel's closed set, but no panel raises it any more.
 
 **Dispatch mechanism.** ARCHITECTURE.md's *Subagent dispatch mechanism*
 paragraph records a probe **pass**, so the four kinds ship as plugin agents:

@@ -104,7 +104,7 @@ res() { jq -c ".result$1" <<<"$OUT"; }
 @test "#3444 converged: one round in protocol order, every outcome returned, no fix and no second panel" {
   scenario
   round
-  [ "$(labels)" = '["panel","panel-result","gate-wait","gate-read","handoffs","decide","decide-result","risk","risk-result","loop"]' ]
+  [ "$(labels)" = '["panel-plan","panel-dispatch","reviewer:prose_logic","reviewer:tests","panel","panel-result","gate-wait","gate-read","handoffs","decide","decide-result","risk","risk-result","loop"]' ]
   [ "$(res .clean)" = true ]
   [ "$(res .stopped_at)" = null ]
   [ "$(res .loop.status)" = '"CONVERGED"' ]
@@ -139,7 +139,7 @@ res() { jq -c ".result$1" <<<"$OUT"; }
             | .stubs["fix-handoff"] = [.library.fix_handoff]
             | .stubs.fix = [.library.fix] | .stubs["fix-result"] = [.library.fix_result]'
   round
-  [ "$(labels)" = '["panel","panel-result","gate-wait","gate-read","handoffs","decide","decide-result","risk","risk-result","loop","fix-handoff","fix","fix-result"]' ]
+  [ "$(labels)" = '["panel-plan","panel-dispatch","reviewer:prose_logic","reviewer:tests","panel","panel-result","gate-wait","gate-read","handoffs","decide","decide-result","risk","risk-result","loop","fix-handoff","fix","fix-result"]' ]
   [ "$(res .clean)" = true ]
   [ "$(res .loop.status)" = '"AWAITING_FIX"' ]
   [ "$(res .outcomes.fix.kind)" = '"fix"' ]
@@ -209,7 +209,7 @@ res() { jq -c ".result$1" <<<"$OUT"; }
 @test "#3444 a panel that returns nothing is a failed step: no gate wait, no loop, not clean" {
   scenario '.stubs.panel = [null]'
   round
-  [ "$(labels)" = '["panel"]' ]
+  [ "$(labels)" = '["panel-plan","panel-dispatch","reviewer:prose_logic","reviewer:tests","panel"]' ]
   [ "$(res .clean)" = false ]
   [ "$(res '.failed_steps[0].step')" = '"panel"' ]
   contains "$(res '.failed_steps[0].reason')" 'returned nothing'
@@ -326,7 +326,7 @@ EOF
 @test "#3444 a red gate stops the round at the gate: no decided pass and no loop" {
   scenario '.stubs["gate-read"][0].stdout.exit = 1'
   round
-  [ "$(labels)" = '["panel","panel-result","gate-wait","gate-read"]' ]
+  [ "$(labels)" = '["panel-plan","panel-dispatch","reviewer:prose_logic","reviewer:tests","panel","panel-result","gate-wait","gate-read"]' ]
   [ "$(res .gate.state)" = '"red"' ]
   [ "$(res .stopped_at)" = '"gate"' ]
   [ "$(res .clean)" = false ]
@@ -387,7 +387,7 @@ EOF
 @test "#3444 the risk pass and the decided pass run only when the round asks for them" {
   scenario '.args.risk = false | .args.decide = false'
   round
-  [ "$(labels)" = '["panel","panel-result","gate-wait","gate-read","loop"]' ]
+  [ "$(labels)" = '["panel-plan","panel-dispatch","reviewer:prose_logic","reviewer:tests","panel","panel-result","gate-wait","gate-read","loop"]' ]
   lacks "$(jq -r '.calls[] | select(.label == "loop") | .cmd' <<<"$OUT")" '--risk'
 }
 
@@ -446,7 +446,7 @@ EOF
 @test "#3444 a panel verdict that is not ok stops the round at once: no gate wait, the root stops the gate" {
   scenario '.stubs["panel-result"][0].stdout.verdict |= (.outcome = "failed" | .cause = "plan-failed")'
   round
-  [ "$(labels)" = '["panel","panel-result"]' ]
+  [ "$(labels)" = '["panel-plan","panel-dispatch","reviewer:prose_logic","reviewer:tests","panel","panel-result"]' ]
   [ "$(res .stopped_at)" = '"panel"' ]
   [ "$(res .gate.state)" = '"unobserved"' ]
   [ "$(res .clean)" = false ]
@@ -559,8 +559,8 @@ subagents() { jq -c '[.calls[] | select(.agentType != null) | .label]' <<<"$OUT"
 @test "#3452 no resume point, null or absent, dispatches every step as before" {
   scenario '.args.resume_from = null'
   round
-  [ "$(subagents)" = '["panel","decide","risk"]' ]
-  [ "$(labels | jq -r 'first')" = panel ]
+  [ "$(subagents)" = '["panel-plan","reviewer:prose_logic","reviewer:tests","panel","decide","risk"]' ]
+  [ "$(labels | jq -r 'first')" = panel-plan ]
 }
 
 @test "#3452 a kept result that cannot be read is a failed step, never a dispatch" {
@@ -584,6 +584,171 @@ subagents() { jq -c '[.calls[] | select(.agentType != null) | .label]' <<<"$OUT"
   [ "$(res '.failed_steps[0].step')" = '"loop"' ]
   contains "$(res '.failed_steps[0].reason')" 'its kept result could not be read'
   [ "$(jq '[.calls[] | select(.label == "loop" or .label == "loop-result")] | length' <<<"$OUT")" = 1 ]
+}
+
+# --- the panel step: plan, dispatch, aggregate (#3536) ----------------------------
+
+# prompt <label> [n] — the prompt of the n-th (0-based) call with that label.
+prompt() { jq -r --arg l "$1" --argjson n "${2:-0}" '[.calls[] | select(.label == $l)][$n].prompt' <<<"$OUT"; }
+
+@test "#3536 the panel plans, the workflow dispatches every listed reviewer at once, then the panel aggregates their replies" {
+  scenario
+  round
+  [ "$(res .clean)" = true ]
+  # the reviewers are the workflow's own dispatches, each on the agentType its list names
+  [ "$(jq -c '[.calls[] | select(.label | startswith("reviewer:")) | .agentType]' <<<"$OUT")" \
+    = '["development-claude-plugin:claude-plugin-prose-logic","development-claude-plugin:claude-plugin-test-reviewer"]' ]
+  contains "$(prompt reviewer:tests)" 'Read the file /wd/panel-1-1-tests.prompt.md with the Read tool'
+  contains "$(jq -r '.calls[] | select(.label == "panel-dispatch") | .cmd' <<<"$OUT")" \
+    "panel-dispatch --work-dir '/wd' --round 1 --pass 1"
+  # both panel phases are round-panel subagents, and neither is told to dispatch
+  [ "$(jq -r '[.calls[] | select(.label == "panel-plan" or .label == "panel") | .agentType] | unique | join(",")' <<<"$OUT")" \
+    = development:round-panel ]
+  contains "$(prompt panel-plan)" "Run round 1's panel step, its plan phase,"
+  contains "$(prompt panel)" "its aggregate phase after dispatch pass 1,"
+  contains "$(prompt panel-plan)" 'Your handoff is /wd/handoff-1-panel.json. <skill-base-dir> is /sbd.'
+  contains "$(prompt panel)" 'Your handoff is /wd/handoff-1-panel.json. <skill-base-dir> is /sbd.'
+  contains "$(prompt decide)" 'Your handoff is /wd/handoff-1-decide.json. <skill-base-dir> is /sbd.'
+  contains "$(prompt risk)" 'Your handoff is /wd/handoff-1-risk.json. <skill-base-dir> is /sbd.'
+  local p
+  for p in "$(prompt panel-plan)" "$(prompt panel)" "$(prompt decide)" "$(prompt risk)"; do
+    contains "$p" 'You dispatch no subagent'
+    lacks "$p" 'Dispatch every subagent you dispatch'
+  done
+  # every reply reaches the aggregate phase under its own header
+  contains "$(prompt panel)" '=== reviewer prose_logic (development-claude-plugin:claude-plugin-prose-logic), dispatch pass 1 ===
+No findings.'
+  contains "$(prompt panel)" '=== reviewer tests (development-claude-plugin:claude-plugin-test-reviewer), dispatch pass 1 ===
+One finding.'
+  lacks "$(prompt panel-plan)" '=== reviewer'
+  # one pass is one parallel() over the whole list, never a dispatch per reviewer in turn
+  grep -qF 'const got = await parallel(listed.map(r => () => agent(' "$WF"
+}
+
+@test "#3536 the fix subagent's prompt names the fix handoff, never another step's" {
+  scenario '.args.resume_from = "loop" | .args.gate = null
+            | del(.stubs["gate-wait"], .stubs["gate-read"], .stubs.loop)
+            | .stubs["loop-result"] = [.library.loop_awaiting_fix]
+            | .stubs["fix-handoff"] = [.library.fix_handoff]
+            | .stubs.fix = [.library.fix] | .stubs["fix-result"] = [.library.fix_result]'
+  round
+  [ "$(subagents)" = '["fix"]' ]
+  contains "$(prompt fix)" 'Your handoff is /wd/handoff-1-fix.json. <skill-base-dir> is /sbd.'
+}
+
+@test "#3536 an object reply reaches the aggregate phase as its JSON, and a blank one marked as returned nothing" {
+  scenario '.stubs["reviewer:tests"] = [{"note":"x"}] | .stubs["reviewer:prose_logic"] = ["   "]'
+  round
+  contains "$(prompt panel)" '=== reviewer tests (development-claude-plugin:claude-plugin-test-reviewer), dispatch pass 1 ===
+{"note":"x"}'
+  contains "$(prompt panel)" '=== reviewer prose_logic (development-claude-plugin:claude-plugin-prose-logic), dispatch pass 1 ===
+(returned nothing)'
+}
+
+@test "#3536 a reviewer that returns nothing reaches the aggregate phase marked so, and the round is not dispatched again" {
+  scenario '.stubs["reviewer:tests"] = [null]'
+  round
+  contains "$(prompt panel)" '=== reviewer tests (development-claude-plugin:claude-plugin-test-reviewer), dispatch pass 1 ===
+(returned nothing)'
+  contains "$(prompt panel)" '=== reviewer prose_logic (development-claude-plugin:claude-plugin-prose-logic), dispatch pass 1 ===
+No findings.'
+  [ "$(jq '[.calls[] | select(.label == "panel")] | length' <<<"$OUT")" = 1 ]
+  [ "$(jq '[.calls[] | select(.label == "panel-dispatch")] | length' <<<"$OUT")" = 1 ]
+}
+
+@test "#3536 a carry re-dispatch is the aggregate's one pass-2 request: the workflow dispatches it, then aggregates every reply" {
+  scenario '.stubs.panel = [.library.carry_request] + .stubs.panel
+            | .stubs["panel-dispatch"] += [.library.carry_dispatch]
+            | .stubs["reviewer:tests"] += ["Second reply.\n\n```json\n[]\n```"]'
+  round
+  [ "$(labels | jq -c '.[:9]')" \
+    = '["panel-plan","panel-dispatch","reviewer:prose_logic","reviewer:tests","panel","panel-dispatch","reviewer:tests","panel","panel-result"]' ]
+  [ "$(res .clean)" = true ]
+  contains "$(jq -r '[.calls[] | select(.label == "panel-dispatch")][1].cmd' <<<"$OUT")" '--round 1 --pass 2'
+  local agg2; agg2="$(prompt panel 1)"
+  contains "$agg2" 'its aggregate phase after dispatch pass 2,'
+  contains "$agg2" '=== reviewer tests (development-claude-plugin:claude-plugin-test-reviewer), dispatch pass 1 ===
+One finding.'
+  contains "$agg2" '=== reviewer tests (development-claude-plugin:claude-plugin-test-reviewer), dispatch pass 2 ===
+Second reply.'
+}
+
+@test "#3536 a third dispatch pass is refused: the carry re-dispatch runs at most once per round" {
+  scenario '.stubs.panel = [.library.carry_request, (.library.carry_request | .pass = 3)] + .stubs.panel
+            | .stubs["panel-dispatch"] += [.library.carry_dispatch]
+            | .stubs["reviewer:tests"] += ["Second reply."]'
+  round
+  [ "$(res .clean)" = false ]
+  [ "$(res '.failed_steps[0].step')" = '"panel"' ]
+  contains "$(res '.failed_steps[0].reason')" 'the carry re-dispatch and the fallback panel each run at most once'
+  [ "$(jq '[.calls[] | select(.label == "panel-dispatch")] | length' <<<"$OUT")" = 2 ]
+  [ "$(labels | jq -r 'last')" = panel ]
+}
+
+@test "#3536 a fallback engagement is dispatched in the plan's own pass, beside the topic panel, with no pass of its own" {
+  scenario '.stubs["panel-dispatch"] = [.library.fallback_dispatch]
+            | del(.stubs["reviewer:prose_logic"], .stubs["reviewer:tests"])
+            | .stubs["reviewer:fallback:script_quality"] = ["Fallback reply."]
+            | .stubs["reviewer:resilience"] = ["Topic reply."]'
+  round
+  [ "$(res .clean)" = true ]
+  [ "$(labels | jq -c '.[:5]')" \
+    = '["panel-plan","panel-dispatch","reviewer:fallback:script_quality","reviewer:resilience","panel"]' ]
+  [ "$(jq -c '[.calls[] | select(.label | startswith("reviewer:")) | .agentType]' <<<"$OUT")" \
+    = '["development-claude-plugin:claude-plugin-script-reviewer","development-go:go-resilience-reviewer"]' ]
+  [ "$(jq '[.calls[] | select(.label == "panel-dispatch")] | length' <<<"$OUT")" = 1 ]
+  contains "$(prompt panel)" '=== reviewer fallback:script_quality (development-claude-plugin:claude-plugin-script-reviewer), dispatch pass 1 ===
+Fallback reply.'
+}
+
+@test "#3536 a plan that ends the panel step itself returns its outcome: no reviewer and no aggregate is dispatched" {
+  scenario '.stubs["panel-plan"] = .stubs.panel | del(.stubs.panel, .stubs["panel-dispatch"], .stubs["reviewer:prose_logic"], .stubs["reviewer:tests"])'
+  round
+  [ "$(labels | jq -c '.[:2]')" = '["panel-plan","panel-result"]' ]
+  [ "$(res .clean)" = true ]
+  [ "$(res .outcomes.panel.kind)" = '"panel"' ]
+}
+
+@test "#3536 a reviewer list round-op refuses is a failed panel step: no reviewer and no aggregate is dispatched" {
+  scenario '.stubs["panel-dispatch"] = [{exit_code: 0, stdout: {dispatch: null, error: "no reviewer list at /wd/panel-dispatch-1-1.json"}}]'
+  round
+  [ "$(labels)" = '["panel-plan","panel-dispatch"]' ]
+  [ "$(res .clean)" = false ]
+  [ "$(res '.failed_steps[0].step')" = '"panel"' ]
+  contains "$(res '.failed_steps[0].reason')" "dispatch pass 1's reviewer list could not be read: no reviewer list at"
+  [ "$(res .gate.state)" = '"unobserved"' ]
+  # stdout that is not JSON, then a non-zero exit that printed nothing
+  local stub
+  for stub in '{exit_code: 0, stdout: "garbage"}' '{exit_code: 2, stdout: ""}'; do
+    scenario ".stubs[\"panel-dispatch\"] = [$stub]"
+    round
+    [ "$(labels)" = '["panel-plan","panel-dispatch"]' ]
+    [ "$(res '.failed_steps[0].step')" = '"panel"' ]
+    contains "$(res '.failed_steps[0].reason')" "dispatch pass 1's reviewer list could not be read: round-op exit"
+  done
+}
+
+@test "#3536 no round agent review-round.js starts with agentType declares the Agent tool" {
+  local kinds n f tools parts names=()
+  kinds="$(sed -n "s/^const KINDS = \[\(.*\)\]$/\1/p" "$WF" | tr -d "' ")"
+  IFS=, read -r -a parts <<<"$kinds"
+  [ "${#parts[@]}" -eq 4 ]
+  # the template agentType names development:round-<kind>, one per KINDS entry
+  grep -qF 'agentType: `development:round-${kind}`' "$WF"
+  for n in "${parts[@]}"; do names+=("round-$n"); done
+  # every literal agentType too
+  while IFS= read -r n; do names+=("${n#development:}"); done \
+    < <(grep -o "agentType: 'development:[a-z-]*'" "$WF" | sed "s/^agentType: '//; s/'$//")
+  [ "${#names[@]}" -ge 5 ]
+  for n in "${names[@]}"; do
+    f="$REPO_ROOT/development/agents/$n.md"
+    [ -f "$f" ] || { printf 'no agent file for %s\n' "$n" >&2; return 1; }
+    tools="$(sed -n 's/^tools: //p' "$f")"
+    [ -n "$tools" ] || { printf '%s declares no tools line\n' "$n" >&2; return 1; }
+    case ", $tools," in
+      *', Agent,'*) printf '%s declares the Agent tool: %s\n' "$n" "$tools" >&2; return 1 ;;
+    esac
+  done
 }
 
 # --- round-op.zsh, for real -----------------------------------------------------
@@ -694,6 +859,60 @@ rp_loop() {
     > "$WD/status.json"
 }
 rp() { "$OP" resume-point --work-dir "$WD" --round 3 --status-file "$WD/status.json" --tree "$T"; }
+
+# dispatch_list <pass> [jq edit] — a panel-dispatch/v1 list for round 1 in $WD,
+# its one prompt file written.
+dispatch_list() {
+  printf 'Review scope: x\n' > "$WD/panel-1-$1-tests.prompt.md"
+  jq -n --arg w "$WD" --argjson p "$1" '{schema:"panel-dispatch/v1",round:1,pass:$p,reviewers:[
+      {id:"tests",agent_type:"development-claude-plugin:claude-plugin-test-reviewer",
+       prompt_file:($w+"/panel-1-\($p)-tests.prompt.md"),dimension:"tests"}]}' \
+    | jq "${2:-.}" > "$WD/panel-dispatch-1-$1.json"
+}
+
+@test "#3536 round-op panel-dispatch prints a checked reviewer list, and an error for any list it refuses" {
+  WD="$BATS_TEST_TMPDIR/wd"; mkdir -p "$WD"; WD="$(cd "$WD" && pwd -P)"
+  local out
+  dispatch_list 1
+  out="$("$OP" panel-dispatch --work-dir "$WD" --round 1 --pass 1)"
+  [ "$(jq -c '[.dispatch.reviewers[].id, .dispatch.pass, .error]' <<<"$out")" = '["tests",1,null]' ]
+  dispatch_list 2
+  out="$("$OP" panel-dispatch --work-dir "$WD" --round 1 --pass 2)"
+  [ "$(jq -c '[.dispatch.pass, .error]' <<<"$out")" = '[2,null]' ]
+  rm -f "$WD/panel-dispatch-1-2.json"
+  # each refusal is one edit away from the list above
+  local edit why
+  while IFS='|' read -r edit why; do
+    dispatch_list 1 "$edit"
+    out="$("$OP" panel-dispatch --work-dir "$WD" --round 1 --pass 1)"
+    [ "$(jq -c '.dispatch' <<<"$out")" = null ] || { printf 'accepted: %s\n' "$edit" >&2; return 1; }
+    contains "$(jq -r '.error' <<<"$out")" "$why"
+  done <<'CASES'
+.pass = 2|is not a panel-dispatch/v1 list for round 1, pass 1
+.schema = "panel-dispatch/v2"|is not a panel-dispatch/v1 list
+.reviewers = []|is not a panel-dispatch/v1 list
+.reviewers += .reviewers|is not a panel-dispatch/v1 list
+.reviewers[0].id = "Tests"|is not a panel-dispatch/v1 list
+.reviewers[0].agent_type = "two words"|is not a panel-dispatch/v1 list
+.reviewers[0].prompt_file = "panel-1-1-tests.prompt.md"|is not a panel-dispatch/v1 list
+.reviewers[0].extra = 1|is not a panel-dispatch/v1 list
+.reviewers[0].dimension = ""|is not a panel-dispatch/v1 list
+.extra = 1|is not a panel-dispatch/v1 list
+.reviewers[0].prompt_file = "/etc/hosts"|is not inside the work-dir
+.reviewers[0].prompt_file += ".gone"|is missing or empty
+CASES
+  dispatch_list 1
+  : > "$WD/panel-1-1-tests.prompt.md"
+  contains "$("$OP" panel-dispatch --work-dir "$WD" --round 1 --pass 1)" 'is missing or empty'
+  # no list for the pass, or one that is not JSON
+  contains "$("$OP" panel-dispatch --work-dir "$WD" --round 1 --pass 2)" '"error":"no reviewer list at '
+  printf 'not json' > "$WD/panel-dispatch-1-1.json"
+  contains "$("$OP" panel-dispatch --work-dir "$WD" --round 1 --pass 1)" 'is not JSON'
+  # usage
+  run -2 "$OP" panel-dispatch --work-dir "$WD" --round 1
+  run -2 "$OP" panel-dispatch --work-dir "$WD" --round 0 --pass 1
+  run -2 "$OP" panel-dispatch --round 1 --pass 1
+}
 
 @test "#3452 round-op resume-point: null with no finished step; panel, decide, risk and loop as each is the last finished" {
   rp_wd
@@ -870,17 +1089,25 @@ EOF
   printf '{"scope":"full","tree":"%s"}\n' "$T" > "$g/gate.json"
   # The decide subagent's stub writes nothing, so its outcome file is missing:
   # the round must stop there as a failed step, after the handoffs were written.
+  # The panel's reviewer list is read for real (#3536).
+  printf 'Review scope: x\n' | tee "$WD/panel-1-1-prose_logic.prompt.md" > "$WD/panel-1-1-tests.prompt.md"
+  jq -n --arg w "$WD" '{schema:"panel-dispatch/v1",round:1,pass:1,reviewers:[
+      {id:"prose_logic",agent_type:"development-claude-plugin:claude-plugin-prose-logic",
+       prompt_file:($w+"/panel-1-1-prose_logic.prompt.md")},
+      {id:"tests",agent_type:"development-claude-plugin:claude-plugin-test-reviewer",
+       prompt_file:($w+"/panel-1-1-tests.prompt.md")}]}' > "$WD/panel-dispatch-1-1.json"
   jq --arg w "$WD" --arg g "$g" --arg op "$REPO_ROOT/development/skills/resolve-issue" '
     .args.work_dir = $w | .args.status_file = ($w + "/status.json") | .args.skill_base_dir = $op
     | .args.gate.dir = $g | .args.loop_argv = ["/sbd/scripts/resolve-story-loop.zsh"]
     | .stubs.panel = [{schema:"round-outcome/v1",round:1,kind:"panel",status:"verdict_written",
         verdict_file:($w+"/verdict-1-panel.json"),open_decisions:[],notices:[]}]
-    | .exec = ["panel-result","gate-wait","gate-read","handoffs","decide-result"]
+    | .exec = ["panel-dispatch","panel-result","gate-wait","gate-read","handoffs","decide-result"]
     | .stubs.decide = [{schema:"round-outcome/v1",round:1,kind:"decide",status:"verdict_written",
         verdict_file:($w+"/verdict-1-decide.json"),open_decisions:[],notices:[]}]' \
     "$FIX" > "$BATS_TEST_TMPDIR/scenario.json"
   round
-  [ "$(labels)" = '["panel","panel-result","gate-wait","gate-read","handoffs","decide","decide-result"]' ]
+  [ "$(labels)" = '["panel-plan","panel-dispatch","reviewer:prose_logic","reviewer:tests","panel","panel-result","gate-wait","gate-read","handoffs","decide","decide-result"]' ]
+  contains "$(jq -r '[.calls[] | select(.label == "reviewer:tests")][0].prompt' <<<"$OUT")" "$WD/panel-1-1-tests.prompt.md"
   [ "$(res .gate.state)" = '"green"' ]
   [ "$(res .gate.attest)" = "\"$T\"" ]
   [ -s "$WD/handoff-1-decide.json" ]
@@ -906,7 +1133,7 @@ EOF
     | .exec = ["panel-result","gate-wait","gate-read","loop"]' \
     "$FIX" > "$BATS_TEST_TMPDIR/scenario.json"
   round
-  [ "$(labels)" = '["panel","panel-result","gate-wait","gate-read","loop"]' ]
+  [ "$(labels)" = '["panel-plan","panel-dispatch","reviewer:prose_logic","reviewer:tests","panel","panel-result","gate-wait","gate-read","loop"]' ]
   [ "$(res .clean)" = true ]
   [ "$(res '.loop | [.exit_code, .status]')" = '[0,"CONVERGED"]' ]
   cmp -s "$STUB_STATUS" "$WD/status.json"
