@@ -302,17 +302,18 @@ supersession_tree() {
 # plain-prose dispatch by the round workflow is not. Neither is a hit when a
 # negation governs the verb (the conductor does not dispatch them) or the
 # sentence matches one of the root's own dispatches below. Each exemption is one
-# verbatim anchor in the file that holds it; the companion test reds when an
+# verbatim anchor in the file that holds it, and exempts only a sentence of that
+# file equal to it, never one that merely contains it; the companion test reds when an
 # anchor no longer occurs there, so a stale exemption cannot widen the sweep.
 # The *A background round dispatch* rule is stated in subagents.md and pointed
 # at from step-1-panel.md (#2113), so it carries one anchor per sentence.
 
 DISPATCH_EXEMPT=(
-  "reference/review-loop/subagents.md|the conductor's own is the \`round-fix\` dispatch on a red gate"
-  "reference/review-loop/subagents.md|Make every \`round-panel\`, \`round-fix\`, \`round-decide\` and \`round-risk\` dispatch in the foreground"
-  "reference/review-loop/subagents.md|**A background round dispatch is waited on in-turn (#2034).** When a \`round-panel\`, \`round-fix\`, \`round-decide\` or \`round-risk\` dispatch launched in the background anyway"
-  "reference/review-loop/step-1-panel.md|A \`round-panel\`, \`round-fix\`, \`round-decide\` or \`round-risk\` dispatch that launched in the background is waited on in-turn, as *A background round dispatch* (Round subagents) says."
-  "reference/review-loop/subagents.md|On a **red gate** (the boundary's step 6), dispatch the fix subagent with \`trigger: gate-red\`"
+  "reference/review-loop/subagents.md|The round workflow makes every dispatch of a step it owns (\`workflow-round.md\`); the conductor's own is the \`round-fix\` dispatch on a red gate."
+  "reference/review-loop/subagents.md|Make every \`round-panel\`, \`round-fix\`, \`round-decide\` and \`round-risk\` dispatch in the foreground (\`run_in_background: false\`), as ARCHITECTURE.md's *Subagent dispatch mechanism* records: in the epic E3 child flow the conductor is itself a subagent, so its own dispatch is nested and defaults to a background launch, which returns before the verdict is written."
+  "reference/review-loop/subagents.md|**A background round dispatch is waited on in-turn (#2034).** When a \`round-panel\`, \`round-fix\`, \`round-decide\` or \`round-risk\` dispatch launched in the background anyway — the flag left out, or ignored — the conductor waits for that dispatch's \`<work-dir>/verdict-<R>-<kind>.json\` with the verdict-file loop of \`core.md\`'s end-the-turn wait rule — one background \`until\` loop on that file, never \`Monitor\` and never a foreground Bash poll (#3044) — then reads it with \`round-handoff.zsh read-verdict\`."
+  "reference/review-loop/step-1-panel.md|--> **The end-the-turn wait that step 1's pointer names covers a round subagent dispatch only through its loop (#2113).** A \`round-panel\`, \`round-fix\`, \`round-decide\` or \`round-risk\` dispatch that launched in the background is waited on in-turn, as *A background round dispatch* (Round subagents) says."
+  "reference/review-loop/subagents.md|On a **red gate** (the boundary's step 6), dispatch the fix subagent with \`trigger: gate-red\` and \`gate_log\` naming the gate's recorded output."
   "reference/review-loop/subagents.md|**Stall retry.** It covers only the conductor's own dispatches, the \`round-fix\` dispatch on a red gate"
   "reference/chain-steps/round-handoff.md|Only a recovery that reports and stops, or fixes a red gate or suite in-session, runs in the step's own dispatch."
 )
@@ -326,12 +327,13 @@ conductor_dispatch_hits() {  # <skill dir> [dropped exemption index…]
   for i in "${!DISPATCH_EXEMPT[@]}"; do
     keep=1
     for d in "$@"; do [ "$d" = "$i" ] && keep=0; done
-    [ "$keep" = 1 ] && printf '%s\n' "${DISPATCH_EXEMPT[$i]#*|}" >> "$anchors"
+    [ "$keep" = 1 ] && printf '%s\t%s\n' "${DISPATCH_EXEMPT[$i]%%|*}" "${DISPATCH_EXEMPT[$i]#*|}" >> "$anchors"
   done
   for f in "$root"/reference/review-loop/*.md "$root"/reference/review-loop/briefs/*.md; do
     [ -f "$f" ] || continue
     ANCHORS="$anchors" FILE="${f#"$root"/}" perl -0777 -ne '
-      open my $a, "<", $ENV{ANCHORS} or die; my @anchors = grep { length } split /\n/, <$a>; close $a;
+      open my $a, "<", $ENV{ANCHORS} or die;
+      my @anchors = map { (split /\t/, $_, 2)[1] } grep { (split /\t/, $_, 2)[0] eq $ENV{FILE} } split /\n/, <$a>; close $a;
       s/\s+/ /g;
       for my $s (split /(?<=[.!?])\s+/) {
         my $named = $s =~ /`(?:subagent_type:\s*)?round-(?:panel|fix|decide|risk)`/;
@@ -341,7 +343,7 @@ conductor_dispatch_hits() {  # <skill dir> [dropped exemption index…]
         next unless $s =~ /dispatch|sequenc/i;
         next if $s =~ /\b(not|never|cannot|no|nothing)\s+(\S+\s+){0,2}(re-?)?(dispatch|sequenc)/i;
         next if $s =~ /dispatch\w*\s+(nothing|no)\b/i;
-        next if grep { index($s, $_) >= 0 || index($_, $s) >= 0 } @anchors;
+        next if grep { $s eq $_ } @anchors;
         print "$ENV{FILE}: $s\n";
       }' "$f"
   done
@@ -405,6 +407,18 @@ plant_tree() {
   printf '\nAfter the panel, dispatch the decide subagent.\n' >> "$t/reference/review-loop/risk-pass.md"
   out="$(conductor_dispatch_hits "$t")"
   contains "$out" 'reference/review-loop/risk-pass.md: After the panel, dispatch the decide subagent.'
+}
+
+@test "#3520 AC2 non-vacuity: an anchor sentence in another shard, or one with a dispatch clause added in its own, reds the sweep" {
+  local t out
+  t="$(plant_tree)"
+  printf '\n%s\n' "${DISPATCH_EXEMPT[4]#*|}" >> "$t/reference/review-loop/core.md"
+  out="$(conductor_dispatch_hits "$t")"
+  contains "$out" "reference/review-loop/core.md: ${DISPATCH_EXEMPT[4]#*|}"
+  t="$(plant_tree)"
+  perl -0pi -e 's/(dispatch on a red gate)\./$1, and the conductor dispatches `round-panel` itself./' "$t/reference/review-loop/subagents.md"
+  out="$(conductor_dispatch_hits "$t")"
+  contains "$out" 'and the conductor dispatches `round-panel` itself.'
 }
 
 @test "#3520 AC2: a plain-prose dispatch by the round workflow is not a hit" {
