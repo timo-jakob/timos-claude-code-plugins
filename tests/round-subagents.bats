@@ -361,6 +361,10 @@ _background_wait_pins() {
   local step1; step1="$(squeeze < "$RL/step-1-panel.md")"
   contains "$step1" 'The round workflow dispatches every listed reviewer, since a subagent it starts has no **Agent tool** (#3536); the panel brief'"'"'s *The dispatch request* says how they are listed.'
   lacks "$step1" 'spawn the reviewers of the skill it names in `review_skill` via the **Agent tool**'
+  # topic-panels.md governs where it and step 2 disagree, so it is pinned too
+  local topics; topics="$(squeeze < "$RL/topic-panels.md")"
+  contains "$topics" 'List the reviewers of `review_skill` **and** of every `topic_review_skills` entry in one dispatch request, which the round workflow dispatches at once (the panel brief'"'"'s *The dispatch request*, #3536)'
+  lacks "$topics" 'Spawn the reviewers of `review_skill` **and** of every `topic_review_skills` entry, in one message'
 }
 
 @test "#3536 the panel brief: the dispatch request, the kept plan and the replies the aggregate phase reads" {
