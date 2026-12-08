@@ -987,7 +987,8 @@ load_risk_pass() {
   # #3518: the workflow sequences risk after decide, so that rule is gone.
   lacks "$riskb" 'Dispatch the risk subagent only after reading an `ok` decide verdict'
   contains "$riskb" '1. Pass `--risk` only with the `risk_file` of an `ok` risk verdict whose dispatch came after the round'"'"'s latest `ok` decide verdict.'
-  contains "$riskb" '2. Whenever the aggregate changes after a risk dispatch — a fresh decide dispatch (the CADENCE sequence) or a carry recovery'"'"'s merge — re-dispatch the risk subagent before the next invocation that passes `--risk`.'
+  contains "$riskb" '2. A recovery that changes the aggregate, a CADENCE discard or a carry recovery, relaunches the round, and the relaunched round'"'"'s risk pass assesses its new aggregate.'
+  lacks "$riskb" 'a carry recovery'"'"'s merge'
 }
 
 @test "#2025 AC5: the risk handoff and the clear before every risk dispatch" {

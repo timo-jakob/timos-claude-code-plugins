@@ -24,9 +24,9 @@ the risk subagent dispatches nothing.
 - **Sequencing.**
   1. Pass `--risk` only with the `risk_file` of an `ok` risk verdict whose
      dispatch came after the round's latest `ok` decide verdict.
-  2. Whenever the aggregate changes after a risk dispatch — a fresh decide
-     dispatch (the CADENCE sequence) or a carry recovery's merge — re-dispatch
-     the risk subagent before the next invocation that passes `--risk`.
+  2. A recovery that changes the aggregate, a CADENCE discard or a carry
+     recovery, relaunches the round, and the relaunched round's risk pass
+     assesses its new aggregate.
 - **The handoff.** Write `handoff-<R>-risk.json` with `round-handoff.zsh
   write-handoff`: `aggregate_findings_file` the file the round passes as
   `--findings-file` (*Risk pass, then consolidation* above),
