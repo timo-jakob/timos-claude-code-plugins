@@ -115,9 +115,10 @@ range rather than added after it.
 A repository runs on a night only when both agree: its `schedule:` lists that
 day, and the Mac has a window on it.
 
-**Run `enable` again after changing the variable.** launchd does not read
-Claude Code's settings, so the windows are copied into the agent when `enable`
-runs. `/development:schedule-maintenance status` says so when the installed
+**Run `enable` again after changing the variable**, in a checkout this Mac
+already maintains, since `enable` first registers the checkout it runs in.
+launchd does not read Claude Code's settings, so the windows are copied into
+the agent when `enable` runs. `/development:schedule-maintenance status` says so when the installed
 agent and the variable disagree. The same holds for `CLAUDE_MAINTENANCE_REPORT_DIR`,
 and for a plugin update: `status` says when the agent still runs an older
 version.
@@ -218,4 +219,5 @@ To stop a repository's schedule on every Mac, set `schedule: false` in its
 checkout before the night updates it, so the change stops that Mac only once
 its checkout holds it: pull it there, or expect one more night. To skip one day
 on one Mac, switch it `off` in `CLAUDE_MAINTENANCE_WINDOWS`, splitting it out of
-any range that names it, and run `enable` again.
+any range that names it, and run `enable` again in a checkout this Mac
+already maintains.
