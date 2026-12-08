@@ -13,9 +13,10 @@ pass, and like that pass it is recorded here because step 2 sits inside a
 byte-frozen span.
 
 While the threshold is on, the risk subagent (*Risk subagent brief* below) makes
-the assessment this section describes, and the conductor dispatches it and
-passes `--risk`. In an extension round (below) it does so whatever the
-threshold says.
+the assessment this section describes: the conductor asks for the risk pass in
+the round's launch input (`risk: true`), and the round workflow dispatches it
+and passes `--risk`. In an extension round (below) the conductor sets
+`risk: true` whatever the threshold says.
 
 **First read the variable.** It lives in the environment and nothing in the
 conversation shows it. The states and the definitions below are stated once, in:
@@ -56,8 +57,9 @@ printenv extension_risk_threshold   # exit 1 → unset, the default 0.10
 - **Any spelling of zero:** the extension bar is off. Treat the round exactly
   like a normal one, by the three states above.
 - **Anything else:** run this pass in that round **even when
-  `corner_case_risk_threshold` is off**. Dispatch the risk subagent and pass
-  `--risk` as below. The loop adds `--extension` to the consolidator itself, so
+  `corner_case_risk_threshold` is off**: the conductor sets `risk: true` in that
+  round's launch input, and the round workflow dispatches the risk subagent and
+  passes `--risk` as below. The loop adds `--extension` to the consolidator itself, so
   pass no extra flag. The round demotes against the higher of the two
   thresholds.
 - **A value the rule does not admit:** it behaves as the default, `0.10`. Say so
@@ -91,10 +93,9 @@ floor one by the other.
 **Assess afresh every round.** A finding re-raised in a later round is assessed
 again, because the fix pass may have changed how likely it is. Never copy an
 earlier round's numbers forward unexamined; the changelist keeps each round's
-stamp, so the record shows how an assessment moved. When the aggregate gains
-findings after this pass — the carry-accounting recovery below merges a
-re-dispatch's output into it — re-dispatch the risk subagent over the merged
-aggregate before you re-invoke.
+stamp, so the record shows how an assessment moved. A recovery that runs the
+panel again relaunches the round, and the relaunched round's risk pass assesses
+its new aggregate (`<skill-base-dir>/reference/chain-steps/round-handoff.md`).
 
 **Write and pass it.** Write the assessment to `<work-dir>/risk-<R>.json`,
 outside the repo like every other per-round file. It is one JSON array in the
@@ -120,9 +121,11 @@ resolve-story-loop.zsh … --resume --findings-file <…> \
   round only.
 - A malformed file (a `p` with three decimals, an impact off the anchors, a
   blank rationale, a duplicate identity) is **exit 2** before anything is
-  written. The message names the entry: make one fresh risk dispatch whose
-  prompt carries that stderr line verbatim, then re-invoke the same round with
-  the same flags; a second such exit 2 in the same round is report-and-stop.
+  written. The message names the entry. The round's recovery deletes
+  `outcome-<R>-risk.json` and relaunches the round from its resume point, as
+  `<skill-base-dir>/reference/chain-steps/round-handoff.md` says, so the
+  relaunched round runs its risk pass again; a second such exit 2 in the same
+  round is report-and-stop.
   This exit 2 is **not** `STALE_FINDINGS` and writes **no**
   status JSON, so `--status-file` still holds the previous invocation's
   verdict — act on the stderr line alone.

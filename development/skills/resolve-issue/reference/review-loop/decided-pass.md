@@ -85,10 +85,12 @@ Then, for **every** finding in the round's panel aggregate that carries a
 2. **Record it** to `<work-dir>/decided-<R>.log` — one entry per finding, naming
    the finding, the exact command, its **exit status** and the **first lines** of
    its output. That file is the evidence for the promotion, and the only thing
-   that makes a promoted blocker auditable later. **The conductor truncates
-   it before the round's first decide dispatch** (*Decide subagent brief*
-   below), and every decide pass only appends — a re-entry within the same
-   round included, since its earlier entries are this round's evidence. The
+   that makes a promoted blocker auditable later. **Every decide dispatch
+   starts it empty**: the round workflow truncates it each time it writes a
+   decide handoff (*Decide subagent brief* below), and the decide pass only
+   appends. A round relaunched at decide therefore starts it empty too: its log
+   holds that dispatch's entries only, and a finding an earlier dispatch of the
+   round already decided keeps its stamp in the aggregate but no entry here. The
    work-dir is reusable, and appending onto a
    previous run's file would mix another story's verdicts into this round's.
 
@@ -143,9 +145,10 @@ reviewer-authored fields, and a model writes them:
   carries **no `decided` stamp from this round's pass* — a reviewer that stated
   the rule and did not apply the cap. The stamp is what tells that apart from
   **your own** step-3 promotion, which also leaves a `decides:` finding above
-  `SUGGESTION`: on a findings-file recovery re-invoke you re-enter this pass over
-  an aggregate you already decided, and without the stamp test you would re-run
-  every command and denounce your own correct promotions as rule violations.
+  `SUGGESTION`: a round relaunched at decide runs this pass again over an
+  aggregate an earlier decide pass already decided, and without the stamp test
+  you would re-run every command and denounce your own correct promotions as
+  rule violations.
   **A finding this pass already decided is not re-decided within the round:
   skip it, leaving its severity and its stamp exactly as they are.**
   For the genuine case, step 4's "leave the severity at `SUGGESTION`" describes
@@ -275,8 +278,8 @@ record this pass exists to leave — and the severity rewrite on a red carrying 
 `proposed-severity` (step 3). Both re-state what a panel raised; neither authors
 a finding, which remains the panel's alone.
 
-**One other writer touches the same file, and it is not this pass**: the
-carry-accounting recovery below re-dispatches the panel for an unaccounted-for
-entry and merges that output into the aggregate, under its own trigger and its
-own rule (*Carry accounting* → *Recover by ground*). Take it from there, not
-from here.
+**No other writer edits the file within the round.** A carry-accounting
+recovery (*Carry accounting* → *Recover by ground*) that runs a panel again
+relaunches the round: its round-mode panel stands in for that panel and writes
+the aggregate the relaunched decide pass reads, as
+`<skill-base-dir>/reference/chain-steps/round-handoff.md` says.

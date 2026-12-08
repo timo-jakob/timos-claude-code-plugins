@@ -8,7 +8,7 @@ This brief states what it does and what the conductor does around it; the
 per-finding procedure — which commands run, how each verdict is settled, the
 malformed shapes and the retirement rule — is *The decided pass*
 (`<skill-base-dir>/reference/review-loop/decided-pass.md`), and is not restated
-here. The conductor dispatches `subagent_type: round-decide`; the
+here. The round workflow dispatches `subagent_type: round-decide`; the
 decide subagent dispatches nothing.
 
 **The conductor, before the dispatch.**
@@ -26,11 +26,11 @@ decide subagent dispatches nothing.
   kind — the same value as the panel handoff's — and `retired_file` =
   `<work-dir>/decides-retired.txt`.
 - **The file lifecycle.** Create `decides-retired.txt` empty before round 1's
-  panel dispatch, which clears any earlier run's file. Truncate
-  `decided-<R>.log` and `<work-dir>/decides-ran-<R>.txt` before the round's
-  first decide dispatch; every decide subagent only appends to them, re-entries
-  included. An absent retired file reads as empty. None of these writes is a
-  read.
+  panel dispatch, which clears any earlier run's file. The round workflow
+  truncates `decided-<R>.log` and `<work-dir>/decides-ran-<R>.txt` each time it
+  writes a decide handoff, a relaunch's included, so each decide subagent starts
+  them empty and appends to them. An absent retired file reads as empty. None
+  of these writes is a read.
 
 **The decide subagent.** Read your handoff with `round-handoff.zsh read-handoff
 --file <the handoff path your prompt names>`; the scripts are under
