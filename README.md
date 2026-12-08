@@ -21,7 +21,7 @@ Read more: [The six pillars](docs/explanation/philosophy.md) ·
 
 | Plugin | Purpose |
 | --- | --- |
-| **development** | Language-agnostic workflow tooling — bootstrap, maintenance orchestrator, commit, resolve-issue, refine-issue, open-pr, branch naming |
+| **development** | Language-agnostic workflow tooling — bootstrap, maintenance orchestrator, scheduled maintenance, commit, resolve-issue, refine-issue, open-pr, branch naming |
 | **development-python** | Full Python maintenance tier — triage, autonomous upgrades, coverage, review, Approver |
 | **development-java** | Full Java/Gradle maintenance tier (Gradle + Kotlin DSL only) |
 | **development-swift** | Full Swift maintenance tier — incl. Swift 6 migration |
@@ -47,7 +47,12 @@ claude --plugin-dir ./development --plugin-dir ./development-python
 /development:bootstrap        # install the quality + security toolchain
 /development:maintenance      # fix everything safely fixable on this project
 /development:resolve-issue 42 # drive an issue (or epic) to a merge-ready PR
+/development:schedule-maintenance enable  # run maintenance every night on this Mac
 ```
+
+Maintenance works security, dependency updates, bugs and code quality in that
+order, and each one alone with `--concern=<name>`. To run it unattended every
+night, see **[Run maintenance on a schedule](docs/how-to/run-maintenance-on-a-schedule.md)**.
 
 New here? Start with the **[Getting started tutorial](docs/tutorials/getting-started.md)**.
 Prerequisites (macOS + Homebrew, `gh`): **[Requirements](docs/reference/requirements.md)**.

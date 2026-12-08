@@ -103,6 +103,7 @@ nav:
       - Set a corner-case risk threshold: how-to/set-a-corner-case-risk-threshold.md
       - Run epics strictly sequentially: how-to/run-epics-strictly-sequentially.md
       - Run resolve-issue unattended: how-to/run-resolve-issue-unattended.md
+      - Run maintenance on a schedule: how-to/run-maintenance-on-a-schedule.md
       - See how long a running test gate has left: how-to/see-how-long-a-gate-has-left.md
       - Let refine-issue answer confident questions: how-to/let-refine-issue-answer-confident-questions.md
       - Write and send your product charter: how-to/write-and-send-your-product-charter.md
