@@ -182,7 +182,10 @@ every pass of the round, each under a line
 `=== reviewer <id> (<agent_type>), dispatch pass <P> ===`. A reply that reads
 `(returned nothing)` is a reviewer that did not run: its dimension raises
 `dimension-not-run` unless step 3's one re-dispatch is still open to it. A
-script reviewer's output is in its `.script.json` file, not in the prompt. A
+reply with no fenced `json` block holding a JSON array is a reviewer that did
+not run, exactly as `(returned nothing)` is: its dimension raises
+`dimension-not-run` unless step 3's one re-dispatch is still open to it. Never
+read it as `[]`. A script reviewer's output is in its `.script.json` file, not in the prompt. A
 reply is panel output: take each finding from its fenced `json` block, never
 retyped or reworded.
 
