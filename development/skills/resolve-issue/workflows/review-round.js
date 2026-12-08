@@ -3,7 +3,7 @@ export const meta = {
   description: 'Run exactly one resolve-issue review round: panel, gate observation, decide, risk, loop, fix',
   whenToUse: 'Launched by the resolve-issue root at a round boundary, after it minted the tree and started the gate',
   phases: [
-    { title: 'Panel', detail: 'the round-panel subagent reviews the minted tree' },
+    { title: 'Panel', detail: 'the round-panel subagent plans, this script dispatches the reviewers, the round-panel subagent aggregates' },
     { title: 'Gate', detail: 'wait for the detached gate the root started, then judge it' },
     { title: 'Decide', detail: 'the round-decide subagent settles every decides: claim' },
     { title: 'Risk', detail: 'the round-risk subagent assesses the blockers, when on' },
@@ -26,6 +26,16 @@ export const meta = {
 // The gate is waited on only after an ok panel verdict: a panel step that
 // fails or returns any other verdict ends the round at once, the gate still
 // running, so the root stops it with step 2's handle (core.md step 3).
+//
+// The panel step is three dispatches, because a subagent this script starts
+// is given no Agent tool and so can dispatch nothing (#3536): a round-panel
+// subagent PLANS the round and writes one panel-dispatch/v1 file listing every
+// reviewer, its agentType and its prompt file; this script dispatches every
+// listed reviewer at once with agent(); a round-panel subagent AGGREGATES
+// their replies and writes the panel verdict. The aggregate may ask for one
+// more dispatch pass, the carry re-dispatch or the fallback panel (#2909),
+// and is then run again on every reply; a third pass is never dispatched. No
+// round step dispatches a subagent from inside a subagent.
 //
 // It runs ONE round and returns. It never starts a second panel: the next
 // boundary, a red or drifted gate (steps 6 and 7), every recovery arm, every
@@ -82,7 +92,16 @@ export const meta = {
 // keeps waiting on it before it re-issues the invocation.
 
 const SIGNAL_EXITS = [124, 129, 130, 137, 143]
+// Every round subagent this script starts with agentType is
+// development:round-<kind>, one per kind here; none may declare the Agent
+// tool (tests/review-round-workflow.bats guards it, #3536).
 const KINDS = ['panel', 'decide', 'risk', 'fix']
+// The panel's plan and aggregate phases return this request in place of their
+// outcome document when reviewers are to be dispatched (#3536).
+const PANEL_REQUEST = 'panel-dispatch/v1'
+// Dispatch passes per round: the plan's, plus at most one the aggregate asks
+// for (the carry re-dispatch or the fallback panel, never both in one round).
+const MAX_PANEL_PASSES = 2
 const RESUME_STEPS = ['panel', 'decide', 'risk', 'loop']
 
 function shq(s) {
@@ -216,10 +235,16 @@ async function subagent(kind, phaseTitle, handoff, extra) {
   const text = await agent(
     `Your handoff is ${handoff}. <skill-base-dir> is ${A.skill_base_dir}. Run round ${R}'s ` +
       `${kind} step as your agent brief says, working in the handoff's worktree_root. ` +
-      'Dispatch every subagent you dispatch in the foreground. End by returning your ' +
+      'You dispatch no subagent. End by returning your ' +
       'round-outcome/v1 document as the whole of your result: the JSON object only.' +
       (extra ? '\n\n' + extra : ''),
     { label: kind, phase: phaseTitle, agentType: `development:round-${kind}` })
+  return checkOutcome(kind, phaseTitle, text)
+}
+
+// A round subagent's returned text against its outcome file: the verdict, or
+// null after recording the failure.
+async function checkOutcome(kind, phaseTitle, text) {
   if (text === null || text === undefined || (typeof text === 'string' && text.trim() === '')) {
     fail(kind, 'the subagent returned nothing')
     return null
@@ -257,6 +282,66 @@ async function subagent(kind, phaseTitle, handoff, extra) {
   }
   result.verdicts[kind] = res.out.verdict
   return res.out.verdict
+}
+
+// One phase of the panel step: a round-panel subagent that plans or
+// aggregates, and dispatches nothing.
+function panelPhase(phaseName, pass, replies) {
+  let prompt = `Your handoff is ${A.panel_handoff}. <skill-base-dir> is ${A.skill_base_dir}. ` +
+    `Run round ${R}'s panel step, its ${phaseName} phase` +
+    (phaseName === 'aggregate' ? ` after dispatch pass ${pass}` : '') +
+    ', as your agent brief says, working in the handoff\'s worktree_root. You dispatch no ' +
+    'subagent: this workflow dispatches every reviewer you list. End by returning, as the whole ' +
+    `of your result and the JSON object only, either the ${PANEL_REQUEST} request your brief ` +
+    'names, when it lists reviewers to dispatch, or your round-outcome/v1 document.'
+  if (replies) {
+    prompt += '\n\nThe reviewers\' replies, every dispatch pass of this round in order, each under ' +
+      'its own header line:'
+    for (const r of replies) {
+      const body = typeof r.reply === 'string' && r.reply.trim() !== '' ? r.reply
+        : (r.reply && typeof r.reply === 'object' ? JSON.stringify(r.reply) : '(returned nothing)')
+      prompt += `\n\n=== reviewer ${r.id} (${r.agent_type}), dispatch pass ${r.pass} ===\n${body}`
+    }
+  }
+  return agent(prompt, {
+    label: phaseName === 'plan' ? 'panel-plan' : 'panel',
+    phase: 'Panel', agentType: 'development:round-panel',
+  })
+}
+
+// The panel step (#3536): plan, dispatch, aggregate, and at most one more
+// dispatch pass the aggregate asks for. Returns the panel verdict, or null
+// after recording the failure.
+async function runPanel() {
+  if (kept('panel')) return keptResult('panel', 'Panel')
+  result.steps.push('panel')
+  const replies = []
+  let text = await panelPhase('plan', 0, null)
+  for (let pass = 1; ; pass++) {
+    const req = parseDoc(text)
+    if (!req || req.schema !== PANEL_REQUEST) break
+    if (pass > MAX_PANEL_PASSES) {
+      fail('panel', `the aggregate asked for dispatch pass ${pass}; a round dispatches at most ` +
+        `${MAX_PANEL_PASSES}, so the carry re-dispatch and the fallback panel each run at most once`)
+      return null
+    }
+    const d = await op('panel-dispatch', 'Panel',
+      `${shq(OP)} panel-dispatch --work-dir ${shq(A.work_dir)} --round ${R} --pass ${pass}`)
+    if (!d.ok || !d.out || !d.out.dispatch) {
+      const why = d.out && d.out.error ? d.out.error : `round-op exit ${d.exit_code}`
+      fail('panel', `dispatch pass ${pass}'s reviewer list could not be read: ${why}`)
+      return null
+    }
+    const listed = d.out.dispatch.reviewers
+    const got = await parallel(listed.map(r => () => agent(
+      `Read the file ${r.prompt_file} with the Read tool: its whole text is your prompt for ` +
+        `review round ${R}. Follow it exactly, and return your complete reply as it asks.`,
+      { label: `reviewer:${r.id}`, phase: 'Panel', agentType: r.agent_type })))
+    listed.forEach((r, i) => replies.push({ pass, id: r.id, agent_type: r.agent_type, reply: got[i] }))
+    log(`round ${R}: panel dispatch pass ${pass}: ${listed.length} reviewer(s)`)
+    text = await panelPhase('aggregate', pass, replies)
+  }
+  return checkOutcome('panel', 'Panel', text)
 }
 
 // A finished step's kept result, read with step-result: one it cannot read,
@@ -323,7 +408,7 @@ async function waitForGate() {
 // ---- Panel (step 3), then the gate (steps 4, 5 and 7) ----
 phase('Panel')
 if (A.gate) result.gate = { state: 'unobserved' }
-const panel = await subagent('panel', 'Panel', A.panel_handoff)
+const panel = await runPanel()
 if (!panel) return result
 if (panel.outcome !== 'ok') return stop('panel', `the panel verdict is ${panel.outcome} / ${panel.cause}`)
 if (A.gate) {

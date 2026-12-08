@@ -48,6 +48,17 @@
 #       truncate decided-<R>.log and decides-ran-<R>.txt), then write it with
 #       round-handoff.zsh write-handoff. Prints {"written": [paths],
 #       "error": reason or null}, stopping at the first failure.
+#   panel-dispatch --work-dir W --round R --pass P
+#       Read and check <W>/panel-dispatch-<R>-<P>.json, the reviewer list the
+#       panel's plan (pass 1) or aggregate (pass 2) phase wrote for the
+#       workflow to dispatch (#3536). Prints {"dispatch": the document or
+#       null, "error": reason or null}. The document is
+#       {"schema": "panel-dispatch/v1", "round": R, "pass": P, "reviewers":
+#       [{"id", "agent_type", "prompt_file"[, "dimension"]}]}: at least one
+#       reviewer; each id unique and of [a-z0-9][a-z0-9_.:-]*; agent_type a
+#       non-empty string with no whitespace; prompt_file an absolute path
+#       inside W naming a non-empty readable file; dimension, when present,
+#       a non-empty string; no other key.
 #   loop           --status-file S --run-dir D [--max-s N] [--start -- ARGV...]
 #       The resolve-story-loop.zsh invocation, run detached like the gate,
 #       since a loop that runs the whole suite outlives any one Bash call.
@@ -88,6 +99,7 @@ usage() {
   print -u2 -r -- "       round-op.zsh step-result --work-dir W --round R --kind K"
   print -u2 -r -- "       round-op.zsh resume-point --work-dir W --round R --status-file S --tree T"
   print -u2 -r -- "       round-op.zsh write-handoffs --work-dir W --json ARRAY"
+  print -u2 -r -- "       round-op.zsh panel-dispatch --work-dir W --round R --pass P"
   print -u2 -r -- "       round-op.zsh loop --status-file S --run-dir D [--max-s N] [--start -- ARGV...]"
   print -u2 -r -- "exit 0 printed, 2 usage, 1 internal."
 }
@@ -100,7 +112,7 @@ local scripts="${here:h}/scripts"
 (( $# >= 1 )) || { usage; exit 2; }
 local op="$1"; shift
 
-local gate_dir="" work_dir="" round="" kind="" json="" status_file="" run_dir="" tree="" max_s=540 start=0
+local gate_dir="" work_dir="" round="" kind="" json="" status_file="" run_dir="" tree="" pass="" max_s=540 start=0
 local -a argv_loop
 while (( $# > 0 )); do
   case "$1" in
@@ -113,6 +125,7 @@ while (( $# > 0 )); do
     --max-s)       (( $# >= 2 )) || { usage; exit 2; }; max_s="$2"; shift 2 ;;
     --run-dir)     (( $# >= 2 )) || { usage; exit 2; }; run_dir="$2"; shift 2 ;;
     --tree)        (( $# >= 2 )) || { usage; exit 2; }; tree="$2"; shift 2 ;;
+    --pass)        (( $# >= 2 )) || { usage; exit 2; }; pass="$2"; shift 2 ;;
     --start)       start=1; shift ;;
     --) shift; argv_loop=("$@"); break ;;
     -h|--help) usage; exit 0 ;;
@@ -246,6 +259,42 @@ case "$op" in
     rm -f -- "$errf"
     jq -cn --arg e "$err" '{written: $ARGS.positional, error: (if $e == "" then null else $e end)}' \
       --args -- "${written[@]}"
+    ;;
+
+  panel-dispatch)
+    [[ -n "$work_dir" && "$round" == <1-> && "$pass" == <1-> ]] \
+      || { print -u2 -r -- "round-op: panel-dispatch needs --work-dir, --round >= 1 and --pass >= 1"; exit 2; }
+    local dfile="$work_dir/panel-dispatch-$round-$pass.json" doc="" derr="" wd="${work_dir:A}" pf
+    if [[ ! -r "$dfile" ]]; then
+      derr="no reviewer list at $dfile"
+    elif ! doc="$(jq -c '.' -- "$dfile" 2>/dev/null)" || [[ -z "$doc" ]]; then
+      derr="$dfile is not JSON"
+    elif ! jq -e --argjson r "$round" --argjson p "$pass" '
+          type == "object" and .schema == "panel-dispatch/v1" and .round == $r and .pass == $p
+          and (keys - ["schema", "round", "pass", "reviewers"] | length == 0)
+          and (.reviewers | type == "array" and length >= 1 and all(
+                type == "object"
+                and (keys - ["id", "agent_type", "prompt_file", "dimension"] | length == 0)
+                and (.id | type == "string" and test("^[a-z0-9][a-z0-9_.:-]*$"))
+                and (.agent_type | type == "string" and test("^\\S+$"))
+                and (.prompt_file | type == "string" and startswith("/"))
+                and ((has("dimension") | not) or (.dimension | type == "string" and length > 0))))
+          and ([.reviewers[].id] | length == (unique | length))' <<<"$doc" >/dev/null 2>&1; then
+      derr="$dfile is not a panel-dispatch/v1 list for round $round, pass $pass"
+    else
+      for pf in "${(@f)$(jq -r '.reviewers[].prompt_file' <<<"$doc")}"; do
+        if [[ "${pf:A}" != "$wd"/* ]]; then
+          derr="prompt_file $pf is not inside the work-dir"; break
+        elif [[ ! -r "$pf" || ! -s "$pf" ]]; then
+          derr="prompt_file $pf is missing or empty"; break
+        fi
+      done
+    fi
+    if [[ -n "$derr" ]]; then
+      jq -cn --arg e "$derr" '{dispatch: null, error: $e}'
+    else
+      jq -cn --argjson d "$doc" '{dispatch: $d, error: null}'
+    fi
     ;;
 
   loop)

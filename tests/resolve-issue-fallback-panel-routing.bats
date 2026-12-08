@@ -25,10 +25,12 @@ setup() {
 
 @test "the panel brief routes a full-round NOT APPLICABLE to the fallback in the same round (#2909)" {
   local t; t="$(flat "$BRIEF")"
-  contains "$t" '**Route a full-round NOT APPLICABLE to the fallback panel (#2909).** When the plan'"'"'s `review_skill` panel reports NOT APPLICABLE on a full round whose story diff is not empty, dispatch the fallback panel in the same round:'
-  contains "$t" 're-plan with step 1'"'"'s flags plus `--fallback`, and dispatch that descriptor'"'"'s `review_skill`, `development-claude-plugin:review`'
+  contains "$t" '**Route a full-round NOT APPLICABLE to the fallback panel (#2909).** When the plan'"'"'s `review_skill` panel reports NOT APPLICABLE on a full round whose story diff is not empty, the fallback panel reviews in the same round, in the same pass:'
+  contains "$t" 're-plan with step 1'"'"'s flags plus `--fallback`, and list that descriptor'"'"'s `review_skill`, `development-claude-plugin:review`'
+  # #3536: the workflow dispatches the fallback in the plan's pass, never a pass of its own
+  contains "$t" 'That skill'"'"'s Step 1 decides NOT APPLICABLE from the scope before it launches anyone, so the plan phase knows it and the fallback needs no pass of its own.'
   contains "$t" 'Its descriptor carries `review_mode: "fallback"`, which puts that skill into its fallback mode, and the repo-type plan'"'"'s `topic_review_skills`.'
-  contains "$t" 'If the fallback reviewed something — it did not itself report NOT APPLICABLE — record the engagement with `printf '"'"'%s\n'"'"' <round> > <work_dir>/.fallback-engaged` and go on to steps 3–5; the verdict is `ok`, and the marker records that the fallback is engaged.'
+  contains "$t" 'If the fallback reviewed something — it did not itself report NOT APPLICABLE, and a `fallback:` reviewer replied — the aggregate phase records the engagement with `printf '"'"'%s\n'"'"' <round> > <work_dir>/.fallback-engaged` and goes on to steps 3–5; the verdict is `ok`, and the marker records that the fallback is engaged.'
   contains "$t" 'Three rounds never engage the fallback: a round whose repo-type panel is `development-claude-plugin:review` itself, a carried round (the fallback'"'"'s dimensions cannot own the repo-type panel'"'"'s carried entries), and a delta round.'
   # the replaced #2909 wording, which dropped the topic panels' findings, is gone (#3427)
   lacks "$t" 'The fallback reviews the whole round alone'
@@ -40,7 +42,7 @@ setup() {
   local t; t="$(flat "$BRIEF")"
   contains "$t" 'On round 1, first `rm -f <work_dir>/.fallback-engaged`, which an earlier run may have left: round 1 never inherits an engagement.'
   contains "$t" 'While `<work_dir>/.fallback-engaged` exists, add `--fallback` on every round (#2909, below).'
-  contains "$t" 'Once engaged, the fallback stays for the rest of the run: every later round plans with `--fallback` and dispatches the fallback panel plus the plan'"'"'s topic panels. The fallback replaces only the language panel, and a fallback is never followed by another fallback.'
+  contains "$t" 'Once engaged, the fallback stays for the rest of the run: every later round plans with `--fallback` and lists the fallback panel plus the plan'"'"'s topic panels. The fallback replaces only the language panel, and a fallback is never followed by another fallback.'
   lacks "$t" 'dispatches only the fallback,'
   contains "$t" 'That is intended, not a gap: a later round stays on the fallback even for files a fix pass adds that the repo-type panel could review, and the Approver still reviews the whole PR.'
 }
@@ -140,7 +142,7 @@ setup() {
 @test "the panel brief keeps a topic panel's findings when the language panel is NOT APPLICABLE (#3427)" {
   local t; t="$(flat "$BRIEF")"
   contains "$t" 'Every topic panel that returned a findings array keeps it, and step 4 joins those arrays unchanged with the fallback panel'"'"'s (#3427).'
-  contains "$t" 'The topic panels have already run in this round, so dispatch only the fallback panel: never dispatch a topic panel a second time in the round the fallback engages.'
+  contains "$t" 'The topic panels are already listed in this round, so list only the fallback panel from it: never list a topic panel a second time in the round the fallback engages.'
   contains "$t" 'A topic panel that reported NOT APPLICABLE adds nothing and never decides the round.'
   contains "$t" '`.fallback-engaged` is written only once the fallback reviewed something.'
   contains "$t" 'When the fallback is NOT APPLICABLE or unavailable, or the round never engages it, and at least one topic panel returned a findings array, go on to steps 3–5 with the topic findings alone: the verdict is `ok`, and the round records no engagement (#3427).'

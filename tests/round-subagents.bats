@@ -138,14 +138,18 @@ _background_wait_pins() {
 
 @test "AC2: the section states the depth budget for both flows and the fix subagent's" {
   load_section
-  contains "$section" 'conductor (0) → panel subagent (1) → reviewers (2)'
-  contains "$section" 'child conductor (1) → panel (2) → reviewers (3)'
+  # #3536: the round workflow dispatches every round subagent and every reviewer
+  contains "$section" 'every round: the round workflow → each round subagent and each reviewer, side by side at one level; no round subagent dispatches another (#3536);'
+  contains "$section" 'the panel subagent dispatches nothing'
+  lacks "$section" 'panel subagent (1) → reviewers (2)'
   contains "$section" 'the fix subagent dispatches nothing'
 }
 
-@test "AC2: a panel without the Agent tool returns failed / no-agent-tool and the conductor stops" {
+@test "AC2: no round subagent declares the Agent tool, and no panel raises no-agent-tool (#3536)" {
   load_section
-  contains "$section" 'returns `failed` / `no-agent-tool`, and the conductor reports and stops'
+  contains "$section" 'A subagent the round workflow starts is given no `Agent` tool, so no round subagent declares one, and the panel lists its reviewers for the workflow to dispatch rather than dispatching them (#3536).'
+  contains "$section" 'The `no-agent-tool` cause stays in the panel'"'"'s closed set, but no panel raises it any more.'
+  lacks "$section" 'returns `failed` / `no-agent-tool`, and the conductor reports and stops'
 }
 
 # --- AC 3: dispatch mechanism, exactly one branch -----------------------------
@@ -161,7 +165,8 @@ _background_wait_pins() {
   if [ "$probe_passed" -eq 1 ]; then
     [ -f "$AGENTS/round-panel.md" ]
     [ -f "$AGENTS/round-fix.md" ]
-    [ "$(grep -cx 'tools: Agent, Read, Grep, Glob, Bash' "$AGENTS/round-panel.md")" -eq 1 ]
+    # #3536: the panel dispatches nothing, so it declares no Agent tool
+    [ "$(grep -cx 'tools: Read, Grep, Glob, Bash' "$AGENTS/round-panel.md")" -eq 1 ]
     [ "$(grep -cx 'tools: Read, Edit, Write, Grep, Glob, Bash' "$AGENTS/round-fix.md")" -eq 1 ]
     [ "$(grep -cx 'name: round-panel' "$AGENTS/round-panel.md")" -eq 1 ]
     # #2943: the panel is procedural, so it runs at effort low on an unchanged model.
@@ -315,8 +320,8 @@ _background_wait_pins() {
   contains "$panel" 'an exit 1, or a second exit 2, is `failed` / `fix-verification-unreadable`'
   contains "$panel" 'each reviewer'"'"'s Fix verification line names only the path the map gives its own dimension, and a reviewer whose dimension the map does not hold gets no such line'
   # carry-redispatch: grouped by dimension, owners only, flat v1 handoff kept
-  contains "$panel" 'Step 1'"'"'s split runs on `verify-<R>-carry.json` instead, so `carry_entries` are grouped by `dimension` and step 2 dispatches **only** each group'"'"'s owning reviewer (#2010) — never the whole panel'
-  contains "$panel" 'a dimension with no group is not dispatched, which is not `dimension-not-run`'
+  contains "$panel" 'Step 1'"'"'s split runs on `verify-<R>-carry.json` instead, so `carry_entries` are grouped by `dimension` and step 2 lists **only** each group'"'"'s owning reviewer (#2010) — never the whole panel'
+  contains "$panel" 'a dimension with no group is not listed, which is not `dimension-not-run`'
   contains "$panel" 'the handoff'"'"'s `carry_entries` stay the flat `round-handoff/v1` array'
   # carry-repair still rebuilds from the lines, now one owner's line per entry
   contains "$panel" 'Read `<work-dir>/carry-lines-<R>.txt` — one owning reviewer'"'"'s line per entry since #2010 — rebuild `<work-dir>/carry-round-<R>.json` from those lines'
@@ -344,24 +349,41 @@ _background_wait_pins() {
   # #2023: dropping the topic-panel half of this sentence would silently drop
   # every topic panel from a round, and nothing else pins it.
   load_panel_brief
-  contains "$panel" "**Dispatch the reviewers** of the plan's \`review_skill\` and of every \`topic_review_skills\` entry (*Topic panels*)"
+  contains "$panel" "**List the reviewers** of the plan's \`review_skill\` and of every \`topic_review_skills\` entry (*Topic panels*)"
 }
 
-@test "AC7: the panel dispatches every reviewer in the foreground" {
+@test "AC7: the panel lists every reviewer, and the round workflow dispatches them (#3536)" {
   load_panel_brief
-  contains "$panel" '**Dispatch every reviewer in the foreground** (`run_in_background: false`)'
+  contains "$panel" 'You dispatch no subagent: the round workflow dispatches every reviewer you list (#3536).'
+  contains "$panel" 'Write each agent reviewer'"'"'s prompt, and list it, as *The dispatch request* says; the workflow dispatches them all at once.'
+  contains "$panel" 'The aggregate phase after pass 2 never asks for a pass 3: the workflow refuses it as a failed panel step. So the fallback panel and the carry re-dispatch each run at most once per round.'
+  lacks "$panel" '**Dispatch every reviewer in the foreground**'
+}
+
+@test "#3536 the panel brief: the dispatch request, the kept plan and the replies the aggregate phase reads" {
+  load_panel_brief
+  contains "$panel" 'write `<work_dir>/panel-dispatch-<R>-<P>.json` with `jq -n`: `{"schema": "panel-dispatch/v1", "round": <R>, "pass": <P>, "reviewers": [{"id", "agent_type", "prompt_file", "dimension"}]}`'
+  contains "$panel" 'return `{"schema": "panel-dispatch/v1", "round": <R>, "pass": <P>}` as the whole of your result, and write no verdict and no outcome document.'
+  contains "$panel" 'where `<id>` is the reviewer'"'"'s dimension, prefixed `fallback:` for a fallback panel reviewer'
+  contains "$panel" 'A request with no agent reviewer is never written: with nothing to dispatch, go on to steps 3 to 5 in the same phase.'
+  contains "$panel" '**The aggregate phase never plans again.**'
+  contains "$panel" 'runs neither `plan` nor `split-carry`; to list a reviewer in pass 2 it names that reviewer'"'"'s pass-1 prompt file again.'
+  contains "$panel" 'A reply that reads `(returned nothing)` is a reviewer that did not run: its dimension raises `dimension-not-run` unless step 3'"'"'s one re-dispatch is still open to it.'
+  contains "$panel" 'A script reviewer'"'"'s output is in its `.script.json` file, not in the prompt.'
+  contains "$panel" 'Run a script reviewer, such as the claude-plugin panel'"'"'s `check-manifests.zsh`, yourself with Bash'
+  contains "$panel" 'Before anything else in the plan phase, delete what an earlier launch of this round left:'
 }
 
 @test "AC7: the panel never authors findings, and re-dispatches a silent carry reviewer once" {
   load_panel_brief
   contains "$panel" "Never author a finding, edit one, or write \`[]\` on a reviewer's behalf."
   contains "$panel" 're-dispatch, once, only a reviewer that left any entry of its own dimension'"'"'s file without a per-entry line'
-  contains "$panel" "write every file in steps 3 and 4 with a quoted heredoc"
+  contains "$panel" "write every file in steps 2 to 4 with a quoted heredoc"
   contains "$panel" "\`cat > <file> <<'EOF'\` to create one, \`cat >> <file> <<'EOF'\` only to append each reviewer's lines to \`carry-lines-<R>.txt\`"
   contains "$panel" 'never an unquoted one or an interpolated string'
   contains "$panel" '**On a carried round, settle the carry before writing anything.**'
-  contains "$panel" 'and keep only its second reply'
-  contains "$panel" 're-dispatch, once, only a reviewer that left any entry of its own dimension'"'"'s file without a per-entry line, with the prompt step 2 built for it'
+  contains "$panel" 'when the aggregate phase after pass 2 runs, keep only its second reply'
+  contains "$panel" 're-dispatch, once, only a reviewer that left any entry of its own dimension'"'"'s file without a per-entry line: in the aggregate phase after pass 1, list it in a pass-2 dispatch request with the prompt step 2 built for it'
   contains "$panel" '**Write the aggregate once** — every panel'"'"'s findings joined unchanged, a re-dispatched reviewer'"'"'s from its second reply'
 }
 
@@ -383,7 +405,8 @@ _background_wait_pins() {
   contains "$panel" '| a `[DELETED by this story]` excerpt came back empty | `failed` / `empty-excerpt` |'
   contains "$panel" '| a full round whose story diff is empty | `not_applicable` / `story-diff-empty` |'
   contains "$panel" '| the repo-type panel reported NOT APPLICABLE, the fallback panel is NOT APPLICABLE or unavailable or the round never engages it, and no topic panel returned a findings array | `not_applicable` / `not-applicable` |'
-  contains "$panel" '| you have no `Agent` tool | `failed` / `no-agent-tool` |'
+  # #3536: the panel dispatches nothing, so no row asks whether it has an Agent tool
+  lacks "$panel" '| you have no `Agent` tool |'
 }
 
 # --- AC 8: consolidation is the round workflow's (#3467) ---------------------
@@ -828,7 +851,7 @@ load_carry_section() {
   contains "$arms" '| `wrong-worktree-root` | `failed` | report-and-stop'
   contains "$arms" '| `empty-excerpt` | `failed` | report-and-stop'
   contains "$arms" 'and a fresh panel "fails the same way" |'
-  contains "$arms" '| `no-agent-tool` | `failed` | report-and-stop |'
+  contains "$arms" '| `no-agent-tool` | `failed` | report-and-stop; no panel raises it since #3536, which moved reviewer dispatch to the round workflow |'
   contains "$arms" '| `not-applicable` | `not_applicable` | fires only when the fallback panel is NOT APPLICABLE or unavailable, or on a round that never engages it (#2909), and in either case only when no topic panel returned a findings array (#3427): the panel brief has already routed the repo-type panel'"'"'s NOT APPLICABLE to the fallback wherever the round engages it. Then the **NOT APPLICABLE on a full round** arm: autonomous, stop with no commit and no PR; interactive, its three options, none taken without an explicit choice. Never coerced to `[]`, and the panel is not re-run |'
   contains "$arms" '| `story-diff-empty` | `not_applicable` | the **empty story diff** shape: go back to **§2 (Implement)**'
   contains "$arms" 'The three NOT APPLICABLE options are never offered, and, per the #1485 note, neither the re-invoke arm nor the panel re-run arm is taken |'
@@ -935,7 +958,7 @@ load_carry_section() {
 
 @test "#1937 AC14: carry-repair rebuilds the accounting from the lines and leaves the aggregate untouched" {
   load_panel_brief
-  contains "$panel" '**`carry-repair`** dispatches no reviewers.'
+  contains "$panel" '**`carry-repair`** lists no reviewers: its plan phase runs it to the end and returns the outcome document.'
   contains "$panel" 'rebuild `<work-dir>/carry-round-<R>.json` from those lines, and leave `findings-round-<R>.json` byte-unchanged.'
   contains "$panel" 'When the lines cannot produce a valid accounting, return `failed` / `carry-unconfirmed`.'
 }
