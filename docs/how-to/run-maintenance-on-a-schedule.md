@@ -73,8 +73,8 @@ one after another each night, never at once. Then it shows each day's working
 window, and whether it is the default or your override.
 
 Leave that checkout to the scheduler. Each night it is fast-forwarded to the
-default branch before its run; if you left uncommitted work in it, commits that
-are not on the remote, or another branch checked out, that repository's night
+default branch before its run; if you left uncommitted work in it or another
+branch checked out, that repository's night
 ends as `could-not-start` and nothing in the checkout is touched. A checkout
 whose remote has no default branch set (`origin/HEAD`) ends the same way; run
 `git remote set-head origin --auto` in it once.
@@ -177,12 +177,11 @@ Each night leaves a record in up to three places:
   confirmation, parked, deferred, could not start), then one section per
   repository, with links to its PRs, issues and log comment;
 - **the *Maintenance log* issue** in each repository, labelled
-  `maintenance-log`: one comment per run that started, naming the outcome, when
-  it ran and for how long, and per concern what merged, what waits for you, what
-  was parked and why, and what was deferred to a later night. The issue is opened
-  on first use and never closed. A night the wave records without starting a
-  run there — `outside-window`, `skipped-running`, or a `could-not-start` it
-  found before the run began — appears only in the report and the wave's log;
+  `maintenance-log`: one comment per run that wrote its own record, naming the
+  outcome, when it ran and for how long, and per concern what merged, what waits
+  for you, what was parked and why, and what was deferred to a later night. The
+  issue is opened on first use and never closed. A night the wave records itself
+  appears only in the report and the wave's log;
 - **the wave's log on the Mac**, `~/.claude/maintenance-schedule/logs/<date>.log`.
 
 Each repository's night ends with one outcome:

@@ -160,11 +160,10 @@ A run under `--scheduled` follows these rules:
   and leaves a checkout with uncommitted changes, or on another branch, untouched.
 - **It is held to the whole budget**: every cap, the open-queue cap and the cutoff.
 - **It always leaves a record.** Every ending writes a `maintenance-run/v1` record, whose outcome is one of
-  `completed`, `cut-off`, `could-not-start`, `outside-window` or `skipped-running`. A run that started posts its
-  record as one comment on the repository's standing *Maintenance log* issue; a night the wave records without
-  starting one — `outside-window`, `skipped-running`, or a `could-not-start` found before the run began — is not
-  posted there. The wave keeps a log on the Mac, and ends the night with one HTML report built from every record of
-  the night. Nothing retries by itself: the next night is the retry.
+  `completed`, `cut-off`, `could-not-start`, `outside-window` or `skipped-running`. A run that writes its own
+  record posts it as one comment on the repository's standing *Maintenance log* issue; a night the wave records
+  itself is not posted there. The wave keeps a log on the Mac, and ends the night with one HTML report built from
+  every record of the night. Nothing retries by itself: the next night is the retry.
 
 These rules exist because nobody reads a prompt at 03:00. A run that stopped to ask would wait until morning; a run
 that guessed would act on a choice nobody made. The order, the budget and the record are what make a night's work
