@@ -91,4 +91,6 @@ neither asks nor records any of its open decisions, in either root mode. A
 relaunched round that raises one again is handled as above, and a run that ends
 in report-and-stop prints each one's question, options and recommendation with
 its report.
-A chain root keeps asking each open decision as `round-handoff.md` step 3 says.
+On a clean result, a chain root keeps asking each open decision as
+`round-handoff.md` step 3 says; on a result that is not clean it asks none, as
+above.

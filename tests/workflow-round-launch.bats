@@ -104,7 +104,7 @@ WR_NEEDLES=(
   "**A round whose result is not clean has none of its open decisions asked.**"
   'The root takes the recovery `round-handoff.md` names for its `stopped_at` and neither asks nor records any of its open decisions, in either root mode.'
   "A relaunched round that raises one again is handled as above, and a run that ends in report-and-stop prints each one's question, options and recommendation with its report."
-  'A chain root keeps asking each open decision as `round-handoff.md` step 3 says.'
+  'On a clean result, a chain root keeps asking each open decision as `round-handoff.md` step 3 says; on a result that is not clean it asks none, as above.'
 )
 
 ARCH_DISPATCH_NEEDLE="**The checked-in round workflow, \`development/skills/resolve-issue/workflows/review-round.js\`, is the dispatcher of the round subagents, and the root is its launcher (#3449):** a root in session launches it directly, and a chain step's root launches it on the step's hand-off. Each reads the round's result as \`development/skills/resolve-issue/reference/chain-steps/round-handoff.md\` says."
