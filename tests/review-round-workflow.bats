@@ -606,6 +606,9 @@ prompt() { jq -r --arg l "$1" --argjson n "${2:-0}" '[.calls[] | select(.label =
     = development:round-panel ]
   contains "$(prompt panel-plan)" "Run round 1's panel step, its plan phase,"
   contains "$(prompt panel)" "its aggregate phase after dispatch pass 1,"
+  contains "$(prompt panel-plan)" 'Your handoff is /wd/handoff-1-panel.json. <skill-base-dir> is /sbd.'
+  contains "$(prompt panel)" 'Your handoff is /wd/handoff-1-panel.json. <skill-base-dir> is /sbd.'
+  contains "$(prompt decide)" 'Your handoff is /wd/handoff-1-decide.json. <skill-base-dir> is /sbd.'
   local p
   for p in "$(prompt panel-plan)" "$(prompt panel)" "$(prompt decide)" "$(prompt risk)"; do
     contains "$p" 'You dispatch no subagent'
@@ -861,6 +864,10 @@ dispatch_list() {
   dispatch_list 1
   out="$("$OP" panel-dispatch --work-dir "$WD" --round 1 --pass 1)"
   [ "$(jq -c '[.dispatch.reviewers[].id, .dispatch.pass, .error]' <<<"$out")" = '["tests",1,null]' ]
+  dispatch_list 2
+  out="$("$OP" panel-dispatch --work-dir "$WD" --round 1 --pass 2)"
+  [ "$(jq -c '[.dispatch.pass, .error]' <<<"$out")" = '[2,null]' ]
+  rm -f "$WD/panel-dispatch-1-2.json"
   # each refusal is one edit away from the list above
   local edit why
   while IFS='|' read -r edit why; do

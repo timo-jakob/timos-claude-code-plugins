@@ -381,8 +381,12 @@ _background_wait_pins() {
   contains "$panel" 'A reply that reads `(returned nothing)` is a reviewer that did not run: its dimension raises `dimension-not-run` unless step 3'"'"'s one re-dispatch is still open to it.'
   contains "$panel" 'A script reviewer'"'"'s output is in its `.script.json` file, not in the prompt.'
   contains "$panel" 'Run a script reviewer, such as the claude-plugin panel'"'"'s `check-manifests.zsh`, yourself with Bash'
+  contains "$panel" 'keep its stdout in `<work_dir>/panel-<R>-<P>-<id>.script.json` for the aggregate phase; its `--carry-out` file is `<work_dir>/panel-<R>-<P>-<id>.carry.txt`.'
+  contains "$panel" 'triple to its `--carry-out` file, `<work_dir>/panel-<R>-<P>-<id>.carry.txt`, which you append to `carry-lines-<R>.txt` unchanged'
+  contains "$panel" 'Your prompt names your **phase**. The **plan** phase runs steps 1 and 2 and ends by returning a dispatch request, or your outcome document when the step ends with no reviewer to dispatch. The **aggregate** phase gets every reviewer'"'"'s reply in its prompt and runs steps 3 to 5, or asks for the one further dispatch pass *The dispatch request* allows.'
+  contains "$panel" 'and prefixed with its skill'"'"'s plugin and a colon when two other listed panels share one;'
   contains "$panel" 'Before anything else in the plan phase, delete what an earlier launch of this round left, with the command below. A name that matches no file is no error; a clear that exits non-zero is `failed` / `plan-failed`.'
-  contains "$panel" "find <work_dir> -maxdepth 1 \\( -name 'panel-dispatch-<R>-*.json' -o -name 'panel-<R>-*.prompt.md' -o -name 'panel-<R>-*.script.json' -o -name 'panel-<R>-plan*.json' -o -name 'panel-<R>-carry-map.json' \\) -delete"
+  contains "$panel" "find <work_dir> -maxdepth 1 \\( -name 'panel-dispatch-<R>-*.json' -o -name 'panel-<R>-*.prompt.md' -o -name 'panel-<R>-*.script.json' -o -name 'panel-<R>-*.carry.txt' -o -name 'panel-<R>-plan*.json' -o -name 'panel-<R>-carry-map.json' \\) -delete"
   # zsh's nomatch aborts an rm whose glob matches nothing, before rm runs
   lacks "$panel" 'rm -f <work_dir>/panel-'
   local arch; arch="$(squeeze < "$REPO_ROOT/ARCHITECTURE.md")"

@@ -43,7 +43,7 @@ modes* names.
    `failed` / `plan-failed`.
 
    ```bash
-   find <work_dir> -maxdepth 1 \( -name 'panel-dispatch-<R>-*.json' -o -name 'panel-<R>-*.prompt.md' -o -name 'panel-<R>-*.script.json' -o -name 'panel-<R>-plan*.json' -o -name 'panel-<R>-carry-map.json' \) -delete
+   find <work_dir> -maxdepth 1 \( -name 'panel-dispatch-<R>-*.json' -o -name 'panel-<R>-*.prompt.md' -o -name 'panel-<R>-*.script.json' -o -name 'panel-<R>-*.carry.txt' -o -name 'panel-<R>-plan*.json' -o -name 'panel-<R>-carry-map.json' \) -delete
    ```
 
 2. **List the reviewers** of the plan's `review_skill` and of every
@@ -58,7 +58,8 @@ modes* names.
    at once. Run a script reviewer, such as the claude-plugin panel's
    `check-manifests.zsh`, yourself with Bash, as its skill's Step 1 says, and
    keep its stdout in `<work_dir>/panel-<R>-<P>-<id>.script.json` for the
-   aggregate phase. A skill whose Step 1 finds this scope NOT APPLICABLE lists
+   aggregate phase; its `--carry-out` file is
+   `<work_dir>/panel-<R>-<P>-<id>.carry.txt`. A skill whose Step 1 finds this scope NOT APPLICABLE lists
    no reviewer.
    **Route a full-round NOT APPLICABLE to the fallback panel (#2909).** When
    the plan's `review_skill` panel reports NOT APPLICABLE on a full round
@@ -117,9 +118,9 @@ modes* names.
    every reviewer's per-entry lines to `<work-dir>/carry-lines-<R>.txt` — one
    owner's line per entry. A script reviewer counts as one (#2008): the
    claude-plugin panel's `check-manifests.zsh` writes its per-entry lines and
-   triple to its `--carry-out` file, which you append to `carry-lines-<R>.txt`
-   unchanged, and its records name `check-manifests.zsh` as the `manifest`
-   owner. Then assemble
+   triple to its `--carry-out` file, `<work_dir>/panel-<R>-<P>-<id>.carry.txt`,
+   which you append to `carry-lines-<R>.txt` unchanged, and its records name
+   `check-manifests.zsh` as the `manifest` owner. Then assemble
    `<work-dir>/carry-round-<R>.json` from them, as *Carry accounting* says.
 4. **Write the aggregate once** — every panel's findings joined unchanged, a
    re-dispatched reviewer's from its second reply — to
