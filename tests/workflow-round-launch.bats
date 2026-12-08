@@ -243,10 +243,13 @@ SUPERSESSION_GONE=(
   "scripts/verify-reference-move.zsh|which the round workflow superseded"
 )
 
-supersession_absent() {
-  local e
+# Fails when a listed file is missing, so a renamed or mistyped path cannot pass
+# by checking an empty text.
+supersession_absent() {  # [skill dir, default $SKILL_DIR]
+  local root="${1:-$SKILL_DIR}" e
   for e in "${SUPERSESSION_GONE[@]}"; do
-    lacks "$(flat "$SKILL_DIR/${e%%|*}")" "${e#*|}" || { echo "still in ${e%%|*}: ${e#*|}"; return 1; }
+    [ -f "$root/${e%%|*}" ] || { echo "missing ${e%%|*}"; return 1; }
+    lacks "$(flat "$root/${e%%|*}")" "${e#*|}" || { echo "still in ${e%%|*}: ${e#*|}"; return 1; }
   done
 }
 
@@ -254,13 +257,36 @@ supersession_absent() {
   supersession_absent
 }
 
-@test "#3520 non-vacuity: restoring each supersession statement reds the absence check" {
-  local e f
+# A copy of the files SUPERSESSION_GONE lists, under a fresh skill dir.
+supersession_tree() {
+  local t="$BATS_TEST_TMPDIR/supersession-$RANDOM" e
   for e in "${SUPERSESSION_GONE[@]}"; do
-    f="$BATS_TEST_TMPDIR/restored-$RANDOM"
-    { flat "$SKILL_DIR/${e%%|*}"; printf ' %s\n' "${e#*|}"; } > "$f"
-    run lacks "$(flat "$f")" "${e#*|}"
+    mkdir -p "$t/$(dirname "${e%%|*}")"
+    cp "$SKILL_DIR/${e%%|*}" "$t/${e%%|*}"
+  done
+  printf '%s\n' "$t"
+}
+
+@test "#3520 non-vacuity: restoring each supersession statement reds the absence check" {
+  local e t
+  t="$(supersession_tree)"
+  supersession_absent "$t"
+  for e in "${SUPERSESSION_GONE[@]}"; do
+    t="$(supersession_tree)"
+    printf '\n%s\n' "${e#*|}" >> "$t/${e%%|*}"
+    run supersession_absent "$t"
     [ "$status" -ne 0 ] || { echo "restoring did not red: ${e#*|}"; return 1; }
+  done
+}
+
+@test "#3520 non-vacuity: a missing listed file reds the absence check" {
+  local e t
+  for e in "${SUPERSESSION_GONE[@]}"; do
+    t="$(supersession_tree)"
+    rm "$t/${e%%|*}"
+    run supersession_absent "$t"
+    [ "$status" -ne 0 ] || { echo "a missing file passed: ${e%%|*}"; return 1; }
+    contains "$output" "missing ${e%%|*}"
   done
 }
 
@@ -269,7 +295,11 @@ supersession_absent() {
 # The sweep reads every .md file directly under reference/review-loop/ and every
 # .md file under reference/review-loop/briefs/, joins each file's wrapped lines,
 # and splits it into sentences. A sentence that names `round-panel`, `round-fix`,
-# `round-decide` or `round-risk` and dispatches or sequences is a hit, unless a
+# `round-decide` or `round-risk` (bare or as `subagent_type: round-…`) and
+# dispatches or sequences is a hit. So is a plain-prose sentence in which the
+# conductor or root dispatches or sequences the panel, fix, decide or risk
+# subagent, or which says so in the imperative ("dispatch the fix subagent"); a
+# plain-prose dispatch by the round workflow is not. Neither is a hit when a
 # negation governs the verb (the conductor does not dispatch them) or the
 # sentence matches one of the root's own dispatches below. Each exemption is one
 # verbatim anchor in the file that holds it; the companion test reds when an
@@ -282,6 +312,7 @@ DISPATCH_EXEMPT=(
   "reference/review-loop/subagents.md|Make every \`round-panel\`, \`round-fix\`, \`round-decide\` and \`round-risk\` dispatch in the foreground"
   "reference/review-loop/subagents.md|**A background round dispatch is waited on in-turn (#2034).** When a \`round-panel\`, \`round-fix\`, \`round-decide\` or \`round-risk\` dispatch launched in the background anyway"
   "reference/review-loop/step-1-panel.md|A \`round-panel\`, \`round-fix\`, \`round-decide\` or \`round-risk\` dispatch that launched in the background is waited on in-turn, as *A background round dispatch* (Round subagents) says."
+  "reference/review-loop/subagents.md|On a **red gate** (the boundary's step 6), dispatch the fix subagent with \`trigger: gate-red\`"
   "reference/review-loop/subagents.md|**Stall retry.** It covers only the conductor's own dispatches, the \`round-fix\` dispatch on a red gate"
   "reference/chain-steps/round-handoff.md|Only a recovery that reports and stops, or fixes a red gate or suite in-session, runs in the step's own dispatch."
 )
@@ -303,7 +334,10 @@ conductor_dispatch_hits() {  # <skill dir> [dropped exemption index…]
       open my $a, "<", $ENV{ANCHORS} or die; my @anchors = grep { length } split /\n/, <$a>; close $a;
       s/\s+/ /g;
       for my $s (split /(?<=[.!?])\s+/) {
-        next unless $s =~ /`round-(panel|fix|decide|risk)`/;
+        my $named = $s =~ /`(?:subagent_type:\s*)?round-(?:panel|fix|decide|risk)`/;
+        my $prose = $s =~ /\b(?:conductor|root)\b(?:\s+\S+){0,3}?\s+(?:re-?)?(?:dispatch|sequenc)\w*\s+(?:\S+\s+){0,3}?(?:panel|fix|decide|risk) subagents?\b/i
+          || $s =~ /(?:^|[,;:]\s)(?:re-?)?(?:dispatch|sequence) (?:the|a|each) (?:panel|fix|decide|risk) subagents?\b/i;
+        next unless $named || $prose;
         next unless $s =~ /dispatch|sequenc/i;
         next if $s =~ /\b(not|never|cannot|no|nothing)\s+(\S+\s+){0,2}(re-?)?(dispatch|sequenc)/i;
         next if $s =~ /dispatch\w*\s+(nothing|no)\b/i;
@@ -357,6 +391,30 @@ plant_tree() {
   contains "$out" 'reference/review-loop/risk-pass.md: On a stall the conductor re-dispatches `round-fix`.'
 }
 
+@test "#3520 AC2 non-vacuity: a planted conductor dispatch in the subagent_type and plain-prose forms reds the sweep" {
+  local t out
+  t="$(plant_tree)"
+  printf '\nThe conductor dispatches `subagent_type: round-decide`.\n' >> "$t/reference/review-loop/briefs/decide.md"
+  out="$(conductor_dispatch_hits "$t")"
+  contains "$out" 'reference/review-loop/briefs/decide.md: The conductor dispatches `subagent_type: round-decide`.'
+  t="$(plant_tree)"
+  printf '\nThe conductor dispatches the panel\nsubagent.\n' >> "$t/reference/review-loop/core.md"
+  out="$(conductor_dispatch_hits "$t")"
+  contains "$out" 'reference/review-loop/core.md: The conductor dispatches the panel subagent.'
+  t="$(plant_tree)"
+  printf '\nAfter the panel, dispatch the decide subagent.\n' >> "$t/reference/review-loop/risk-pass.md"
+  out="$(conductor_dispatch_hits "$t")"
+  contains "$out" 'reference/review-loop/risk-pass.md: After the panel, dispatch the decide subagent.'
+}
+
+@test "#3520 AC2: a plain-prose dispatch by the round workflow is not a hit" {
+  local t out
+  t="$(plant_tree)"
+  printf '\nThe round workflow dispatches the risk subagent after the decide verdict.\n' >> "$t/reference/review-loop/core.md"
+  out="$(conductor_dispatch_hits "$t")"
+  [ -z "$out" ] || { printf 'workflow dispatch counted as a hit:\n%s\n' "$out"; return 1; }
+}
+
 @test "#3520 AC2: a sentence saying the conductor does not dispatch them is not a hit" {
   local t out
   t="$(plant_tree)"
@@ -367,7 +425,7 @@ plant_tree() {
 
 @test "#3520 AC2 non-vacuity: dropping each exemption of a hit sentence reds the sweep" {
   local i out
-  for i in 0 1 2 3; do
+  for i in 0 1 2 3 4; do
     out="$(conductor_dispatch_hits "$SKILL_DIR" "$i")"
     [ -n "$out" ] || { echo "exemption $i exempts nothing: ${DISPATCH_EXEMPT[$i]}"; return 1; }
   done
