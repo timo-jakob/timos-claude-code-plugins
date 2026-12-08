@@ -436,7 +436,8 @@ _background_wait_pins() {
 
 @test "AC9: the handoff key set, its conductor-supplied values, and the Fix-pass rules prompt" {
   load_section
-  contains "$section" 'this section governs**'
+  lacks "$section" 'this section governs'
+  lacks "$section" 'superseded here rather than edited'
   contains "$section" "Every key ARCHITECTURE.md's \`round-handoff/v1\` table lists for the kind"
   contains "$section" '`tree_id` is the round'"'"'s `T`'
   contains "$section" '`mode` is `round`, so `carry_entries` is `[]`'
@@ -502,6 +503,7 @@ _background_wait_pins() {
   contains "$section" 'a fresh subagent with a freshly written handoff'
   contains "$section" 'A verdict that validates but is not `ok` is not a stall'
   contains "$section" "recovery dispatches (#1937's) don't count against the retry"
+  contains "$section" '**Stall retry.** It covers only the conductor'"'"'s own dispatches, the `round-fix` dispatch on a red gate: a step the round workflow owns is never re-dispatched alone, and its round is relaunched as `workflow-round.md` says.'
 }
 
 @test "AC12: every dispatch first clears the same round and kind's earlier verdict and panel files" {
@@ -681,10 +683,11 @@ load_decided_pass() {
   contains "$decide" 'The conductor opens neither the aggregate, `decides-ran-<R>.txt` nor `decides-retired.txt`.'
   lacks "$decide" 'except through the risk pass, as the structural criterion says'
   # #3467: the loop invocation after an ok decide verdict is the round workflow's,
-  # so the conductor-side sequencing sentence is gone and workflow-round.md governs.
+  # so the conductor-side sequencing sentence is gone and workflow-round.md says
+  # the workflow sequences the round's steps (#3520 dropped its supersession rule).
   load_section
   lacks "$section" 'and then an `ok` decide verdict where the round'"'"'s decided pass runs'
-  contains "$(squeeze < "$RL/workflow-round.md")" 'For every round step #3442'"'"'s split assigns to the workflow, the workflow governs wherever `SKILL.md` or another shard has the conductor dispatch or sequence that step.'
+  contains "$(squeeze < "$RL/workflow-round.md")" 'The workflow dispatches and sequences every round step #3442'"'"'s split assigns to it.'
 }
 
 @test "#1936 AC7: the CADENCE sequence, in order, is a relaunch (#3466)" {

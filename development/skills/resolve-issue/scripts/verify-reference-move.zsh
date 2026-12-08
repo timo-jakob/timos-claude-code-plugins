@@ -197,8 +197,8 @@ fi
 # #3517 retired the three chunks after round step 2's opening:
 # `round-protocol-recover` (step 2's STALE_FINDINGS recovery arms),
 # `round-protocol-step-3-head` and `round-protocol-steps-3-4` (round steps 3
-# and 4). Deleting the conductor's dispatch and sequencing prose, which the
-# round workflow superseded (#3449), edited all three, so their rows, their
+# and 4). Deleting the conductor's dispatch and sequencing prose, now the
+# round workflow's job (#3449), edited all three, so their rows, their
 # sentinels and the seam checks that paired them are gone, and the exit shards
 # are verified by nothing. One adjacency assertion below replaces the step-2 ->
 # recover seam check, so step-2's last anchor cannot move up unnoticed.
@@ -211,7 +211,7 @@ fi
 # retired the first two, `round-protocol-boundary` (the boundary's banner
 # through round step 3) and `round-protocol-boundary-steps-5-7` (step 5 through
 # the attestation invariant's paragraph). Deleting the conductor's dispatch and
-# sequencing prose, which the round workflow superseded (#3449), edited round
+# sequencing prose, now the round workflow's job (#3449), edited round
 # steps 3, 4 and 5, so no part of either chunk could stay byte-frozen: their
 # rows, their sentinels and the two gapped seams around step 4 and the *How to
 # wait* paragraph are gone, and the whole boundary is verified by nothing.

@@ -9,7 +9,7 @@ This index carries §3.5's round protocol as shards under `reference/review-loop
 each at most 20,000 bytes (#2055). Read order:
 
 1. `reference/review-loop/workflow-round.md` — every round is the checked-in
-   workflow, on both launch paths (#3449); it supersedes the dispatch prose below.
+   workflow, on both launch paths (#3449).
 2. `reference/review-loop/core.md` — `## The round protocol`: the concurrent
    round boundary, its steps 1–7, and the end-the-turn wait.
 3. `reference/review-loop/scope-block.md` — the #1582 reviewer scope block.

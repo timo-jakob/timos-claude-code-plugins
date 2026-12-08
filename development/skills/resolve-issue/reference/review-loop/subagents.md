@@ -10,11 +10,7 @@ round's `decides:` claims, a **risk** subagent assesses its blockers while
 subagent fixes. The conductor
 keeps the round boundary and every human decision, exchanging work with subagents only through the `round-handoff/v1` and
 `round-verdict/v1` files (ARCHITECTURE.md, *Round handoff and verdict
-contracts*). **Where *Each round* above has the conductor plan and dispatch the
-panel itself (step 1) or apply the fix pass itself (step 3), this section
-governs**: step 3 sits in a byte-frozen span, so both steps are superseded
-here rather than edited. What they say a panel or fix pass must *do* still holds,
-handed to a subagent.
+contracts*).
 
 **Depth budget.** No implementation adds a layer:
 
@@ -154,7 +150,10 @@ files.
 A delete that fails is report-and-stop. Without it, a re-dispatch that dies
 reads back as the earlier verdict.
 
-**Stall retry.** A missing or invalid verdict is exactly a `round-handoff.zsh
+**Stall retry.** It covers only the conductor's own dispatches, the `round-fix`
+dispatch on a red gate: a step the round workflow owns is never re-dispatched
+alone, and its round is relaunched as `workflow-round.md` says. For the
+conductor's own, a missing or invalid verdict is exactly a `round-handoff.zsh
 read-verdict` exit 3, a missing file included. It gets exactly one re-dispatch,
 then report-and-stop — a fresh subagent with a freshly written handoff. A
 verdict that validates but is not `ok` is not a stall, and recovery dispatches

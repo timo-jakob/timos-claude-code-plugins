@@ -5,13 +5,8 @@
 
 **Every review round is the checked-in round workflow,
 `<skill-base-dir>/workflows/review-round.js`, on both launch paths, round 1 and
-every later round alike.** For every round step #3442's split assigns to the
-workflow, the workflow governs wherever `SKILL.md` or another shard has the
-conductor dispatch or sequence that step. `review-round.js`'s header records that split.
-Those shards are superseded here rather than edited, the way *Round subagents*
-(#1935) superseded steps 1 and 3: what they say a step must do still holds,
-done by the workflow. The superseded prose is not an alternative a run may
-take, and no sentence of it is a choice, a fallback or a flag.
+every later round alike.** The workflow dispatches and sequences every round
+step #3442's split assigns to it. `review-round.js`'s header records that split.
 
 **Two launch paths, one round.**
 
@@ -43,10 +38,10 @@ resume point as `round-handoff.md` says, under the one-retry cap
 `round-handoff.md` keeps. Every other failed step, a launch included, takes
 the recovery `round-handoff.md` names for its `stopped_at`. If the same cause fails again, the run names the
 failed step and its round, opens no PR and stops, and its checkpoint (#2920)
-keeps it resumable. This is the same on both launch paths. **The one
-re-dispatch of `**Stall retry.**` in `reference/review-loop/subagents.md` is
-superseded for every step the workflow owns:** no root and no step
-re-dispatches a single round subagent.
+keeps it resumable. This is the same on both launch paths. No root and no
+step re-dispatches a single round subagent of a step the workflow owns:
+`**Stall retry.**` in `reference/review-loop/subagents.md` covers only the
+conductor's own dispatch on a red gate.
 
 **A launch that cannot start is reported, never worked around.** When the
 workflow cannot be launched, the run reports the launch error and stops, as
@@ -96,4 +91,6 @@ neither asks nor records any of its open decisions, in either root mode. A
 relaunched round that raises one again is handled as above, and a run that ends
 in report-and-stop prints each one's question, options and recommendation with
 its report.
-A chain root keeps asking each open decision as `round-handoff.md` step 3 says.
+On a clean result, a chain root keeps asking each open decision as
+`round-handoff.md` step 3 says; on a result that is not clean it asks none, as
+above.

@@ -6,7 +6,7 @@
 # SKILL.md §3.5 names both launch paths: a chain step hands each round to its
 # root as reference/chain-steps/round-handoff.md says (#3493), and a run whose
 # root is in session launches review-round.js itself. The new shard
-# reference/review-loop/workflow-round.md states the one superseding rule, and
+# reference/review-loop/workflow-round.md states the one workflow rule, and
 # points at round-handoff.md for reading a round's result and its recoveries
 # rather than restating them. ARCHITECTURE.md records the workflow as the
 # dispatcher, the root as its launcher, and the failed-step rule.
@@ -68,9 +68,8 @@ SKILL_NEEDLES=(
 WR_NEEDLES=(
   '### Workflow rounds — every round is the checked-in workflow (#3449)'
   'on both launch paths, round 1 and every later round alike.'
-  "For every round step #3442's split assigns to the workflow, the workflow governs wherever \`SKILL.md\` or another shard has the conductor dispatch or sequence that step."
+  "The workflow dispatches and sequences every round step #3442's split assigns to it."
   "\`review-round.js\`'s header records that split."
-  'The superseded prose is not an alternative a run may take, and no sentence of it is a choice, a fallback or a flag.'
   'A step of a human-started run cannot launch a workflow, so it hands each round to its root as `reference/chain-steps/round-handoff.md` says.'
   'A run whose root is in session, pipeline-started or an attended `--resume`, has no re-dispatched step, so its root does all of it.'
   'It runs the round boundary and writes the launch input as `round-handoff.md` step 1 says, and launches `review-round.js` as its step 2 says.'
@@ -85,7 +84,7 @@ WR_NEEDLES=(
   'the round is relaunched once, from its resume point as `round-handoff.md` says, under the one-retry cap `round-handoff.md` keeps.'
   'Every other failed step, a launch included, takes the recovery `round-handoff.md` names for its `stopped_at`.'
   'If the same cause fails again, the run names the failed step and its round, opens no PR and stops, and its checkpoint (#2920) keeps it resumable. This is the same on both launch paths.'
-  '**The one re-dispatch of `**Stall retry.**` in `reference/review-loop/subagents.md` is superseded for every step the workflow owns:** no root and no step re-dispatches a single round subagent.'
+  "No root and no step re-dispatches a single round subagent of a step the workflow owns: \`**Stall retry.**\` in \`reference/review-loop/subagents.md\` covers only the conductor's own dispatch on a red gate."
   'When the workflow cannot be launched, the run reports the launch error and stops, as `round-handoff.md` says for a result whose `stopped_at` is `launch`.'
   '**A launch that cannot start is reported, never worked around.**'
   'It never falls back to dispatching the round subagents itself.'
@@ -105,7 +104,7 @@ WR_NEEDLES=(
   "**A round whose result is not clean has none of its open decisions asked.**"
   'The root takes the recovery `round-handoff.md` names for its `stopped_at` and neither asks nor records any of its open decisions, in either root mode.'
   "A relaunched round that raises one again is handled as above, and a run that ends in report-and-stop prints each one's question, options and recommendation with its report."
-  'A chain root keeps asking each open decision as `round-handoff.md` step 3 says.'
+  'On a clean result, a chain root keeps asking each open decision as `round-handoff.md` step 3 says; on a result that is not clean it asks none, as above.'
 )
 
 ARCH_DISPATCH_NEEDLE="**The checked-in round workflow, \`development/skills/resolve-issue/workflows/review-round.js\`, is the dispatcher of the round subagents, and the root is its launcher (#3449):** a root in session launches it directly, and a chain step's root launches it on the step's hand-off. Each reads the round's result as \`development/skills/resolve-issue/reference/chain-steps/round-handoff.md\` says."
@@ -149,7 +148,7 @@ wr_pins() {  # [shard file]
   for n in "${WR_NEEDLES[@]}"; do contains "$s" "$n" || return 1; done
 }
 
-@test "AC2-AC6: workflow-round.md states the superseding rule and points at round-handoff.md" {
+@test "AC2-AC6: workflow-round.md states the workflow rule and points at round-handoff.md" {
   [ -f "$WR" ]
   wr_pins
 }
@@ -167,7 +166,7 @@ wr_pins() {  # [shard file]
   local first
   first="$(grep -m1 -E '^[0-9]+\. ' "$INDEX")"
   starts_with "$first" '1. `reference/review-loop/workflow-round.md`'
-  contains "$(flat "$INDEX")" '1. `reference/review-loop/workflow-round.md` — every round is the checked-in workflow, on both launch paths (#3449); it supersedes the dispatch prose below. 2. `reference/review-loop/core.md`'
+  contains "$(flat "$INDEX")" '1. `reference/review-loop/workflow-round.md` — every round is the checked-in workflow, on both launch paths (#3449). 2. `reference/review-loop/core.md`'
 }
 
 @test "AC2 non-vacuity: an index that lists core.md first reds the read-order check" {
@@ -222,56 +221,228 @@ offering_sentences() {
   [ -n "$out" ]
 }
 
-@test "AC4/AC8: the superseded Stall retry paragraph stays in subagents.md" {
+@test "#3520 AC1: the Stall retry paragraph is limited to the conductor's own dispatch on a red gate" {
   local s
   s="$(flat "$SUBS")"
-  contains "$s" '**Stall retry.** A missing or invalid verdict is exactly a `round-handoff.zsh read-verdict` exit 3, a missing file included. It gets exactly one re-dispatch, then report-and-stop'
+  contains "$s" '**Stall retry.** It covers only the conductor'"'"'s own dispatches, the `round-fix` dispatch on a red gate: a step the round workflow owns is never re-dispatched alone, and its round is relaunched as `workflow-round.md` says.'
+  contains "$s" 'For the conductor'"'"'s own, a missing or invalid verdict is exactly a `round-handoff.zsh read-verdict` exit 3, a missing file included. It gets exactly one re-dispatch, then report-and-stop'
 }
 
-# Until the story is on main, every WIP commit and every uncommitted edit since
-# the merge-base counts, so the check diffs the base against the working tree.
-# Once main holds the shard, only the commit that added it counts, so the check
-# pins #3449's scope and never forbids a later story's edit.
-STORY_SHARD="development/skills/resolve-issue/reference/review-loop/workflow-round.md"
-KEPT_FILES=(
-  development/skills/resolve-issue/reference/review-loop/subagents.md
-  development/skills/resolve-issue/reference/chain-steps/round-handoff.md
+# --- #3520: the supersession statements are gone --------------------------------
+
+# Each entry is "<path under the skill dir>|<retired text>". The paths are
+# skill-relative because this array is read at load time, before setup() runs.
+SUPERSESSION_GONE=(
+  "reference/review-loop/workflow-round.md|governs wherever"
+  "reference/review-loop/workflow-round.md|superseded here rather than edited"
+  "reference/review-loop/workflow-round.md|The superseded prose is not an alternative"
+  "reference/review-loop/workflow-round.md|is superseded for every step the workflow owns"
+  "reference/review-loop.md|it supersedes the dispatch prose below"
+  "reference/review-loop/subagents.md|this section governs"
+  "reference/review-loop/subagents.md|superseded here rather than edited"
+  "scripts/verify-reference-move.zsh|which the round workflow superseded"
 )
 
-kept_unchanged_in() {  # <commit>: the commit leaves both kept files unchanged
-  git -C "$REPO_ROOT" diff --quiet "$1^" "$1" -- "${KEPT_FILES[@]}"
+# Fails when a listed file is missing, so a renamed or mistyped path cannot pass
+# by checking an empty text.
+supersession_absent() {  # [skill dir, default $SKILL_DIR]
+  local root="${1:-$SKILL_DIR}" e
+  for e in "${SUPERSESSION_GONE[@]}"; do
+    [ -f "$root/${e%%|*}" ] || { echo "missing ${e%%|*}"; return 1; }
+    lacks "$(flat "$root/${e%%|*}")" "${e#*|}" || { echo "still in ${e%%|*}: ${e#*|}"; return 1; }
+  done
 }
 
-kept_unchanged_since() {  # <base>: the working tree matches <base> in both kept files
-  git -C "$REPO_ROOT" diff --quiet "$1" -- "${KEPT_FILES[@]}"
+@test "#3520 AC1: no supersession statement is left in the round shards, the index or the move script" {
+  supersession_absent
 }
 
-@test "AC8: this story leaves subagents.md and round-handoff.md byte-unchanged" {
-  local add base
-  base="$(git -C "$REPO_ROOT" merge-base HEAD origin/main 2>/dev/null)" || base=""
-  [ -n "$base" ] || skip "no origin/main to diff against"
-  if git -C "$REPO_ROOT" cat-file -e "$base:$STORY_SHARD" 2>/dev/null; then
-    add="$(git -C "$REPO_ROOT" log --diff-filter=A --format=%H -1 -- "$STORY_SHARD")"
-    kept_unchanged_in "$add"
-  else
-    kept_unchanged_since "$base"
-  fi
+# A copy of the files SUPERSESSION_GONE lists, under a fresh skill dir.
+supersession_tree() {
+  local t="$BATS_TEST_TMPDIR/supersession-$RANDOM" e
+  for e in "${SUPERSESSION_GONE[@]}"; do
+    mkdir -p "$t/$(dirname "${e%%|*}")"
+    cp "$SKILL_DIR/${e%%|*}" "$t/${e%%|*}"
+  done
+  printf '%s\n' "$t"
 }
 
-@test "AC8 non-vacuity: the commit that added round-handoff.md reds the unchanged check" {
-  local add
-  add="$(git -C "$REPO_ROOT" log --diff-filter=A --format=%H -1 -- "${KEPT_FILES[1]}" 2>/dev/null)" || add=""
-  [ -n "$add" ] || skip "round-handoff.md's adding commit is not in this clone"
-  run kept_unchanged_in "$add"
+@test "#3520 non-vacuity: restoring each supersession statement reds the absence check" {
+  local e t
+  t="$(supersession_tree)"
+  supersession_absent "$t"
+  for e in "${SUPERSESSION_GONE[@]}"; do
+    t="$(supersession_tree)"
+    printf '\n%s\n' "${e#*|}" >> "$t/${e%%|*}"
+    run supersession_absent "$t"
+    [ "$status" -ne 0 ] || { echo "restoring did not red: ${e#*|}"; return 1; }
+  done
+}
+
+@test "#3520 non-vacuity: a missing listed file reds the absence check" {
+  local e t
+  for e in "${SUPERSESSION_GONE[@]}"; do
+    t="$(supersession_tree)"
+    rm "$t/${e%%|*}"
+    run supersession_absent "$t"
+    [ "$status" -ne 0 ] || { echo "a missing file passed: ${e%%|*}"; return 1; }
+    contains "$output" "missing ${e%%|*}"
+  done
+}
+
+# --- #3520 AC2: the conductor dispatches no round subagent itself ----------------
+#
+# The sweep reads every .md file directly under reference/review-loop/ and every
+# .md file under reference/review-loop/briefs/, joins each file's wrapped lines,
+# and splits it into sentences. A sentence that names `round-panel`, `round-fix`,
+# `round-decide` or `round-risk` (bare or as `subagent_type: round-…`) and
+# dispatches or sequences is a hit. So is a plain-prose sentence in which the
+# conductor or root dispatches or sequences the panel, fix, decide or risk
+# subagent, or which says so in the imperative ("dispatch the fix subagent"); a
+# plain-prose dispatch by the round workflow is not. Neither is a hit when a
+# negation governs the verb (the conductor does not dispatch them) or the
+# sentence matches one of the root's own dispatches below. Each exemption is one
+# verbatim anchor in the file that holds it, and exempts only a sentence of that
+# file equal to it, never one that merely contains it; the companion test reds when an
+# anchor no longer occurs there, so a stale exemption cannot widen the sweep.
+# The *A background round dispatch* rule is stated in subagents.md and pointed
+# at from step-1-panel.md (#2113), so it carries one anchor per sentence.
+
+DISPATCH_EXEMPT=(
+  "reference/review-loop/subagents.md|The round workflow makes every dispatch of a step it owns (\`workflow-round.md\`); the conductor's own is the \`round-fix\` dispatch on a red gate."
+  "reference/review-loop/subagents.md|Make every \`round-panel\`, \`round-fix\`, \`round-decide\` and \`round-risk\` dispatch in the foreground (\`run_in_background: false\`), as ARCHITECTURE.md's *Subagent dispatch mechanism* records: in the epic E3 child flow the conductor is itself a subagent, so its own dispatch is nested and defaults to a background launch, which returns before the verdict is written."
+  "reference/review-loop/subagents.md|**A background round dispatch is waited on in-turn (#2034).** When a \`round-panel\`, \`round-fix\`, \`round-decide\` or \`round-risk\` dispatch launched in the background anyway — the flag left out, or ignored — the conductor waits for that dispatch's \`<work-dir>/verdict-<R>-<kind>.json\` with the verdict-file loop of \`core.md\`'s end-the-turn wait rule — one background \`until\` loop on that file, never \`Monitor\` and never a foreground Bash poll (#3044) — then reads it with \`round-handoff.zsh read-verdict\`."
+  "reference/review-loop/step-1-panel.md|--> **The end-the-turn wait that step 1's pointer names covers a round subagent dispatch only through its loop (#2113).** A \`round-panel\`, \`round-fix\`, \`round-decide\` or \`round-risk\` dispatch that launched in the background is waited on in-turn, as *A background round dispatch* (Round subagents) says."
+  "reference/review-loop/subagents.md|On a **red gate** (the boundary's step 6), dispatch the fix subagent with \`trigger: gate-red\` and \`gate_log\` naming the gate's recorded output."
+  "reference/review-loop/subagents.md|**Stall retry.** It covers only the conductor's own dispatches, the \`round-fix\` dispatch on a red gate"
+  "reference/chain-steps/round-handoff.md|Only a recovery that reports and stops, or fixes a red gate or suite in-session, runs in the step's own dispatch."
+)
+
+# Print "<file>: <sentence>" for every hit under skill dir $1. Anchors come
+# from the DISPATCH_EXEMPT entries, minus any whose index is listed in $2..
+conductor_dispatch_hits() {  # <skill dir> [dropped exemption index…]
+  local root="$1" anchors="$BATS_TEST_TMPDIR/anchors-$RANDOM" i d keep f
+  shift
+  : > "$anchors"
+  for i in "${!DISPATCH_EXEMPT[@]}"; do
+    keep=1
+    for d in "$@"; do [ "$d" = "$i" ] && keep=0; done
+    [ "$keep" = 1 ] && printf '%s\t%s\n' "${DISPATCH_EXEMPT[$i]%%|*}" "${DISPATCH_EXEMPT[$i]#*|}" >> "$anchors"
+  done
+  for f in "$root"/reference/review-loop/*.md "$root"/reference/review-loop/briefs/*.md; do
+    [ -f "$f" ] || continue
+    ANCHORS="$anchors" FILE="${f#"$root"/}" perl -0777 -ne '
+      open my $a, "<", $ENV{ANCHORS} or die;
+      my @anchors = map { (split /\t/, $_, 2)[1] } grep { (split /\t/, $_, 2)[0] eq $ENV{FILE} } split /\n/, <$a>; close $a;
+      s/\s+/ /g;
+      for my $s (split /(?<=[.!?])\s+/) {
+        my $named = $s =~ /`(?:subagent_type:\s*)?round-(?:panel|fix|decide|risk)`/;
+        my $prose = $s =~ /\b(?:conductor|root)\b(?:\s+\S+){0,3}?\s+(?:re-?)?(?:dispatch|sequenc)\w*\s+(?:\S+\s+){0,3}?(?:panel|fix|decide|risk) subagents?\b/i
+          || $s =~ /(?:^|[,;:]\s)(?:re-?)?(?:dispatch|sequence) (?:the|a|each) (?:panel|fix|decide|risk) subagents?\b/i;
+        next unless $named || $prose;
+        next unless $s =~ /dispatch|sequenc/i;
+        next if $s =~ /\b(not|never|cannot|no|nothing)\s+(\S+\s+){0,2}(re-?)?(dispatch|sequenc)/i;
+        next if $s =~ /dispatch\w*\s+(nothing|no)\b/i;
+        next if grep { $s eq $_ } @anchors;
+        print "$ENV{FILE}: $s\n";
+      }' "$f"
+  done
+}
+
+@test "#3520 AC2: no round shard or brief has the conductor dispatch or sequence a round subagent itself" {
+  local out
+  out="$(conductor_dispatch_hits "$SKILL_DIR")"
+  [ -z "$out" ] || { printf 'conductor dispatch sentence(s):\n%s\n' "$out"; return 1; }
+}
+
+@test "#3520 AC2: every exemption anchor still occurs in its file" {
+  local e
+  for e in "${DISPATCH_EXEMPT[@]}"; do
+    contains "$(flat "$SKILL_DIR/${e%%|*}")" "${e#*|}" || { echo "stale anchor in ${e%%|*}: ${e#*|}"; return 1; }
+  done
+}
+
+@test "#3520 AC2 non-vacuity: an anchor cut from its file reds the companion check" {
+  local e="${DISPATCH_EXEMPT[0]}" cut
+  cut="$(cut_copy "$SKILL_DIR/${e%%|*}" "${e#*|}")"
+  run contains "$(flat "$cut")" "${e#*|}"
   [ "$status" -ne 0 ]
 }
 
-@test "AC8 non-vacuity: a base before round-handoff.md existed reds the unmerged check" {
-  local add
-  add="$(git -C "$REPO_ROOT" log --diff-filter=A --format=%H -1 -- "${KEPT_FILES[1]}" 2>/dev/null)" || add=""
-  [ -n "$add" ] || skip "round-handoff.md's adding commit is not in this clone"
-  run kept_unchanged_since "$add^"
-  [ "$status" -ne 0 ]
+# A copy of the skill's reference tree the plant tests may write into.
+plant_tree() {
+  local t="$BATS_TEST_TMPDIR/plant-$RANDOM"
+  mkdir -p "$t/reference"
+  cp -R "$SKILL_DIR/reference/review-loop" "$t/reference/"
+  printf '%s\n' "$t"
+}
+
+@test "#3520 AC2 non-vacuity: a planted conductor dispatch reds the sweep in a shard and in a brief, wrapped or not" {
+  local t out
+  t="$(plant_tree)"
+  printf '\nThe conductor dispatches `round-panel` itself.\n' >> "$t/reference/review-loop/core.md"
+  out="$(conductor_dispatch_hits "$t")"
+  contains "$out" 'reference/review-loop/core.md: The conductor dispatches `round-panel` itself.'
+  t="$(plant_tree)"
+  printf '\nThe conductor then sequences `round-decide`\nand `round-risk` after the panel.\n' >> "$t/reference/review-loop/briefs/decide.md"
+  out="$(conductor_dispatch_hits "$t")"
+  contains "$out" 'reference/review-loop/briefs/decide.md: The conductor then sequences `round-decide` and `round-risk` after the panel.'
+  t="$(plant_tree)"
+  printf '\nOn a stall the conductor\nre-dispatches `round-fix`.\n' >> "$t/reference/review-loop/risk-pass.md"
+  out="$(conductor_dispatch_hits "$t")"
+  contains "$out" 'reference/review-loop/risk-pass.md: On a stall the conductor re-dispatches `round-fix`.'
+}
+
+@test "#3520 AC2 non-vacuity: a planted conductor dispatch in the subagent_type and plain-prose forms reds the sweep" {
+  local t out
+  t="$(plant_tree)"
+  printf '\nThe conductor dispatches `subagent_type: round-decide`.\n' >> "$t/reference/review-loop/briefs/decide.md"
+  out="$(conductor_dispatch_hits "$t")"
+  contains "$out" 'reference/review-loop/briefs/decide.md: The conductor dispatches `subagent_type: round-decide`.'
+  t="$(plant_tree)"
+  printf '\nThe conductor dispatches the panel\nsubagent.\n' >> "$t/reference/review-loop/core.md"
+  out="$(conductor_dispatch_hits "$t")"
+  contains "$out" 'reference/review-loop/core.md: The conductor dispatches the panel subagent.'
+  t="$(plant_tree)"
+  printf '\nAfter the panel, dispatch the decide subagent.\n' >> "$t/reference/review-loop/risk-pass.md"
+  out="$(conductor_dispatch_hits "$t")"
+  contains "$out" 'reference/review-loop/risk-pass.md: After the panel, dispatch the decide subagent.'
+}
+
+@test "#3520 AC2 non-vacuity: an anchor sentence in another shard, or one with a dispatch clause added in its own, reds the sweep" {
+  local t out
+  t="$(plant_tree)"
+  printf '\n%s\n' "${DISPATCH_EXEMPT[4]#*|}" >> "$t/reference/review-loop/core.md"
+  out="$(conductor_dispatch_hits "$t")"
+  contains "$out" "reference/review-loop/core.md: ${DISPATCH_EXEMPT[4]#*|}"
+  t="$(plant_tree)"
+  perl -0pi -e 's/(dispatch on a red gate)\./$1, and the conductor dispatches `round-panel` itself./' "$t/reference/review-loop/subagents.md"
+  out="$(conductor_dispatch_hits "$t")"
+  contains "$out" 'and the conductor dispatches `round-panel` itself.'
+}
+
+@test "#3520 AC2: a plain-prose dispatch by the round workflow is not a hit" {
+  local t out
+  t="$(plant_tree)"
+  printf '\nThe round workflow dispatches the risk subagent after the decide verdict.\n' >> "$t/reference/review-loop/core.md"
+  out="$(conductor_dispatch_hits "$t")"
+  [ -z "$out" ] || { printf 'workflow dispatch counted as a hit:\n%s\n' "$out"; return 1; }
+}
+
+@test "#3520 AC2: a sentence saying the conductor does not dispatch them is not a hit" {
+  local t out
+  t="$(plant_tree)"
+  printf '\nThe conductor does not dispatch `round-panel` or `round-fix`.\nIt never sequences `round-decide`.\n' >> "$t/reference/review-loop/core.md"
+  out="$(conductor_dispatch_hits "$t")"
+  [ -z "$out" ] || { printf 'negation counted as a hit:\n%s\n' "$out"; return 1; }
+}
+
+@test "#3520 AC2 non-vacuity: dropping each exemption of a hit sentence reds the sweep" {
+  local i out
+  for i in 0 1 2 3 4; do
+    out="$(conductor_dispatch_hits "$SKILL_DIR" "$i")"
+    [ -n "$out" ] || { echo "exemption $i exempts nothing: ${DISPATCH_EXEMPT[$i]}"; return 1; }
+  done
 }
 
 # --- AC7 + AC9: ARCHITECTURE.md -------------------------------------------------
