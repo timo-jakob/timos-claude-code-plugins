@@ -4,26 +4,29 @@
 #### Decide subagent brief
 
 The decide subagent runs one round's decided pass in place of the conductor.
-This brief states what it does and what the conductor does around it; the
-per-finding procedure — which commands run, how each verdict is settled, the
-malformed shapes and the retirement rule — is *The decided pass*
+This brief states what the decide subagent does and what the conductor keeps
+around it; the per-finding procedure — which commands run, how each verdict is
+settled, the malformed shapes and the retirement rule — is *The decided pass*
 (`<skill-base-dir>/reference/review-loop/decided-pass.md`), and is not restated
 here. The round workflow dispatches `subagent_type: round-decide`; the
 decide subagent dispatches nothing.
 
-**The conductor, before the dispatch.**
+**The conductor, around the launch.**
 
-- **When.** Dispatch it after the boundary's step 5 has judged the gate green,
-  or straight after the panel on a round that runs with no gate — the
-  closing-sweep promotion. A findings-file recovery or a CADENCE refusal is a
-  relaunch: its relaunched round dispatches it as that round's boundary says,
-  over the new aggregate when the panel re-runs.
+- **The round workflow runs the pass.** It writes `handoff-<R>-decide.json`,
+  clears what an earlier decide dispatch of the round left, dispatches the
+  decide subagent and passes it nothing beyond that handoff. The conductor does
+  none of it: it launches the round as
+  `<skill-base-dir>/reference/chain-steps/round-handoff.md` says.
+- **When it runs.** The round workflow dispatches it once the round's gate is
+  judged green, or straight after the panel on a round that runs with no gate —
+  the closing-sweep promotion. A findings-file recovery or a CADENCE refusal is
+  a relaunch: its relaunched round dispatches it as that round's resume point
+  says, over the new aggregate when the panel re-runs.
   Never on a red gate, and never on a green gate that reported a tree other than
   `T`.
-- **The handoff.** Write `handoff-<R>-decide.json` with `round-handoff.zsh
-  write-handoff`: `aggregate_findings_file` from the panel verdict,
-  `worktree_root` as *What the conductor puts in a handoff* says for every
-  kind — the same value as the panel handoff's — and `retired_file` =
+- **The handoff** carries `aggregate_findings_file` from the panel verdict,
+  `worktree_root` the panel handoff's, and `retired_file` =
   `<work-dir>/decides-retired.txt`.
 - **The file lifecycle.** Create `decides-retired.txt` empty before round 1's
   panel dispatch, which clears any earlier run's file. The round workflow
@@ -66,8 +69,8 @@ decide subagent dispatches nothing.
 **Any other failure writes no verdict.** If reading the handoff, reading
 `retired_file` or the aggregate, an append, or the aggregate write or `mv` of
 this brief's step 5 fails, write no verdict and return that you failed: the
-conductor's stall retry takes it from there. Never write `ok` unless that `mv`
-succeeded.
+round is relaunched as *Non-ok and stall* below says. Never write `ok` unless
+that `mv` succeeded.
 
 **The outcome document (#3443).** Once your verdict is written as above,
 write your `round-outcome/v1` document (ARCHITECTURE.md, *Round outcome
@@ -92,12 +95,12 @@ handoff's `work_dir`, or, when the handoff could not be read, to the directory
 your handoff path names. Otherwise its `status` is `verdict_written`, with
 `verdict_file` the path `write-verdict` printed.
 
-**The conductor, after the verdict.**
+**The conductor, from the round result.**
 
-- **Risk pass, then consolidation.** Run the risk pass only after reading an
-  `ok` decide verdict. Once the decide verdict is `ok`, pass the panel verdict's
-  `aggregate_findings_file` as `--findings-file`. Open neither the aggregate,
-  `decides-ran-<R>.txt` nor `decides-retired.txt`.
+- **Risk pass, then consolidation.** The round workflow runs the risk pass
+  only after an `ok` decide verdict, then passes the panel verdict's
+  `aggregate_findings_file` to the loop as `--findings-file`. The conductor
+  opens neither the aggregate, `decides-ran-<R>.txt` nor `decides-retired.txt`.
 - **Narration.** Report the verdict's `decided_red`, `decided_green` and
   `malformed` counts and the `decided-<R>.log` path. Findings are named in
   `decided-<R>.log` only.

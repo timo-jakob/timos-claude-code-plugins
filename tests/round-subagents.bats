@@ -603,18 +603,23 @@ load_decided_pass() {
   contains "$section" '- the fix subagent dispatches nothing; - the decide subagent dispatches nothing;'
 }
 
-@test "#1936 AC3: the dispatch point and the decide handoff" {
+@test "#1936 AC3 (#3525): the round workflow's dispatch point and the decide handoff" {
   load_decide_brief
-  contains "$decide" 'Dispatch it after the boundary'"'"'s step 5 has judged the gate green, or straight after the panel on a round that runs with no gate'
+  # #3525: the round workflow writes, clears and dispatches; the conductor does none of it.
+  contains "$decide" '**The conductor, around the launch.**'
+  lacks "$decide" '**The conductor, before the dispatch.**'
+  contains "$decide" '**The round workflow runs the pass.** It writes `handoff-<R>-decide.json`, clears what an earlier decide dispatch of the round left, dispatches the decide subagent and passes it nothing beyond that handoff. The conductor does none of it: it launches the round as `<skill-base-dir>/reference/chain-steps/round-handoff.md` says.'
+  contains "$decide" 'The round workflow dispatches it once the round'"'"'s gate is judged green, or straight after the panel on a round that runs with no gate'
+  lacks "$decide" 'Dispatch it after the boundary'"'"'s step 5 has judged the gate green'
   # #3466: the no-gate set is the promotion alone; both recoveries relaunch.
-  contains "$decide" 'or straight after the panel on a round that runs with no gate — the closing-sweep promotion. A findings-file recovery or a CADENCE refusal is a relaunch: its relaunched round dispatches it as that round'"'"'s boundary says, over the new aggregate when the panel re-runs.'
+  contains "$decide" 'or straight after the panel on a round that runs with no gate — the closing-sweep promotion. A findings-file recovery or a CADENCE refusal is a relaunch: its relaunched round dispatches it as that round'"'"'s resume point says, over the new aggregate when the panel re-runs.'
   lacks "$decide" 'findings-file recovery re-invokes'
   contains "$decide" 'Never on a red gate, and never on a green gate that reported a tree other than `T`.'
-  contains "$decide" 'Write `handoff-<R>-decide.json` with `round-handoff.zsh write-handoff`'
-  contains "$decide" '`aggregate_findings_file` from the panel verdict'
-  contains "$decide" '`worktree_root` as *What the conductor puts in a handoff* says for every kind — the same value as the panel handoff'"'"'s'
+  lacks "$decide" 'Write `handoff-<R>-decide.json` with `round-handoff.zsh write-handoff`'
+  lacks "$decide" 'what the conductor does around it'
+  contains "$decide" '**The handoff** carries `aggregate_findings_file` from the panel verdict, `worktree_root` the panel handoff'"'"'s, and `retired_file` = `<work-dir>/decides-retired.txt`.'
   lacks "$decide" 'from the dispatch descriptor'
-  contains "$decide" '`retired_file` = `<work-dir>/decides-retired.txt`'
+  grep -qF "aggregate_findings_file: aggregate, retired_file: A.work_dir + '/decides-retired.txt'," "$REPO_ROOT/development/skills/resolve-issue/workflows/review-round.js"
 }
 
 # #3466: core.md narrowed the no-fix-pass set to the closing-sweep promotion; a
@@ -646,7 +651,8 @@ load_decided_pass() {
   contains "$decide" '**Write a `decide` verdict** with `round-handoff.zsh write-verdict'
   contains "$decide" '`ok` with `cause: null` and only `decided_red`, `decided_green` and `malformed` (the counts of findings this pass stamped `red`, stamped `green`, and named malformed)'
   contains "$decide" 'or, from step 1, `failed` / `wrong-worktree-root` with `decided_red`, `decided_green`, `malformed` and `ran_commands_file` all `null`.'
-  contains "$decide" '**Any other failure writes no verdict.** If reading the handoff, reading `retired_file` or the aggregate, an append, or the aggregate write or `mv` of this brief'"'"'s step 5 fails, write no verdict and return that you failed: the conductor'"'"'s stall retry takes it from there.'
+  contains "$decide" '**Any other failure writes no verdict.** If reading the handoff, reading `retired_file` or the aggregate, an append, or the aggregate write or `mv` of this brief'"'"'s step 5 fails, write no verdict and return that you failed: the round is relaunched as *Non-ok and stall* below says.'
+  lacks "$decide" 'the conductor'"'"'s stall retry'
   contains "$decide" 'Never write `ok` unless that `mv` succeeded.'
   contains "$decide" '`ran_commands_file` = `<work-dir>/decides-ran-<R>.txt`'
   contains "$decide" 'Then return the outcome document below as the whole of your result.'
@@ -667,10 +673,12 @@ load_decided_pass() {
 
 @test "#1936 AC6: the risk pass runs only after an ok decide verdict, and the conductor opens nothing else" {
   load_decide_brief
-  contains "$decide" 'Run the risk pass only after reading an `ok` decide verdict.'
-  contains "$decide" 'Once the decide verdict is `ok`, pass the panel verdict'"'"'s `aggregate_findings_file` as `--findings-file`.'
+  # #3525: the round workflow sequences the risk pass and passes --findings-file.
+  contains "$decide" '**Risk pass, then consolidation.** The round workflow runs the risk pass only after an `ok` decide verdict, then passes the panel verdict'"'"'s `aggregate_findings_file` to the loop as `--findings-file`.'
+  lacks "$decide" 'Run the risk pass only after reading an `ok` decide verdict.'
+  lacks "$decide" 'Once the decide verdict is `ok`, pass the panel verdict'
   lacks "$decide" 'On a promotion sub-loop'"'"'s round 1'
-  contains "$decide" 'Open neither the aggregate, `decides-ran-<R>.txt` nor `decides-retired.txt`.'
+  contains "$decide" 'The conductor opens neither the aggregate, `decides-ran-<R>.txt` nor `decides-retired.txt`.'
   lacks "$decide" 'except through the risk pass, as the structural criterion says'
   # #3467: the loop invocation after an ok decide verdict is the round workflow's,
   # so the conductor-side sequencing sentence is gone and workflow-round.md governs.
@@ -998,24 +1006,38 @@ load_risk_pass() {
 
 @test "#2025 AC3: the threshold decides whether a risk subagent runs at all" {
   load_risk_brief
-  contains "$riskb" '**Off** or **ignored**, or **hook mode**: dispatch no risk subagent and pass no `--risk`; ignored keeps its narration line and PR Summary note.'
-  contains "$riskb" '**On**, in step mode: dispatch it every round, the closing sweep included.'
+  # #3525: the conductor only sets `risk` in the launch input.
+  contains "$riskb" '**Off** or **ignored**: set `risk: false` in the round'"'"'s launch input; ignored keeps its narration line and PR Summary note. **Hook mode** runs no risk pass.'
+  contains "$riskb" 'an extension round (#2577) is the exception: set `risk: true` there whatever this threshold says'
+  contains "$riskb" '**On**, in step mode: set `risk: true` every round, the closing sweep included.'
+  lacks "$riskb" 'dispatch no risk subagent and pass no `--risk`'
+  lacks "$riskb" 'dispatch it there whatever this threshold says'
+  lacks "$riskb" 'dispatch it every round, the closing sweep included'
 }
 
 @test "#2025 AC4: the sequencing rule, with the dispatch-order rule gone to the workflow (#3518)" {
   load_risk_brief
   # #3518: the workflow sequences risk after decide, so that rule is gone.
   lacks "$riskb" 'Dispatch the risk subagent only after reading an `ok` decide verdict'
-  contains "$riskb" '1. Pass `--risk` only with the `risk_file` of an `ok` risk verdict whose dispatch came after the round'"'"'s latest `ok` decide verdict.'
-  contains "$riskb" '2. A recovery that changes the aggregate, a CADENCE discard or a carry recovery, relaunches the round, and the relaunched round'"'"'s risk pass assesses its new aggregate.'
+  # #3525: the round workflow passes --risk; the conductor passes nothing.
+  lacks "$riskb" 'Pass `--risk` only with the `risk_file` of an `ok` risk verdict'
+  contains "$riskb" 'dispatches the risk subagent after the round'"'"'s `ok` decide verdict, and passes the `ok` risk verdict'"'"'s `risk_file` to the loop as `--risk`.'
+  contains "$riskb" '**A recovery that changes the aggregate**, a CADENCE discard or a carry recovery, relaunches the round, and the relaunched round'"'"'s risk pass assesses its new aggregate.'
   lacks "$riskb" 'a carry recovery'"'"'s merge'
 }
 
-@test "#2025 AC5: the risk handoff and the clear before every risk dispatch" {
+@test "#2025 AC5 (#3525): the round workflow writes the risk handoff and clears; the conductor does neither" {
   load_risk_brief
-  contains "$riskb" 'Write `handoff-<R>-risk.json` with `round-handoff.zsh write-handoff`: `aggregate_findings_file` the file the round passes as `--findings-file` (*Risk pass, then consolidation* above), `worktree_root`'
-  contains "$riskb" 'and `tree_id` the round'"'"'s `T`.'
-  contains "$riskb" 'Delete `<work-dir>/verdict-<R>-risk.json` and `<work-dir>/risk-<R>.json`. A delete that fails is report-and-stop.'
+  contains "$riskb" '**The conductor, in the launch input.**'
+  lacks "$riskb" '**The conductor, before the dispatch.**'
+  contains "$riskb" 'On `risk: true` it writes `handoff-<R>-risk.json`, clears what an earlier risk dispatch of the round left,'
+  contains "$riskb" 'The conductor writes no risk handoff, deletes no risk file, dispatches no risk subagent and passes no `--risk`; it launches the round as `<skill-base-dir>/reference/chain-steps/round-handoff.md` says.'
+  lacks "$riskb" 'Write `handoff-<R>-risk.json` with `round-handoff.zsh write-handoff`'
+  lacks "$riskb" 'Delete `<work-dir>/verdict-<R>-risk.json` and `<work-dir>/risk-<R>.json`.'
+  lacks "$riskb" '**Clear before every risk dispatch.**'
+  lacks "$riskb" 'what the conductor does around it'
+  # the workflow really does write the risk handoff through write-handoffs
+  grep -qF "if (A.risk && !kept('risk')) handoffs.push(" "$REPO_ROOT/development/skills/resolve-issue/workflows/review-round.js"
 }
 
 @test "#2025 AC6: the risk subagent checks its tree, assesses afresh and writes the risk file once, atomically" {
@@ -1036,10 +1058,12 @@ load_risk_pass() {
   contains "$riskb" 'A `failed` verdict carries `risk_file` and `assessed_count` both `null`.'
 }
 
-@test "#2025 AC8: the conductor passes the risk file on unopened and narrates from the verdict" {
+@test "#2025 AC8 (#3525): the conductor opens the risk file nowhere and narrates from the round result" {
   load_risk_brief
-  contains "$riskb" 'pass the verdict'"'"'s `risk_file` as `--risk` unopened, and the handoff'"'"'s `aggregate_findings_file` as `--findings-file`. Open neither file.'
-  contains "$riskb" 'Narrate from `assessed_count`, the `risk-<R>.json` path, the status JSON and the progress block'
+  # #3525: the workflow passes the files on; the conductor narrates from the result.
+  contains "$riskb" '**Narration.** The conductor opens neither the risk file nor the aggregate. It narrates from the round result'"'"'s risk verdict (`assessed_count` and the `risk-<R>.json` path), the status JSON and the progress block'
+  lacks "$riskb" 'pass the verdict'"'"'s `risk_file` as `--risk` unopened'
+  lacks "$riskb" '**Passing it on.**'
 }
 
 @test "#2025 AC9: a not-ok risk verdict is report-and-stop, the brief keeps no stall retry (#3518), and there is no fallback to off" {
@@ -1049,7 +1073,8 @@ load_risk_pass() {
   lacks "$riskb" 'The stall retry above applies unchanged'
   lacks "$riskb" 'one fresh re-dispatch on a `read-verdict` exit 3'
   lacks "$riskb" '**Not-ok and stall.**'
-  contains "$riskb" 'Never fall back to threshold off, and never invoke the loop without `--risk` while the threshold is on.'
+  contains "$riskb" 'Never fall back to threshold off: never set `risk: false` in a launch input while the threshold is on.'
+  lacks "$riskb" 'never invoke the loop without `--risk`'
 }
 
 @test "#2025 AC10: a loop exit 2 naming --risk relaunches the round at its risk pass (#3518)" {

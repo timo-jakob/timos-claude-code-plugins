@@ -227,7 +227,9 @@ $SCRIPTS/resolve-story-loop.zsh:0" ]
   subag="$(tr '\n' ' ' < "$SCRIPTS/../reference/review-loop/subagents.md" | tr -s ' ')"
   riskb="$(tr '\n' ' ' < "$SCRIPTS/../reference/review-loop/briefs/risk.md" | tr -s ' ')"
   grep -qF 'An extension round (#2577) is the exception: it is assessed even then, as *The risk pass* says.' <<< "$subag"
-  grep -qF 'In step mode, an extension round (#2577) is the exception: dispatch it there whatever this threshold says, as *The risk pass* defines that round.' <<< "$riskb"
+  # #3525: the brief has the conductor set `risk: true` in the launch input
+  grep -qF 'In step mode, an extension round (#2577) is the exception: set `risk: true` there whatever this threshold says, as *The risk pass* defines that round.' <<< "$riskb"
+  if grep -qF 'dispatch it there whatever this threshold says' <<< "$riskb"; then return 1; fi
   grep -qF 'and passes `--risk`. In an extension round (below) the conductor sets `risk: true` whatever the threshold says.' <<< "$rp"
   # each rule sentence on its own, as the procedure states it
   grep -qF 'Make no assessment and pass no `--risk`.' <<< "$rp"
