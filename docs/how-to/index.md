@@ -22,6 +22,7 @@ what you want to achieve.
 - [Set a corner-case risk threshold](set-a-corner-case-risk-threshold.md)
 - [Run epics strictly sequentially, with nothing in the background](run-epics-strictly-sequentially.md)
 - [Run resolve-issue unattended, so it never waits on a prompt](run-resolve-issue-unattended.md)
+- [Run maintenance on a schedule, every night on a Mac](run-maintenance-on-a-schedule.md)
 - [See how long a running test gate has left](see-how-long-a-gate-has-left.md)
 - [Let refine-issue answer the questions it is sure about](let-refine-issue-answer-confident-questions.md)
 - [Write and send your product charter (PDF + ePub)](write-and-send-your-product-charter.md)

@@ -19,8 +19,8 @@ The colour key for the diagrams is on [How the plugins work](how-the-plugins-wor
 ## From findings to a plan {#maintenance-from-findings-to-a-plan}
 
 1. **Flags.** `--dry-run`, `--tool=<name>` or `--concern=security|dependencies|bugs|codequality` to narrow the run,
-   `--batch=N` to cap the number of PRs, `--no-merge`, and `--resume` to pick up an interrupted run from its
-   checkpoint.
+   `--batch=N` to cap the number of PRs, `--no-merge`, `--resume` to pick up an interrupted run from its
+   checkpoint, and `--scheduled` for a run nobody watches ([Unattended runs](#maintenance-unattended-runs)).
 2. **Phase 1 — detect.** `detect-stack.sh` finds the languages and markers. The `primary:` key in `.maintenance.yml`
    decides which stack gets the full pipeline; the rest are *auxiliary* and get lint-level fixes only.
 3. **Phase 2 — discover targets.** A language is supported when a `gather-<lang>-findings` script exists for it. A
@@ -73,6 +73,49 @@ The order is between concerns only. Inside a concern each planner's ranking stil
 worktree groups run before its vendor-PR groups, which act on standing PRs that every merge would otherwise re-stale.
 One script, `concern-of.zsh`, says which tool belongs to which concern; `--concern` reads the same mapping.
 
+### The budget and the cutoff {#maintenance-the-budget-and-the-cutoff}
+
+Once the queue is in concern order, and before `--batch=N`, the run applies its budget. One script,
+`apply-run-budget.zsh`, decides it, and every group it does not start is recorded as deferred, with why:
+
+- **A cap per concern**, counted in planner groups, one PR each: security 5, dependencies 5, bugs 5,
+  code quality 10, topic-plugin checks 10. A run you type is held only to the bugs cap, since each bug fix is a whole
+  `resolve-issue` run that can take hours. A scheduled run is held to every cap.
+- **The open-queue cap**, under `--scheduled` only: with 5 Maintenance App PRs open and not approved, the run starts
+  no group that would open another. An analysis, which opens no PR, still runs.
+- **The cutoff**, under `--scheduled` only: the end of the Mac's working window. It is checked again before each
+  group starts, because the clock moves; a group already under way, its CI and approval included, always finishes.
+
+A repository changes the caps and the queue cap in the `budget:` block of `.maintenance.yml`. Unattended work is
+cheap to start and costly to review, so the budget keeps a night from opening PRs faster than they can be approved;
+the concern order then decides what the budget is spent on first.
+
+### The bugs concern — analysis, confirmation, fix {#maintenance-the-bugs-concern}
+
+The bugs concern works the repository's open issues labelled `bug`, and never fixes one straight from its report.
+A bug moves through two runs with a human between them:
+
+1. **Analysis.** The `bug-analyst` agent reproduces the report against the current code and the repository's own
+   specifications, and the run appends a bug spec to the issue: what is observed, with a test that fails today; what
+   is expected, and which story, spec, charter clause or position says so; the verdict; and when it counts as fixed.
+   It writes to the issue only, and changes no code.
+2. **Confirmation.** A code owner applies the `confirmed` label. The run reads from the issue's history that a code
+   owner applied it, and any edit to the issue body afterwards voids it until the label is applied again.
+3. **Fix.** A later run hands the confirmed bug to `/development:resolve-issue`, which writes the falsifying test
+   first, records it failing on the current code and passing with the fix, and opens a PR with that evidence. A test
+   that already passes before the fix means the spec does not reproduce, and nothing is fixed.
+
+Only a bug filed by a code owner is analysed; anyone else's is listed as needing a code owner to re-file it, and its
+text is never handed to an agent. A run you type follows the same rules: the confirmation, not the absence of a human
+at the keyboard, is what makes a bug fixable.
+
+**Why two steps.** A bug report states what someone saw, not what the product should do. A "bug" that is really
+intended behaviour, a feature request or a change request, once "fixed", moves the product against its own concept.
+So the analysis names the specification the current behaviour breaks, and where none says it is wrong, the verdict
+is *not a bug*: the run proposes a reclassification and stops. A code owner then checks that judgement before any
+code changes, and the falsifying test proves the fix fixes the defect the spec describes. The split also keeps
+analysis, which writes only to an issue, safe to run every night.
+
 ### One group, one PR {#maintenance-one-group-one-pr}
 
 1. **Run the work agent** in its own worktree: a mechanical fixer (formatting, lint), a triage agent (Sonar, Semgrep,
@@ -95,12 +138,46 @@ One script, `concern-of.zsh`, says which tool belongs to which concern; `--conce
 - **Phase 10 — issues.** One debt-tracking issue per scanner tool, kept up to date across runs, and one follow-up issue
   per PR that was deferred, escalated or merged with suppressions.
 
+## Unattended runs {#maintenance-unattended-runs}
+
+`/development:schedule-maintenance enable` makes a Mac run `/development:maintenance --scheduled` every night for the
+repositories that declare `schedule:` in their `.maintenance.yml`, inside a working window set per Mac. The setup is
+on [Run maintenance on a schedule](../how-to/run-maintenance-on-a-schedule.md). One launchd agent per Mac starts a
+*wave* at the window's start; the wave walks the registered checkouts one after another, never at once, and starts
+one headless Claude Code session per repository.
+
+A run under `--scheduled` follows these rules:
+
+- **It never asks.** Every place the skill would ask has a fixed path: a missing tool or runtime skips the work that
+  needed it, and nothing is installed; an earlier run's checkpoint is discarded and the run starts fresh, unless it is
+  young enough that a run may still be going, which ends this one untouched; any other prompt takes the choice that
+  changes nothing. Each is reported.
+- **It never resumes itself.** `--scheduled` with `--resume` is refused.
+- **It never approves its own work.** Approval stays what the repository declares: the Approver where one is wired, a
+  human otherwise. On a human-approved repository a night therefore ends with PRs waiting, which is what the
+  open-queue cap is for.
+- **It never works in a dirty checkout.** The wave fast-forwards the registered checkout to its default branch first,
+  and leaves a checkout with uncommitted changes, or on another branch, untouched.
+- **It is held to the whole budget**: every cap, the open-queue cap and the cutoff.
+- **It always leaves a record.** Every ending writes a `maintenance-run/v1` record, whose outcome is one of
+  `completed`, `cut-off`, `could-not-start`, `outside-window` or `skipped-running`. A run that started posts its
+  record as one comment on the repository's standing *Maintenance log* issue; a night the wave records without
+  starting one — `outside-window`, `skipped-running`, or a `could-not-start` found before the run began — is not
+  posted there. The wave keeps a log on the Mac, and ends the night with one HTML report built from every record of
+  the night. Nothing retries by itself: the next night is the retry.
+
+These rules exist because nobody reads a prompt at 03:00. A run that stopped to ask would wait until morning; a run
+that guessed would act on a choice nobody made. The order, the budget and the record are what make a night's work
+reviewable the next morning.
+
 ## Who does what {#maintenance-who-does-what}
 
 | Actor | Does |
 | --- | --- |
-| You | Start the run, answer resume and fallback questions, approve PRs when no Approver is wired, handle escalations |
+| You | Start the run, answer resume and fallback questions, approve PRs when no Approver is wired, handle escalations, confirm bug specs |
 | `maintenance` (orchestrator) | Detection, gathering, payloads, dispatch, every git and `gh` action, the PR cycle |
+| `bug-analyst` | Analyse one eligible bug into a bug spec; read-only |
+| `schedule-maintenance` and its launchd agent | Register checkouts, start each night's wave, write the nightly report |
 | `development-<target>:maintenance` | Validate the payload, run the coverage pre-flight, return a plan |
 | `<lang>-maintenance-planner` | Rank and group findings; read-only |
 | `<lang>-coverage-improver` | Raise coverage where the pre-flight requires it |
