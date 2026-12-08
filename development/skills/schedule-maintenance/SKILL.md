@@ -71,6 +71,10 @@ A non-zero exit a step does not handle is a failure: relay the script's line and
    `~/.claude/maintenance-schedule/logs/<date>.log`.
 4. Name the newest nightly report, `latest.html` in the folder the agent
    writes to, step 2's `installed_report_dir`, when it exists. Never open it or send it anywhere.
+   When it does not exist but step 3 found a record, say that no report was
+   written and point at the `no report:` line in the wave's log; while that
+   folder is inside `~/Documents`, also name the access *How a night runs*
+   says `/bin/zsh` needs.
 
 ## How a night runs
 

@@ -269,6 +269,10 @@ EOF
   CLAUDE_MAINTENANCE_REPORT_DIR="$HOME/r" agent status
   [ "$status" -eq 0 ]
   [ "$(printf '%s' "$output" | jq -r '"\(.report_dir_agrees) \(.installed_report_dir)"')" = "true $HOME/r" ]
+  # a leading ~/ names the folder under $HOME, as build-nightly-report.zsh resolves it
+  CLAUDE_MAINTENANCE_REPORT_DIR='~/r' agent install
+  CLAUDE_MAINTENANCE_REPORT_DIR="$HOME/r" agent status
+  [ "$status $(printf '%s' "$output" | jq -r .installed_report_dir)" = "0 $HOME/r" ]
 }
 
 @test "status exits 4 when the agent runs another version's run-wave.zsh, or one that is gone" {
