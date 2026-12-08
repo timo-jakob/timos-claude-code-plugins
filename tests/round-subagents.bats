@@ -1031,9 +1031,11 @@ load_risk_pass() {
   contains "$riskb" 'Never fall back to threshold off, and never invoke the loop without `--risk` while the threshold is on.'
 }
 
-@test "#2025 AC10: a loop exit 2 naming --risk gets one fresh risk dispatch carrying the stderr line" {
+@test "#2025 AC10: a loop exit 2 naming --risk relaunches the round at its risk pass (#3518)" {
   load_risk_brief
-  contains "$riskb" 'make one fresh risk dispatch whose prompt carries that stderr line verbatim, then re-invoke the same round with the same flags. A second such exit 2 in the same round is report-and-stop.'
+  contains "$riskb" 'the round'"'"'s recovery deletes `outcome-<R>-risk.json` and relaunches the round from its resume point, so the relaunched round runs its risk pass again. A second such exit 2 in the same round is report-and-stop.'
+  lacks "$riskb" 'make one fresh risk dispatch'
+  lacks "$riskb" 're-invoke the same round with the same flags'
 }
 
 @test "#2025 AC11: the risk-pass section is edited at exactly its three named places" {

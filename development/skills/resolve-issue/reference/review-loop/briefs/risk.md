@@ -94,6 +94,6 @@ your handoff path names. Its `notices` is an empty array.
   report-and-stop. Never fall back to threshold off, and never invoke the loop
   without `--risk` while the threshold is on.
 - **A loop exit 2 naming `--risk`** — a malformed risk file, which writes no
-  status JSON: make one fresh risk dispatch whose prompt carries that stderr
-  line verbatim, then re-invoke the same round with the same flags. A second
-  such exit 2 in the same round is report-and-stop.
+  status JSON: the round's recovery deletes `outcome-<R>-risk.json` and
+  relaunches the round from its resume point, so the relaunched round runs its
+  risk pass again. A second such exit 2 in the same round is report-and-stop.
