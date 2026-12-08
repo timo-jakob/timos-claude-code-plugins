@@ -609,6 +609,7 @@ prompt() { jq -r --arg l "$1" --argjson n "${2:-0}" '[.calls[] | select(.label =
   contains "$(prompt panel-plan)" 'Your handoff is /wd/handoff-1-panel.json. <skill-base-dir> is /sbd.'
   contains "$(prompt panel)" 'Your handoff is /wd/handoff-1-panel.json. <skill-base-dir> is /sbd.'
   contains "$(prompt decide)" 'Your handoff is /wd/handoff-1-decide.json. <skill-base-dir> is /sbd.'
+  contains "$(prompt risk)" 'Your handoff is /wd/handoff-1-risk.json. <skill-base-dir> is /sbd.'
   local p
   for p in "$(prompt panel-plan)" "$(prompt panel)" "$(prompt decide)" "$(prompt risk)"; do
     contains "$p" 'You dispatch no subagent'
@@ -622,6 +623,17 @@ One finding.'
   lacks "$(prompt panel-plan)" '=== reviewer'
   # one pass is one parallel() over the whole list, never a dispatch per reviewer in turn
   grep -qF 'const got = await parallel(listed.map(r => () => agent(' "$WF"
+}
+
+@test "#3536 the fix subagent's prompt names the fix handoff, never another step's" {
+  scenario '.args.resume_from = "loop" | .args.gate = null
+            | del(.stubs["gate-wait"], .stubs["gate-read"], .stubs.loop)
+            | .stubs["loop-result"] = [.library.loop_awaiting_fix]
+            | .stubs["fix-handoff"] = [.library.fix_handoff]
+            | .stubs.fix = [.library.fix] | .stubs["fix-result"] = [.library.fix_result]'
+  round
+  [ "$(subagents)" = '["fix"]' ]
+  contains "$(prompt fix)" 'Your handoff is /wd/handoff-1-fix.json. <skill-base-dir> is /sbd.'
 }
 
 @test "#3536 an object reply reaches the aggregate phase as its JSON, and a blank one marked as returned nothing" {
