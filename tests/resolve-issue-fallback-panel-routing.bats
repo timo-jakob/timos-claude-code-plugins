@@ -30,7 +30,8 @@ setup() {
   # #3536: the workflow dispatches the fallback in the plan's pass, never a pass of its own
   contains "$t" 'That skill'"'"'s Step 1 decides NOT APPLICABLE from the scope before it launches anyone, so the plan phase knows it and the fallback needs no pass of its own.'
   contains "$t" 'Its descriptor carries `review_mode: "fallback"`, which puts that skill into its fallback mode, and the repo-type plan'"'"'s `topic_review_skills`.'
-  contains "$t" 'If the fallback reviewed something — it did not itself report NOT APPLICABLE, and a `fallback:` reviewer replied — the aggregate phase records the engagement with `printf '"'"'%s\n'"'"' <round> > <work_dir>/.fallback-engaged` and goes on to steps 3–5; the verdict is `ok`, and the marker records that the fallback is engaged.'
+  contains "$t" 'If the fallback reviewed something — it did not itself report NOT APPLICABLE, and a `fallback:` reviewer replied — the aggregate phase goes on to steps 3–5, and the verdict is `ok`.'
+  contains "$t" 'The round the fallback engages is the one where that holds and `<work_dir>/.fallback-engaged` does not exist yet: on that round alone, the aggregate phase first records the engagement with `printf '"'"'%s\n'"'"' <round> > <work_dir>/.fallback-engaged`, and the marker records that the fallback is engaged.'
   contains "$t" 'Three rounds never engage the fallback: a round whose repo-type panel is `development-claude-plugin:review` itself, a carried round (the fallback'"'"'s dimensions cannot own the repo-type panel'"'"'s carried entries), and a delta round.'
   # the replaced #2909 wording, which dropped the topic panels' findings, is gone (#3427)
   lacks "$t" 'The fallback reviews the whole round alone'

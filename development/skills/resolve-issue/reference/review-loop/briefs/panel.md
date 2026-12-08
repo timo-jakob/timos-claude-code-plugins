@@ -82,9 +82,11 @@ modes* names.
    `development-claude-plugin:review` itself, a carried round (the fallback's
    dimensions cannot own the repo-type panel's carried entries), and a delta
    round. If the fallback reviewed something — it did not itself report NOT
-   APPLICABLE, and a `fallback:` reviewer replied — the aggregate phase records
-   the engagement with `printf '%s\n' <round> >
-   <work_dir>/.fallback-engaged` and goes on to steps 3–5; the verdict is `ok`,
+   APPLICABLE, and a `fallback:` reviewer replied — the aggregate phase goes on
+   to steps 3–5, and the verdict is `ok`. The round the fallback engages is
+   the one where that holds and `<work_dir>/.fallback-engaged` does not exist
+   yet: on that round alone, the aggregate phase first records the engagement
+   with `printf '%s\n' <round> > <work_dir>/.fallback-engaged`,
    and the marker records that the fallback is engaged. `.fallback-engaged` is
    written only once the fallback reviewed something. When the fallback is NOT
    APPLICABLE or unavailable, or the round never engages it, and at least one
