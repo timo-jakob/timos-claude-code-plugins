@@ -22,8 +22,8 @@ setup() {
   NOW="$BATS_TEST_TMPDIR/now"
   # the session stub logs its start and end, copies the lock it sees and the pid
   # of the run-wave.zsh process above it (the topmost, not a forked subshell),
-  # writes a completed record unless NO_RECORD is set, and moves the clock to
-  # ADVANCE_TO when that is set
+  # writes a completed record unless NO_RECORD is set, moves the clock to
+  # ADVANCE_TO when that is set, and sends the lock's pid the signal KILL_WAVE names
   cat > "$BIN/claude" <<EOF
 #!/bin/sh
 printf 'start %s %s|%s|%s|%s\n' "\$(basename "\$PWD")" "\$1" "\$2" \
@@ -38,6 +38,7 @@ sleep 0.2
 [ -n "\${NO_RECORD:-}" ] || zsh "$ROOT/development/skills/maintenance/scripts/write-run-record.zsh" \
   --repo "acme/\$(basename "\$PWD")" --outcome completed >/dev/null
 [ -z "\${ADVANCE_TO:-}" ] || printf '%s' "\$ADVANCE_TO" > "$NOW"
+[ -z "\${KILL_WAVE:-}" ] || kill -"\$KILL_WAVE" "\$(jq -r .pid "$STATE/wave.lock")"
 printf 'end %s\n' "\$(basename "\$PWD")" >> "$CALLS"
 EOF
   cat > "$BIN/mint" <<EOF
@@ -317,4 +318,21 @@ REPORTS="Documents/Maintenance Reports"
   wave "$(epoch '2026-12-02 02:00')"
   [ "$status" -eq 1 ]
   contains "$(cat "$STATE/logs/2026-12-02.log")" "no report: "
+}
+
+@test "a wave stopped by SIGTERM, SIGHUP or SIGINT still builds the report and releases the lock" {
+  repo alpha 'schedule: true'
+  repo beta 'schedule: true'
+  local html="$HOME/$REPORTS/2026-11-30.html" pair sig rc
+  for pair in TERM:143 HUP:129 INT:130; do
+    sig="${pair%:*}" rc="${pair#*:}"
+    rm -rf "$STATE/runs" "$STATE/last-wave" "$STATE/logs" "$HOME/Documents" "$CALLS"
+    KILL_WAVE="$sig" wave "$(epoch '2026-11-30 02:00')"
+    [ "$sig $status" = "$sig $rc" ]
+    # stopped after alpha's session: beta never starts, and alpha's record reaches the report
+    [ "$(cut -d' ' -f1,2 "$CALLS" | paste -sd, -)" = "start alpha,end alpha" ]
+    contains "$(cat "$html")" '<h2>acme/alpha</h2>'
+    [ "$(tail -n 1 "$STATE/logs/2026-11-30.log" | cut -d' ' -f2-)" = "report: $html" ]
+    [ ! -e "$STATE/wave.lock" ]
+  done
 }

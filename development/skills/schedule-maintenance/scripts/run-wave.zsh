@@ -18,7 +18,8 @@
 #    `could-not-start`. Records go through write-run-record.zsh; the log is logs/<date>.log.
 # 4. The report: once the window is chosen and is not one a wave already started, every exit
 #    builds the night's HTML report from runs/<window date>/ with build-nightly-report.zsh
-#    (#3218) — a night where nothing could start and a skipped-running wave included — and logs
+#    (#3218) — a night where nothing could start, a skipped-running wave and a wave stopped by
+#    SIGTERM, SIGHUP or SIGINT included — and logs
 #    its path, or why there is none; it never changes the wave's exit code.
 #
 # Usage: run-wave.zsh   (no arguments). Environment: CLAUDE_MAINTENANCE_WINDOWS;
@@ -28,7 +29,7 @@
 #
 # Exit codes: 0 the wave ran, skipped or had no window · 1 the windows refused,
 # the registry unreadable or no log directory · 2 usage, or a clock file that
-# holds no epoch
+# holds no epoch · 143, 129, 130 stopped by SIGTERM, SIGHUP, SIGINT
 
 set -uo pipefail
 zmodload zsh/datetime
@@ -94,6 +95,9 @@ report() {  # the night's report (#3218), from whatever records the window has; 
   fi
 }
 trap report EXIT
+# zsh skips the EXIT trap when an untrapped signal kills it; launchd's SIGTERM (bootout, logout,
+# shutdown) must still build the report, so a signal becomes an ordinary exit
+trap 'exit 143' TERM; trap 'exit 129' HUP; trap 'exit 130' INT
 
 registry="$(zsh "$here/registry.zsh" list 2>&1)" || { say "no wave: $registry"; exit 1; }
 due=()
