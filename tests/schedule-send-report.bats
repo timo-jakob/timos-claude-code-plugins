@@ -91,6 +91,11 @@ header() { sed -n "s/^$1: //p" "$CURL.msg" | sed -n 1p | tr -d '\r'; }
   [ "$(grep -A1 -x -- '--url' "$CURL.argv" | sed -n 2p)" = "smtps://smtp.example.test:465" ]
   [ "$(grep -A1 -x -- '--mail-from' "$CURL.argv" | sed -n 2p)" = "me@example.test" ]
   [ "$(grep -A1 -x -- '--mail-rcpt' "$CURL.argv" | sed -n 2p)" = "me@example.test" ]
+  # smtp:// is sent with TLS required too (STARTTLS)
+  send CLAUDE_MAINTENANCE_REPORT_SMTP_URL=smtp://smtp.example.test:587
+  [ "$status" -eq 0 ]
+  [ "$(grep -c -x -- '--ssl-reqd' "$CURL.argv")" -eq 1 ]
+  [ "$(grep -A1 -x -- '--url' "$CURL.argv" | sed -n 2p)" = "smtp://smtp.example.test:587" ]
 }
 
 @test "the password reaches curl only on stdin: never in an argv, the output or the message" {
@@ -145,6 +150,9 @@ header() { sed -n "s/^$1: //p" "$CURL.msg" | sed -n 1p | tr -d '\r'; }
       injected-to) send CLAUDE_MAINTENANCE_REPORT_MAIL_TO=$'me@example.test\r\nBcc: you@example.test' ;;
       named-to) send CLAUDE_MAINTENANCE_REPORT_MAIL_TO='Me <me@example.test>' ;;
       two-to) send CLAUDE_MAINTENANCE_REPORT_MAIL_TO='me@example.test,you@example.test' ;;
+      two-at) send CLAUDE_MAINTENANCE_REPORT_MAIL_TO='me@you@example.test' ;;
+      empty-local) send CLAUDE_MAINTENANCE_REPORT_MAIL_TO='@example.test' ;;
+      cntrl-to) send CLAUDE_MAINTENANCE_REPORT_MAIL_TO=$'me\x01@example.test' ;;
       cntrl-user) send CLAUDE_MAINTENANCE_REPORT_SMTP_USER=$'relay\naccount' ;;
       no-keychain) send KEYCHAIN_ACCOUNT=someone-else ;;
       not-report) printf '<html></html>\n' > "$BATS_TEST_TMPDIR/other.html"; HTML_SAVED="$HTML"
@@ -161,6 +169,9 @@ url-path|CLAUDE_MAINTENANCE_REPORT_SMTP_URL must be smtps://host[:port] or smtp:
 injected-to|CLAUDE_MAINTENANCE_REPORT_MAIL_TO is not one plain address
 named-to|CLAUDE_MAINTENANCE_REPORT_MAIL_TO is not one plain address
 two-to|CLAUDE_MAINTENANCE_REPORT_MAIL_TO is not one plain address
+two-at|CLAUDE_MAINTENANCE_REPORT_MAIL_TO is not one plain address
+empty-local|CLAUDE_MAINTENANCE_REPORT_MAIL_TO is not one plain address
+cntrl-to|CLAUDE_MAINTENANCE_REPORT_MAIL_TO is not one plain address
 cntrl-user|CLAUDE_MAINTENANCE_REPORT_SMTP_USER is malformed
 no-keychain|no Keychain item for the SMTP account (service claude-maintenance-report-smtp), or the Keychain is locked
 not-report|$BATS_TEST_TMPDIR/other.html is not a nightly report: no dated title
@@ -168,12 +179,16 @@ no-file|cannot read the report $BATS_TEST_TMPDIR/missing.html
 EOF
 }
 
-@test "a report with a title but no waiting row is refused, and an empty Keychain password too" {
+@test "a report with a title but no waiting row is refused, and an empty or multi-line Keychain password too" {
   printf '<title>Maintenance report 2026-11-28</title>\n' > "$BATS_TEST_TMPDIR/half.html"
   run --separate-stderr env CLAUDE_MAINTENANCE_REPORT_MAIL_TO=me@example.test \
     CLAUDE_MAINTENANCE_REPORT_SMTP_URL=smtp://smtp.example.test zsh "$SEND" "$BATS_TEST_TMPDIR/half.html"
   [ "$status:$stderr" = "1:send-nightly-report.zsh: $BATS_TEST_TMPDIR/half.html is not a nightly report: no \"Waiting for a human\" summary row" ]
   printf '#!/bin/sh\nexit 0\n' > "$BATS_TEST_TMPDIR/bin/security"
+  send
+  [ "$status:$stderr" = "1:send-nightly-report.zsh: the Keychain item for the SMTP account holds no single-line password" ]
+  [ ! -e "$CURL.argv" ]
+  printf '#!/bin/sh\nprintf "line1\\nline2\\n"\n' > "$BATS_TEST_TMPDIR/bin/security"
   send
   [ "$status:$stderr" = "1:send-nightly-report.zsh: the Keychain item for the SMTP account holds no single-line password" ]
   [ ! -e "$CURL.argv" ]

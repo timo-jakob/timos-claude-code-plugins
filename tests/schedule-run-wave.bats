@@ -366,4 +366,12 @@ EOF
   sed '1,/^\r$/d' "$BATS_TEST_TMPDIR/sent.eml" | tr -d '\r\n' | base64 -d > "$BATS_TEST_TMPDIR/carried.html"
   cmp "$html" "$BATS_TEST_TMPDIR/carried.html"
   lacks "$(cat "$log")" "w4ve-pass"
+  # a night with no report sends nothing, mail still configured
+  rm -f "$BATS_TEST_TMPDIR/sent.eml"
+  printf '[]' > "$STATE/registry.json"
+  wave "$(epoch '2026-12-01 02:00')"
+  [ "$status" -eq 0 ]
+  matches "$(tail -n 1 "$STATE/logs/2026-12-01.log" | cut -d' ' -f2-)" '^no report: '
+  lacks "$(cat "$STATE/logs/2026-12-01.log")" "mail:"
+  [ ! -e "$BATS_TEST_TMPDIR/sent.eml" ]
 }

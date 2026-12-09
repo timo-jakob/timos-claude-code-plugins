@@ -206,8 +206,10 @@ recipient; with none set nothing is sent and nothing warns.
 
 3. **Run `enable` again**, since launchd does not read Claude Code's settings.
 
-The subject names the night and how many items wait for you:
-`Maintenance report 2026-11-30 — 3 waiting for you`. A send that fails leaves
+The subject names the night and the report's *Waiting for a human* count, the
+open PRs and advisory stages that wait for your approval or decision:
+`Maintenance report 2026-11-30 — 3 waiting for you`. Bug specs to confirm and
+parked items are not in that number; they appear only in the report. A send that fails leaves
 the report in its folder and the night's outcomes as they are; the wave's log
 says `no mail:` and why. These settings stay on the Mac: none of them belongs in
 a repository's `.maintenance.yml`.
