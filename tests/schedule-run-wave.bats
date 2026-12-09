@@ -11,7 +11,8 @@ load assertions
 
 setup() {
   unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GITHUB_ACTIONS CLAUDE_MAINTENANCE_WINDOWS \
-    CLAUDE_MAINTENANCE_REPORT_DIR
+    CLAUDE_MAINTENANCE_REPORT_DIR CLAUDE_MAINTENANCE_REPORT_MAIL_TO CLAUDE_MAINTENANCE_REPORT_SMTP_URL \
+    CLAUDE_MAINTENANCE_REPORT_SMTP_USER CLAUDE_MAINTENANCE_REPORT_MAIL_FROM
   ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   WAVE="$ROOT/development/skills/schedule-maintenance/scripts/run-wave.zsh"
   export HOME="$BATS_TEST_TMPDIR/home" TZ=UTC
@@ -335,4 +336,34 @@ REPORTS="Documents/Maintenance Reports"
     [ "$(tail -n 1 "$STATE/logs/2026-11-30.log" | cut -d' ' -f2-)" = "report: $html" ]
     [ ! -e "$STATE/wave.lock" ]
   done
+}
+
+# #3220: the report's mail, sent once the report is built; it never changes the wave's exit
+@test "mail configured: the built report is mailed and logged; a failed send is logged and changes nothing" {
+  repo alpha 'schedule: true'
+  printf '#!/bin/sh\nprintf "%%s\\n" "w4ve-pass"\n' > "$BIN/security"
+  cat > "$BIN/curl" <<EOF
+#!/bin/sh
+cat > /dev/null
+while [ \$# -gt 0 ]; do [ "\$1" != --upload-file ] || cp "\$2" "$BATS_TEST_TMPDIR/sent.eml"; shift; done
+[ ! -e "$BATS_TEST_TMPDIR/curl-fails" ] || { echo "curl: (7) Failed to connect" >&2; exit 7; }
+EOF
+  chmod +x "$BIN/security" "$BIN/curl"
+  export CLAUDE_MAINTENANCE_REPORT_MAIL_TO=me@example.test CLAUDE_MAINTENANCE_REPORT_SMTP_URL=smtps://smtp.example.test
+  wave "$(epoch '2026-11-30 02:00')"
+  [ "$status" -eq 0 ]
+  local html="$HOME/$REPORTS/2026-11-30.html" log="$STATE/logs/2026-11-30.log"
+  grep -q '^Subject: Maintenance report 2026-11-30 ' "$BATS_TEST_TMPDIR/sent.eml"
+  [ "$(tail -n 2 "$log" | cut -d' ' -f2- | paste -sd'|' -)" = "report: $html|mail: mailed the report for 2026-11-30" ]
+  touch "$BATS_TEST_TMPDIR/curl-fails"
+  rm -f "$STATE/last-wave"
+  wave "$(epoch '2026-11-30 02:00')"
+  [ "$status" -eq 0 ]
+  [ "$(outcome alpha)" = "completed: null" ]
+  [ "$(tail -n 1 "$log" | cut -d' ' -f2-)" = \
+    "no mail: send-nightly-report.zsh: the mail could not be sent (curl exit 7): curl: (7) Failed to connect" ]
+  # the stored report is the one the failed send carried, byte for byte
+  sed '1,/^\r$/d' "$BATS_TEST_TMPDIR/sent.eml" | tr -d '\r\n' | base64 -d > "$BATS_TEST_TMPDIR/carried.html"
+  cmp "$html" "$BATS_TEST_TMPDIR/carried.html"
+  lacks "$(cat "$log")" "w4ve-pass"
 }

@@ -171,6 +171,47 @@ run never fixes it. A bug filed by someone who is not a code owner is listed as
 needing a code owner to re-file it, and is never analysed. With no `CODEOWNERS`
 file, no bug is eligible.
 
+## Mail the report
+
+The nightly report can also arrive as an HTML mail. It is off until you set a
+recipient; with none set nothing is sent and nothing warns.
+
+1. **Store the SMTP password in the Keychain**, under the service name the
+   script reads and your SMTP account as the account name. Leaving `-w` last
+   makes `security` prompt for the password, so it never lands in your shell
+   history:
+
+    ```sh
+    security add-generic-password -s claude-maintenance-report-smtp \
+      -a night-owl@example.com -T /usr/bin/security -w
+    ```
+
+2. **Set the mail settings** in your Claude Code settings:
+
+    ```json title="~/.claude/settings.json"
+    {
+      "env": {
+        "CLAUDE_MAINTENANCE_REPORT_MAIL_TO": "night-owl@example.com",
+        "CLAUDE_MAINTENANCE_REPORT_SMTP_URL": "smtps://smtp.example.com:465"
+      }
+    }
+    ```
+
+    | Variable | Meaning | Default |
+    | --- | --- | --- |
+    | `CLAUDE_MAINTENANCE_REPORT_MAIL_TO` | the one address the report goes to | unset: no mail |
+    | `CLAUDE_MAINTENANCE_REPORT_SMTP_URL` | `smtps://host:port`, or `smtp://host:port` with STARTTLS | none: required |
+    | `CLAUDE_MAINTENANCE_REPORT_SMTP_USER` | the SMTP account, the Keychain item's account name | the recipient |
+    | `CLAUDE_MAINTENANCE_REPORT_MAIL_FROM` | the sender address | the account |
+
+3. **Run `enable` again**, since launchd does not read Claude Code's settings.
+
+The subject names the night and how many items wait for you:
+`Maintenance report 2026-11-30 — 3 waiting for you`. A send that fails leaves
+the report in its folder and the night's outcomes as they are; the wave's log
+says `no mail:` and why. These settings stay on the Mac: none of them belongs in
+a repository's `.maintenance.yml`.
+
 ## Read the report and the log issue
 
 Each night leaves a record in up to three places:

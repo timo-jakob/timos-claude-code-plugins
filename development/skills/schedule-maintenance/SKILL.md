@@ -100,3 +100,10 @@ in `CLAUDE_MAINTENANCE_REPORT_DIR` (from Claude Code's `settings.json` `env`;
 default `~/Documents/Maintenance Reports`). Its header is the contract. Like the
 windows, the folder reaches the agent only through `enable`: a changed
 `CLAUDE_MAINTENANCE_REPORT_DIR` takes effect once `enable` runs again.
+
+Mailing that report is optional (#3220): `scripts/send-nightly-report.zsh`,
+whose header is the contract, sends it as an HTML mail only when
+`CLAUDE_MAINTENANCE_REPORT_MAIL_TO` is set, with the SMTP password read from the
+Keychain. The mail settings reach the agent only through `enable` too. Never
+send a mail yourself, and never write an address or account name into a
+repository file.
