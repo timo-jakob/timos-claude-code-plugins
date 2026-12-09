@@ -741,7 +741,7 @@ Fallback reply.'
     round
     [ "$(labels)" = '["panel-plan","panel-dispatch"]' ]
     [ "$(res '.failed_steps[0].step')" = '"panel"' ]
-    contains "$(res '.failed_steps[0].reason')" "dispatch pass 1's reviewer list could not be read: round-op exit"
+    contains "$(res '.failed_steps[0].reason')" "dispatch pass 1's reviewer list could not be read: helper reported exit"
   done
 }
 
@@ -1177,4 +1177,100 @@ EOF
   [ "$(res .clean)" = true ]
   [ "$(res '.loop | [.exit_code, .status]')" = '[0,"CONVERGED"]' ]
   cmp -s "$STUB_STATUS" "$WD/status.json"
+}
+
+# --- the helper's reported exit code decides nothing (#3552) --------------------
+
+# poison — every command-agent stub reports exit 9 beside its unchanged stdout.
+POISON='.stubs |= map_values(map(if type == "object" and has("stdout") then .exit_code = 9 else . end))'
+
+@test "#3552 loop shape: a helper reporting the loop document's exit 20 still reaches the fix step" {
+  scenario '.stubs.loop = [.library.loop_awaiting_fix | .exit_code = 20]
+            | .stubs["fix-handoff"] = [.library.fix_handoff]
+            | .stubs.fix = [.library.fix] | .stubs["fix-result"] = [.library.fix_result]'
+  round
+  [ "$(res .failed_steps)" = '[]' ]
+  [ "$(labels | jq -c '.[-4:]')" = '["loop","fix-handoff","fix","fix-result"]' ]
+  [ "$(res .loop.status)" = '"AWAITING_FIX"' ]
+  [ "$(res .clean)" = true ]
+}
+
+@test "#3552 gate-read shape: a helper reporting the record's exit 1 is a red gate, never an unreadable record" {
+  scenario '.stubs["gate-read"] = [{exit_code: 1, stdout: "{\"exit\":1,\"summary_file\":null,\"summary\":null}"}]'
+  round
+  [ "$(res .gate.state)" = '"red"' ]
+  [ "$(res .stopped_at)" = '"gate"' ]
+  [ "$(res .failed_steps)" = '[]' ]
+  lacks "$OUT" "could not read the gate's record"
+}
+
+@test "#3552 every op: a non-zero reported exit beside a valid document fails no step and changes no result" {
+  local base edit
+  # gate-wait, gate-read, panel-dispatch, panel/decide/risk/fix-result, handoffs,
+  # fix-handoff, loop and loop-wait
+  edit='.stubs.loop = [{"exit_code":0,"stdout":{"state":"loop-pending"}}]
+        | .stubs["loop-wait"] = [.library.loop_awaiting_fix]
+        | .stubs["fix-handoff"] = [.library.fix_handoff]
+        | .stubs.fix = [.library.fix] | .stubs["fix-result"] = [.library.fix_result]'
+  scenario "$edit"
+  round
+  base="$(res)"
+  [ "$(res .failed_steps)" = '[]' ]
+  scenario "$edit | $POISON"
+  round
+  [ "$(labels)" = '["panel-plan","panel-dispatch","reviewer:prose_logic","reviewer:tests","panel","panel-result","gate-wait","gate-read","handoffs","decide","decide-result","risk","risk-result","loop","loop-wait","fix-handoff","fix","fix-result"]' ]
+  [ "$(res)" = "$base" ]
+  # loop-result and each kept step-result, on a resumed round
+  edit='.args.resume_from = "loop" | .args.gate = null
+        | del(.stubs["gate-wait"], .stubs["gate-read"], .stubs.loop)
+        | .stubs["loop-result"] = [.library.loop_awaiting_fix]
+        | .stubs["fix-handoff"] = [.library.fix_handoff]
+        | .stubs.fix = [.library.fix] | .stubs["fix-result"] = [.library.fix_result]'
+  scenario "$edit"
+  round
+  base="$(res)"
+  scenario "$edit | $POISON"
+  round
+  [ "$(labels)" = '["panel-result","decide-result","risk-result","loop-result","fix-handoff","fix","fix-result"]' ]
+  [ "$(res .failed_steps)" = '[]' ]
+  [ "$(res)" = "$base" ]
+}
+
+@test "#3552 a real failure still fails: no document on stdout fails the step whatever exit is reported" {
+  local stub
+  for stub in '{exit_code: 0, stdout: ""}' '{exit_code: 0, stdout: "gate.exit: no such file"}' \
+              '{exit_code: 0, stdout: "[1]"}' '{exit_code: 9, stdout: "{not json}"}'; do
+    scenario ".stubs[\"gate-read\"] = [$stub]"
+    round
+    [ "$(res '.failed_steps[0].step')" = '"gate"' ]
+    contains "$(res '.failed_steps[0].reason')" "could not read the gate's record (helper reported exit"
+    [ "$(res .clean)" = false ]
+    lacks "$(labels)" '"loop"'
+  done
+  scenario '.stubs["gate-read"] = [null]'
+  round
+  [ "$(res '.failed_steps[0].step')" = '"gate"' ]
+  contains "$(res '.failed_steps[0].reason')" "could not read the gate's record (the helper returned nothing)"
+}
+
+@test "#3552 no failure reason presents the helper's number as round-op's exit" {
+  lacks "$(cat "$WF")" 'round-op exit'
+  # exit_code is read only in op() and in said(), the failure reasons' wording
+  [ "$(grep -c 'exit_code' "$WF" | tr -d ' ')" -ge 1 ]
+  run -1 grep -n -e '\.exit_code ===' -e '\.exit_code !==' -e 'exit_code === 0' "$WF"
+}
+
+@test "#3552 every round-op subcommand that exits non-zero prints nothing on stdout" {
+  local ops sub
+  ops="$(sed -n '/^case "\$op" in/,/^esac/p' "$OP" | sed -n 's/^  \([a-z][a-z-]*\))$/\1/p' | sort | tr '\n' ' ')"
+  [ "$ops" = 'gate-read gate-wait loop panel-dispatch resume-point step-result write-handoffs ' ]
+  for sub in $ops; do
+    run -2 --separate-stderr "$OP" "$sub"
+    [ -z "$output" ] || { printf '%s printed on stdout: %s\n' "$sub" "$output" >&2; return 1; }
+    [ -n "$stderr" ]
+  done
+  run -2 --separate-stderr "$OP" frobnicate
+  [ -z "$output" ]
+  run -2 --separate-stderr "$OP" gate-wait --gate-dir /x --max-s soon
+  [ -z "$output" ]
 }
