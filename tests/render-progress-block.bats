@@ -923,6 +923,18 @@ PRIOR_PANEL='estimate for panel: prior — median 11m40s, p80 15m00s over 6 past
   echo "$output" | grep -qxF -- '- next: none, the loop ended CONVERGED'
 }
 
+@test "#3447 gate, risk and fix are each accepted as the finished and as the next step" {
+  boundary_cl
+  local s
+  for s in gate risk fix; do
+    run --separate-stderr zsh "$S" --changelist "$CL" --round 2 --verdict "blockers remain" \
+      --budget 5 --finished "$s" --next "$s"
+    [ "$status" -eq 0 ]
+    echo "$output" | grep -qxF -- "- finished: $s"
+    echo "$output" | grep -qxF -- "- next: $s"
+  done
+}
+
 @test "#3447 without the round-boundary inputs the block equals the golden progress block byte for byte" {
   local F="$REPO_ROOT/tests/fixtures/promotion-labelling"
   run --separate-stderr zsh "$S" --changelist "$F/changelist-unstamped.json" --round 2 --verdict "blockers remain"
