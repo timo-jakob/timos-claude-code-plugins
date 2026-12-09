@@ -41,6 +41,8 @@
 #
 # Usage: render-progress-block.zsh --changelist FILE --round N --verdict TEXT
 #          [--prev FILE] [--history FILE] [--possible-false-trip-continued]
+#          [--budget M --finished STEP (--next STEP | --ending STATUS)
+#           [--closing-sweep] [--estimate LINE]...]
 #   --prev     the PREVIOUS round changelist (same schema) — enables the
 #              "fixed since round N-1" count
 #   --history  the loop history.jsonl INCLUDING this round — enables the
@@ -51,6 +53,24 @@
 #              because this renderer is a pure function of the changelist and the
 #              changelist carries no record of which way the ladder went. Without
 #              it the output is byte-identical to before the flag existed.
+#   The round-boundary inputs (#3447) — the root's second call, after a round
+#   returns, printed to the human rather than appended to progress.md. Given
+#   any of them, --budget, --finished and exactly one of --next / --ending are
+#   required, and the block gains, after its verdict line:
+#     - round N of M            (M = the status JSON's effective_max_rounds;
+#                                --closing-sweep appends " (closing sweep)")
+#     - finished: STEP
+#     - next: STEP              or, with --ending,
+#     - next: none, the loop ended STATUS
+#     <each --estimate LINE, verbatim, in the order given>
+#   --budget   a positive integer
+#   --finished, --next  a round step: panel, gate, decide, risk, loop or fix
+#   --ending   the loop status the run ended on (upper case and _ only)
+#   --estimate one narrate-estimate.zsh stdout line, printed verbatim and never
+#              re-judged: it must start with "estimate for " and hold no line
+#              break. Refused with --ending, since no further round follows.
+#   Without them the output is byte-identical to before they existed, so the
+#   loop's own call and progress.md do not change.
 # Exit: 0 ok · 2 usage · 1 missing/empty/invalid changelist, prev, or history
 
 emulate -L zsh
@@ -72,6 +92,8 @@ _need_val() {  # $1 = flag, $2 = remaining arg count, $3 = candidate value
 }
 
 local changelist="" round="" verdict="" prev="" hist="" pftc=0
+local budget="" finished="" next_step="" ending="" sweep=0 boundary=0
+local -a estimates=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
   --changelist) _need_val "$1" $# "${2:-}"; changelist="$2"; shift 2 ;;
@@ -80,7 +102,13 @@ while [[ $# -gt 0 ]]; do
   --prev) _need_val "$1" $# "${2:-}"; prev="$2"; shift 2 ;;
   --history) _need_val "$1" $# "${2:-}"; hist="$2"; shift 2 ;;
   --possible-false-trip-continued) pftc=1; shift ;;
-  -h|--help) print -r -- "usage: render-progress-block.zsh --changelist FILE --round N --verdict TEXT [--prev FILE] [--history FILE] [--possible-false-trip-continued]"; exit 0 ;;
+  --budget) _need_val "$1" $# "${2:-}"; budget="$2"; boundary=1; shift 2 ;;
+  --finished) _need_val "$1" $# "${2:-}"; finished="$2"; boundary=1; shift 2 ;;
+  --next) _need_val "$1" $# "${2:-}"; next_step="$2"; boundary=1; shift 2 ;;
+  --ending) _need_val "$1" $# "${2:-}"; ending="$2"; boundary=1; shift 2 ;;
+  --closing-sweep) sweep=1; boundary=1; shift ;;
+  --estimate) _need_val "$1" $# "${2:-}"; estimates+=("$2"); boundary=1; shift 2 ;;
+  -h|--help) print -r -- "usage: render-progress-block.zsh --changelist FILE --round N --verdict TEXT [--prev FILE] [--history FILE] [--possible-false-trip-continued] [--budget M --finished STEP (--next STEP | --ending STATUS) [--closing-sweep] [--estimate LINE]...]"; exit 0 ;;
   -*) print -u2 -- "unknown flag: $1"; exit 2 ;;
   *) print -u2 -- "unexpected argument: $1"; exit 2 ;;
   esac
@@ -89,6 +117,41 @@ done
   print -u2 -- "usage: render-progress-block.zsh --changelist FILE --round N --verdict TEXT [--prev FILE] [--history FILE] [--possible-false-trip-continued]"; exit 2 }
 [[ "$round" == <-> && "$round" != 0* ]] && (( round >= 1 )) || {
   print -u2 -- "render-progress-block: --round must be a positive integer (got: $round)"; exit 2 }
+# the round-boundary inputs (#3447): all or nothing, and every value checked,
+# so a block never names a step, a budget or an estimate nobody supplied
+local boundary_json='[]'
+if (( boundary )); then
+  _bad() { print -u2 -- "render-progress-block: $1"; exit 2 }
+  [[ -n "$budget" ]] || _bad "the round-boundary inputs need --budget"
+  [[ "$budget" == <-> && "$budget" != 0* ]] && (( budget >= 1 )) \
+    || _bad "--budget must be a positive integer (got: $budget)"
+  local -a round_steps=(panel gate decide risk loop fix)
+  [[ -n "$finished" ]] || _bad "the round-boundary inputs need --finished"
+  (( ${round_steps[(Ie)$finished]} )) || _bad "--finished must be a round step: ${round_steps[*]} (got: $finished)"
+  [[ -n "$next_step" || -n "$ending" ]] || _bad "the round-boundary inputs need --next or --ending"
+  [[ -z "$next_step" || -z "$ending" ]] || _bad "--next and --ending exclude each other"
+  [[ -z "$next_step" ]] || (( ${round_steps[(Ie)$next_step]} )) \
+    || _bad "--next must be a round step: ${round_steps[*]} (got: $next_step)"
+  [[ -z "$ending" || "$ending" =~ '^[A-Z][A-Z_]*$' ]] || _bad "--ending must be a loop status (got: $ending)"
+  (( ${#estimates} == 0 )) || [[ -z "$ending" ]] \
+    || _bad "--estimate is refused with --ending: no further round follows"
+  local e
+  for e in "${estimates[@]}"; do
+    [[ "$e" == "estimate for "* ]] || _bad "--estimate must be a narrate-estimate.zsh line starting 'estimate for ' (got: $e)"
+    [[ "$e" != *$'\n'* && "$e" != *$'\r'* ]] || _bad "--estimate must be one line"
+  done
+  local round_line="- round $round of $budget"
+  (( sweep )) && round_line+=" (closing sweep)"
+  local -a lines=("$round_line" "- finished: $finished")
+  if [[ -n "$ending" ]]; then
+    lines+=("- next: none, the loop ended $ending")
+  else
+    lines+=("- next: $next_step" "${estimates[@]}")
+  fi
+  boundary_json=$(jq -nc '$ARGS.positional' --args -- "${lines[@]}") || {
+    print -u2 -- "render-progress-block: cannot encode the round-boundary lines"; exit 1 }
+fi
+
 [[ -s "$changelist" ]] || {
   print -u2 -- "render-progress-block: changelist missing or empty: $changelist"; exit 1 }
 
@@ -117,7 +180,8 @@ fi
 # per-round table) and build-telemetry-record.zsh (findings_by_round); change
 # all three together (#969).
 jq -r --arg ts "$(date +%H:%M:%S)" --argjson r "$round" --arg v "$verdict" \
-   --argjson prev "$prev_json" --argjson trend "$trend_json" --argjson pftc "$pftc" '
+   --argjson prev "$prev_json" --argjson trend "$trend_json" --argjson pftc "$pftc" \
+   --argjson boundary "$boundary_json" '
   # untrusted reviewer-produced text must not be able to forge progress lines
   # or break out of its markdown span — neutralize newlines and backticks
   def safe: tostring | gsub("[\r\n`]"; " ") | .[0:200];
@@ -237,5 +301,7 @@ jq -r --arg ts "$(date +%H:%M:%S)" --argjson r "$round" --arg v "$verdict" \
        + (if ((.matched_prior.line | type) == "number") then " at line \(.matched_prior.line)" else " (file-wide)" end)
        + " (\"\(.matched_prior.title // "" | safe)\") but shares no title terms — treated as a NEW blocker, not a stuck one; no escalation, no human grant consumed"),
     "- \($v)",
+    # the round-boundary lines (#3447), already checked above; [] without them
+    $boundary[],
     ""
 ' "$changelist" || { print -u2 -- "render-progress-block: invalid changelist JSON"; exit 1 }

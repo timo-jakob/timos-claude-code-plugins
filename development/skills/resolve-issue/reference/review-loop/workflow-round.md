@@ -50,6 +50,31 @@ silent leaf and its seconds of silence, then takes the stalled gate's recovery
 arm `round-handoff.md` gives: no party stops a running workflow from outside,
 and no wait runs beside an open Workflow call.
 
+**A progress block at every round boundary (#3447).** On both launch paths,
+once a clean round result is read, and before the next round's boundary or the
+run's ending, the root prints one block to the human: the stdout of
+`<skill-base-dir>/scripts/render-progress-block.zsh`, verbatim, called with
+
+- `--changelist <work-dir>/changelist-<R>.json --round <R>` and `--verdict` the
+  loop status;
+- `--budget` the loop status's `effective_max_rounds`, and `--closing-sweep`
+  when its `closing_sweep_granted` is true and `R` is beyond that budget;
+- `--finished` the round's last step by #3442's names: `fix` when the result's
+  `verdicts.fix` is set, else `loop`;
+- `--next panel` when another round follows, with one `--estimate` for each
+  step of the next round in the round's order, `gate`, `panel`, `decide`,
+  `risk`, `fix`: each the stdout of `narrate-estimate.zsh --step <step>` with
+  the `--repo-type` and `--sink` `estimates.md` names. The next gate has no log
+  yet, so its line is the literal `estimate for gate: no estimate (no data)`,
+  and the gate is narrated once more when it starts, as `estimates.md` says.
+  The `loop` step has no estimator and gets no line;
+- or `--ending <the loop status>` when no further round follows, with no
+  `--estimate`.
+
+The root adds no figure, sum or round-off of its own. The block the loop
+appends to `<work-dir>/progress.md` is unchanged. A non-zero exit is a call
+built wrong: fix it and run it again. It never stops the round.
+
 **A launch that cannot start is reported, never worked around.** When the
 workflow cannot be launched, the run reports the launch error and stops, as
 `round-handoff.md` says for a result whose `stopped_at` is `launch`. It never
