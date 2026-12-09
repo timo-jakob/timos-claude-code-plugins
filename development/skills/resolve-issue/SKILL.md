@@ -824,8 +824,10 @@ see `reference/review-loop/core.md` § The round protocol
 launch paths, for round 1 and every later round.** A chain step hands each
 round to its root as `reference/chain-steps/round-handoff.md` says. A run whose
 root is in session, pipeline-started or an attended `--resume`, launches
-`review-round.js` itself. How it reads the result, a failed step's one
-whole-round relaunch and an open decision on a root in session:
+`review-round.js` itself. A gate whose heartbeat is silent past its fixed
+threshold ends its round as `gate-stalled`, which the run relaunches once and
+then stops on, asking no one (#3446). How it reads the result, a failed step's
+one whole-round relaunch and an open decision on a root in session:
 see `reference/review-loop/workflow-round.md` § Workflow rounds — every round is the checked-in workflow (#3449)
 
 (Hook mode — `--review-cmd`/`--fix-cmd` — still exists as the bats test seam

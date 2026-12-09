@@ -5943,6 +5943,13 @@ stops with its checkpoint (#2920) intact and names the failed step and its
 round. No root and no step re-dispatches a single round subagent, on either
 launch path.
 
+**A stalled gate (#3446).** A round's gate whose heartbeat is silent past its fixed threshold ends the round inside
+the workflow: the result is stopped_at "gate" with gate.state "gate-stalled", naming the silent leaf and its seconds
+of silence. The party that reads the result stops the gate's process group with its handle and relaunches the round
+once from its resume point, under the one-retry cap `round-<R>-attempts.json` keeps. A second stall of the same cause
+reports and stops with the checkpoint (#2920) intact. No party stops a running workflow from outside, and no wait
+runs beside an open Workflow call.
+
 ### `round-verdict/v1`
 
 At `<work-dir>/verdict-<N>-<kind>.json`. **A verdict never holds finding text

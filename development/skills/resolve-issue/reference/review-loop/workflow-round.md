@@ -43,6 +43,13 @@ step re-dispatches a single round subagent of a step the workflow owns:
 `**Stall retry.**` in `reference/review-loop/subagents.md` covers only the
 conductor's own dispatch on a red gate.
 
+**A stalled gate is told to the human on both launch paths (#3446).** A root
+in session that reads a result whose `gate.state` is `"gate-stalled"` prints the
+same one line a chain step's root prints when it writes the result, naming the
+silent leaf and its seconds of silence, then takes the stalled gate's recovery
+arm `round-handoff.md` gives: no party stops a running workflow from outside,
+and no wait runs beside an open Workflow call.
+
 **A launch that cannot start is reported, never worked around.** When the
 workflow cannot be launched, the run reports the launch error and stops, as
 `round-handoff.md` says for a result whose `stopped_at` is `launch`. It never
