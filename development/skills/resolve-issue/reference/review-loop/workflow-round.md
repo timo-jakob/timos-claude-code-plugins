@@ -63,15 +63,19 @@ run's ending, the root prints one block to the human: the stdout of
   `R` equals `effective_max_rounds`;
 - `--finished` the round's last step by #3442's names: `fix` when the result's
   `verdicts.fix` is set, else `loop`;
-- `--next panel` when the loop status is `AWAITING_FIX`, with one `--estimate`
-  for each step of the next round in the round's order, `gate`, `panel`,
-  `decide`, `risk`, `fix`: each the stdout of `narrate-estimate.zsh --step <step>` with
-  the `--repo-type` and `--sink` `estimates.md` names. The next gate has no log
+- `--next panel` when the loop status is `AWAITING_FIX` and the run goes on to
+  the next round, with one `--estimate` for each step that round runs, in the
+  round's order, `gate`, `panel`, `decide`, `risk`, `fix`: each the stdout of
+  `narrate-estimate.zsh --step <step>` with the `--repo-type` and `--sink`
+  `estimates.md` names. A step that round does not run, `decide` on a launch
+  input with `decide: false` and `risk` on one without `risk: true`
+  (`risk-pass.md` says when), gets no line. The next gate has no log
   yet, so its line is the literal `estimate for gate: no estimate (no data)`,
   and the gate is narrated once more when it starts, as `estimates.md` says.
   The `loop` step has no estimator and gets no line;
-- or `--ending <the loop status>` on every other loop status, with no
-  `--estimate`. On a status that escalates, the block is printed before the
+- or `--ending <the loop status>`, with no `--estimate`, whenever no further
+  round follows: on every other loop status, and on an `AWAITING_FIX` round
+  that ends in the unattended plain stop below. On a status that escalates, the block is printed before the
   escalation question, and a round the human then grants reports its budget in
   its own block.
 
