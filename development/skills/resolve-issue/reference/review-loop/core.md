@@ -33,8 +33,8 @@ The ordering, and it is the whole of it:
 
 2. **Start the gate out of band**, so that it runs without blocking the panel —
    the same `<full gate>` command §3 runs. **This step says what the launch must
-   guarantee, and deliberately not how to write one**: four properties, and the
-   shape to reproduce is the `--detach` block of
+   guarantee, and deliberately not how to write one**: the properties below, and
+   the shape to reproduce is the `--detach` block of
    `development-claude-plugin:test`'s `run-headless.zsh` — **a shape reference,
    never a runner you hand the gate to.** That script only ever launches
    `claude -p`, which the gate must never be: passing `<full gate>` as its
@@ -79,6 +79,11 @@ The ordering, and it is the whole of it:
 
    The wait begins once the round is launched or handed off, not here.
    **How to wait** (this section) governs the wait — it is not restated here.
+
+   The launch has one more duty: it writes its output to `gate.log` and starts
+   the gate's heartbeat writer, as *The gate's launch also starts its heartbeat
+   writer (#3446)* below says. A launch that starts no writer reads as a silent
+   gate.
 3. **When the round's panel step refuses or aborts the round** — an unreadable
    carry, a non-zero `plan`, a FAILED panel, an empty `"full"` scope — **stop
    the gate using the handle step 2 recorded**, rather than waiting on it: a

@@ -224,6 +224,7 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
 @test "#3446 the round protocol requires the launch to start the gate's heartbeat writer" {
   local body; body="$(flat "$REPO_ROOT/development/skills/resolve-issue/reference/review-loop/core.md")"
   contains "$body" "**The gate's launch also starts its heartbeat writer (#3446).**"
+  contains "$body" 'The launch has one more duty: it writes its output to `gate.log` and starts the gate'"'"'s heartbeat writer, as *The gate'"'"'s launch also starts its heartbeat writer (#3446)* below says. A launch that starts no writer reads as a silent gate.'
   contains "$body" 'The launch writes the suite'"'"'s output to `gate.log` in `G`: its whole output, or `run-gate.zsh`'"'"'s stderr where its stdout is the JSON summary.'
   contains "$body" '`<skill-base-dir>/scripts/round-heartbeat.zsh watch --dir "$G" --leaf gate --output "$G/gate.log" --done "$G/gate.done" --pid <the launch'"'"'s own pid>` in the background.'
   contains "$body" 'A launch that also captures that stderr as `gate-<R>.stderr` for *Narrating long waits* writes the one stream to both files, never to one of them alone: a `gate.log` that does not grow reads as a silent gate.'
