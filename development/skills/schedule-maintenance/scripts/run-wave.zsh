@@ -21,6 +21,9 @@
 #    (#3218) — a night where nothing could start, a skipped-running wave and a wave stopped by
 #    SIGTERM, SIGHUP or SIGINT included — and logs
 #    its path, or why there is none; it never changes the wave's exit code.
+# 5. The mail (#3220): a built report goes to send-nightly-report.zsh, which sends nothing and
+#    prints nothing unless CLAUDE_MAINTENANCE_REPORT_MAIL_TO is set; a send is logged as
+#    "mail: …", a failed one as "no mail: <reason>", and neither changes the exit code.
 #
 # Usage: run-wave.zsh   (no arguments). Environment: CLAUDE_MAINTENANCE_WINDOWS;
 #   MAINTENANCE_NOW_FILE, for tests, a file whose epoch is the clock each time
@@ -86,10 +89,15 @@ record() {  # <repo> <outcome> <reason>
   zsh "$maint/write-run-record.zsh" --repo "$1" --outcome "$2" --reason "$3" >/dev/null ||
     say "$1: the record could not be written"
 }
-report() {  # the night's report (#3218), from whatever records the window has; never changes the exit
-  local out
+report() {  # the night's report (#3218), from whatever records the window has, then its mail (#3220);
+  local out mail    # neither ever changes the exit
   if out="$(zsh "$here/build-nightly-report.zsh" "$MAINTENANCE_RUN_DIR" --date "$wdate" 2>&1)"; then
     say "report: ${out//$'\n'/ }"
+    if mail="$(zsh "$here/send-nightly-report.zsh" "${out##*$'\n'}" 2>&1)"; then
+      [[ -z "$mail" ]] || say "mail: ${mail//$'\n'/ }"
+    else
+      say "no mail: ${mail//$'\n'/ }"
+    fi
   else
     say "no report: ${out//$'\n'/ }"
   fi

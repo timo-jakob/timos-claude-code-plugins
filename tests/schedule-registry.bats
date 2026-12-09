@@ -11,7 +11,8 @@ load assertions
 
 setup() {
   unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GITHUB_ACTIONS CLAUDE_MAINTENANCE_WINDOWS \
-    CLAUDE_MAINTENANCE_REPORT_DIR
+    CLAUDE_MAINTENANCE_REPORT_DIR CLAUDE_MAINTENANCE_REPORT_MAIL_TO CLAUDE_MAINTENANCE_REPORT_SMTP_URL \
+    CLAUDE_MAINTENANCE_REPORT_SMTP_USER CLAUDE_MAINTENANCE_REPORT_MAIL_FROM
   SCRIPTS="$(cd "$BATS_TEST_DIRNAME/.." && pwd)/development/skills/schedule-maintenance/scripts"
   export HOME="$BATS_TEST_TMPDIR/home"
   mkdir -p "$HOME" "$BATS_TEST_TMPDIR/bin" "$BATS_TEST_TMPDIR/no-jq"
@@ -177,6 +178,10 @@ EOF
   contains "$p" "<key>CLAUDE_MAINTENANCE_WINDOWS</key><string>mon-fri=02:00-07:00,sat=03:30-12:00,sun=off<"
   contains "$p" "<key>PATH</key><string>$PATH</string>"
   contains "$p" "<key>CLAUDE_MAINTENANCE_REPORT_DIR</key><string></string>"
+  contains "$p" "<key>CLAUDE_MAINTENANCE_REPORT_MAIL_TO</key><string></string>"
+  contains "$p" "<key>CLAUDE_MAINTENANCE_REPORT_SMTP_URL</key><string></string>"
+  contains "$p" "<key>CLAUDE_MAINTENANCE_REPORT_SMTP_USER</key><string></string>"
+  contains "$p" "<key>CLAUDE_MAINTENANCE_REPORT_MAIL_FROM</key><string></string>"
   [ "$(sed -n 2p "$LAUNCHCTL_LOG")" = "bootstrap gui/$(id -u) $PLIST" ]
 }
 
@@ -184,6 +189,18 @@ EOF
   CLAUDE_MAINTENANCE_REPORT_DIR="$HOME/Night & Day <reports>" agent install
   [ "$status" -eq 0 ]
   contains "$(cat "$PLIST")" "<key>CLAUDE_MAINTENANCE_REPORT_DIR</key><string>$HOME/Night &amp; Day &lt;reports&gt;</string>"
+}
+
+@test "install carries the report's mail settings into the agent, escaped (#3220)" {
+  CLAUDE_MAINTENANCE_REPORT_MAIL_TO=me@example.test CLAUDE_MAINTENANCE_REPORT_SMTP_URL=smtps://smtp.example.test:465 \
+    CLAUDE_MAINTENANCE_REPORT_SMTP_USER='relay&<account>' CLAUDE_MAINTENANCE_REPORT_MAIL_FROM=night@example.test agent install
+  [ "$status" -eq 0 ]
+  local p
+  p="$(cat "$PLIST")"
+  contains "$p" "<key>CLAUDE_MAINTENANCE_REPORT_MAIL_TO</key><string>me@example.test</string>"
+  contains "$p" "<key>CLAUDE_MAINTENANCE_REPORT_SMTP_URL</key><string>smtps://smtp.example.test:465</string>"
+  contains "$p" "<key>CLAUDE_MAINTENANCE_REPORT_SMTP_USER</key><string>relay&amp;&lt;account&gt;</string>"
+  contains "$p" "<key>CLAUDE_MAINTENANCE_REPORT_MAIL_FROM</key><string>night@example.test</string>"
 }
 
 @test "install, exit 1: invalid windows, jq missing, a failed write and a failed load; remove: a failed delete" {

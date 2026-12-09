@@ -3,8 +3,9 @@
 # com.claude-plugins.development.maintenance, plist in ~/Library/LaunchAgents/,
 # running run-wave.zsh with one StartCalendarInterval per day that is not off.
 # launchd sees no `env` block of Claude Code's settings.json, so `install`
-# writes CLAUDE_MAINTENANCE_WINDOWS, CLAUDE_MAINTENANCE_REPORT_DIR (#3218) and
-# PATH into the plist and records the windows and the report folder in
+# writes CLAUDE_MAINTENANCE_WINDOWS, CLAUDE_MAINTENANCE_REPORT_DIR (#3218), the
+# report's mail settings CLAUDE_MAINTENANCE_REPORT_MAIL_TO, _SMTP_URL, _SMTP_USER
+# and _MAIL_FROM (#3220, empty when unset) and PATH into the plist and records the windows and the report folder in
 # ~/.claude/maintenance-schedule/agent.json: a changed variable takes effect only
 # when `install` runs again.
 #
@@ -66,6 +67,10 @@ $intervals
     <key>PATH</key><string>$(xml "$PATH")</string>
     <key>CLAUDE_MAINTENANCE_WINDOWS</key><string>$(xml "${CLAUDE_MAINTENANCE_WINDOWS:-}")</string>
     <key>CLAUDE_MAINTENANCE_REPORT_DIR</key><string>$(xml "${CLAUDE_MAINTENANCE_REPORT_DIR:-}")</string>
+    <key>CLAUDE_MAINTENANCE_REPORT_MAIL_TO</key><string>$(xml "${CLAUDE_MAINTENANCE_REPORT_MAIL_TO:-}")</string>
+    <key>CLAUDE_MAINTENANCE_REPORT_SMTP_URL</key><string>$(xml "${CLAUDE_MAINTENANCE_REPORT_SMTP_URL:-}")</string>
+    <key>CLAUDE_MAINTENANCE_REPORT_SMTP_USER</key><string>$(xml "${CLAUDE_MAINTENANCE_REPORT_SMTP_USER:-}")</string>
+    <key>CLAUDE_MAINTENANCE_REPORT_MAIL_FROM</key><string>$(xml "${CLAUDE_MAINTENANCE_REPORT_MAIL_FROM:-}")</string>
   </dict>
   <key>StandardOutPath</key><string>$(xml "$state/logs/launchd.log")</string>
   <key>StandardErrorPath</key><string>$(xml "$state/logs/launchd.log")</string>

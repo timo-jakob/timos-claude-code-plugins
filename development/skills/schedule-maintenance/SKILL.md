@@ -64,6 +64,9 @@ A non-zero exit a step does not handle is a failure: relay the script's line and
    say that `enable` must run again for the variable to take effect. When `program_current` is
    false, the agent runs another `run-wave.zsh` — one an earlier plugin version
    left; say that `enable` must run again for the agent to run this version.
+   The check does not read the mail settings: never present its exit 0 as
+   those agreeing, and say that a mail setting added, changed or removed since
+   the last `enable` takes effect only once `enable` runs again.
 3. `scripts/registry.zsh list` — for each repo, its last outcome: the newest
    `maintenance-run/v1` record for it under
    `~/.claude/maintenance-schedule/runs/<date>/<owner>__<name>.json`, with its
@@ -100,3 +103,10 @@ in `CLAUDE_MAINTENANCE_REPORT_DIR` (from Claude Code's `settings.json` `env`;
 default `~/Documents/Maintenance Reports`). Its header is the contract. Like the
 windows, the folder reaches the agent only through `enable`: a changed
 `CLAUDE_MAINTENANCE_REPORT_DIR` takes effect once `enable` runs again.
+
+Mailing that report is optional (#3220): `scripts/send-nightly-report.zsh`,
+whose header is the contract, sends it as an HTML mail only when
+`CLAUDE_MAINTENANCE_REPORT_MAIL_TO` is set, with the SMTP password read from the
+Keychain. The mail settings reach the agent only through `enable` too. Never
+send a mail yourself, and never write an address or account name into a
+repository file.

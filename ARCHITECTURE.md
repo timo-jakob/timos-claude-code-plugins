@@ -9965,6 +9965,38 @@ so the report treats them as untrusted text: escaped and never executable, in a
 file that fetches nothing when it is opened in a browser or a mail client. A
 file per night keeps the history; `latest.html` is the one bookmark.
 
+### Mailing the nightly report (#3220)
+
+Optional. Once the report is built, `run-wave.zsh` hands its path to
+`development/skills/schedule-maintenance/scripts/send-nightly-report.zsh`,
+whose header is its contract. With `CLAUDE_MAINTENANCE_REPORT_MAIL_TO` unset it
+sends nothing, prints nothing and exits 0: mail is off, and nothing warns. Set,
+it sends the report as the HTML body of one MIME message to that one address,
+over SMTP with `curl` to `CLAUDE_MAINTENANCE_REPORT_SMTP_URL` (`smtps://`, or
+`smtp://` with STARTTLS; TLS is always required), under the subject
+`Maintenance report <date> — <n> waiting for you`, both read from the report.
+`CLAUDE_MAINTENANCE_REPORT_SMTP_USER` (default the recipient) is the account and
+`CLAUDE_MAINTENANCE_REPORT_MAIL_FROM` (default the account) the sender.
+`launchd-agent.zsh install` carries all four into the agent, as it does the
+report folder.
+
+- **The password lives in the Keychain.** It is the login Keychain's generic
+  password with service `claude-maintenance-report-smtp` and the account as its
+  account name. It reaches `curl` only on stdin, as a `-K` config, so it is never
+  in an argv, the script's output or the wave log.
+- **Never fatal.** A failed send exits 1 with its reason on stderr, which the
+  wave logs as `no mail: <reason>`. The wave's exit code, every repo's record
+  and the stored report are unchanged.
+- **Nothing in a repository.** The settings are per Mac, in Claude Code's
+  `settings.json` `env`; no address or account name is written to a tracked
+  file.
+
+*Rationale:* the sending mechanism was checked from a launchd-started session
+before it was built: there, `security find-generic-password` reads the login
+Keychain and `curl` sends with the password it was handed on stdin. curl and
+`security` ship with macOS, so mail needs no tool the scheduled run would have to
+install.
+
 ### From worktrees to PRs
 
 The Agent runtime returns the worktree branch name when the agent made
