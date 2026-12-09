@@ -104,7 +104,10 @@ it.
 **Each wait comes with a sourced estimate, or an honest none.** Once it starts
 the gate, the driver prints one line that `narrate-estimate.zsh` builds: a live time-left read from the running gate's own
 log, a median and 80th percentile from this repo's past runs, or
-`no estimate (no data)`. The driver never improvises a figure, so a human
+`no estimate (no data)`. After each round returns, the progress block it
+prints names the round against its budget, the step just finished and the next
+one, with one such line for each step of the next round and no total. The
+driver never improvises a figure, so a human
 deciding whether to step away is reading a measurement, not a guess.
 
 **A fix pass subtracts.** Step 3 is allowed to delete, narrow or collapse; it is

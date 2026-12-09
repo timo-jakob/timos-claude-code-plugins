@@ -10,8 +10,17 @@ can take as long. Before each one, tell the human how long it is likely to take
 with a figure that has a source. A reported number is reliable or withheld.
 
 **Which waits.** The gate, every time a round boundary starts it,
-closing-sweep and promotion-sub-loop rounds included. No other wait is covered,
-and there is no time threshold: a short wait is narrated like a long one.
+closing-sweep and promotion-sub-loop rounds included, and the steps of the next
+round, at the boundary below. No other wait is covered, and there is no time
+threshold: a short wait is narrated like a long one.
+
+**At the round boundary (#3447).** A round runs as one workflow, so the root
+narrates at the round boundary, not before each dispatch: the progress block it
+prints after a round returns carries one narrate-estimate.zsh line for each
+step of the next round, in the round's order, each printed verbatim and never
+added up. When no further round follows, the block carries no estimate line.
+How the root builds that block is `reference/review-loop/workflow-round.md`'s
+*A progress block at every round boundary*.
 
 **What to print.** Run `<skill-base-dir>/scripts/narrate-estimate.zsh` and print
 its one stdout line verbatim — no paraphrase, no rounding, nothing added. The

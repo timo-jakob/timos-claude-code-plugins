@@ -17,6 +17,7 @@ setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   S="$REPO_ROOT/development/skills/resolve-issue/scripts/render-progress-block.zsh"
   CL="$BATS_TEST_TMPDIR/changelist.json"
+  export HOME="$BATS_TEST_TMPDIR/home"  # the user-level telemetry default stays out of the real ~/.claude (#1972)
 }
 
 @test "stamped blockers render the severity split, new/carried, and per-dimension counts" {
@@ -745,13 +746,13 @@ EOF
 # --- #1481: every value flag is guarded ---------------------------------------
 # A bare `$2` under `nounset` aborted a trailing value flag with zsh's raw
 # "parameter not set" and exit 1 — the code this script reserves for bad input
-# — and a flag-shaped value was silently taken as the value. All five value
-# flags, all three arms of the guard. The guard runs in the parse loop, before
+# — and a flag-shaped value was silently taken as the value. Every value
+# flag, every arm of the guard. The guard runs in the parse loop, before
 # any file is read, so no changelist is needed.
 
 @test "#1481 a value flag given last is a usage error (exit 2), not zsh's raw nounset abort" {
   local f
-  for f in --changelist --round --verdict --prev --history; do
+  for f in --changelist --round --verdict --prev --history --budget --finished --next --ending --estimate; do
     run --separate-stderr zsh "$S" "$f"
     [ "$status" -eq 2 ] || { echo "$f last: expected 2, got $status"; return 1; }
     [ -z "$output" ] || { echo "$f last: stdout not empty"; return 1; }
@@ -763,7 +764,7 @@ EOF
 
 @test "#1481 a value flag followed by another flag is a usage error naming that flag" {
   local f
-  for f in --changelist --round --verdict --prev --history; do
+  for f in --changelist --round --verdict --prev --history --budget --finished --next --ending --estimate; do
     run --separate-stderr zsh "$S" "$f" --round 1
     [ "$status" -eq 2 ] || { echo "$f --round: expected 2, got $status"; return 1; }
     [ -z "$output" ] || { echo "$f --round: stdout not empty"; return 1; }
@@ -774,7 +775,7 @@ EOF
 
 @test "#1481 an explicit empty value is a usage error (exit 2)" {
   local f
-  for f in --changelist --round --verdict --prev --history; do
+  for f in --changelist --round --verdict --prev --history --budget --finished --next --ending --estimate; do
     run --separate-stderr zsh "$S" "$f" ""
     [ "$status" -eq 2 ] || { echo "$f '': expected 2, got $status"; return 1; }
     [ -z "$output" ] || { echo "$f '': stdout not empty"; return 1; }
@@ -857,4 +858,182 @@ EOF
   [ "$(echo "$output" | grep -c -- '^- demoted by the extension bar (effective threshold = 0.10): 1$')" -eq 1 ]
   echo "$output" | grep -qxF -- '- demoted suggestion: `app.py:2000` [bugs] "stale cache never invalidated" — p 0.15 × impact 0.4 = risk 0.06 < 0.10'
   lacks "$output" "corner_case_risk_threshold"
+}
+
+# --- #3447: the root's block at every round boundary ----------------------------
+# The root's second call, printed to the human after a round returns: the round
+# against its budget, the step finished, the next step, and one
+# narrate-estimate.zsh line per step of the next round, verbatim.
+
+boundary_cl() {  # round 2: 3 blockers, 1 new, 2 carried
+  cat > "$CL" <<'JSON'
+{"round":2,"summary":{"critical":0,"high":3,"low":0,"blocking":3,"conflicts":0},
+ "blocking":[{"file":"a.zsh","line":1,"dimension":"bugs","title":"x","non_converging":false},
+             {"file":"b.zsh","line":2,"dimension":"bugs","title":"y","non_converging":true},
+             {"file":"c.zsh","line":3,"dimension":"tests","title":"z","non_converging":true}],
+ "suggestions":[],"conflicts":[],"non_converging":true}
+JSON
+}
+
+PRIOR_PANEL='estimate for panel: prior — median 11m40s, p80 15m00s over 6 past runs'
+
+@test "#3447 a sourced estimate is printed byte for byte under round N of M, the finished and the next step" {
+  boundary_cl
+  run --separate-stderr zsh "$S" --changelist "$CL" --round 2 --verdict "blockers remain" \
+    --budget 5 --finished decide --next panel --estimate "$PRIOR_PANEL"
+  [ "$status" -eq 0 ]
+  echo "$output" | grep -qxF -- '- round 2 of 5'
+  echo "$output" | grep -qxF -- '- finished: decide'
+  echo "$output" | grep -qxF -- '- next: panel'
+  echo "$output" | grep -qxF -- "$PRIOR_PANEL"
+  echo "$output" | grep -qF -- '(new: 1, carried: 2)'
+  # the round-boundary lines follow the verdict line, in this order
+  local want; want="$(printf '%s\n' '- blockers remain' '- round 2 of 5' '- finished: decide' '- next: panel' "$PRIOR_PANEL")"
+  [ "$(echo "$output" | sed -n '/^- blockers remain$/,$p')" = "$want" ]
+}
+
+@test "#3447 estimate lines keep the order given and an estimate that says none stays none" {
+  boundary_cl
+  run --separate-stderr zsh "$S" --changelist "$CL" --round 2 --verdict "blockers remain" \
+    --budget 5 --finished decide --next panel --estimate "$PRIOR_PANEL" \
+    --estimate 'estimate for risk: prior — median 2m10s, p80 3m05s over 7 past runs' \
+    --estimate 'estimate for fix: no estimate (no data)'
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | grep '^estimate for ' | cut -d: -f1 | tr '\n' ' ')" = "estimate for panel estimate for risk estimate for fix " ]
+  echo "$output" | grep -qxF -- 'estimate for fix: no estimate (no data)'
+  run --separate-stderr zsh "$S" --changelist "$CL" --round 2 --verdict "blockers remain" \
+    --budget 5 --finished loop --next panel --estimate 'gate: reused (tree 56ae3440)' --estimate "$PRIOR_PANEL"
+  [ "$status" -eq 0 ]
+  echo "$output" | grep -qxF -- 'gate: reused (tree 56ae3440)'
+}
+
+@test "#3447 the last round of the budget names its ending and carries no estimate line" {
+  boundary_cl
+  run --separate-stderr zsh "$S" --changelist "$CL" --round 5 --verdict "blockers remain" \
+    --budget 5 --finished decide --ending BUDGET_EXHAUSTED
+  [ "$status" -eq 0 ]
+  echo "$output" | grep -qxF -- '- round 5 of 5'
+  echo "$output" | grep -qxF -- '- next: none, the loop ended BUDGET_EXHAUSTED'
+  run ! grep -q '^estimate for' <<< "$output"
+  run ! grep -qF 'no estimate' <<< "$output"
+}
+
+@test "#3447 a closing-sweep round beyond the budget is labelled as the closing sweep" {
+  boundary_cl
+  run --separate-stderr zsh "$S" --changelist "$CL" --round 6 --verdict "no blockers" \
+    --budget 5 --closing-sweep --finished loop --ending CONVERGED
+  [ "$status" -eq 0 ]
+  echo "$output" | grep -qxF -- '- round 6 of 5 (closing sweep)'
+  echo "$output" | grep -qxF -- '- next: none, the loop ended CONVERGED'
+}
+
+@test "#3447 gate, risk and fix are each accepted as the finished and as the next step" {
+  boundary_cl
+  local s
+  for s in gate risk fix; do
+    run --separate-stderr zsh "$S" --changelist "$CL" --round 2 --verdict "blockers remain" \
+      --budget 5 --finished "$s" --next "$s"
+    [ "$status" -eq 0 ]
+    echo "$output" | grep -qxF -- "- finished: $s"
+    echo "$output" | grep -qxF -- "- next: $s"
+  done
+}
+
+@test "#3447 without the round-boundary inputs the block equals the golden progress block byte for byte" {
+  local F="$REPO_ROOT/tests/fixtures/promotion-labelling"
+  run --separate-stderr zsh "$S" --changelist "$F/changelist-unstamped.json" --round 2 --verdict "blockers remain"
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | sed -E '1s/\([0-9]{2}:[0-9]{2}:[0-9]{2}\)$/(TS)/' > "$BATS_TEST_TMPDIR/got.md"
+  printf '\n' >> "$BATS_TEST_TMPDIR/got.md"   # $output drops the block's trailing blank line
+  cmp "$BATS_TEST_TMPDIR/got.md" "$F/golden-progress-unstamped.md"
+}
+
+@test "#3447 an --estimate that is not a narrate-estimate line exits 2 with nothing on stdout" {
+  boundary_cl
+  run --separate-stderr zsh "$S" --changelist "$CL" --round 2 --verdict "blockers remain" \
+    --budget 5 --finished decide --next panel --estimate '~10 min'
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  contains "$stderr" "--estimate"
+  run --separate-stderr zsh "$S" --changelist "$CL" --round 2 --verdict "blockers remain" \
+    --budget 5 --finished decide --next panel --estimate 'estimate for panel: ~10 min'
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  contains "$stderr" "--estimate must be a narrate-estimate.zsh line"
+  run --separate-stderr zsh "$S" --changelist "$CL" --round 2 --verdict "blockers remain" \
+    --budget 5 --finished decide --next panel --estimate $'estimate for panel: x\n- next: fix'
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  contains "$stderr" "one line"
+  # the header comment describes the whole-line check the script performs
+  local hdr; hdr="$(sed -n '/^#   --estimate/,/^#   Without them/p' "$S" | sed 's/^#[[:space:]]*//' | tr '\n' ' ' | tr -s ' ')"
+  contains "$hdr" "--estimate one line, printed verbatim and never added up, that as a whole must match one of narrate-estimate.zsh's own formats or be the literal 'gate: reused (tree <hex id>)': anything else, or a line break, exits 2. Refused with --ending, since no further round follows."
+  lacks "$hdr" 'it must start with "estimate for "'
+}
+
+@test "#3447 --estimate with --ending exits 2 with nothing on stdout" {
+  boundary_cl
+  run --separate-stderr zsh "$S" --changelist "$CL" --round 5 --verdict "blockers remain" \
+    --budget 5 --finished decide --ending BUDGET_EXHAUSTED --estimate "$PRIOR_PANEL"
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  contains "$stderr" "refused with --ending"
+}
+
+@test "#3447 --help names the round-boundary inputs" {
+  run --separate-stderr zsh "$S" --help
+  [ "$status" -eq 0 ]
+  contains "$output" "[--budget M --finished STEP (--next STEP | --ending STATUS) [--closing-sweep] [--estimate LINE]...]"
+}
+
+@test "#3447 a malformed or incomplete set of round-boundary inputs exits 2 naming the flag" {
+  boundary_cl
+  local -a base=(--changelist "$CL" --round 2 --verdict "blockers remain")
+  run --separate-stderr zsh "$S" "${base[@]}" --budget five --finished decide --next panel
+  [ "$status" -eq 2 ]; [ -z "$output" ]; contains "$stderr" "--budget"
+  run --separate-stderr zsh "$S" "${base[@]}" --finished decide --next panel
+  [ "$status" -eq 2 ]; [ -z "$output" ]; contains "$stderr" "need --budget"
+  run --separate-stderr zsh "$S" "${base[@]}" --budget 5 --next panel
+  [ "$status" -eq 2 ]; [ -z "$output" ]; contains "$stderr" "need --finished"
+  run --separate-stderr zsh "$S" "${base[@]}" --budget 5 --finished decide
+  [ "$status" -eq 2 ]; [ -z "$output" ]; contains "$stderr" "need --next or --ending"
+  run --separate-stderr zsh "$S" "${base[@]}" --budget 5 --finished decide --next panel --ending CONVERGED
+  [ "$status" -eq 2 ]; [ -z "$output" ]; contains "$stderr" "exclude each other"
+  run --separate-stderr zsh "$S" "${base[@]}" --budget 5 --finished review --next panel
+  [ "$status" -eq 2 ]; [ -z "$output" ]; contains "$stderr" "--finished must be a round step"
+  run --separate-stderr zsh "$S" "${base[@]}" --budget 5 --finished decide --next later
+  [ "$status" -eq 2 ]; [ -z "$output" ]; contains "$stderr" "--next must be a round step"
+  run --separate-stderr zsh "$S" "${base[@]}" --budget 5 --finished decide --ending converged
+  [ "$status" -eq 2 ]; [ -z "$output" ]; contains "$stderr" "--ending must be a loop status"
+  run --separate-stderr zsh "$S" "${base[@]}" --closing-sweep
+  [ "$status" -eq 2 ]; [ -z "$output" ]; contains "$stderr" "need --budget"
+}
+
+@test "#3447 estimates.md records narration at the round boundary and workflow-round.md says how the root builds the block" {
+  local E="$REPO_ROOT/development/skills/resolve-issue/reference/review-loop/estimates.md"
+  local W="$REPO_ROOT/development/skills/resolve-issue/reference/review-loop/workflow-round.md"
+  local e; e="$(tr '\n' ' ' < "$E" | tr -s ' ')"
+  contains "$e" "A round runs as one workflow, so the root narrates at the round boundary, not before each dispatch: the progress block it prints after a round returns carries one narrate-estimate.zsh line for each step of the next round, in the round's order, each printed verbatim and never added up."
+  contains "$e" "When no further round follows, the block carries no estimate line."
+  contains "$e" "closing-sweep and promotion-sub-loop rounds included, and the steps of the next round, at the boundary below. No other wait is covered"
+  contains "$e" "How the root builds that block is \`reference/review-loop/workflow-round.md\`'s *A progress block at every round boundary*."
+  lacks "$e" "immediately before their dispatch"
+  local w; w="$(tr '\n' ' ' < "$W" | tr -s ' ')"
+  contains "$w" "**A progress block at every round boundary (#3447).**"
+  contains "$w" "On both launch paths, once a clean round result is read, and before the next round's boundary or the run's ending, the root prints one block to the human: the stdout of \`<skill-base-dir>/scripts/render-progress-block.zsh\`, verbatim, called with"
+  contains "$w" "\`--changelist <work-dir>/changelist-<R>.json --round <R>\` and \`--verdict\` the loop status;"
+  contains "$w" "\`--budget\` the loop status's \`effective_max_rounds\`, less one when its \`closing_sweep_granted\` is true, since that figure then counts the sweep's extra round, and \`--closing-sweep\` when \`closing_sweep_granted\` is true and \`R\` equals \`effective_max_rounds\`;"
+  contains "$w" "\`--finished\` the round's last step by #3442's names: \`fix\` when the result's \`verdicts.fix\` is set, else \`loop\`;"
+  contains "$w" "\`--next panel\` when the loop status is \`AWAITING_FIX\` and the run goes on to the next round, with one \`--estimate\` for each step that round runs, in the round's order, \`gate\`, \`panel\`, \`decide\`, \`risk\`, \`fix\`: each the stdout of \`narrate-estimate.zsh --step <step>\` with the \`--repo-type\` and \`--sink\` \`estimates.md\` names."
+  contains "$w" "A step that round does not run, \`decide\` when round R's launch input has \`decide: false\` and \`risk\` when it lacks \`risk: true\` (\`risk-pass.md\` says when), gets no line: the next round's launch input does not exist yet when the block is printed."
+  contains "$w" "When \`--finished\` is \`loop\` and the attestation round R holds, the result's \`gate.attest\` or, with its \`gate\` null, the one its launch input holds in place of a gate, is a full run's bare tree id, the next boundary starts no gate and holds that green one, so its gate line is the literal \`gate: reused (tree <T>)\`, \`T\` that id."
+  contains "$w" "When that attestation is \`selected:\`, the next boundary holds no full run's green result and starts the full gate (\`delta-rounds.md\`, item 3), so the gate line stays the \`estimate for gate:\` one; when it is null, that boundary starts no gate at all (\`core.md\`, *No fix pass ran since the last boundary*), so the block gets no gate line."
+  contains "$w" "The next gate has no log yet, so its line is the literal \`estimate for gate: no estimate (no data)\`, and the gate is narrated once more when it starts, as \`estimates.md\` says."
+  contains "$w" "The \`loop\` step has no estimator and gets no line;"
+  contains "$w" "or \`--ending <the loop status>\`, with no \`--estimate\`, whenever no further round follows: on every other loop status, and on an \`AWAITING_FIX\` round that ends in the unattended plain stop below. On a status that escalates, the block is printed before the escalation question, and a round the human then grants reports its budget in its own block."
+  contains "$w" "The root adds no figure, sum or round-off of its own."
+  contains "$w" "The block the loop appends to \`<work-dir>/progress.md\` is unchanged."
+  contains "$w" "A non-zero exit is a call built wrong: fix it and run it again. It never stops the round."
+  local h; h="$(tr '\n' ' ' < "$REPO_ROOT/development/skills/resolve-issue/reference/chain-steps/round-handoff.md" | tr -s ' ')"
+  contains "$h" "When the result is clean, the root then prints the round's progress block (#3447) before step 3, as the review loop's \`workflow-round.md\` says under *A progress block at every round boundary*."
 }

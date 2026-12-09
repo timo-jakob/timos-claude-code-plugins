@@ -52,6 +52,9 @@ time.
    `"gate-stalled"` (#3446), the root tells the human which leaf is silent and
    for how long once it has written the file, in one line:
    `round <R>: the <gate.leaf> heartbeat has been silent for <gate.silent_s> s`.
+   When the result is clean, the root then prints the round's progress block
+   (#3447) before step 3, as the review loop's `workflow-round.md` says under
+   *A progress block at every round boundary*.
 3. **The root asks each open decision.** It first sets aside each entry whose
    `question` an entry of `<work_dir>/decisions-asked.json` or
    `<work_dir>/decisions-taken.json` already names, as `reference/checkpoint.md`'s
