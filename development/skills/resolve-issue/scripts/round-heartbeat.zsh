@@ -24,16 +24,19 @@
 #       one heartbeat at once, then checks every INTERVAL_S seconds and writes
 #       one more only when F has grown since the last write. When the --done
 #       file appears it writes the finished mark and exits 0. When process P
-#       (the launch that started it) is gone without the --done file, it exits
-#       0 with no mark, so it never keeps a dead leaf's group alive.
+#       (the shell that runs the leaf, alive until the --done file is written)
+#       is gone without the --done file, it exits 0 with no mark, so it never
+#       keeps a dead leaf's group alive.
 #   round-heartbeat.zsh report --dir D [--started L]...
 #       Read every heartbeat in D and print ONE JSON line:
 #         {"leaves":[{"leaf":"gate","state":"live|silent|finished",
 #                     "silent_s":<int or null>}],"silent":["gate"]}
 #       silent_s is the seconds since the leaf's last write. A leaf is silent
 #       when it is not finished and silent_s passes its threshold. A leaf named
-#       with --started that has no heartbeat file is silent, with silent_s
-#       null, since nothing records when it was last heard.
+#       with --started that has no heartbeat file is measured from its launch,
+#       the time <leaf>.pgid in D was written: live until that age passes the
+#       threshold, silent after. With no <leaf>.pgid either it is silent, with
+#       silent_s null, since nothing records when it was last heard.
 #
 # The interval and each leaf's threshold are fixed constants below, with no
 # flag, environment variable or setting that changes them (#3446 criterion 9).
@@ -46,6 +49,7 @@
 emulate -L zsh
 setopt pipe_fail no_unset
 zmodload zsh/datetime
+zmodload -F zsh/stat b:zstat
 
 # INTERVAL_S — how often `watch` checks the output and may write a heartbeat.
 readonly INTERVAL_S=5
@@ -84,7 +88,9 @@ _write() {
     || { rm -f -- "$tmp" 2>/dev/null; return 1; }
 }
 
-_size() { local s; s="$(stat -f %z -- "$1" 2>/dev/null || stat -c %s -- "$1" 2>/dev/null)"; print -r -- "${s:-0}"; }
+# _size F — F's size in bytes, 0 when it cannot be read. zstat, never the
+# external stat: its flags differ between BSD and GNU.
+_size() { local -a s; zstat -A s +size -- "$1" 2>/dev/null && print -r -- "$s[1]" || print -r -- 0; }
 
 (( $# > 0 )) || _usage "no subcommand"
 local cmd="$1"; shift
@@ -157,6 +163,7 @@ case "$cmd" in
     [[ -d "$dir" ]] || { print -u2 -r -- "round-heartbeat: no such directory: $dir"; exit 1; }
     local now=$EPOCHSECONDS entries="[]" f l doc ts fin st silent_s th
     local -A seen
+    local -a mt
     for f in "$dir"/heartbeat-*.json(N); do
       l="${${f:t}#heartbeat-}"; l="${l%.json}"
       _leaf_ok "$l" || continue
@@ -174,7 +181,14 @@ case "$cmd" in
     done
     for l in "${started[@]}"; do
       (( ${+seen[$l]} )) && continue
-      entries="$(jq -c --arg l "$l" '. + [{leaf: $l, state: "silent", silent_s: null}]' <<<"$entries")"
+      if zstat -A mt +mtime -- "$dir/$l.pgid" 2>/dev/null; then
+        silent_s=$(( now - mt[1] )); (( silent_s < 0 )) && silent_s=0
+        if (( silent_s > $(_threshold "$l") )); then st=silent; else st=live; fi
+      else
+        silent_s=null; st=silent
+      fi
+      entries="$(jq -c --arg l "$l" --arg st "$st" --argjson s "$silent_s" \
+        '. + [{leaf: $l, state: $st, silent_s: $s}]' <<<"$entries")"
       seen[$l]=1
     done
     local out; out="$(jq -c '{leaves: ., silent: [.[] | select(.state == "silent") | .leaf]}' <<<"$entries")" \

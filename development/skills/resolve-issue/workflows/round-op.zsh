@@ -22,9 +22,9 @@
 #       reads the gate's heartbeat in G with ../scripts/round-heartbeat.zsh
 #       report --started gate (#3446); when it exits 3 the wait ends at once
 #       with {"state": "gate-stalled", "leaf": "gate", "silent_s": N}, N the
-#       report's seconds of silence, or the age of gate.pgid when the gate
-#       wrote no heartbeat at all. Any other report exit judges nothing and
-#       the wait goes on.
+#       report's seconds of silence, which for a gate that wrote no heartbeat
+#       at all is the age of gate.pgid. Any other report exit judges nothing
+#       and the wait goes on.
 #   gate-read      --gate-dir G
 #       Print {"exit", "summary_file", "summary"} from G/gate.exit and
 #       G/gate.json (the run-gate.zsh summary, absent on every other stack),
@@ -159,9 +159,7 @@ _wait() {
       hb="$("$scripts/round-heartbeat.zsh" report --dir "$d" --started gate 2>/dev/null)"; rc=$?
       if (( rc == 3 )) && [[ ! -e "$d/$n.done" ]]; then
         s="$(jq -r '[.leaves[] | select(.leaf == "gate") | .silent_s][0] // empty' <<<"$hb" 2>/dev/null)"
-        [[ "$s" == <-> ]] || s=$(( $(date +%s) - $(stat -f %m -- "$d/$n.pgid" 2>/dev/null \
-          || stat -c %Y -- "$d/$n.pgid" 2>/dev/null || date +%s) ))
-        print -r -- "stalled $s"; return
+        [[ "$s" == <-> ]] && { print -r -- "stalled $s"; return; }
       fi
     fi
     (( $(date +%s) < end )) || { print -r -- pending; return; }

@@ -57,8 +57,16 @@ ts_of() { jq -r '.ts' "$D/heartbeat-gate.json"; }
 }
 
 @test "#3446 report: a heartbeat at its threshold is still live" {
-  beat "$THRESHOLD" false
-  run -0 "$HB" report --dir "$D"
+  # beat and report each read the clock: a try that crossed a second boundary
+  # measured threshold + 1, so it is taken again
+  local t0 i
+  for i in 1 2 3 4 5; do
+    t0="$(date +%s)"
+    beat "$THRESHOLD" false
+    run "$HB" report --dir "$D"
+    if [ "$(date +%s)" = "$t0" ]; then break; fi
+  done
+  [ "$status" -eq 0 ]
   [ "$(jq -r '.leaves[0].state' <<<"$output")" = live ]
 }
 
@@ -76,6 +84,16 @@ ts_of() { jq -r '.ts' "$D/heartbeat-gate.json"; }
   # not named as started: nothing to report
   run -0 "$HB" report --dir "$D"
   [ "$output" = '{"leaves":[],"silent":[]}' ]
+}
+
+@test "#3446 report: a started leaf with no heartbeat is measured from its gate.pgid, silent only past the threshold" {
+  : > "$D/gate.pgid"
+  run -0 "$HB" report --dir "$D" --started gate
+  [ "$(jq -c '.leaves[0] | [.leaf, .state]' <<<"$output")" = '["gate","live"]' ]
+  perl -e 'my $t = time - shift; utime($t, $t, shift) or die' "$(( THRESHOLD + 60 ))" "$D/gate.pgid"
+  run -3 "$HB" report --dir "$D" --started gate
+  [ "$(jq -c '.leaves[0] | [.leaf, .state]' <<<"$output")" = '["gate","silent"]' ]
+  [ "$(jq '.leaves[0].silent_s >= '"$(( THRESHOLD + 60 ))"' and .leaves[0].silent_s < '"$(( THRESHOLD + 120 ))" <<<"$output")" = true ]
 }
 
 @test "#3446 report: a finished leaf is finished and never silent, however old" {
@@ -208,6 +226,11 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   contains "$body" "**The gate's launch also starts its heartbeat writer (#3446).**"
   contains "$body" 'The launch writes the suite'"'"'s output to `gate.log` in `G`: its whole output, or `run-gate.zsh`'"'"'s stderr where its stdout is the JSON summary.'
   contains "$body" '`<skill-base-dir>/scripts/round-heartbeat.zsh watch --dir "$G" --leaf gate --output "$G/gate.log" --done "$G/gate.done" --pid <the launch'"'"'s own pid>` in the background.'
+  contains "$body" 'A launch that also captures that stderr as `gate-<R>.stderr` for *Narrating long waits* writes the one stream to both files, never to one of them alone: a `gate.log` that does not grow reads as a silent gate.'
+  contains "$body" 'The launch first deletes any `heartbeat-gate.json` an earlier gate left in `G`, whose finished mark would hide a gate that wrote none.'
+  contains "$body" 'That pid is the group'"'"'s own shell, the process that runs the suite and lives until `gate.done` is written: `$$` evaluated inside that shell, never the pid of the shell that issued the detach.'
+  contains "$body" 'A pid that ends before the suite does ends the writer with it, and the gate then reads as silent.'
+  contains "$body" 'A gate that has written no heartbeat is measured from its launch, the time `gate.pgid` was written, so it too is reported only past the threshold.'
   contains "$body" 'only while `gate.log` has grown since its last write, and writes the finished mark when `gate.done` appears.'
   contains "$body" 'Stopping the group with `gate.pgid` stops the writer too.'
   contains "$body" 'a gate silent past its fixed threshold ends the round with `stopped_at` `"gate"` and `gate.state` `"gate-stalled"`'

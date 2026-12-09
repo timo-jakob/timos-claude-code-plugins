@@ -259,17 +259,27 @@ boundary's own signal-never-arrived arm instead of blocking again.
 
 **The gate's launch also starts its heartbeat writer (#3446).** The launch
 writes the suite's output to `gate.log` in `G`: its whole output, or
-`run-gate.zsh`'s stderr where its stdout is the JSON summary. Inside the gate's
-process group, before the suite starts, it runs
+`run-gate.zsh`'s stderr where its stdout is the JSON summary. A launch that
+also captures that stderr as `gate-<R>.stderr` for *Narrating long waits*
+writes the one stream to both files, never to one of them alone: a `gate.log`
+that does not grow reads as a silent gate. The launch first deletes any
+`heartbeat-gate.json` an earlier gate left in `G`, whose finished mark would
+hide a gate that wrote none. Inside the gate's process group, before the suite starts, it runs
 `<skill-base-dir>/scripts/round-heartbeat.zsh watch --dir "$G" --leaf gate
 --output "$G/gate.log" --done "$G/gate.done" --pid <the launch's own pid>` in
-the background. The writer writes the gate's heartbeat, `heartbeat-gate.json`
+the background. That pid is the group's own shell, the process that runs the
+suite and lives until `gate.done` is written: `$$` evaluated inside that shell,
+never the pid of the shell that issued the detach. A pid that ends before the
+suite does ends the writer with it, and the gate then reads as silent. The
+writer writes the gate's heartbeat, `heartbeat-gate.json`
 beside `gate.done` and `gate.pgid`, only while `gate.log` has grown since its
 last write, and writes the finished mark when `gate.done` appears. Stopping the
 group with `gate.pgid` stops the writer too. The workflow's gate wait reads that
 heartbeat, and a gate silent past its fixed threshold ends the round with
 `stopped_at` `"gate"` and `gate.state` `"gate-stalled"`, whose recovery
-`reference/chain-steps/round-handoff.md` gives. A strictly-sequential round runs
+`reference/chain-steps/round-handoff.md` gives. A gate that has written no
+heartbeat is measured from its launch, the time `gate.pgid` was written, so it
+too is reported only past the threshold. A strictly-sequential round runs
 its gate in the foreground: it starts no writer, its launch input carries
 `gate: null`, and it is never reported stalled.
 

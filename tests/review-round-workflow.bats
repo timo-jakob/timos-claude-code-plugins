@@ -788,11 +788,14 @@ Fallback reply.'
   out="$("$OP" gate-wait --gate-dir "$g" --max-s 0)"
   [ "$(jq -c '[.state, .leaf]' <<<"$out")" = '["gate-stalled","gate"]' ]
   [ "$(jq '.silent_s >= 5000 and .silent_s < 5100' <<<"$out")" = true ]
-  # a live group with no heartbeat at all is stalled too, its silence the age of gate.pgid
+  # a live group with no heartbeat at all is measured from gate.pgid: pending
+  # while that is fresh, stalled once its age passes the threshold
   rm "$g/heartbeat-gate.json"
+  [ "$("$OP" gate-wait --gate-dir "$g" --max-s 0)" = '{"state":"gate-pending"}' ]
+  perl -e 'my $t = time - 5000; utime($t, $t, shift) or die' "$g/gate.pgid"
   out="$("$OP" gate-wait --gate-dir "$g" --max-s 0)"
   [ "$(jq -r '.state' <<<"$out")" = gate-stalled ]
-  [ "$(jq '.silent_s | type' <<<"$out")" = '"number"' ]
+  [ "$(jq '.silent_s >= 5000 and .silent_s < 5100' <<<"$out")" = true ]
   # a finished mark is never a stall, and gate.done still wins
   "$SCRIPTS/round-heartbeat.zsh" write --dir "$g" --leaf gate --finished
   [ "$("$OP" gate-wait --gate-dir "$g" --max-s 0)" = '{"state":"gate-pending"}' ]
