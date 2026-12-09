@@ -81,7 +81,7 @@ setup() {
     [ -x "$SKILL_DIR/$s" ] || { printf 'missing: %s\n' "$s" >&2; return 1; }
     n=$((n + 1))
   done
-  [ "$n" -eq 5 ]
+  [ "$n" -eq 6 ]
 }
 
 @test "#3218 status names the newest report and never opens or sends it; a night ends with the report" {
@@ -90,4 +90,11 @@ setup() {
   contains "$FLAT" "in \`CLAUDE_MAINTENANCE_REPORT_DIR\` (from Claude Code's \`settings.json\` \`env\`; default \`~/Documents/Maintenance Reports\`)."
   contains "$FLAT" 'a changed `CLAUDE_MAINTENANCE_REPORT_DIR` takes effect once `enable` runs again.'
   contains "$FLAT" 'so a changed `CLAUDE_MAINTENANCE_WINDOWS` or `CLAUDE_MAINTENANCE_REPORT_DIR` takes effect.'
+}
+
+@test "#3220 mailing the report is optional, the script's, and only through enable; the skill never sends one" {
+  contains "$FLAT" 'Mailing that report is optional (#3220): `scripts/send-nightly-report.zsh`, whose header is the contract, sends it as an HTML mail only when `CLAUDE_MAINTENANCE_REPORT_MAIL_TO` is set, with the SMTP password read from the Keychain.'
+  contains "$FLAT" 'The mail settings reach the agent only through `enable` too.'
+  contains "$FLAT" 'The check does not read the mail settings: never present its exit 0 as those agreeing, and say that a mail setting added, changed or removed since the last `enable` takes effect only once `enable` runs again.'
+  contains "$FLAT" 'Never send a mail yourself, and never write an address or account name into a repository file.'
 }
