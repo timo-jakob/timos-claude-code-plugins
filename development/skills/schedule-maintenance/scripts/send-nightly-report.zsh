@@ -21,7 +21,10 @@
 #
 # The account's password is the login Keychain's generic password with service
 # claude-maintenance-report-smtp and the account as its account name, read with
-# `security find-generic-password -w`. It reaches curl only on stdin, as a -K
+# `security find-generic-password -w`. `-w` prints a password that is not all
+# printable ASCII as its bytes in hex, and that form is decoded: `-g` marks it
+# with a leading 0x, which tells it from a password that is itself hex digits.
+# It reaches curl only on stdin, as a -K
 # config, so it never appears in an argv, on stdout or stderr, or in the wave log;
 # a curl error line that quotes it anyway has it masked.
 #
@@ -67,6 +70,10 @@ waiting="${match[1]}"
 
 pw="$(security find-generic-password -s claude-maintenance-report-smtp -a "$user" -w 2>/dev/null)" ||
   fail "no Keychain item for the SMTP account (service claude-maintenance-report-smtp), or the Keychain is locked"
+if [[ "$pw" == ([0-9A-Fa-f][0-9A-Fa-f])## && $'\n'"$(security find-generic-password \
+  -s claude-maintenance-report-smtp -a "$user" -g 2>&1 >/dev/null)" == *$'\n''password: 0x'* ]]; then
+  pw="$(print -n -- "${pw//(#b)(??)/\\x$match[1]}")"
+fi
 [[ -n "$pw" && "$pw" != *$'\n'* ]] || fail "the Keychain item for the SMTP account holds no single-line password"
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/send-nightly-report.XXXXXX")" || fail "cannot create a temporary directory"

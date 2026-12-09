@@ -194,6 +194,24 @@ EOF
   [ ! -e "$CURL.argv" ]
 }
 
+@test "a Keychain password security prints as hex is decoded; one that is itself hex digits is sent as it is" {
+  # pässwört: -w prints its bytes in hex, and -g marks that form with 0x
+  cat > "$BATS_TEST_TMPDIR/bin/security" <<'EOF'
+#!/bin/sh
+case "$6" in
+  -w) echo 70c3a4737377c3b67274 ;;
+  -g) echo 'password: 0x70C3A4737377C3B67274  "p\303\244ssw\303\266rt"' >&2 ;;
+esac
+EOF
+  send
+  [ "$status" -eq 0 ]
+  [ "$(cat "$CURL.stdin")" = 'user = "me@example.test:pässwört"' ]
+  printf '#!/bin/sh\n[ "$6" = -w ] && echo 70c3a4 || echo '"'"'password: "70c3a4"'"'"' >&2\n' > "$BATS_TEST_TMPDIR/bin/security"
+  send
+  [ "$status" -eq 0 ]
+  [ "$(cat "$CURL.stdin")" = 'user = "me@example.test:70c3a4"' ]
+}
+
 @test "usage: no report or two, exit 2, even with mail off" {
   run --separate-stderr zsh "$SEND"
   [ "$status:$stderr" = "2:usage: send-nightly-report.zsh <report.html>" ]

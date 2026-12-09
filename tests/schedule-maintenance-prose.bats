@@ -95,5 +95,6 @@ setup() {
 @test "#3220 mailing the report is optional, the script's, and only through enable; the skill never sends one" {
   contains "$FLAT" 'Mailing that report is optional (#3220): `scripts/send-nightly-report.zsh`, whose header is the contract, sends it as an HTML mail only when `CLAUDE_MAINTENANCE_REPORT_MAIL_TO` is set, with the SMTP password read from the Keychain.'
   contains "$FLAT" 'The mail settings reach the agent only through `enable` too.'
+  contains "$FLAT" 'The check does not read the mail settings: never present its exit 0 as those agreeing, and say that a mail setting added, changed or removed since the last `enable` takes effect only once `enable` runs again.'
   contains "$FLAT" 'Never send a mail yourself, and never write an address or account name into a repository file.'
 }

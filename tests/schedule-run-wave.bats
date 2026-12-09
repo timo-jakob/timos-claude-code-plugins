@@ -350,11 +350,16 @@ while [ \$# -gt 0 ]; do [ "\$1" != --upload-file ] || cp "\$2" "$BATS_TEST_TMPDI
 EOF
   chmod +x "$BIN/security" "$BIN/curl"
   export CLAUDE_MAINTENANCE_REPORT_MAIL_TO=me@example.test CLAUDE_MAINTENANCE_REPORT_SMTP_URL=smtps://smtp.example.test
+  # a file the report build skips with a warning: the mailer is still handed the path alone
+  mkdir -p "$STATE/runs/2026-11-30"
+  printf '{}' > "$STATE/runs/2026-11-30/junk.json"
   wave "$(epoch '2026-11-30 02:00')"
   [ "$status" -eq 0 ]
   local html="$HOME/$REPORTS/2026-11-30.html" log="$STATE/logs/2026-11-30.log"
   grep -q '^Subject: Maintenance report 2026-11-30 ' "$BATS_TEST_TMPDIR/sent.eml"
-  [ "$(tail -n 2 "$log" | cut -d' ' -f2- | paste -sd'|' -)" = "report: $html|mail: mailed the report for 2026-11-30" ]
+  contains "$(tail -n 2 "$log" | sed -n 1p)" "junk.json: not a maintenance-run/v1 record $html"
+  [ "$(tail -n 1 "$log" | cut -d' ' -f2-)" = "mail: mailed the report for 2026-11-30" ]
+  lacks "$(cat "$log")" "no mail:"
   touch "$BATS_TEST_TMPDIR/curl-fails"
   rm -f "$STATE/last-wave"
   wave "$(epoch '2026-11-30 02:00')"
