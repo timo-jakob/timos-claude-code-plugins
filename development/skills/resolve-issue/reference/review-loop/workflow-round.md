@@ -67,11 +67,15 @@ run's ending, the root prints one block to the human: the stdout of
   the next round, with one `--estimate` for each step that round runs, in the
   round's order, `gate`, `panel`, `decide`, `risk`, `fix`: each the stdout of
   `narrate-estimate.zsh --step <step>` with the `--repo-type` and `--sink`
-  `estimates.md` names. A step that round does not run, `decide` on a launch
-  input with `decide: false` and `risk` on one without `risk: true`
-  (`risk-pass.md` says when), gets no line. The next gate has no log
+  `estimates.md` names. A step that round does not run, `decide` when round
+  R's launch input has `decide: false` and `risk` when it lacks `risk: true`
+  (`risk-pass.md` says when), gets no line: the next round's launch input does
+  not exist yet when the block is printed. The next gate has no log
   yet, so its line is the literal `estimate for gate: no estimate (no data)`,
   and the gate is narrated once more when it starts, as `estimates.md` says.
+  When `--finished` is `loop`, the next boundary starts no gate and holds the
+  last green one, so its gate line is the literal `gate: reused (tree <T>)`,
+  `T` the `tree_id` of round R's launch input.
   The `loop` step has no estimator and gets no line;
 - or `--ending <the loop status>`, with no `--estimate`, whenever no further
   round follows: on every other loop status, and on an `AWAITING_FIX` round

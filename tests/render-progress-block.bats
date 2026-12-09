@@ -901,6 +901,10 @@ PRIOR_PANEL='estimate for panel: prior — median 11m40s, p80 15m00s over 6 past
   [ "$status" -eq 0 ]
   [ "$(echo "$output" | grep '^estimate for ' | cut -d: -f1 | tr '\n' ' ')" = "estimate for panel estimate for risk estimate for fix " ]
   echo "$output" | grep -qxF -- 'estimate for fix: no estimate (no data)'
+  run --separate-stderr zsh "$S" --changelist "$CL" --round 2 --verdict "blockers remain" \
+    --budget 5 --finished loop --next panel --estimate 'gate: reused (tree 56ae3440)' --estimate "$PRIOR_PANEL"
+  [ "$status" -eq 0 ]
+  echo "$output" | grep -qxF -- 'gate: reused (tree 56ae3440)'
 }
 
 @test "#3447 the last round of the budget names its ending and carries no estimate line" {
@@ -951,6 +955,11 @@ PRIOR_PANEL='estimate for panel: prior — median 11m40s, p80 15m00s over 6 past
   [ "$status" -eq 2 ]
   [ -z "$output" ]
   contains "$stderr" "--estimate"
+  run --separate-stderr zsh "$S" --changelist "$CL" --round 2 --verdict "blockers remain" \
+    --budget 5 --finished decide --next panel --estimate 'estimate for panel: ~10 min'
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  contains "$stderr" "--estimate must be a narrate-estimate.zsh line"
   run --separate-stderr zsh "$S" --changelist "$CL" --round 2 --verdict "blockers remain" \
     --budget 5 --finished decide --next panel --estimate $'estimate for panel: x\n- next: fix'
   [ "$status" -eq 2 ]
@@ -1012,7 +1021,8 @@ PRIOR_PANEL='estimate for panel: prior — median 11m40s, p80 15m00s over 6 past
   contains "$w" "\`--budget\` the loop status's \`effective_max_rounds\`, less one when its \`closing_sweep_granted\` is true, since that figure then counts the sweep's extra round, and \`--closing-sweep\` when \`closing_sweep_granted\` is true and \`R\` equals \`effective_max_rounds\`;"
   contains "$w" "\`--finished\` the round's last step by #3442's names: \`fix\` when the result's \`verdicts.fix\` is set, else \`loop\`;"
   contains "$w" "\`--next panel\` when the loop status is \`AWAITING_FIX\` and the run goes on to the next round, with one \`--estimate\` for each step that round runs, in the round's order, \`gate\`, \`panel\`, \`decide\`, \`risk\`, \`fix\`: each the stdout of \`narrate-estimate.zsh --step <step>\` with the \`--repo-type\` and \`--sink\` \`estimates.md\` names."
-  contains "$w" "A step that round does not run, \`decide\` on a launch input with \`decide: false\` and \`risk\` on one without \`risk: true\` (\`risk-pass.md\` says when), gets no line."
+  contains "$w" "A step that round does not run, \`decide\` when round R's launch input has \`decide: false\` and \`risk\` when it lacks \`risk: true\` (\`risk-pass.md\` says when), gets no line: the next round's launch input does not exist yet when the block is printed."
+  contains "$w" "When \`--finished\` is \`loop\`, the next boundary starts no gate and holds the last green one, so its gate line is the literal \`gate: reused (tree <T>)\`, \`T\` the \`tree_id\` of round R's launch input."
   contains "$w" "The next gate has no log yet, so its line is the literal \`estimate for gate: no estimate (no data)\`, and the gate is narrated once more when it starts, as \`estimates.md\` says."
   contains "$w" "The \`loop\` step has no estimator and gets no line;"
   contains "$w" "or \`--ending <the loop status>\`, with no \`--estimate\`, whenever no further round follows: on every other loop status, and on an \`AWAITING_FIX\` round that ends in the unattended plain stop below. On a status that escalates, the block is printed before the escalation question, and a round the human then grants reports its budget in its own block."

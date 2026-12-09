@@ -136,10 +136,12 @@ if (( boundary )); then
   [[ -z "$ending" || "$ending" =~ '^[A-Z][A-Z_]*$' ]] || _bad "--ending must be a loop status (got: $ending)"
   (( ${#estimates} == 0 )) || [[ -z "$ending" ]] \
     || _bad "--estimate is refused with --ending: no further round follows"
+  # the whole line, in narrate-estimate.zsh's own formats, or a reused gate
+  local est_re='^(estimate for (gate|panel|decide|risk|fix): (prior — median [0-9]+m[0-9]{2}s, p80 [0-9]+m[0-9]{2}s over [0-9]+ past runs( \([a-z]+ gate, scaled to jobs=[0-9]+\))?|live — .+|no estimate \((no data|telemetry unreadable|estimator error)\))|gate: reused \(tree [0-9a-f]+\))$'
   local e
   for e in "${estimates[@]}"; do
-    [[ "$e" == "estimate for "* ]] || _bad "--estimate must be a narrate-estimate.zsh line starting 'estimate for ' (got: $e)"
     [[ "$e" != *$'\n'* && "$e" != *$'\r'* ]] || _bad "--estimate must be one line"
+    [[ "$e" =~ $est_re ]] || _bad "--estimate must be a narrate-estimate.zsh line or 'gate: reused (tree <id>)' (got: $e)"
   done
   local round_line="- round $round of $budget"
   (( sweep )) && round_line+=" (closing sweep)"
