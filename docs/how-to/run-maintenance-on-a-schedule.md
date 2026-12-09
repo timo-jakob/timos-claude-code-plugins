@@ -204,7 +204,11 @@ recipient; with none set nothing is sent and nothing warns.
     | `CLAUDE_MAINTENANCE_REPORT_SMTP_USER` | the SMTP account, the Keychain item's account name | the recipient |
     | `CLAUDE_MAINTENANCE_REPORT_MAIL_FROM` | the sender address | the account |
 
-3. **Run `enable` again**, since launchd does not read Claude Code's settings.
+3. **Run `/development:schedule-maintenance enable` again** from a checkout
+    this Mac already has registered for the repo, since launchd does not read
+    Claude Code's settings. Any one registered checkout will do: there is one
+    launchd agent per Mac, and every `enable` reinstalls it with the current
+    settings.
 
 The subject names the night and the report's *Waiting for a human* count, the
 open PRs and advisory stages that wait for your approval or decision:
