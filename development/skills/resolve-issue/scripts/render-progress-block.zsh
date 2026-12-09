@@ -67,9 +67,11 @@
 #   --budget   a positive integer
 #   --finished, --next  a round step: panel, gate, decide, risk, loop or fix
 #   --ending   the loop status the run ended on (upper case and _ only)
-#   --estimate one narrate-estimate.zsh stdout line, printed verbatim and never
-#              re-judged: it must start with "estimate for " and hold no line
-#              break. Refused with --ending, since no further round follows.
+#   --estimate one line, printed verbatim and never added up, that as a whole
+#              must match one of narrate-estimate.zsh's own formats or be the
+#              literal 'gate: reused (tree <hex id>)': anything else, or a line
+#              break, exits 2. Refused with --ending, since no further round
+#              follows.
 #   Without them the output is byte-identical to before they existed, so the
 #   loop's own call and progress.md do not change.
 # Exit: 0 ok · 2 usage · 1 missing/empty/invalid changelist, prev, or history

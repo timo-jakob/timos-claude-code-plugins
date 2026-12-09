@@ -77,9 +77,11 @@ run's ending, the root prints one block to the human: the stdout of
   `gate.attest` or, with its `gate` null, the one its launch input holds in
   place of a gate, is a full run's bare tree id, the next boundary starts
   no gate and holds that green one, so its gate line is the literal
-  `gate: reused (tree <T>)`, `T` that id. When that attestation is `selected:`
-  or null, the next boundary starts the full gate (`delta-rounds.md`, item 3)
-  and the gate line stays the `estimate for gate:` one.
+  `gate: reused (tree <T>)`, `T` that id. When that attestation is `selected:`,
+  the next boundary holds no full run's green result and starts the full gate
+  (`delta-rounds.md`, item 3), so the gate line stays the `estimate for gate:`
+  one; when it is null, that boundary starts no gate at all (`core.md`, *No fix
+  pass ran since the last boundary*), so the block gets no gate line.
   The `loop` step has no estimator and gets no line;
 - or `--ending <the loop status>`, with no `--estimate`, whenever no further
   round follows: on every other loop status, and on an `AWAITING_FIX` round

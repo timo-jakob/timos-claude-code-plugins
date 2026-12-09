@@ -965,6 +965,10 @@ PRIOR_PANEL='estimate for panel: prior — median 11m40s, p80 15m00s over 6 past
   [ "$status" -eq 2 ]
   [ -z "$output" ]
   contains "$stderr" "one line"
+  # the header comment describes the whole-line check the script performs
+  local hdr; hdr="$(sed -n '/^#   --estimate/,/^#   Without them/p' "$S" | sed 's/^#[[:space:]]*//' | tr '\n' ' ' | tr -s ' ')"
+  contains "$hdr" "--estimate one line, printed verbatim and never added up, that as a whole must match one of narrate-estimate.zsh's own formats or be the literal 'gate: reused (tree <hex id>)': anything else, or a line break, exits 2. Refused with --ending, since no further round follows."
+  lacks "$hdr" 'it must start with "estimate for "'
 }
 
 @test "#3447 --estimate with --ending exits 2 with nothing on stdout" {
@@ -1023,7 +1027,7 @@ PRIOR_PANEL='estimate for panel: prior — median 11m40s, p80 15m00s over 6 past
   contains "$w" "\`--next panel\` when the loop status is \`AWAITING_FIX\` and the run goes on to the next round, with one \`--estimate\` for each step that round runs, in the round's order, \`gate\`, \`panel\`, \`decide\`, \`risk\`, \`fix\`: each the stdout of \`narrate-estimate.zsh --step <step>\` with the \`--repo-type\` and \`--sink\` \`estimates.md\` names."
   contains "$w" "A step that round does not run, \`decide\` when round R's launch input has \`decide: false\` and \`risk\` when it lacks \`risk: true\` (\`risk-pass.md\` says when), gets no line: the next round's launch input does not exist yet when the block is printed."
   contains "$w" "When \`--finished\` is \`loop\` and the attestation round R holds, the result's \`gate.attest\` or, with its \`gate\` null, the one its launch input holds in place of a gate, is a full run's bare tree id, the next boundary starts no gate and holds that green one, so its gate line is the literal \`gate: reused (tree <T>)\`, \`T\` that id."
-  contains "$w" "When that attestation is \`selected:\` or null, the next boundary starts the full gate (\`delta-rounds.md\`, item 3) and the gate line stays the \`estimate for gate:\` one."
+  contains "$w" "When that attestation is \`selected:\`, the next boundary holds no full run's green result and starts the full gate (\`delta-rounds.md\`, item 3), so the gate line stays the \`estimate for gate:\` one; when it is null, that boundary starts no gate at all (\`core.md\`, *No fix pass ran since the last boundary*), so the block gets no gate line."
   contains "$w" "The next gate has no log yet, so its line is the literal \`estimate for gate: no estimate (no data)\`, and the gate is narrated once more when it starts, as \`estimates.md\` says."
   contains "$w" "The \`loop\` step has no estimator and gets no line;"
   contains "$w" "or \`--ending <the loop status>\`, with no \`--estimate\`, whenever no further round follows: on every other loop status, and on an \`AWAITING_FIX\` round that ends in the unattended plain stop below. On a status that escalates, the block is printed before the escalation question, and a round the human then grants reports its budget in its own block."
