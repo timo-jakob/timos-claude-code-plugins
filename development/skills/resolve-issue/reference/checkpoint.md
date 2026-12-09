@@ -72,11 +72,28 @@ decisions (#3450).
 2. **On exit 0**, the script has already dropped any half-finished later round
    from the work-dir and restored the checkpoint's work-dir and status file. It
    kept round `next_round`'s `handoff-`, `outcome-` and `verdict-` files and
-   every work-dir file they name (#3452).
+   every work-dir file they name (#3452), and round k's three `fix` files as
+   they stood, and marked an `AWAITING_FIX` round k's loop finished (#3559).
    Note `resumed_from: checkpoint` for the run's record, run §0a's dependency
    precheck and, on `PROCEED`, check out the marker's `branch` from `origin`.
-   After `AWAITING_FIX` its uncommitted changes hold round k's fix pass.
-   First run
+   A kill after round k's `AWAITING_FIX` checkpoint leaves its fix pass in one
+   of three states: on that checkout run
+   `"<skill-base-dir>/scripts/checkpoint.zsh" fix-state --repo-dir <worktree>
+   --issue <N>` (#3559), whose exit 1 stops the run as step 1's do.
+   - **`not-started`** (no fix pass started, or its changes are not in the
+     tree): relaunch round k from `loop` by the relaunch paragraph named
+     below, with the kept `handoff-<k>-panel.json`'s `tree_id`, `gate: null`
+     and `resume_from: "loop"`, so only the fix pass runs, before round k+1's
+     boundary.
+   - **`finished`** (its changes sit uncommitted in the tree): keep them and
+     go on to round k+1 from the resume point below; never relaunch round k.
+   - **`partial`** (a changed tree, no finished fix outcome):
+     ask the human whether to discard the uncommitted changes. On discard,
+     restore the worktree to the checkpoint commit, tracked and untracked
+     changes alike (`git reset --hard <sha>`, `git clean -fd`), and relaunch
+     round k from `loop`; on keep, relaunch it from `loop` with them.
+
+   With `finished` or `null`, first run
    `"<skill-base-dir>/workflows/round-op.zsh" resume-point --work-dir <work_dir>
    --round <next_round> --status-file <status_file> --tree <T>`, with the
    marker's `work_dir` and `status_file` and T the worktree's `git-tree-id.zsh`
@@ -105,7 +122,10 @@ decisions (#3450).
    exactly as the interrupted run would have: an `AWAITING_FIX` goes on to
    round k+1 from step 2's resume point, so run round k+1's boundary as step 2
    says and invoke the loop **with** `--resume` and
-   `--max-rounds <the marker's ceiling>`. Every other status is
+   `--max-rounds <the marker's ceiling>`. That holds as it stands in fix state
+   `finished`; in states `not-started` and `partial` round k's fix pass runs
+   first, relaunched from `loop` as step 2 says, and round k+1's boundary
+   follows that round's result (#3559). Every other status is
    that terminal's own path with the restored status file. Pass the marker's
    `work_dir` and `status_file`, `--checkpoint <mode>` and the run's
    `loop_args` on every invocation. The loop adopts any grant in the restored
@@ -120,10 +140,15 @@ decisions (#3450).
    attended root in session do. When the validator rejects a file, the root
    relays its stderr line, emits the run's record as `failed` and stops. A
    restored `CONVERGED` status whose decisions are all answered goes on to the
-   PR. An `AWAITING_FIX` round's fix pass ran after its checkpoint, so step 4
-   goes on to round k+1 from step 2's resume point, and that round's open
-   decisions come with its result; the root never dispatches a fix pass on its
-   own.
+   PR. A kept `outcome-<k>-fix.json` whose `handoff-<k>-fix.json` has
+   `trigger: awaiting-fix` is read only in state `finished`: the root then
+   asks its open decisions with round k's others, by this step's rule, before
+   it goes on to round k+1. In states `not-started` and `partial` the root
+   neither validates that file nor asks from it: the relaunched fix pass
+   writes it again, and its open decisions come with that round's result
+   (#3559). Round k+1's open decisions come with its own result, and the root
+   never dispatches a fix pass on its own: round k's runs only in the round
+   step 2 relaunches.
 
 The run's record passes the marker's `work_dir` as `--loop-work-dir`.
 
@@ -300,41 +325,3 @@ the run stops or is done. Each line names the issue and the queue length, the
 entries not yet done. An intent or gap answer appears in full, with who gave
 it, the human or the refinement's threshold. Implementation decisions appear
 only as a count, with a pointer to the issue's *Decisions taken*.
-
-## Reconciling the test-case bodies before the PR (#3079)
-
-§6 points here when the same-PR test-case lifecycle ran, before open-pr runs.
-Compare each plan entry's `test-case` issue with the acceptance test written for
-it. When the test asserts a different expectation than the story-spec entry's
-`shape` states, whether or not that entry is `provisional`, reconcile the entry
-in the story's `story-spec/v1` block (#3089), the single source of truth for
-that expectation. Never edit a test-case body by hand: `test-case-spinout.zsh`
-generates it and regenerates it on every refine write-back. Only when a case is
-contradicted, write a map of every contradicted case to a scratch file outside
-the repository, each id naming the shipped expectation and its one-line note:
-
-```json
-{ "<test-case id>": { "shape": "<the expectation the shipped test asserts>",
-  "note": "Reconciled before close: the build found <shipped behaviour>, not <the old expectation> (story #<N>)." } }
-```
-
-and run:
-
-```bash
-"<skill-base-dir>/scripts/reconcile-test-case-spec.zsh" --repo "$REPO" --story <N> --map <map.json>
-```
-
-For each mapped entry whose `shape` differs, it sets `shape` to the shipped
-expectation, removes `provisional` and sets `reconciled` to the note. It then
-re-renders the linked bodies with `test-case-spinout.zsh`, which prints the
-note beneath each body's `## Shape` section, and writes the block back. It
-replaces only the fenced block, so the prose region and `provenance` stay
-byte-identical and `prose_sha256` still verifies. A `provisional` entry's
-`assumption` names the expectation to check first. An entry that already
-matches is left alone, so a re-run writes nothing. An exit 2, or an exit 1
-naming an id the block lacks, means the map is wrong: correct it from the
-stderr message and run again. On any other non-zero exit, re-run it once; if
-it fails again, name every mapped case's test-case issue and its shipped
-expectation in the PR's Summary and open the PR all the same. The
-Summary also names every body this step updated: the `updated` entries the
-script prints.

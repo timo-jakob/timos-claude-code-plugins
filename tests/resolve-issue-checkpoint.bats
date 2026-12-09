@@ -276,6 +276,247 @@ warning() {
   [ ! -e "$SF" ]
 }
 
+
+# --- #3559: round k's fix pass after an AWAITING_FIX checkpoint ------------------
+#
+# The loop checkpoints round k from inside itself, before its wrapper writes
+# loop.exit and loop.done and before the workflow's fix step runs. read marks
+# the loop finished and keeps round k's fix files as they stood; fix-state names
+# what a kill left of the fix pass.
+
+# awaiting_fix [BLOCKING] [ROUNDS] [STATUS] — the status file a round-1 loop leaves
+awaiting_fix() {
+  jq -n --argjson b "${1:-3}" --argjson r "${2:-1}" --arg s "${3:-AWAITING_FIX}" \
+    '{status:$s,rounds:$r,final_changelist:{summary:{blocking:$b}}}' > "$SF"
+}
+
+# loop_left — what the loop's wrapper has written into loop-1/ when the loop checkpoints
+loop_left() { mkdir -p "$WD/loop-1"; echo 4242 > "$WD/loop-1/loop.pgid"; : > "$WD/loop-1/loop.err"; }
+
+# step_files KIND [TREE] — round 1's panel, decide or risk step finished for TREE
+# (default t), each file written through the contracts' own doors
+step_files() {
+  local k="$1" tree="${2:-t}" own verdict
+  case "$k" in
+    panel) own='{mode:"round",delta_base:null,carried_finding_ids:[],carry_entries:[],base:"main"}'
+           verdict='{aggregate_findings_file:($w+"/findings-round-1.json"),carry_accounting_file:null,carry_lines_file:null,findings_count:3}' ;;
+    decide) own='{aggregate_findings_file:($w+"/findings-round-1.json"),retired_file:($w+"/decides-retired.txt")}'
+            verdict='{decided_red:0,decided_green:1,malformed:0,ran_commands_file:($w+"/decides-ran-1.txt")}' ;;
+    risk) own='{aggregate_findings_file:($w+"/findings-round-1.json")}'
+          verdict='{risk_file:($w+"/risk-1.json"),assessed_count:1}' ;;
+  esac
+  jq -n --arg w "$WD" --arg k "$k" --arg t "$tree" --arg s "$SF" --arg r "$R" "{schema:\"round-handoff/v1\",kind:\$k,round:1,
+    tree_id:\$t,work_dir:\$w,status_file:\$s,worktree_root:\$r} + $own" \
+    | zsh "$SCRIPTS/round-handoff.zsh" write-handoff --work-dir "$WD" >/dev/null || return 1
+  jq -n --arg w "$WD" --arg k "$k" "{schema:\"round-verdict/v1\",kind:\$k,round:1,outcome:\"ok\",cause:null} + $verdict" \
+    | zsh "$SCRIPTS/round-handoff.zsh" write-verdict --work-dir "$WD" >/dev/null || return 1
+  step_outcome "$k"
+}
+step_outcome() {  # KIND — round 1's outcome for KIND, status verdict_written
+  jq -n --arg w "$WD" --arg k "$1" '{schema:"round-outcome/v1",round:1,kind:$k,status:"verdict_written",
+    verdict_file:($w+"/verdict-1-"+$k+".json"),open_decisions:[],notices:[]}' \
+    | zsh "$SCRIPTS/round-outcome.zsh" write --work-dir "$WD" >/dev/null
+}
+
+# fix_files [TRIGGER] [FILES_CHANGED] — round 1's fix pass finished ok: its
+# handoff (trigger awaiting-fix by default), verdict and outcome
+fix_files() {
+  local trig="${1:-awaiting-fix}" n="${2:-1}" tl
+  if [ "$trig" = awaiting-fix ]; then
+    echo '{"changes":[]}' > "$WD/changelist-1.json"
+    tl='{changelist:($w+"/changelist-1.json")}'
+  else
+    echo red > "$WD/gate-1.log"
+    tl='{gate_log:($w+"/gate-1.log")}'
+  fi
+  jq -n --arg w "$WD" --arg t "$trig" --arg s "$SF" --arg r "$R" "{schema:\"round-handoff/v1\",kind:\"fix\",round:1,
+    tree_id:\"t\",work_dir:\$w,status_file:\$s,worktree_root:\$r,trigger:\$t,grant:null,guidance:null,
+    rule2_mandatory:false,profile_fix_rules:null,acceptance_criteria_file:null} + $tl" \
+    | zsh "$SCRIPTS/round-handoff.zsh" write-handoff --work-dir "$WD" >/dev/null || return 1
+  jq -n --argjson n "$n" '{schema:"round-verdict/v1",kind:"fix",round:1,outcome:"ok",cause:null,
+    fix_applied:($n > 0),files_changed:$n,parked:[],base_checks:[]}' \
+    | zsh "$SCRIPTS/round-handoff.zsh" write-verdict --work-dir "$WD" >/dev/null || return 1
+  step_outcome fix
+}
+
+# an AWAITING_FIX round-1 checkpoint, written as the loop writes it: round 1's
+# panel, decide and risk finished and loop-1/ holding only loop.pgid and loop.err
+awaiting_checkpoint() {
+  mkdir -p "$WD"
+  awaiting_fix
+  loop_left
+  step_files panel && step_files decide && step_files risk || return 1
+  run -0 zsh "$CP" write --repo-dir "$R" --issue 77 --round 1 --mode attended --ceiling 5
+}
+cp_read() { run -0 --separate-stderr zsh "$CP" read --repo-dir "$R" --issue 77 --mode attended; }
+fix_state() { zsh "$CP" fix-state --repo-dir "$R" --issue 77 | jq -r '.fix_state'; }
+resume_point() {
+  zsh "$REPO_ROOT/development/skills/resolve-issue/workflows/round-op.zsh" resume-point --work-dir "$WD" \
+    --round "$1" --status-file "$SF" --tree "$(jq -r '.tree_id' "$WD/handoff-1-panel.json")"
+}
+
+@test "#3559 read marks an AWAITING_FIX round k's loop finished: loop.exit 20 and loop.done beside the wrapper's files" {
+  awaiting_checkpoint
+  # the snapshot holds what the wrapper had written when the loop checkpointed
+  local state
+  state="$(jq -r '.state_dir' "$BASE/checkpoint.json")"
+  [ "$(ls "$state/work-dir/loop-1" | tr '\n' ' ')" = "loop.err loop.pgid " ]
+  cp_read
+  [ "$(cat "$WD/loop-1/loop.exit")" = 20 ]
+  [ -e "$WD/loop-1/loop.done" ]
+  [ "$(cat "$WD/loop-1/loop.pgid")" = 4242 ]
+}
+
+@test "#3559 read writes neither loop file for any other restored status, or from last_round 0" {
+  local spec
+  for spec in "0 1 AWAITING_FIX" "3 2 AWAITING_FIX" "3 1 BUDGET_EXHAUSTED" "0 1 CONVERGED"; do
+    rm -rf "$WD"; mkdir -p "$WD"
+    # shellcheck disable=SC2086
+    awaiting_fix $spec
+    loop_left
+    run -0 zsh "$CP" write --repo-dir "$R" --issue 77 --round 1 --mode attended
+    cp_read
+    [ ! -e "$WD/loop-1/loop.exit" ] || { echo "loop.exit written for: $spec"; return 1; }
+    [ ! -e "$WD/loop-1/loop.done" ] || { echo "loop.done written for: $spec"; return 1; }
+  done
+  # a round-0 checkpoint: an AWAITING_FIX status left by a later round is never restored or marked
+  rm -rf "$WD"
+  run -0 zsh "$CP" write --repo-dir "$R" --issue 77 --round 0 --mode attended
+  mkdir -p "$WD"; awaiting_fix; loop_left
+  cp_read
+  [ ! -e "$WD/loop-1" ] && [ ! -e "$WD/loop-0" ]
+}
+
+@test "#3559 write, read, then resume-point for round k names loop once its panel, decide and risk are finished" {
+  awaiting_checkpoint
+  cp_read
+  [ "$(resume_point 1)" = '{"resume_from":"loop"}' ]
+  # without read's marking the same work-dir resumes from risk: the reported defect
+  rm "$WD/loop-1/loop.done"
+  [ "$(resume_point 1)" = '{"resume_from":"risk"}' ]
+}
+
+@test "#3559 read keeps round k's fix files and the files they name as they stood, absent ones included" {
+  mkdir -p "$WD"
+  awaiting_fix
+  loop_left
+  step_files panel
+  # an earlier gate-red fix of round 1 sits in the pre-fix snapshot
+  fix_files gate-red 1
+  run -0 zsh "$CP" write --repo-dir "$R" --issue 77 --round 1 --mode attended --ceiling 5
+  # after the checkpoint the workflow's fix step ran: write-handoffs dropped the
+  # old outcome and verdict, and the fix pass wrote its own files
+  fix_files awaiting-fix 2
+  echo '{"changes":["kept"]}' > "$WD/changelist-1.json"
+  echo half > "$WD/stray-1.json"
+  cp_read
+  [ "$(jq -r '.trigger' "$WD/handoff-1-fix.json")" = awaiting-fix ]
+  [ "$(jq -r '.files_changed' "$WD/verdict-1-fix.json")" = 2 ]
+  [ "$(jq -r '.status' "$WD/outcome-1-fix.json")" = verdict_written ]
+  [ "$(cat "$WD/changelist-1.json")" = '{"changes":["kept"]}' ]
+  [ ! -e "$WD/stray-1.json" ]
+  # a kill before the fix pass finished: the work-dir as it stood holds the
+  # awaiting-fix handoff only, so the snapshot's gate-red outcome and verdict
+  # are not restored beside it
+  rm -rf "$WD"; mkdir -p "$WD"
+  awaiting_fix; loop_left; step_files panel
+  fix_files gate-red 1
+  run -0 zsh "$CP" write --repo-dir "$R" --issue 77 --round 1 --mode attended --ceiling 5
+  fix_files awaiting-fix 1
+  rm "$WD/outcome-1-fix.json" "$WD/verdict-1-fix.json"
+  cp_read
+  [ "$(jq -r '.trigger' "$WD/handoff-1-fix.json")" = awaiting-fix ]
+  [ ! -e "$WD/outcome-1-fix.json" ]
+  [ ! -e "$WD/verdict-1-fix.json" ]
+}
+
+@test "#3559 fix-state not-started: no fix pass ran, so it prints not-started and round k resumes from its loop" {
+  awaiting_checkpoint
+  cp_read
+  [ "$(fix_state)" = not-started ]
+  [ "$(resume_point 1)" = '{"resume_from":"loop"}' ]
+  # a fix handoff with no outcome on the checkpoint's tree is not-started too
+  fix_files; rm "$WD/outcome-1-fix.json"
+  [ "$(fix_state)" = not-started ]
+}
+
+@test "#3559 fix-state finished: a finished fix outcome on a changed tree" {
+  awaiting_checkpoint
+  echo "print(2)" > "$R/app.py"
+  fix_files awaiting-fix 1
+  [ "$(fix_state)" = finished ]
+  # an untracked file the fix added changes the tree as well
+  git -C "$R" checkout -q -- app.py
+  echo new > "$R/new.py"
+  [ "$(fix_state)" = finished ]
+}
+
+@test "#3559 fix-state partial: a changed tree with no finished fix outcome, and not-started once restored to the checkpoint commit" {
+  awaiting_checkpoint
+  local sha
+  sha="$(jq -r '.sha' "$BASE/checkpoint.json")"
+  echo "print(2)" > "$R/app.py"
+  echo half > "$R/half.py"
+  [ "$(fix_state)" = partial ]
+  # a half-written fix outcome does not finish it
+  fix_files; head -c 20 "$WD/outcome-1-fix.json" > "$WD/o" && mv "$WD/o" "$WD/outcome-1-fix.json"
+  [ "$(fix_state)" = partial ]
+  # neither does a fix verdict that is not ok
+  step_outcome fix
+  jq '.outcome = "failed" | .cause = "cannot-fix" | .fix_applied = false | .files_changed = 0' "$WD/verdict-1-fix.json" > "$WD/v" \
+    && mv "$WD/v" "$WD/verdict-1-fix.json"
+  [ "$(fix_state)" = partial ]
+  # discard: the worktree back at the checkpoint commit, tracked and untracked alike
+  git -C "$R" reset -q --hard "$sha"
+  git -C "$R" clean -qfd
+  [ "$(fix_state)" = not-started ]
+}
+
+@test "#3559 fix-state edge rows: files_changed decides on the checkpoint's tree, and a gate-red handoff is never a finished fix" {
+  awaiting_checkpoint
+  fix_files awaiting-fix 1
+  [ "$(fix_state)" = not-started ]
+  fix_files awaiting-fix 0
+  [ "$(fix_state)" = finished ]
+  echo "print(2)" > "$R/app.py"
+  fix_files gate-red 1
+  [ "$(fix_state)" = partial ]
+}
+
+@test "#3559 fix-state: null from last_round 0 and off AWAITING_FIX with blocking > 0, exit 3 with no marker, 1 with no tree identity, and no file changed" {
+  run --separate-stderr zsh "$CP" fix-state --repo-dir "$R" --issue 77
+  [ "$status" -eq 3 ]
+  contains "$stderr" "no checkpoint is kept for issue #77"
+  run -0 zsh "$CP" write --repo-dir "$R" --issue 77 --round 0 --mode attended
+  run -0 zsh "$CP" fix-state --repo-dir "$R" --issue 77
+  [ "$output" = '{"fix_state":null}' ]
+  local spec
+  for spec in "0 1 AWAITING_FIX" "3 2 AWAITING_FIX" "3 1 ESCALATE_CONFLICT"; do
+    rm -rf "$WD"; mkdir -p "$WD"
+    # shellcheck disable=SC2086
+    awaiting_fix $spec
+    run -0 zsh "$CP" write --repo-dir "$R" --issue 77 --round 1 --mode attended
+    run -0 zsh "$CP" fix-state --repo-dir "$R" --issue 77
+    [ "$output" = '{"fix_state":null}' ] || { echo "not null for: $spec"; return 1; }
+  done
+  rm -rf "$WD"
+  awaiting_checkpoint
+  echo "print(2)" > "$R/app.py"
+  fix_files
+  local before after
+  before="$(cd "$BASE" && find . -type f -exec shasum {} + | sort; git -C "$R" status --porcelain)"
+  run -0 zsh "$CP" fix-state --repo-dir "$R" --issue 77
+  [ "$output" = '{"fix_state":"finished"}' ]
+  after="$(cd "$BASE" && find . -type f -exec shasum {} + | sort; git -C "$R" status --porcelain)"
+  [ "$before" = "$after" ]
+  run --separate-stderr env GIT_TREE_ID_BIN=no-such-git zsh "$CP" fix-state --repo-dir "$R" --issue 77
+  [ "$status" -eq 1 ]
+  contains "$stderr" "could not compute the worktree's tree identity"
+  [ -z "$output" ]
+  # fix-state takes no --mode
+  run -2 zsh "$CP" fix-state --repo-dir "$R" --issue 77 --mode attended
+}
+
 # --- the loop ---------------------------------------------------------------------------
 
 @test "#2920 loop: a green round k is checkpointed as 'round k' with no PR; a red-gate --resume commits nothing and leaves the marker unchanged" {
@@ -615,8 +856,8 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   contains "$ref" 'Reached from §0a when `--resume` finds no kept clean stop (`clean-stop.zsh read` exit 3).'
   contains "$ref" 'On any of them, relay the stderr line, emit the run'"'"'s record as `failed` and stop.'
   contains "$ref" 'Only from `last_round: 0` with no step named does step 3 run round 1'"'"'s boundary as step 1 says; ask the human whether to discard them first, and on "keep" launch it with them.'
-  contains "$ref" 'It kept round `next_round`'"'"'s `handoff-`, `outcome-` and `verdict-` files and every work-dir file they name (#3452).'
-  contains "$ref" 'After `AWAITING_FIX` its uncommitted changes hold round k'"'"'s fix pass. First run `"<skill-base-dir>/workflows/round-op.zsh" resume-point --work-dir <work_dir> --round <next_round> --status-file <status_file> --tree <T>`, with the marker'"'"'s `work_dir` and `status_file` and T the worktree'"'"'s `git-tree-id.zsh` identity.'
+  contains "$ref" 'It kept round `next_round`'"'"'s `handoff-`, `outcome-` and `verdict-` files and every work-dir file they name (#3452),'
+  contains "$ref" 'With `finished` or `null`, first run `"<skill-base-dir>/workflows/round-op.zsh" resume-point --work-dir <work_dir> --round <next_round> --status-file <status_file> --tree <T>`, with the marker'"'"'s `work_dir` and `status_file` and T the worktree'"'"'s `git-tree-id.zsh` identity.'
   contains "$ref" 'When it names a step, keep the uncommitted changes: steps 3 and 4 launch round `next_round` from it as the relaunch paragraph (#3452) of `reference/chain-steps/round-handoff.md` says,'
   contains "$ref" '**From `last_round: k`, with k >= 1** (`loop_resume: true`), round k ended on the restored status file'"'"'s `status`. Take that exit'"'"'s branch in §3.5, exactly as the interrupted run would have:'
   contains "$ref" 'Every other status is that terminal'"'"'s own path with the restored status file.'
@@ -648,14 +889,14 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
 
 CP_3452_NEEDLES=(
   'When it names a step, keep the uncommitted changes: steps 3 and 4 launch round `next_round` from it as the relaunch paragraph (#3452) of `reference/chain-steps/round-handoff.md` says, never as its step 1 says.'
-  'After `AWAITING_FIX` its uncommitted changes hold round k'"'"'s fix pass.'
+  'With `finished` or `null`, first run `"<skill-base-dir>/workflows/round-op.zsh" resume-point'
   'When it names none after `AWAITING_FIX`, keep them too: step 4 runs round k+1'"'"'s boundary on that tree by that paragraph'"'"'s **Otherwise** sentence: new T, new gate, panel at T.'
   'Other k >= 1 statuses take step 4'"'"'s terminal path.'
   'Only from `last_round: 0` with no step named does step 3 run round 1'"'"'s boundary as step 1 says;'
   'ask the human whether to discard them first, and on "keep" launch it with them.'
   "enter §3.5 at round 1 and start the loop fresh, **without** the loop's \`--resume\`, from round 1's boundary as step 2 says."
   "an \`AWAITING_FIX\` goes on to round k+1 from step 2's resume point, so run round k+1's boundary as step 2 says and invoke"
-  "so step 4 goes on to round k+1 from step 2's resume point, and that round's open decisions come with its result"
+  "Round k+1's open decisions come with its own result, and the root never dispatches a fix pass on its own: round k's runs only in the round step 2 relaunches."
 )
 CP_3452_RETIRED=(
   'redoes as a whole round'
@@ -667,6 +908,8 @@ CP_3452_RETIRED=(
   'the half-finished round; from k >= 1'
   'When it names none from k >= 1'
   'Only from `last_round: 0` does step 3'
+  'its uncommitted changes hold round k'"'"'s fix pass'
+  'fix pass ran after its checkpoint'
 )
 
 cp_3452_pins() {  # <checkpoint.md text, squeezed>
@@ -688,6 +931,81 @@ cp_3452_pins() {  # <checkpoint.md text, squeezed>
   done
   for n in "${CP_3452_RETIRED[@]}"; do
     run cp_3452_pins "$ref $n"
+    [ "$status" -ne 0 ] || { echo "still held with: $n"; return 1; }
+  done
+}
+
+# --- #3559: the three fix states a kill after an AWAITING_FIX checkpoint leaves --
+#
+# checkpoint.md steps 2, 4 and 5, checkpoint.zsh's header and ARCHITECTURE.md's
+# Checkpoints paragraph state the three states and the path each takes.
+
+CP_3559_NEEDLES=(
+  'and round k'"'"'s three `fix` files as they stood, and marked an `AWAITING_FIX` round k'"'"'s loop finished (#3559).'
+  'A kill after round k'"'"'s `AWAITING_FIX` checkpoint leaves its fix pass in one of three states: on that checkout run `"<skill-base-dir>/scripts/checkpoint.zsh" fix-state --repo-dir <worktree> --issue <N>` (#3559), whose exit 1 stops the run as step 1'"'"'s do.'
+  '- **`not-started`** (no fix pass started, or its changes are not in the tree): relaunch round k from `loop` by the relaunch paragraph named below, with the kept `handoff-<k>-panel.json`'"'"'s `tree_id`, `gate: null` and `resume_from: "loop"`, so only the fix pass runs, before round k+1'"'"'s boundary.'
+  '- **`finished`** (its changes sit uncommitted in the tree): keep them and go on to round k+1 from the resume point below; never relaunch round k.'
+  '- **`partial`** (a changed tree, no finished fix outcome): ask the human whether to discard the uncommitted changes. On discard, restore the worktree to the checkpoint commit, tracked and untracked changes alike (`git reset --hard <sha>`, `git clean -fd`), and relaunch round k from `loop`; on keep, relaunch it from `loop` with them.'
+  'That holds as it stands in fix state `finished`; in states `not-started` and `partial` round k'"'"'s fix pass runs first, relaunched from `loop` as step 2 says, and round k+1'"'"'s boundary follows that round'"'"'s result (#3559).'
+  'A kept `outcome-<k>-fix.json` whose `handoff-<k>-fix.json` has `trigger: awaiting-fix` is read only in state `finished`: the root then asks its open decisions with round k'"'"'s others, by this step'"'"'s rule, before it goes on to round k+1.'
+  'In states `not-started` and `partial` the root neither validates that file nor asks from it: the relaunched fix pass writes it again, and its open decisions come with that round'"'"'s result (#3559).'
+)
+CP_3559_ARCH_NEEDLES=(
+  'After an `AWAITING_FIX` round k a kill leaves its fix pass in one of three states (#3559).'
+  '`read` keeps round k'"'"'s `handoff-`, `outcome-` and `verdict-<k>-fix.json` from the work-dir as it stood and writes the round'"'"'s `loop.exit` and `loop.done`, which its snapshot never holds, since the loop checkpoints before it exits.'
+  '`checkpoint.zsh fix-state` then names the state on the checked-out branch: from `not-started` the root relaunches round k from its loop step, so only the fix pass runs; from `finished` it keeps the uncommitted fix and goes on to round k+1; from `partial` it asks the human whether to discard the uncommitted changes, then relaunches round k from its loop step.'
+)
+CP_3559_HEADER_NEEDLES=(
+  'From last_round k >= 1 round k'"'"'s handoff-, outcome- and verdict-k-fix files, and the work-dir files they name, are kept the same way (#3559):'
+  'when the restored status file records AWAITING_FIX with `rounds` k and blocking > 0, read writes 20 to loop-<k>/loop.exit and creates loop-<k>/loop.done:'
+  'not-started no fix pass started, or its changes are not in the tree: the root relaunches round k from its loop step, so only the fix pass runs, before round k+1'"'"'s boundary;'
+  'finished the fix pass finished and its changes sit uncommitted in the tree: the root keeps them and goes on to round k+1;'
+  'partial the tree differs from the checkpoint commit and no fix outcome is finished: the root asks the human whether to discard the changes, then relaunches round k from loop.'
+)
+CP_3559_RETIRED=(
+  'fix pass ran after its checkpoint'
+  'its uncommitted changes hold round k'"'"'s fix pass'
+)
+
+cp_3559_pins() {  # <checkpoint.md text> <ARCHITECTURE.md text> <checkpoint.zsh header text>, each squeezed
+  local n
+  for n in "${CP_3559_NEEDLES[@]}"; do contains "$1" "$n" || return 1; done
+  for n in "${CP_3559_ARCH_NEEDLES[@]}"; do contains "$2" "$n" || return 1; done
+  for n in "${CP_3559_HEADER_NEEDLES[@]}"; do contains "$3" "$n" || return 1; done
+  for n in "${CP_3559_RETIRED[@]}"; do lacks "$1" "$n" || return 1; lacks "$2" "$n" || return 1; done
+}
+cp_3559_header() { sed -n '/^emulate -L zsh/q;p' "$CP" | sed 's/^#//' | tr '\n' ' ' | tr -s ' '; }
+# ARCHITECTURE.md's **Checkpoints (#2920).** paragraph alone, on one line: the
+# whole file is too large to cut needles from in a mutation loop
+cp_3559_arch() {
+  awk '/^\*\*Checkpoints \(#2920\)\.\*\*/{f=1} f && /^$/{exit} f' "$REPO_ROOT/ARCHITECTURE.md" | tr '\n' ' ' | tr -s ' '
+}
+
+@test "#3559 checkpoint.md steps 2, 4 and 5, checkpoint.zsh's header and ARCHITECTURE.md state the three fix states and their paths" {
+  cp_3559_pins "$(flat "$REPO_ROOT/development/skills/resolve-issue/reference/checkpoint.md")" \
+    "$(cp_3559_arch)" "$(cp_3559_header)"
+}
+
+@test "#3559 MUTATION: cutting each needle, or restoring each retired phrase, reds the pins" {
+  local ref arch hdr n
+  ref="$(flat "$REPO_ROOT/development/skills/resolve-issue/reference/checkpoint.md")"
+  arch="$(cp_3559_arch)"
+  [ -n "$arch" ]
+  hdr="$(cp_3559_header)"
+  for n in "${CP_3559_NEEDLES[@]}"; do
+    run cp_3559_pins "${ref//"$n"/}" "$arch" "$hdr"
+    [ "$status" -ne 0 ] || { echo "still held after cutting: $n"; return 1; }
+  done
+  for n in "${CP_3559_ARCH_NEEDLES[@]}"; do
+    run cp_3559_pins "$ref" "${arch//"$n"/}" "$hdr"
+    [ "$status" -ne 0 ] || { echo "still held after cutting: $n"; return 1; }
+  done
+  for n in "${CP_3559_HEADER_NEEDLES[@]}"; do
+    run cp_3559_pins "$ref" "$arch" "${hdr//"$n"/}"
+    [ "$status" -ne 0 ] || { echo "still held after cutting: $n"; return 1; }
+  done
+  for n in "${CP_3559_RETIRED[@]}"; do
+    run cp_3559_pins "$ref $n" "$arch" "$hdr"
     [ "$status" -ne 0 ] || { echo "still held with: $n"; return 1; }
   done
 }
