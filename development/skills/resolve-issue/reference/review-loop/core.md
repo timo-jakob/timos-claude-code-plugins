@@ -33,8 +33,8 @@ The ordering, and it is the whole of it:
 
 2. **Start the gate out of band**, so that it runs without blocking the panel —
    the same `<full gate>` command §3 runs. **This step says what the launch must
-   guarantee, and deliberately not how to write one**: four properties, and the
-   shape to reproduce is the `--detach` block of
+   guarantee, and deliberately not how to write one**: the properties below, and
+   the shape to reproduce is the `--detach` block of
    `development-claude-plugin:test`'s `run-headless.zsh` — **a shape reference,
    never a runner you hand the gate to.** That script only ever launches
    `claude -p`, which the gate must never be: passing `<full gate>` as its
@@ -79,6 +79,11 @@ The ordering, and it is the whole of it:
 
    The wait begins once the round is launched or handed off, not here.
    **How to wait** (this section) governs the wait — it is not restated here.
+
+   The launch has one more duty: it writes its output to `gate.log` and starts
+   the gate's heartbeat writer, as *The gate's launch also starts its heartbeat
+   writer (#3446)* below says. A launch that starts no writer reads as a silent
+   gate.
 3. **When the round's panel step refuses or aborts the round** — an unreadable
    carry, a non-zero `plan`, a FAILED panel, an empty `"full"` scope — **stop
    the gate using the handle step 2 recorded**, rather than waiting on it: a
@@ -256,6 +261,32 @@ verdict file still missing, re-arms the same loop **once**; a second early
 return is report-and-stop, and the conductor does **not** stop the gate or the
 subagent then. Only a gate whose group is gone with no `gate.done` takes the
 boundary's own signal-never-arrived arm instead of blocking again.
+
+**The gate's launch also starts its heartbeat writer (#3446).** The launch
+writes the suite's output to `gate.log` in `G`: its whole output, or
+`run-gate.zsh`'s stderr where its stdout is the JSON summary. A launch that
+also captures that stderr as `gate-<R>.stderr` for *Narrating long waits*
+writes the one stream to both files, never to one of them alone: a `gate.log`
+that does not grow reads as a silent gate. The launch first deletes any
+`heartbeat-gate.json` an earlier gate left in `G`, whose finished mark would
+hide a gate that wrote none. Inside the gate's process group, before the suite starts, it runs
+`<skill-base-dir>/scripts/round-heartbeat.zsh watch --dir "$G" --leaf gate
+--output "$G/gate.log" --done "$G/gate.done" --pid <the launch's own pid>` in
+the background. That pid is the group's own shell, the process that runs the
+suite and lives until `gate.done` is written: `$$` evaluated inside that shell,
+never the pid of the shell that issued the detach. A pid that ends before the
+suite does ends the writer with it, and the gate then reads as silent. The
+writer writes the gate's heartbeat, `heartbeat-gate.json`
+beside `gate.done` and `gate.pgid`, only while `gate.log` has grown since its
+last write, and writes the finished mark when `gate.done` appears. Stopping the
+group with `gate.pgid` stops the writer too. The workflow's gate wait reads that
+heartbeat, and a gate silent past its fixed threshold ends the round with
+`stopped_at` `"gate"` and `gate.state` `"gate-stalled"`, whose recovery
+`reference/chain-steps/round-handoff.md` gives. A gate that has written no
+heartbeat is measured from its launch, the time `gate.pgid` was written, so it
+too is reported only past the threshold. A strictly-sequential round runs
+its gate in the foreground: it starts no writer, its launch input carries
+`gate: null`, and it is never reported stalled.
 
 <!-- moved: round-protocol-head -->
 Each round:

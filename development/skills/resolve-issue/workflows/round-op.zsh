@@ -18,7 +18,13 @@
 #       Prints {"state": "gate-done" | "gate-gone" | "gate-pending"}: the
 #       signal exists; the gate's process group ended without it; the bound
 #       passed with the gate still running. An unreadable gate.pgid reads as
-#       gate-gone, as in core.md's loop.
+#       gate-gone, as in core.md's loop. While the group lives, each check also
+#       reads the gate's heartbeat in G with ../scripts/round-heartbeat.zsh
+#       report --started gate (#3446); when it exits 3 the wait ends at once
+#       with {"state": "gate-stalled", "leaf": "gate", "silent_s": N}, N the
+#       report's seconds of silence, which for a gate that wrote no heartbeat
+#       at all is the age of gate.pgid. Any other report exit judges nothing
+#       and the wait goes on.
 #   gate-read      --gate-dir G
 #       Print {"exit", "summary_file", "summary"} from G/gate.exit and
 #       G/gate.json (the run-gate.zsh summary, absent on every other stack),
@@ -138,14 +144,23 @@ _reason() { print -r -- "$1" | sed '/^[[:space:]]*$/d' | tail -n 1; }
 
 # _wait DIR NAME — core.md's gate loop, bounded by --max-s: print done, gone
 # or pending for the process group NAME.pgid names and its NAME.done signal.
+# For the gate it also prints `stalled <silent_s>` once the gate's heartbeat
+# report exits 3 (#3446).
 _wait() {
-  local d="$1" n="$2" end=$(( $(date +%s) + max_s )) pgid
+  local d="$1" n="$2" end=$(( $(date +%s) + max_s )) pgid hb rc s
   until [[ -e "$d/$n.done" ]]; do
     pgid="$(cat -- "$d/$n.pgid" 2>/dev/null)"
     if [[ "$pgid" != <-> ]] || ! kill -0 -- "-$pgid" 2>/dev/null; then
       sleep 2
       [[ -e "$d/$n.done" ]] && break
       print -r -- gone; return
+    fi
+    if [[ "$n" == gate ]]; then
+      hb="$("$scripts/round-heartbeat.zsh" report --dir "$d" --started gate 2>/dev/null)"; rc=$?
+      if (( rc == 3 )) && [[ ! -e "$d/$n.done" ]]; then
+        s="$(jq -r '[.leaves[] | select(.leaf == "gate") | .silent_s][0] // empty' <<<"$hb" 2>/dev/null)"
+        [[ "$s" == <-> ]] && { print -r -- "stalled $s"; return; }
+      fi
     fi
     (( $(date +%s) < end )) || { print -r -- pending; return; }
     sleep 2
@@ -181,7 +196,12 @@ case "$op" in
   gate-wait)
     [[ -n "$gate_dir" ]] || { print -u2 -r -- "round-op: gate-wait needs --gate-dir"; exit 2; }
     [[ "$max_s" == <-> ]] || { print -u2 -r -- "round-op: --max-s must be a non-negative integer"; exit 2; }
-    jq -cn --arg s "gate-$(_wait "$gate_dir" gate)" '{state: $s}'
+    local w; w="$(_wait "$gate_dir" gate)"
+    if [[ "$w" == stalled\ * ]]; then
+      jq -cn --argjson s "${w#stalled }" '{state: "gate-stalled", leaf: "gate", silent_s: $s}'
+    else
+      jq -cn --arg s "gate-$w" '{state: $s}'
+    fi
     ;;
 
   gate-read)

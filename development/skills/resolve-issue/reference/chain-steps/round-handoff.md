@@ -48,7 +48,10 @@ time.
    root writes `{round: R, clean: false, stopped_at: "launch", failed_steps:
    ["launch"], open_decisions: [], error: <message>}` to that file in its
    place and goes on as below. The root stops nothing itself: the fresh step
-   reads that result and stops the run.
+   reads that result and stops the run. When the result's `gate.state` is
+   `"gate-stalled"` (#3446), the root tells the human which leaf is silent and
+   for how long once it has written the file, in one line:
+   `round <R>: the <gate.leaf> heartbeat has been silent for <gate.silent_s> s`.
 3. **The root asks each open decision.** It first sets aside each entry whose
    `question` an entry of `<work_dir>/decisions-asked.json` or
    `<work_dir>/decisions-taken.json` already names, as `reference/checkpoint.md`'s
@@ -97,6 +100,19 @@ straight to the next round boundary. A result stopped at `fix` with
 and parked fewer than every blocker, takes the fix step's report-and-stop and
 never asks for the next round.
 `development/agents/resolve-step.md` states the step's side.
+
+**A stalled gate is relaunched once, then the run stops (#3446).** A result
+whose `stopped_at` is `"gate"` and whose `gate.state` is `"gate-stalled"` names
+the silent leaf in `gate.leaf` and its seconds of silence in `gate.silent_s`.
+The party that reads it takes this recovery arm, the re-dispatched step on the
+chain path and the root on the root-in-session path, and asks the human
+nothing. It first stops the gate's process group with the `gate.pgid` handle in
+the launch input's `gate.dir`. The stall counts against the one-retry cap below,
+its cause `gate-stalled` read from the result's `gate.state`: the first stall of
+a round relaunches it once from its resume point, as the next paragraph says,
+and a second stall in the same round takes the cap's report-and-stop, with the
+round's checkpoint (#2920) kept resumable. A `gate-gone` or `gate-pending`
+result keeps the recovery it had before.
 
 **A recovery that would resume mid-round relaunches the round from its resume
 point (#3452).** A recovery that resumes or restarts a round, such as a re-run
