@@ -81,17 +81,17 @@ decisions (#3450).
    `"<skill-base-dir>/scripts/checkpoint.zsh" fix-state --repo-dir <worktree>
    --issue <N>` (#3559), whose exit 1 stops the run as step 1's do.
    - **`not-started`** (no fix pass started, or its changes are not in the
-     tree): relaunch round k from `loop` by the relaunch paragraph named
-     below, with the kept `handoff-<k>-panel.json`'s `tree_id`, `gate: null`
-     and `resume_from: "loop"`, so only the fix pass runs, before round k+1's
-     boundary.
+     tree): step 4 relaunches round k from `loop` by the relaunch paragraph
+     named below, with the kept `handoff-<k>-panel.json`'s `tree_id`,
+     `gate: null` and `resume_from: "loop"`, so only the fix pass runs, before
+     round k+1's boundary.
    - **`finished`** (its changes sit uncommitted in the tree): keep them and
      go on to round k+1 from the resume point below; never relaunch round k.
    - **`partial`** (a changed tree, no finished fix outcome):
      ask the human whether to discard the uncommitted changes. On discard,
      restore the worktree to the checkpoint commit, tracked and untracked
-     changes alike (`git reset --hard <sha>`, `git clean -fd`), and relaunch
-     round k from `loop`; on keep, relaunch it from `loop` with them.
+     changes alike (`git reset --hard <sha>`, `git clean -fd`); on keep, leave
+     them. Step 4 then relaunches round k from `loop`.
 
    With `finished` or `null`, first run
    `"<skill-base-dir>/workflows/round-op.zsh" resume-point --work-dir <work_dir>
@@ -106,7 +106,7 @@ decisions (#3450).
    Only from `last_round: 0` with no step named does step 3 run round 1's
    boundary as step 1 says; ask the human whether to discard them first, and
    on "keep" launch it with them.
-   Then make
+   The rest of this step runs in every fix state. Then make
    its submodules ready with `init-submodules.zsh`, as §1 does after a fresh
    branch (#3080): its exit 3 is an environment error, never a red gate, so
    report it as one, emit the run's record as `failed` and stop. Then run

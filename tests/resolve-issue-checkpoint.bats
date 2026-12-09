@@ -365,6 +365,10 @@ resume_point() {
   [ "$(cat "$WD/loop-1/loop.exit")" = 20 ]
   [ -e "$WD/loop-1/loop.done" ]
   [ "$(cat "$WD/loop-1/loop.pgid")" = 4242 ]
+  # a regular file where the loop directory belongs: read fails, never reports success
+  rm -rf "$state/work-dir/loop-1"; echo x > "$state/work-dir/loop-1"
+  run -1 --separate-stderr zsh "$CP" read --repo-dir "$R" --issue 77 --mode attended
+  contains "$stderr" "could not mark round 1's loop finished"
 }
 
 @test "#3559 read writes neither loop file for any other restored status, or from last_round 0" {
@@ -943,9 +947,9 @@ cp_3452_pins() {  # <checkpoint.md text, squeezed>
 CP_3559_NEEDLES=(
   'and round k'"'"'s three `fix` files as they stood, and marked an `AWAITING_FIX` round k'"'"'s loop finished (#3559).'
   'A kill after round k'"'"'s `AWAITING_FIX` checkpoint leaves its fix pass in one of three states: on that checkout run `"<skill-base-dir>/scripts/checkpoint.zsh" fix-state --repo-dir <worktree> --issue <N>` (#3559), whose exit 1 stops the run as step 1'"'"'s do.'
-  '- **`not-started`** (no fix pass started, or its changes are not in the tree): relaunch round k from `loop` by the relaunch paragraph named below, with the kept `handoff-<k>-panel.json`'"'"'s `tree_id`, `gate: null` and `resume_from: "loop"`, so only the fix pass runs, before round k+1'"'"'s boundary.'
+  '- **`not-started`** (no fix pass started, or its changes are not in the tree): step 4 relaunches round k from `loop` by the relaunch paragraph named below, with the kept `handoff-<k>-panel.json`'"'"'s `tree_id`, `gate: null` and `resume_from: "loop"`, so only the fix pass runs, before round k+1'"'"'s boundary.'
   '- **`finished`** (its changes sit uncommitted in the tree): keep them and go on to round k+1 from the resume point below; never relaunch round k.'
-  '- **`partial`** (a changed tree, no finished fix outcome): ask the human whether to discard the uncommitted changes. On discard, restore the worktree to the checkpoint commit, tracked and untracked changes alike (`git reset --hard <sha>`, `git clean -fd`), and relaunch round k from `loop`; on keep, relaunch it from `loop` with them.'
+  '- **`partial`** (a changed tree, no finished fix outcome): ask the human whether to discard the uncommitted changes. On discard, restore the worktree to the checkpoint commit, tracked and untracked changes alike (`git reset --hard <sha>`, `git clean -fd`); on keep, leave them. Step 4 then relaunches round k from `loop`.'
   'That holds as it stands in fix state `finished`; in states `not-started` and `partial` round k'"'"'s fix pass runs first, relaunched from `loop` as step 2 says, and round k+1'"'"'s boundary follows that round'"'"'s result (#3559).'
   'A kept `outcome-<k>-fix.json` whose `handoff-<k>-fix.json` has `trigger: awaiting-fix` is read only in state `finished`: the root then asks its open decisions with round k'"'"'s others, by this step'"'"'s rule, before it goes on to round k+1.'
   'In states `not-started` and `partial` the root neither validates that file nor asks from it: the relaunched fix pass writes it again, and its open decisions come with that round'"'"'s result (#3559).'
