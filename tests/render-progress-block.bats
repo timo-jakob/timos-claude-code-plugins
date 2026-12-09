@@ -746,13 +746,13 @@ EOF
 # --- #1481: every value flag is guarded ---------------------------------------
 # A bare `$2` under `nounset` aborted a trailing value flag with zsh's raw
 # "parameter not set" and exit 1 — the code this script reserves for bad input
-# — and a flag-shaped value was silently taken as the value. All five value
-# flags, all three arms of the guard. The guard runs in the parse loop, before
+# — and a flag-shaped value was silently taken as the value. Every value
+# flag, every arm of the guard. The guard runs in the parse loop, before
 # any file is read, so no changelist is needed.
 
 @test "#1481 a value flag given last is a usage error (exit 2), not zsh's raw nounset abort" {
   local f
-  for f in --changelist --round --verdict --prev --history; do
+  for f in --changelist --round --verdict --prev --history --budget --finished --next --ending --estimate; do
     run --separate-stderr zsh "$S" "$f"
     [ "$status" -eq 2 ] || { echo "$f last: expected 2, got $status"; return 1; }
     [ -z "$output" ] || { echo "$f last: stdout not empty"; return 1; }
@@ -764,7 +764,7 @@ EOF
 
 @test "#1481 a value flag followed by another flag is a usage error naming that flag" {
   local f
-  for f in --changelist --round --verdict --prev --history; do
+  for f in --changelist --round --verdict --prev --history --budget --finished --next --ending --estimate; do
     run --separate-stderr zsh "$S" "$f" --round 1
     [ "$status" -eq 2 ] || { echo "$f --round: expected 2, got $status"; return 1; }
     [ -z "$output" ] || { echo "$f --round: stdout not empty"; return 1; }
@@ -775,7 +775,7 @@ EOF
 
 @test "#1481 an explicit empty value is a usage error (exit 2)" {
   local f
-  for f in --changelist --round --verdict --prev --history; do
+  for f in --changelist --round --verdict --prev --history --budget --finished --next --ending --estimate; do
     run --separate-stderr zsh "$S" "$f" ""
     [ "$status" -eq 2 ] || { echo "$f '': expected 2, got $status"; return 1; }
     [ -z "$output" ] || { echo "$f '': stdout not empty"; return 1; }
@@ -887,6 +887,9 @@ PRIOR_PANEL='estimate for panel: prior — median 11m40s, p80 15m00s over 6 past
   echo "$output" | grep -qxF -- '- next: panel'
   echo "$output" | grep -qxF -- "$PRIOR_PANEL"
   echo "$output" | grep -qF -- '(new: 1, carried: 2)'
+  # the round-boundary lines follow the verdict line, in this order
+  local want; want="$(printf '%s\n' '- blockers remain' '- round 2 of 5' '- finished: decide' '- next: panel' "$PRIOR_PANEL")"
+  [ "$(echo "$output" | sed -n '/^- blockers remain$/,$p')" = "$want" ]
 }
 
 @test "#3447 estimate lines keep the order given and an estimate that says none stays none" {
@@ -987,18 +990,19 @@ PRIOR_PANEL='estimate for panel: prior — median 11m40s, p80 15m00s over 6 past
   local e; e="$(tr '\n' ' ' < "$E" | tr -s ' ')"
   contains "$e" "A round runs as one workflow, so the root narrates at the round boundary, not before each dispatch: the progress block it prints after a round returns carries one narrate-estimate.zsh line for each step of the next round, in the round's order, each printed verbatim and never added up."
   contains "$e" "When no further round follows, the block carries no estimate line."
+  contains "$e" "closing-sweep and promotion-sub-loop rounds included, and the steps of the next round, at the boundary below. No other wait is covered"
   contains "$e" "How the root builds that block is \`reference/review-loop/workflow-round.md\`'s *A progress block at every round boundary*."
   lacks "$e" "immediately before their dispatch"
   local w; w="$(tr '\n' ' ' < "$W" | tr -s ' ')"
   contains "$w" "**A progress block at every round boundary (#3447).**"
   contains "$w" "On both launch paths, once a clean round result is read, and before the next round's boundary or the run's ending, the root prints one block to the human: the stdout of \`<skill-base-dir>/scripts/render-progress-block.zsh\`, verbatim, called with"
   contains "$w" "\`--changelist <work-dir>/changelist-<R>.json --round <R>\` and \`--verdict\` the loop status;"
-  contains "$w" "\`--budget\` the loop status's \`effective_max_rounds\`, and \`--closing-sweep\` when its \`closing_sweep_granted\` is true and \`R\` is beyond that budget;"
+  contains "$w" "\`--budget\` the loop status's \`effective_max_rounds\`, less one when its \`closing_sweep_granted\` is true, since that figure then counts the sweep's extra round, and \`--closing-sweep\` when \`closing_sweep_granted\` is true and \`R\` equals \`effective_max_rounds\`;"
   contains "$w" "\`--finished\` the round's last step by #3442's names: \`fix\` when the result's \`verdicts.fix\` is set, else \`loop\`;"
-  contains "$w" "\`--next panel\` when another round follows, with one \`--estimate\` for each step of the next round in the round's order, \`gate\`, \`panel\`, \`decide\`, \`risk\`, \`fix\`: each the stdout of \`narrate-estimate.zsh --step <step>\` with the \`--repo-type\` and \`--sink\` \`estimates.md\` names."
+  contains "$w" "\`--next panel\` when the loop status is \`AWAITING_FIX\`, with one \`--estimate\` for each step of the next round in the round's order, \`gate\`, \`panel\`, \`decide\`, \`risk\`, \`fix\`: each the stdout of \`narrate-estimate.zsh --step <step>\` with the \`--repo-type\` and \`--sink\` \`estimates.md\` names."
   contains "$w" "The next gate has no log yet, so its line is the literal \`estimate for gate: no estimate (no data)\`, and the gate is narrated once more when it starts, as \`estimates.md\` says."
   contains "$w" "The \`loop\` step has no estimator and gets no line;"
-  contains "$w" "or \`--ending <the loop status>\` when no further round follows, with no \`--estimate\`."
+  contains "$w" "or \`--ending <the loop status>\` on every other loop status, with no \`--estimate\`. On a status that escalates, the block is printed before the escalation question, and a round the human then grants reports its budget in its own block."
   contains "$w" "The root adds no figure, sum or round-off of its own."
   contains "$w" "The block the loop appends to \`<work-dir>/progress.md\` is unchanged."
   contains "$w" "A non-zero exit is a call built wrong: fix it and run it again. It never stops the round."

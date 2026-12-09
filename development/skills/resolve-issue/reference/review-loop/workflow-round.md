@@ -57,19 +57,23 @@ run's ending, the root prints one block to the human: the stdout of
 
 - `--changelist <work-dir>/changelist-<R>.json --round <R>` and `--verdict` the
   loop status;
-- `--budget` the loop status's `effective_max_rounds`, and `--closing-sweep`
-  when its `closing_sweep_granted` is true and `R` is beyond that budget;
+- `--budget` the loop status's `effective_max_rounds`, less one when its
+  `closing_sweep_granted` is true, since that figure then counts the sweep's
+  extra round, and `--closing-sweep` when `closing_sweep_granted` is true and
+  `R` equals `effective_max_rounds`;
 - `--finished` the round's last step by #3442's names: `fix` when the result's
   `verdicts.fix` is set, else `loop`;
-- `--next panel` when another round follows, with one `--estimate` for each
-  step of the next round in the round's order, `gate`, `panel`, `decide`,
-  `risk`, `fix`: each the stdout of `narrate-estimate.zsh --step <step>` with
+- `--next panel` when the loop status is `AWAITING_FIX`, with one `--estimate`
+  for each step of the next round in the round's order, `gate`, `panel`,
+  `decide`, `risk`, `fix`: each the stdout of `narrate-estimate.zsh --step <step>` with
   the `--repo-type` and `--sink` `estimates.md` names. The next gate has no log
   yet, so its line is the literal `estimate for gate: no estimate (no data)`,
   and the gate is narrated once more when it starts, as `estimates.md` says.
   The `loop` step has no estimator and gets no line;
-- or `--ending <the loop status>` when no further round follows, with no
-  `--estimate`.
+- or `--ending <the loop status>` on every other loop status, with no
+  `--estimate`. On a status that escalates, the block is printed before the
+  escalation question, and a round the human then grants reports its budget in
+  its own block.
 
 The root adds no figure, sum or round-off of its own. The block the loop
 appends to `<work-dir>/progress.md` is unchanged. A non-zero exit is a call

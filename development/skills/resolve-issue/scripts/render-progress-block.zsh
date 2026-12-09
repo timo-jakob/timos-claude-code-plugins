@@ -57,7 +57,8 @@
 #   returns, printed to the human rather than appended to progress.md. Given
 #   any of them, --budget, --finished and exactly one of --next / --ending are
 #   required, and the block gains, after its verdict line:
-#     - round N of M            (M = the status JSON's effective_max_rounds;
+#     - round N of M            (M = --budget, which the root reads from the
+#                                status JSON as workflow-round.md says;
 #                                --closing-sweep appends " (closing sweep)")
 #     - finished: STEP
 #     - next: STEP              or, with --ending,
