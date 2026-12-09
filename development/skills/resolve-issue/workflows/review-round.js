@@ -227,8 +227,18 @@ async function op(label, phaseTitle, cmd) {
         required: ['exit_code', 'stdout'],
       },
     })
-  if (!r) return { ok: false, exit_code: null, out: null }
-  return { ok: r.exit_code === 0, exit_code: r.exit_code, out: parseDoc(r.stdout) }
+  // ok is read from the stdout alone (#3552): round-op.zsh prints a document
+  // only when it exits 0, and the number the helper reports can be a field it
+  // copied out of that document. exit_code is kept for failure reasons only.
+  if (!r || typeof r !== 'object') return { ok: false, exit_code: null, out: null }
+  const out = parseDoc(r.stdout)
+  return { ok: out !== null, exit_code: r.exit_code, out }
+}
+
+// The helper's own report of a failed op, for a failure reason: never read as
+// round-op.zsh's exit status, which the workflow cannot see.
+function said(res) {
+  return Number.isInteger(res.exit_code) ? `helper reported exit ${res.exit_code}` : 'the helper returned nothing'
 }
 
 // One round subagent, then its outcome check. Returns the verdict, or null
@@ -258,7 +268,7 @@ async function checkOutcome(kind, phaseTitle, text) {
   const res = await op(`${kind}-result`, phaseTitle,
     `${shq(OP)} step-result --work-dir ${shq(A.work_dir)} --round ${R} --kind ${kind}`)
   if (!res.ok || !res.out) {
-    fail(kind, `could not read the ${kind} step's result (round-op exit ${res.exit_code})`)
+    fail(kind, `could not read the ${kind} step's result (${said(res)})`)
     return null
   }
   if (!returned) {
@@ -333,7 +343,7 @@ async function runPanel() {
     const d = await op('panel-dispatch', 'Panel',
       `${shq(OP)} panel-dispatch --work-dir ${shq(A.work_dir)} --round ${R} --pass ${pass}`)
     if (!d.ok || !d.out || !d.out.dispatch) {
-      const why = d.out && d.out.error ? d.out.error : `round-op exit ${d.exit_code}`
+      const why = d.out && d.out.error ? d.out.error : said(d)
       fail('panel', `dispatch pass ${pass}'s reviewer list could not be read: ${why}`)
       return null
     }
@@ -356,7 +366,7 @@ async function keptResult(kind, phaseTitle) {
     `${shq(OP)} step-result --work-dir ${shq(A.work_dir)} --round ${R} --kind ${kind}`)
   const doc = res.ok && res.out ? res.out.outcome : null
   if (!doc || doc.status !== 'verdict_written' || !res.out.verdict) {
-    const why = res.out ? (res.out.outcome_error || res.out.verdict_error || 'no verdict') : `round-op exit ${res.exit_code}`
+    const why = res.out ? (res.out.outcome_error || res.out.verdict_error || 'no verdict') : said(res)
     fail(kind, `its kept result could not be read: ${why}`)
     return null
   }
@@ -370,7 +380,7 @@ async function keptResult(kind, phaseTitle) {
 async function writeHandoffs(label, phaseTitle, objs) {
   const res = await op(label, phaseTitle,
     `${shq(OP)} write-handoffs --work-dir ${shq(A.work_dir)} --json ${shq(JSON.stringify(objs))}`)
-  if (!res.ok || !res.out) return fail(label, `round-op exit ${res.exit_code}`) && false
+  if (!res.ok || !res.out) return fail(label, said(res)) && false
   if (res.out.error) return fail(label, res.out.error) && false
   return true
 }
@@ -408,7 +418,7 @@ async function waitForGate() {
     }
     if (state !== 'gate-pending') {
       result.gate = { state: 'unobserved' }
-      fail('gate', `gate-wait returned no state (round-op exit ${r.exit_code})`)
+      fail('gate', `gate-wait returned no state (${said(r)})`)
       return false
     }
   }
@@ -426,7 +436,7 @@ if (panel.outcome !== 'ok') return stop('panel', `the panel verdict is ${panel.o
 if (A.gate) {
   if (!(await waitForGate())) return result
   const g = await op('gate-read', 'Gate', `${shq(OP)} gate-read --gate-dir ${shq(A.gate.dir)}`)
-  if (!g.ok || !g.out) return fail('gate', `could not read the gate's record (round-op exit ${g.exit_code})`)
+  if (!g.ok || !g.out) return fail('gate', `could not read the gate's record (${said(g)})`)
   result.gate = judgeGate(A.gate.kind, g.out, A.tree_id)
   if (result.gate.state !== 'green') return stop('gate', `the gate is ${result.gate.state}`)
 }
@@ -494,11 +504,11 @@ for (let attempt = 0; !kept('loop') && attempt < 2; attempt++) {
 result.loop = Object.assign({}, state(lr) ? lr.out : { state: 'unobserved' }, { run_dir: loopDir })
 if (state(lr) === 'loop-pending') return fail('loop', `the loop was still running after ${WAIT_CALLS} waits`)
 if (kept('loop') && (!lr.ok || state(lr) !== 'loop-done' || typeof lr.out.status !== 'string')) {
-  return fail('loop', `its kept result could not be read (round-op exit ${lr.exit_code}, state ${state(lr) || 'none'})`)
+  return fail('loop', `its kept result could not be read (${said(lr)}, state ${state(lr) || 'none'})`)
 }
 if (!lr.ok || state(lr) !== 'loop-done' || typeof lr.out.status !== 'string') {
   const why = lr.out && lr.out.stderr_reason ? `: ${lr.out.stderr_reason}` : ''
-  return fail('loop', `no loop status (round-op exit ${lr.exit_code}, state ${state(lr) || 'none'})${why}`)
+  return fail('loop', `no loop status (${said(lr)}, state ${state(lr) || 'none'})${why}`)
 }
 
 // ---- Fix: taken from the loop's status alone ----
