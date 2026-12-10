@@ -1,0 +1,62 @@
+# Derived from valid.yaml: breaks only the duplicate-id rule: two classes share the id uptime.
+schema: protection-scheme/v1
+currency: EUR
+levels:
+  - id: L1
+    name: Routine
+  - id: L2
+    name: Serious
+  - id: L3
+    name: Severe
+classes:
+  - id: secrecy
+    name: Secrecy
+    guide: none
+    guide_label: null
+    levels:
+      L1:
+        criteria: Disclosure embarrasses a team and is fixed within the week.
+        damage_up_to: 10000
+        tolerates: null
+      L2:
+        criteria: Disclosure reaches customers and needs a public statement.
+        damage_up_to: 250000
+        tolerates: null
+      L3:
+        criteria: Disclosure ends a customer relationship or draws a regulator.
+        damage_up_to: null
+        tolerates: null
+  - id: uptime
+    name: Uptime
+    guide: duration
+    guide_label: Tolerable outage
+    levels:
+      L1:
+        criteria: Staff work around the outage with paper notes.
+        damage_up_to: 10000
+        tolerates: P1W
+      L2:
+        criteria: Orders queue up and are late by a day.
+        damage_up_to: 250000
+        tolerates: P1D
+      L3:
+        criteria: Orders are lost and customers leave.
+        damage_up_to: null
+        tolerates: PT4H
+  - id: uptime
+    name: Uptime again
+    guide: duration
+    guide_label: Tolerable outage
+    levels:
+      L1:
+        criteria: Staff work around the outage with paper notes.
+        damage_up_to: 10000
+        tolerates: P1W
+      L2:
+        criteria: Orders queue up and are late by a day.
+        damage_up_to: 250000
+        tolerates: P1D
+      L3:
+        criteria: Orders are lost and customers leave.
+        damage_up_to: null
+        tolerates: PT4H

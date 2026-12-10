@@ -250,8 +250,10 @@ the product side of the family: what a product is for and who uses it, rather
 than how its code is built and kept healthy.
 
 - **What it owns.** The **product charter**, the **persona registry**
-  (`personas/v1`, `docs/personas.md` in a target repo) and the **rendering** of
-  product documents to PDF and ePub. Its own copy of the prose-hash script,
+  (`personas/v1`, `docs/personas.md` in a target repo), the **rendering** of
+  product documents to PDF and ePub, and the **protection scheme**
+  ([`protection-scheme/v1`](#protection-scheme-protection-schemev1), #3270), an
+  owner's scale a product is assessed against. Its own copy of the prose-hash script,
   `product/scripts/prose-hash.zsh`, is byte-identical to
   `development/skills/refine-issue/scripts/story-spec-prose-hash.zsh`, and a
   `cmp` test (`tests/product-plugin.bats`) keeps the two equal.
@@ -9408,6 +9410,117 @@ means comparing the charter with its earlier versions, which is a different
 tool. Until one exists, they are left to the change itself: whoever changes an
 entry's meaning adds a direction change, and the human who approves the PR
 reads the diff for every one of them.
+
+## Protection scheme (`protection-scheme/v1`)
+
+A **protection scheme** is the scale an owner assesses a product against
+(#3270, epic #3269): classes, ordered named levels, and per class and level the
+criteria, an upper damage bound and a tolerable duration. The owner writes it
+once, as a data file beside their human-readable policy; the family ships none.
+It lives at `docs/product/protection-scheme.yaml` in a target repo, found
+through the product-document lookup like any product document
+([The `product` plugin](#the-product-plugin--outside-the-languagetopic-model)),
+so it may sit in a linked policy repository. The `product` plugin owns it:
+`product/scripts/validate-protection-scheme.zsh` checks it.
+
+**The family hard-codes no class, no level name and no level count.** Every
+script reads them from the scheme.
+
+### The scheme file (`docs/product/protection-scheme.yaml`)
+
+An invented example: three levels and two classes, one judged by its criteria
+and amounts alone and one that also carries a tolerable outage:
+
+```yaml
+schema: protection-scheme/v1
+currency: EUR
+levels:
+  - { id: L1, name: Routine }
+  - { id: L2, name: Serious }
+  - { id: L3, name: Severe }
+classes:
+  - id: secrecy
+    name: Secrecy
+    guide: none
+    guide_label: null
+    levels:
+      L1: { criteria: Disclosure embarrasses a team., damage_up_to: 10000, tolerates: null }
+      L2: { criteria: Disclosure reaches customers., damage_up_to: 250000, tolerates: null }
+      L3: { criteria: Disclosure ends a customer relationship., damage_up_to: null, tolerates: null }
+  - id: uptime
+    name: Uptime
+    guide: duration
+    guide_label: Tolerable outage
+    levels:
+      L1: { criteria: Staff work around it on paper., damage_up_to: 10000, tolerates: P1W }
+      L2: { criteria: Orders are a day late., damage_up_to: 250000, tolerates: P1D }
+      L3: { criteria: Orders are lost., damage_up_to: null, tolerates: PT4H }
+```
+
+**Field contract.**
+
+| Field | Type | Value |
+| --- | --- | --- |
+| `schema` | string | `"protection-scheme/v1"` |
+| `currency` | string | the one currency every amount is in |
+| `levels` | object[] | the levels, lowest first, each exactly `id` and `name` |
+| `classes` | object[] | each `id`, `name`, `guide`, `guide_label` and `levels`, below |
+
+**A class** has a `guide`, `none` or `duration`: a `duration` class also
+names a tolerable duration per level (a tolerable outage, say), and its
+`guide_label` names that duration; a `none` class's `guide_label` may be null.
+Its `levels` maps every level id to an entry of exactly three fields:
+`criteria` (text), `damage_up_to` (a whole, non-negative amount, or null) and
+`tolerates` (a duration, or null; always null in a `none` class).
+
+**Durations** are ISO-8601 with weeks, days, hours and minutes only: `P2W`,
+`P14D`, `P1DT12H`, `PT15M`. The same length written two ways is equal (`P14D`
+and `P2W`, `PT24H` and `P1D`). Months and years are rejected, since they have no
+fixed length, and so are seconds. `product/scripts/duration-seconds.zsh
+<duration>` prints a duration's seconds and exits 2 on anything else, its
+stderr opening `duration: unsupported: <value>` and then giving the reason.
+
+**The rules.**
+
+- **A level holds only an upper bound, so no hole can be written.** Within a
+  class, every level but the top has a `damage_up_to` above the one before,
+  and the top level is unbounded; every amount therefore lands in exactly one
+  level. **A value on a boundary belongs to the lower level.** A class judged
+  by its criteria alone has no bound on any level.
+- **Durations get stricter level by level.** Each level of a `duration` class
+  tolerates strictly less than the level below; a null (anything is tolerated)
+  may sit only below every level that names a duration.
+- **The owner closes any gap of a written policy when writing the file.** A
+  written policy often leaves a range between two levels unassigned, or lets
+  two levels overlap; the scheme cannot express either, so its owner decides
+  where the boundary goes.
+- Every class has an entry for every level. Ids are unique among the levels
+  and among the classes, and stable: a level or class is never renamed in
+  place once an assessment uses it.
+
+### The validator (`validate-protection-scheme.zsh`)
+
+`product/scripts/validate-protection-scheme.zsh <scheme.yaml>` checks one
+scheme. It exits 0 on a valid file, printing `protection-scheme: valid`, and 1
+on an invalid one, with one stderr line `protection-scheme: <rule>: <detail>`
+for every violation, not only the first. It exits 2 on a usage error or an
+unreadable file; a missing `yq` or `jq` exits 2 too, since neither is a verdict
+on the scheme. A file that does not parse as YAML is a `schema` violation. The
+rules:
+
+| Rule | A violation |
+| --- | --- |
+| `schema` | the file's shape breaks the contract: a missing or unknown field, a wrong type, an unknown `guide`, an entry for an undeclared level, a `tolerates` in a `none` class |
+| `duplicate-id` | a level id or a class id used more than once |
+| `missing-level-entry` | a class with no entry for a declared level |
+| `damage-not-increasing` | a level's `damage_up_to` not above the level below's, or an unbounded level under another: the two levels overlap |
+| `top-level-bounded` | the highest level of a class has a `damage_up_to` |
+| `duration-not-stricter` | a `tolerates` not shorter than the level below's, or null above a level that has one |
+| `guide-without-duration` | a `duration` class with no `tolerates` on any level |
+| `bad-duration` | a `tolerates` that is not a duration of weeks, days, hours and minutes |
+| `bad-amount` | a `damage_up_to` that is not a whole, non-negative number |
+
+Each detail names the class and the levels involved, by id and name.
 
 ## Agent model selection
 
