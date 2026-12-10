@@ -9656,7 +9656,7 @@ the invented scheme above (`prose_sha256` is an illustrative digest):
 | --- | --- | --- |
 | `schema` | string | `"protection-needs/v1"` |
 | `provenance` | object | `generated_by`, `generated_at`, `prose_sha256` (64 lowercase hex digits), as for `personas/v1` |
-| `scheme` | object | `path` and `origin` as the product-document lookup gave them, and `version`, below |
+| `scheme` | object | `path`, the relative path looked up (`docs/product/protection-scheme.yaml`), `origin` as the product-document lookup gave it, and `version`, below |
 | `components` | object[] | each `id` (a lower-case slug), `name` and `status` |
 | `kinds` | object[] | each `id` (`K-<n>`), `name`, `status` and `classes`: class id → `{ level, scenario }` |
 | `rating` | object | class id → `{ level, derivation, justification }`; `derivation` is `highest`, `raised` or `lowered` |
