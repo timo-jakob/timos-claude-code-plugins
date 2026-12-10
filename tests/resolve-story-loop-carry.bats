@@ -1478,6 +1478,8 @@ wd_digest() {
   [ "$(echo "$output" | jq '.final_changelist.summary.blocking')" -eq 0 ]
   # no panel ran and no findings file was read: history still holds one round
   [ "$(echo "$output" | jq '.history | length')" -eq 1 ]
+  # round 1's own records agree with the status: no settled park reads as a blocker
+  [ "$(echo "$output" | jq -c '[.history[-1].blocking, (.round_changelists[-1].blocking | length), (.round_changelists[-1].parked | length)]')" = '[0,0,3]' ]
   [ "$(jq -r '.status' "$BATS_TEST_TMPDIR/st.json")" = CONVERGED ]
   grep -q -- '^\*\*Round 1, ended by its fix verdict (#3560):\*\* every blocker is a park a human settled (3)' "$WD/progress.md"
 }
@@ -1507,6 +1509,23 @@ wd_digest() {
   contains "$stderr" "could not read the fix verdicts in $WD for round 2's settled parks"
   [ "$(echo "$output" | jq -r '.status')" = ESCALATE_NO_CONVERGENCE ]
   [ "$(echo "$output" | jq '.final_changelist | has("parked")')" = false ]
+}
+
+@test "#3560 an unsettled park in a readable fix verdict is re-raised as a blocker and escalates exit 12 in round 2" {
+  observed_findings d1 > "$F"
+  step --status-file "$BATS_TEST_TMPDIR/st.json"
+  [ "$status" -eq 20 ]
+  park_round 1 unsettled
+  observed_findings d2 > "$F"
+  printf '%s' "$(jq -c '[.[] | {file, dimension, title, confirmed: [], re_raised: ["r"], unconfirmed: []}]' "$WD/verify-2.json")" > "$BATS_TEST_TMPDIR/acct.json"
+  run --separate-stderr env DETECT_STACK_BIN="$STUB" DETECT_LANGS_JSON='{"languages":["python"]}' \
+    zsh "$S" --repo "$R" --base main --work-dir "$WD" --findings-file "$F" \
+    --resume --status-file "$BATS_TEST_TMPDIR/st.json" --carry-accounting "$BATS_TEST_TMPDIR/acct.json"
+  [ "$status" -eq 12 ]
+  [ "$(echo "$output" | jq -r '.status')" = ESCALATE_NO_CONVERGENCE ]
+  [ "$(echo "$output" | jq '.final_changelist | has("parked")')" = false ]
+  [ "$(echo "$output" | jq '.final_changelist.summary.blocking')" -eq 3 ]
+  case "$stderr" in *"could not read the fix verdicts"*) false ;; esac
 }
 
 @test "#3560 a settled park re-raised in a later round is listed as parked and leaves the carry; an unsettled one still counts" {
@@ -1571,6 +1590,68 @@ wd_digest() {
     zsh "$LOOP_REAL" --repo "$R" --base main --work-dir "$WD" --fix-verdict "$WD/verdict-1-fix.json"
   [ "$status" -eq 2 ]
   contains "$stderr" '--fix-verdict needs --resume'
+  [ "$(wd_digest)" = "$before" ]
+}
+
+@test "#3560 the same-round end is refused, with nothing changed, for a moved tree, an unreadable changelist or a round with no blocker" {
+  observed_findings d1 > "$F"
+  step --status-file "$BATS_TEST_TMPDIR/st.json"
+  [ "$status" -eq 20 ]
+  observed_answers
+  park_round 1 settled
+  # the tree is not the one round 1's panel read, whatever the verdict counts
+  echo "x = 1" > "$R/moved.py"
+  local before; before="$(wd_digest)"
+  fix_verdict_end 1
+  [ "$status" -eq 2 ]
+  contains "$stderr" "--fix-verdict refused: the tree moved since round 1's panel read it (moved.py)"
+  [ -z "$output" ]
+  [ "$(wd_digest)" = "$before" ]
+  rm -f "$R/moved.py"
+  # and neither is one whose pre-fix identity was never recorded
+  mv "$WD/fix-base-1.txt" "$BATS_TEST_TMPDIR/fix-base-1.txt"
+  before="$(wd_digest)"
+  fix_verdict_end 1
+  [ "$status" -eq 2 ]
+  contains "$stderr" "--fix-verdict refused: round 1's pre-fix tree identity is not recorded"
+  [ -z "$output" ]
+  [ "$(wd_digest)" = "$before" ]
+  mv "$BATS_TEST_TMPDIR/fix-base-1.txt" "$WD/fix-base-1.txt"
+  # a round with no blocker has nothing for a fix verdict to end: its verdict parks nothing
+  cp "$WD/changelist-1.json" "$BATS_TEST_TMPDIR/cl-full.json"
+  jq -c '.blocking = []' "$BATS_TEST_TMPDIR/cl-full.json" > "$BATS_TEST_TMPDIR/cl-empty.json"
+  cp "$BATS_TEST_TMPDIR/cl-empty.json" "$WD/changelist-1.json"
+  park_round 1 settled
+  before="$(wd_digest)"
+  fix_verdict_end 1
+  [ "$status" -eq 2 ]
+  contains "$stderr" '--fix-verdict refused: round 1 has no blocker to end'
+  [ -z "$output" ]
+  [ "$(wd_digest)" = "$before" ]
+  # an unreadable changelist
+  printf 'not json' > "$WD/changelist-1.json"
+  before="$(wd_digest)"
+  fix_verdict_end 1
+  [ "$status" -eq 2 ]
+  contains "$stderr" "--fix-verdict refused: round 1's changelist $WD/changelist-1.json is unreadable"
+  [ -z "$output" ]
+  [ "$(wd_digest)" = "$before" ]
+}
+
+@test "#3560 the same-round end is refused, with nothing changed, for a round that escalated" {
+  observed_findings d1 > "$F"
+  step --status-file "$BATS_TEST_TMPDIR/st.json"
+  [ "$status" -eq 20 ]
+  observed_answers
+  park_round 1 settled
+  # every blocker is a settled park, but the round itself escalated
+  jq -c '.escalation_reasons = ["unresolved_conflict"]' "$WD/changelist-1.json" > "$BATS_TEST_TMPDIR/cl-esc.json"
+  cp "$BATS_TEST_TMPDIR/cl-esc.json" "$WD/changelist-1.json"
+  local before; before="$(wd_digest)"
+  fix_verdict_end 1
+  [ "$status" -eq 2 ]
+  contains "$stderr" '--fix-verdict refused: round 1 escalated (unresolved_conflict)'
+  [ -z "$output" ]
   [ "$(wd_digest)" = "$before" ]
 }
 

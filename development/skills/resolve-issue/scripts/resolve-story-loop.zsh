@@ -2446,6 +2446,33 @@ if [[ -n "$fix_verdict" ]]; then
     (( fv_selected )) && [[ -z "$test_cmd" ]] && \
       _fix_verdict_refuse "only a selected gate proved round ${resume_round}, and there is no --test-cmd to run the whole suite (#2926)"
   fi
+  # "Changed nothing" is read off the tree, never off the verdict's own count:
+  # the tree must still be the one stamped at round R's AWAITING_FIX, which is
+  # the one its panel read. Loop-internal paths are dropped as
+  # _capture_fix_touched drops them, and the diff lands outside the work-dir.
+  local fv_base="" fv_cur="" fv_moved=""
+  [[ -s "$work_dir/fix-base-$resume_round.txt" ]] && fv_base="${$(<"$work_dir/fix-base-$resume_round.txt")//[[:space:]]/}"
+  [[ -n "$fv_base" ]] || \
+    _fix_verdict_refuse "round ${resume_round}'s pre-fix tree identity is not recorded in $work_dir/fix-base-$resume_round.txt"
+  fv_cur=$(_tree_id "$repo" 2>/dev/null) || fv_cur=""
+  [[ -n "$fv_cur" ]] || _fix_verdict_refuse "the working tree's identity could not be computed"
+  if [[ "$fv_cur" != "$fv_base" ]]; then
+    fv_moved=$(mktemp "${TMPDIR:-/tmp}/fix-verdict-moved.XXXXXX") || \
+      _fix_verdict_refuse "the tree could not be compared with the one round ${resume_round}'s panel read"
+    "${GIT_TREE_ID_BIN:-git}" -C "$repo" -c core.quotePath=false \
+      diff-tree -r --name-only "$fv_base" "$fv_cur" \
+      | sed -E 's#^\./##' | sort -u \
+      | sed -e '/^$/d' -e '\#^\.review/#d' -e '\#^\.claude/telemetry/#d' > "$fv_moved" || {
+      rm -f -- "$fv_moved"
+      _fix_verdict_refuse "the tree could not be compared with the one round ${resume_round}'s panel read" }
+    _drop_loop_internal_paths "$fv_moved"
+    if [[ -s "$fv_moved" ]]; then
+      local fv_moved_list="${(j:, :)${(@f)$(<"$fv_moved")}}"
+      rm -f -- "$fv_moved"
+      _fix_verdict_refuse "the tree moved since round ${resume_round}'s panel read it ($fv_moved_list)"
+    fi
+    rm -f -- "$fv_moved"
+  fi
   # accepted: from here on the round ends
   local fv_plan="" fv_rc=0
   fv_plan=$("$DISPATCH" plan --repo "$repo" --base "$base" --round 1); fv_rc=$?
@@ -2458,6 +2485,24 @@ if [[ -n "$fix_verdict" ]]; then
   local fv_final="$work_dir/changelist-$resume_round-settled.json"
   _settled_changelist "$fv_clist" "$fv_json" > "$fv_final" || {
     print -u2 -- "resolve-story-loop: could not write the settled changelist $fv_final"; exit 1 }
+  # round R's own records say what the status says: its changelists line is the
+  # settled changelist and its history line counts no blocker, so no reader of
+  # round_changelists or history takes a settled park for a blocker
+  local fv_rec_tmp=""
+  if fv_rec_tmp=$(mktemp "$work_dir/.changelists.XXXXXX") \
+     && jq -c --argjson r "$resume_round" --slurpfile s "$fv_final" \
+          'if .round == $r then $s[0] else . end' -- "$changelists_file" > "$fv_rec_tmp" \
+     && mv -f -- "$fv_rec_tmp" "$changelists_file" \
+     && fv_rec_tmp=$(mktemp "$work_dir/.history.XXXXXX") \
+     && jq -c --argjson r "$resume_round" \
+          'if .round == $r then .blocking = 0 | .non_converging = false else . end' -- "$history_file" > "$fv_rec_tmp" \
+     && mv -f -- "$fv_rec_tmp" "$history_file"; then
+    :
+  else
+    [[ -n "$fv_rec_tmp" ]] && rm -f -- "$fv_rec_tmp"
+    print -u2 -- "resolve-story-loop: could not record round ${resume_round}'s settled parks in $changelists_file and $history_file"
+    exit 1
+  fi
   local fv_n=0
   fv_n=$(jq '.parked | length' -- "$fv_final")
   local fv_status="" fv_note=""
