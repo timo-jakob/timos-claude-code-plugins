@@ -251,7 +251,9 @@ between the root's launch of round R and the step's re-dispatch resumes with
 `--resume`, in the root session. The loop checkpoints every round it
 consolidates, so a round R the workflow consolidated is `last_round: R` in the
 restored work-dir, and `reference/checkpoint.md` § Resuming from a checkpoint
-takes round R's exit from the status file and never launches round R again. A
+takes round R's exit from the status file and never runs round R's panel,
+decide, risk or loop again; in fix states `not-started` and `partial` it
+relaunches round R from `loop`, so only its fix pass runs (#3559). A
 round stopped before its loop consolidated left no checkpoint of its own:
 `checkpoint.zsh read` keeps its handoff, outcome and verdict files, and the
 root launches it from the step `resume-point` names, as that section says.

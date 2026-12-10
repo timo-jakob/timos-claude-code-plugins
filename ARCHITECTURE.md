@@ -7019,7 +7019,17 @@ dropping any half-finished later round but for that round's handoff, outcome
 and verdict files and the work-dir files they name (#3452). The root runs
 `round-op.zsh resume-point` for that round with the worktree's tree identity:
 when it names a step, the root keeps the uncommitted changes and launches the
-round from that step, and when it names none, the resume goes on as before. The run then skips §0b–§3 and starts
+round from that step, and when it names none, the resume goes on as before.
+After an `AWAITING_FIX` round k a kill leaves its fix pass in one of three
+states (#3559). `read` keeps round k's `handoff-`, `outcome-` and
+`verdict-<k>-fix.json` from the work-dir as it stood and writes the round's
+`loop.exit` and `loop.done`, which its snapshot never holds, since the loop
+checkpoints before it exits. `checkpoint.zsh fix-state` then names the state on
+the checked-out branch: from `not-started` the root relaunches round k from its
+loop step, so only the fix pass runs; from `finished` it keeps the uncommitted
+fix and goes on to round k+1; from `partial` it asks the human whether to
+discard the uncommitted changes, then relaunches round k from its loop step.
+The run then skips §0b–§3 and starts
 the loop fresh at round 1 from `last_round: 0`, or with the loop's `--resume` at
 round k+1. A clean stop supersedes a checkpoint: writing one deletes
 `checkpoint.json`, and when both are found `clean-stop.zsh read` resumes the

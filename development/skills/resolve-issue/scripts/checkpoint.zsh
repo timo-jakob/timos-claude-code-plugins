@@ -54,6 +54,39 @@
 #       Round next_round's handoff-, outcome- and verdict- files, and every
 #       work-dir file they name, are kept from the work-dir as it stood
 #       (#3452), so resume-point can name that round's last finished step.
+#       From last_round k >= 1 round k's handoff-, outcome- and verdict-k-fix
+#       files, and the work-dir files they name, are kept the same way (#3559):
+#       the loop checkpoints round k before its fix pass runs, so the snapshot
+#       never holds that fix's outcome. And when the restored status file
+#       records AWAITING_FIX with `rounds` k and blocking > 0, read writes 20
+#       to loop-<k>/loop.exit and creates loop-<k>/loop.done: the loop's
+#       wrapper writes both only after the loop exits, which is after its
+#       checkpoint, so the snapshot holds neither, and without them
+#       resume-point never names round k's loop and the workflow reads it gone.
+#   checkpoint.zsh fix-state --repo-dir DIR --issue N
+#       Run after read, on the worktree checked out at the marker's branch.
+#       A kill after round k's AWAITING_FIX checkpoint leaves one of three
+#       states (#3559), and this names it, changing no file:
+#         not-started  no fix pass started, or its changes are not in the tree:
+#                      the root relaunches round k from its loop step, so only
+#                      the fix pass runs, before round k+1's boundary;
+#         finished     the fix pass finished and its changes sit uncommitted in
+#                      the tree: the root keeps them and goes on to round k+1;
+#         partial      the tree differs from the checkpoint commit and no fix
+#                      outcome is finished: the root asks the human whether to
+#                      discard the changes, then relaunches round k from loop.
+#       The fix outcome is finished when handoff-<k>-fix.json has trigger
+#       awaiting-fix, outcome-<k>-fix.json validates with status
+#       verdict_written and its verdict's outcome is ok. In this order:
+#       finished when the fix outcome is finished and either the worktree's
+#       git-tree-id.zsh identity differs from the checkpoint commit's tree or
+#       the verdict's files_changed is 0; else not-started when that identity
+#       equals the checkpoint commit's tree; else partial. Prints
+#       {"fix_state": "not-started" | "finished" | "partial" | null}: null
+#       from last_round 0, and when the status file does not record
+#       AWAITING_FIX with `rounds` k and blocking > 0. Exit 3 with no marker,
+#       1 when the worktree's tree identity or the checkpoint commit's tree
+#       cannot be computed.
 #   checkpoint.zsh clear --repo-dir DIR --issue N
 #       Remove the marker, the kept states and any lease. Absent is not an error.
 #   checkpoint.zsh supersede --repo-dir DIR --issue N --branch NAME [--remote NAME|URL]
@@ -79,7 +112,7 @@
 # Seams (tests): CHECKPOINT_MINT_BIN overrides the token minter and
 # CHECKPOINT_GH_BIN the gh that lists open PRs (each a PATH).
 #
-# Exit codes: 0 ok · 2 usage · 3 no marker (read) / nothing to supersede ·
+# Exit codes: 0 ok · 2 usage · 3 no marker (read, fix-state) / nothing to supersede ·
 # 4 resume refused in mode unattended · 5 remote head is not the marker's SHA ·
 # 1 internal (no HOME, a failed commit or push, an unreadable marker or state)
 
@@ -93,6 +126,7 @@ local self_dir="${0:A:h}"
 local usage="usage: checkpoint.zsh write --repo-dir DIR --issue N --round K --mode attended|unattended
                            [--ceiling C] [--run-id ID] [--work-dir DIR] [--status-file FILE] [--remote NAME|URL]
        checkpoint.zsh read  --repo-dir DIR --issue N --mode attended|unattended [--remote NAME|URL]
+       checkpoint.zsh fix-state --repo-dir DIR --issue N
        checkpoint.zsh clear --repo-dir DIR --issue N
        checkpoint.zsh supersede --repo-dir DIR --issue N --branch NAME [--remote NAME|URL]"
 
@@ -109,7 +143,7 @@ _only() {  # $1 = flag, $2.. = the subcommands that take it
 (( $# > 0 )) || { print -u2 -- "$usage"; exit 2 }
 local cmd="$1"; shift
 case "$cmd" in
-  write|read|clear|supersede) ;;
+  write|read|fix-state|clear|supersede) ;;
   -h|--help) print -r -- "$usage"; exit 0 ;;
   *) print -u2 -- "checkpoint: unknown subcommand: $cmd"; print -u2 -- "$usage"; exit 2 ;;
 esac
@@ -292,10 +326,14 @@ read)
     exit 5 }
   [[ -d "$m_state" ]] || { print -u2 -- "checkpoint: the checkpoint's loop state is missing: $m_state"; exit 1 }
   # keep the half-finished round's handoff, outcome and verdict files and every
-  # work-dir file they name (#3452); everything else that round left is dropped
-  local next_r keep="" f rel
-  next_r=$(( $(jq -r '.last_round' "$marker") + 1 ))
+  # work-dir file they name (#3452), and round k's fix files, which the loop's
+  # checkpoint always predates (#3559); everything else that round left is dropped
+  local last_r next_r keep="" f rel
+  last_r=$(jq -r '.last_round' "$marker") || {
+    print -u2 -- "checkpoint: could not read the marker: $marker"; exit 1 }
+  next_r=$(( last_r + 1 ))
   local -a kfiles=("$m_wd"/(handoff|outcome|verdict)-$next_r-*.json(N.))
+  (( last_r >= 1 )) && kfiles+=("$m_wd"/(handoff|outcome|verdict)-$last_r-fix.json(N.))
   if (( ${#kfiles} )); then
     keep=$(mktemp -d) || { print -u2 -- "checkpoint: mktemp failed"; exit 1 }
     local -a named=()
@@ -317,6 +355,12 @@ read)
   else
     mkdir -p -- "$m_wd" || { print -u2 -- "checkpoint: could not create the work-dir $m_wd"; exit 1 }
   fi
+  # round k's fix files are the work-dir's as it stood, absent ones included:
+  # never an older gate-red fix's left in the snapshot (#3559)
+  if (( last_r >= 1 )); then
+    rm -f -- "$m_wd"/(handoff|outcome|verdict)-$last_r-fix.json(N) || {
+      print -u2 -- "checkpoint: could not drop the snapshot's round $last_r fix files"; exit 1 }
+  fi
   if [[ -n "$keep" ]]; then
     cp -Rp -- "$keep/." "$m_wd/" || {
       rm -rf -- "$keep"; print -u2 -- "checkpoint: could not restore round $next_r's files"; exit 1 }
@@ -328,7 +372,57 @@ read)
   else
     rm -f -- "$m_sf"
   fi
+  # a round-k checkpoint is written only once the loop has consolidated, so its
+  # AWAITING_FIX loop has finished: mark it so, as its wrapper would have (#3559)
+  if (( last_r >= 1 )) && [[ -f "$m_sf" ]] && jq -e --argjson r "$last_r" \
+       '.status == "AWAITING_FIX" and .rounds == $r and ((.final_changelist.summary.blocking // 0) > 0)' \
+       "$m_sf" >/dev/null 2>&1; then
+    { mkdir -p -- "$m_wd/loop-$last_r" && print -r -- 20 > "$m_wd/loop-$last_r/loop.exit" \
+        && : > "$m_wd/loop-$last_r/loop.done" } 2>/dev/null || {
+      print -u2 -- "checkpoint: could not mark round $last_r's loop finished in $m_wd/loop-$last_r"; exit 1 }
+  fi
   jq -c '. + {loop_resume: (.last_round >= 1), next_round: (.last_round + 1)}' "$marker"
+  ;;
+
+fix-state)
+  [[ -e "$marker" ]] || {
+    print -u2 -- "checkpoint: no checkpoint is kept for issue #$issue ($marker)"; exit 3 }
+  local f_sha="" f_wd="" f_sf="" f_k=""
+  f_sha=$(jq -er '.sha | strings' "$marker" 2>/dev/null) && f_wd=$(jq -er '.work_dir | strings' "$marker" 2>/dev/null) \
+    && f_sf=$(jq -er '.status_file | strings' "$marker" 2>/dev/null) \
+    && f_k=$(jq -er '.last_round | numbers' "$marker" 2>/dev/null) || {
+    print -u2 -- "checkpoint: the marker is malformed: $marker"; exit 1 }
+  _fix_state() { jq -nc --arg s "$1" '{fix_state: (if $s == "" then null else $s end)}'; }
+  if (( f_k < 1 )) || ! jq -e --argjson r "$f_k" \
+       '.status == "AWAITING_FIX" and .rounds == $r and ((.final_changelist.summary.blocking // 0) > 0)' \
+       "$f_sf" >/dev/null 2>&1; then
+    _fix_state ""; exit 0
+  fi
+  local tree="" cp_tree=""
+  tree=$("${self_dir}/git-tree-id.zsh" "$repo_dir" 2>/dev/null) && [[ -n "$tree" ]] || {
+    print -u2 -- "checkpoint: could not compute the worktree's tree identity in $repo_dir"; exit 1 }
+  cp_tree=$(git -C "$repo_dir" rev-parse --verify --quiet "$f_sha^{tree}" 2>/dev/null) && [[ -n "$cp_tree" ]] || {
+    print -u2 -- "checkpoint: could not read the tree of the checkpoint commit $f_sha in $repo_dir"; exit 1 }
+  # the fix outcome is finished: an awaiting-fix handoff, a validated
+  # verdict_written outcome and an ok verdict; files_changed from that verdict
+  local finished=0 changed="" ho="" vfile=""
+  if ho=$("${self_dir}/round-handoff.zsh" read-handoff --file "$f_wd/handoff-$f_k-fix.json" 2>/dev/null) \
+     && [[ "$(jq -r '.trigger' <<<"$ho" 2>/dev/null)" == awaiting-fix ]] \
+     && ho=$("${self_dir}/round-outcome.zsh" validate --file "$f_wd/outcome-$f_k-fix.json" 2>/dev/null) \
+     && [[ "$(jq -r '.status' <<<"$ho" 2>/dev/null)" == verdict_written ]] \
+     && vfile=$(jq -r '.verdict_file' <<<"$ho" 2>/dev/null) \
+     && ho=$("${self_dir}/round-handoff.zsh" read-verdict --file "$vfile" 2>/dev/null) \
+     && [[ "$(jq -r '.outcome' <<<"$ho" 2>/dev/null)" == ok ]]; then
+    finished=1
+    changed=$(jq -r '.files_changed' <<<"$ho" 2>/dev/null) || changed=""
+  fi
+  if (( finished )) && [[ "$tree" != "$cp_tree" || "$changed" == 0 ]]; then
+    _fix_state finished
+  elif [[ "$tree" == "$cp_tree" ]]; then
+    _fix_state not-started
+  else
+    _fix_state partial
+  fi
   ;;
 
 clear)

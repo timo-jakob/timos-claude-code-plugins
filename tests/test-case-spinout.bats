@@ -257,12 +257,12 @@ NEW_TWO='{"schema":"story-spec/v1","test_cases":[
   local s t r
   s="$(awk '/^### 6\. /{f=1} f && /^### 7\. /{exit} f' "$REPO_ROOT/development/skills/resolve-issue/SKILL.md")"
   t="$(tr -s '[:space:]' ' ' <<<"$s")"
-  contains "$t" '**Reconcile the test-case bodies before the PR opens (#3079).** When the same-PR test-case lifecycle ran, and before open-pr runs, reconcile each expectation its test contradicts in the `story-spec/v1` entry; `test-case-spinout.zsh` re-renders the body: see `reference/checkpoint.md` § Reconciling the test-case bodies before the PR (#3079)'
+  contains "$t" '**Reconcile the test-case bodies before the PR opens (#3079).** When the same-PR test-case lifecycle ran, and before open-pr runs, reconcile each expectation its test contradicts in the `story-spec/v1` entry; `test-case-spinout.zsh` re-renders the body: see `reference/checkpoint/test-case-bodies.md` § Reconciling the test-case bodies before the PR (#3079)'
   # #3124: the pointer names the reconcile's target (#3089), never a hand-edited body.
   lacks "$t" 'update a body the test contradicts'
   # The procedure lives in the section §6 points at, so the conductor stays under its ceiling.
-  s="$(awk '/^## Reconciling the test-case bodies before the PR \(#3079\)$/{f=1; print; next} f && /^## /{exit} f' "$REPO_ROOT/development/skills/resolve-issue/reference/checkpoint.md")"
-  [ -n "$s" ] || { echo "checkpoint.md has no #3079 reconciliation section" >&2; return 1; }
+  s="$(awk '/^## Reconciling the test-case bodies before the PR \(#3079\)$/{f=1; print; next} f && /^## /{exit} f' "$REPO_ROOT/development/skills/resolve-issue/reference/checkpoint/test-case-bodies.md")"
+  [ -n "$s" ] || { echo "checkpoint/test-case-bodies.md has no #3079 reconciliation section" >&2; return 1; }
   r="$(tr -s '[:space:]' ' ' <<<"$s")"
   contains "$r" 'Compare each plan entry'"'"'s `test-case` issue with the acceptance test written for it.'
   contains "$r" 'A `provisional` entry'"'"'s `assumption` names the expectation to check first.'
@@ -275,10 +275,10 @@ NEW_TWO='{"schema":"story-spec/v1","test_cases":[
 
 # --- #3089: the story-spec block is the single source of a reconciled expectation
 
-@test "#3089 checkpoint.md reconciles the story-spec entry and never hand-edits a test-case body" {
+@test "#3089 checkpoint/test-case-bodies.md reconciles the story-spec entry and never hand-edits a test-case body" {
   local s r
-  s="$(awk '/^## Reconciling the test-case bodies before the PR \(#3079\)$/{f=1; print; next} f && /^## /{exit} f' "$REPO_ROOT/development/skills/resolve-issue/reference/checkpoint.md")"
-  [ -n "$s" ] || { echo "checkpoint.md has no reconciliation section" >&2; return 1; }
+  s="$(awk '/^## Reconciling the test-case bodies before the PR \(#3079\)$/{f=1; print; next} f && /^## /{exit} f' "$REPO_ROOT/development/skills/resolve-issue/reference/checkpoint/test-case-bodies.md")"
+  [ -n "$s" ] || { echo "checkpoint/test-case-bodies.md has no reconciliation section" >&2; return 1; }
   r="$(tr -s '[:space:]' ' ' <<<"$s")"
   contains "$r" 'whether or not that entry is `provisional`, reconcile the entry in the story'"'"'s `story-spec/v1` block (#3089), the single source of truth for that expectation.'
   contains "$r" 'Never edit a test-case body by hand: `test-case-spinout.zsh` generates it and regenerates it on every refine write-back.'
