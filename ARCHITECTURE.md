@@ -7029,7 +7029,9 @@ the checked-out branch: from `not-started` the root relaunches round k from its
 loop step, so only the fix pass runs; from `finished` it keeps the uncommitted
 fix and goes on to round k+1; from `partial` it asks the human whether to
 discard the uncommitted changes, then relaunches round k from its loop step.
-The run then skips §0b–§3 and starts
+A fix pass that changed nothing counts as `finished` only when it parked every
+blocker; otherwise the state is `not-started` and round k is relaunched from
+its loop step (#3561). The run then skips §0b–§3 and starts
 the loop fresh at round 1 from `last_round: 0`, or with the loop's `--resume` at
 round k+1. A clean stop supersedes a checkpoint: writing one deletes
 `checkpoint.json`, and when both are found `clean-stop.zsh read` resumes the

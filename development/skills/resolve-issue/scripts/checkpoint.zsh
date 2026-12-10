@@ -80,8 +80,13 @@
 #       verdict_written and its verdict's outcome is ok. In this order:
 #       finished when the fix outcome is finished and either the worktree's
 #       git-tree-id.zsh identity differs from the checkpoint commit's tree or
-#       the verdict's files_changed is 0; else not-started when that identity
-#       equals the checkpoint commit's tree; else partial. Prints
+#       the verdict's files_changed is 0 and its parked array holds at least
+#       the restored status file's final_changelist.summary.blocking entries
+#       (#3561); else not-started when that identity equals the checkpoint
+#       commit's tree; else partial. A fix pass that changed nothing counts as
+#       finished only when it parked every blocker: otherwise the state is
+#       not-started and the root relaunches round k from loop. A parked that is
+#       absent or not an array parks nothing. Prints
 #       {"fix_state": "not-started" | "finished" | "partial" | null}: null
 #       from last_round 0, and when the status file does not record
 #       AWAITING_FIX with `rounds` k and blocking > 0. Exit 3 with no marker,
@@ -404,8 +409,10 @@ fix-state)
   cp_tree=$(git -C "$repo_dir" rev-parse --verify --quiet "$f_sha^{tree}" 2>/dev/null) && [[ -n "$cp_tree" ]] || {
     print -u2 -- "checkpoint: could not read the tree of the checkpoint commit $f_sha in $repo_dir"; exit 1 }
   # the fix outcome is finished: an awaiting-fix handoff, a validated
-  # verdict_written outcome and an ok verdict; files_changed from that verdict
-  local finished=0 changed="" ho="" vfile=""
+  # verdict_written outcome and an ok verdict. On the checkpoint's tree a fix
+  # that changed nothing counts only when it parked every blocker (#3561):
+  # parked absent or not an array parks nothing, as review-round.js reads it
+  local finished=0 all_parked=0 changed="" ho="" vfile=""
   if ho=$("${self_dir}/round-handoff.zsh" read-handoff --file "$f_wd/handoff-$f_k-fix.json" 2>/dev/null) \
      && [[ "$(jq -r '.trigger' <<<"$ho" 2>/dev/null)" == awaiting-fix ]] \
      && ho=$("${self_dir}/round-outcome.zsh" validate --file "$f_wd/outcome-$f_k-fix.json" 2>/dev/null) \
@@ -415,8 +422,11 @@ fix-state)
      && [[ "$(jq -r '.outcome' <<<"$ho" 2>/dev/null)" == ok ]]; then
     finished=1
     changed=$(jq -r '.files_changed' <<<"$ho" 2>/dev/null) || changed=""
+    jq -e --slurpfile st "$f_sf" \
+        '(if (.parked | type) == "array" then (.parked | length) else 0 end)
+         >= ($st[0].final_changelist.summary.blocking // 0)' <<<"$ho" >/dev/null 2>&1 && all_parked=1
   fi
-  if (( finished )) && [[ "$tree" != "$cp_tree" || "$changed" == 0 ]]; then
+  if (( finished )) && { [[ "$tree" != "$cp_tree" ]] || { [[ "$changed" == 0 ]] && (( all_parked )) } }; then
     _fix_state finished
   elif [[ "$tree" == "$cp_tree" ]]; then
     _fix_state not-started

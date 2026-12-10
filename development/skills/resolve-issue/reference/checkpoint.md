@@ -87,6 +87,9 @@ decisions (#3450).
      round k+1's boundary.
    - **`finished`** (its changes sit uncommitted in the tree): keep them and
      go on to round k+1 from the resume point below; never relaunch round k.
+     A fix pass that changed nothing counts as `finished` only when it parked
+     every blocker; otherwise the state is `not-started` and round k is
+     relaunched from `loop` (#3561).
    - **`partial`** (a changed tree, no finished fix outcome):
      ask the human whether to discard the uncommitted changes. On discard,
      restore the worktree to the checkpoint commit, tracked and untracked
