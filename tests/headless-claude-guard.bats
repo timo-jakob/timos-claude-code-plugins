@@ -55,7 +55,10 @@ _tier1() {
     'development/skills/resolve-issue/docs/' \
     'tests/headless-claude-guard.bats' \
     'tests/e4-in-session-needles.bats' \
-    'development/skills/schedule-maintenance/scripts/run-wave.zsh'
+    'development/skills/schedule-maintenance/scripts/run-wave.zsh' \
+    'docs/how-to/test-the-protection-assessor.md' \
+    'tests/fixtures/protection-reference/' \
+    'tests/product-protection-assessor.bats'
 }
 
 # Tier 2: `path<TAB>exact full line`. The core.md lines sit in the byte-frozen
