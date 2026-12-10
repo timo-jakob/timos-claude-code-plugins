@@ -690,7 +690,7 @@ _roster_hits() {
   contains "$body" 'it still runs on every round that applied a fix, and consolidation still waits for it to come back green'
   # …the cost, which is the half a summary drops first
   contains "$body" 'a red gate discards that round'
-  contains "$body" "§3.5's round protocol"
+  contains "$body" "§3.5's round protocol states the ordering and the red-gate arm"
   contains "$body" 'nothing here restates them'
   # …and the magnitude is deferred rather than independently derived, so the two
   # sites cannot quote different totals for the same run
@@ -1292,11 +1292,14 @@ _roster_hits() {
 
 @test "#1497 non-vacuity: a doc site that loses its §3.5 pointer reds" {
   local F="$BATS_TEST_TMPDIR/explain-no-pointer.md" ln body
-  sed "s|\`/development:resolve-issue\` §3.5's round protocol|elsewhere|" "$EXPLAIN" > "$F"
+  sed "s|\`/development:resolve-issue\` §3.5's round protocol states the ordering|the skill states the ordering|" "$EXPLAIN" > "$F"
   ln="$(prose_gate_lines "$F" 'The gate and the panel run concurrently.')"
   [ -n "$ln" ]
   body="$(prose_window "$F" "$ln" 14)"
-  lacks "$body" "§3.5's round protocol"
+  # the decided-pass pointer just above the paragraph survives the rewrite, so
+  # only the cadence pointer's own wording can red this
+  contains "$body" "§3.5's round protocol, under"
+  lacks "$body" "§3.5's round protocol states the ordering and the red-gate arm"
 }
 
 @test "#1497 non-vacuity: an ARCHITECTURE site that claims the LOOP enforces it reds" {
