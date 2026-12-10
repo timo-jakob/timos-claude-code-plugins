@@ -2427,7 +2427,9 @@ if [[ -n "$fix_verdict" ]]; then
     def nf: (. // "") | tostring | sub("^\\./"; "");
     def nt: (. // "") | tostring | ascii_downcase | gsub("\\s+"; " ") | sub("^ +"; "") | sub(" +$"; "");
     ([ $v.parked[] | select(.settled_by != null) | [(.file | nf), .dimension, (.title | nt)] ]) as $sp
-    | if ((.escalation_reasons // []) | length) > 0 then "round \(.round) escalated (\(.escalation_reasons | join(", ")))"
+    | ((.escalation_reasons // []) - ["non_converging_blocker"]) as $esc
+    # a settled park never counts toward non-convergence, so that reason alone refuses nothing
+    | if ($esc | length) > 0 then "round \(.round) escalated (\($esc | join(", ")))"
       elif ((.blocking // []) | length) == 0 then "round \(.round) has no blocker to end"
       elif any(.blocking[]; .priority == "Critical") then "a blocker of round \(.round) is Critical, which no park settles"
       elif any(.blocking[]; [(.file | nf), ((.dimension // "") | tostring), (.title | nt)] as $k | ($sp | index([$k])) == null)

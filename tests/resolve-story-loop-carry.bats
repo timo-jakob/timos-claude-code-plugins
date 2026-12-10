@@ -1469,6 +1469,15 @@ wd_digest() {
   contains "$stderr" "round 1's scope is not recorded"
   [ "$(wd_digest)" = "$before" ]
   mv "$BATS_TEST_TMPDIR/scope-mode-1.txt" "$WD/scope-mode-1.txt"
+  # a verdict that settles two parks and leaves the third unanswered is refused too
+  cp "$WD/verdict-1-fix.json" "$BATS_TEST_TMPDIR/verdict-settled.json"
+  jq -c '.parked[2].settled_by = null' "$BATS_TEST_TMPDIR/verdict-settled.json" > "$WD/verdict-1-fix.json"
+  before="$(wd_digest)"
+  fix_verdict_end 1
+  [ "$status" -eq 2 ]
+  contains "$stderr" 'a blocker of round 1 is not a park a human settled'
+  [ "$(wd_digest)" = "$before" ]
+  cp "$BATS_TEST_TMPDIR/verdict-settled.json" "$WD/verdict-1-fix.json"
   fix_verdict_end 1
   [ "$status" -eq 0 ]
   [ "$(echo "$output" | jq -r '.status')" = CONVERGED ]
@@ -1653,6 +1662,12 @@ wd_digest() {
   contains "$stderr" '--fix-verdict refused: round 1 escalated (unresolved_conflict)'
   [ -z "$output" ]
   [ "$(wd_digest)" = "$before" ]
+  # non-convergence alone is no refusal: a settled park never counts toward it
+  jq -c '.escalation_reasons = ["non_converging_blocker"] | .non_converging = true' "$WD/changelist-1.json" > "$BATS_TEST_TMPDIR/cl-esc.json"
+  cp "$BATS_TEST_TMPDIR/cl-esc.json" "$WD/changelist-1.json"
+  fix_verdict_end 1
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -c '[.status, .final_changelist.non_converging, .final_changelist.escalation_reasons]')" = '["CONVERGED",false,[]]' ]
 }
 
 @test "#3560 on a delta round the same conditions promote the closing full sweep instead of converging" {
