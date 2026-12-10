@@ -685,7 +685,7 @@ _roster_hits() {
   # what the cadence IS — without this the page names it and points at §3.5
   # while saying nothing about what happens
   # #2926: the boundary starts the test gate, which selects on a plugin repo
-  contains "$body" 'mints one tree identity, starts the test gate in the background and dispatches the panel against that same tree'
+  contains "$body" "mints one tree identity, starts the test gate in the background and launches the round's workflow, whose panel reviews that same tree"
   # …the guardrail, or a reader takes the overlap for a weakened gate
   contains "$body" 'it still runs on every round that applied a fix, and consolidation still waits for it to come back green'
   # …the cost, which is the half a summary drops first
@@ -704,7 +704,9 @@ _roster_hits() {
   [ -n "$ln" ]
   body="$(prose_window "$EXPLAIN" "$ln" 16)"
   contains "$body" 'while the full test suite runs against the same tree at the same time'
-  contains "$body" 'the suite is the one thing that does run in the background'
+  # #3455: the round is one background workflow, and the suite runs beside it
+  contains "$body" 'The round itself is one background workflow'
+  contains "$body" 'The suite runs beside it, in its own background process'
   contains "$body" 'Consolidate — and this is what waits for the suite'
   contains "$body" "A suite that comes back red discards that round's findings and restarts the boundary"
 }
