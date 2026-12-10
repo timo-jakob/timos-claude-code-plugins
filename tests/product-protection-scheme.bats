@@ -111,6 +111,26 @@ seconds() {
   contains "$stderr" 'class secrecy, level L2 (Serious): an entry is exactly criteria (non-empty text), damage_up_to and tolerates'
 }
 
+@test "schema: a level entry whose criteria is empty" {
+  derive '.classes[0].levels.L1.criteria = ""'
+  run --separate-stderr zsh "$S" "$V"
+  only_rule schema
+  contains "$stderr" 'class secrecy, level L1 (Routine): an entry is exactly criteria (non-empty text), damage_up_to and tolerates'
+}
+
+@test "schema: a level entry that leaves out tolerates or damage_up_to" {
+  derive 'del(.classes[0].levels.L1.tolerates)'
+  run --separate-stderr zsh "$S" "$V"
+  only_rule schema
+  contains "$stderr" 'class secrecy, level L1 (Routine): an entry is exactly criteria'
+
+  cp "$FIX/valid.yaml" "$V"
+  derive 'del(.classes[0].levels.L1.damage_up_to)'
+  run --separate-stderr zsh "$S" "$V"
+  only_rule schema
+  contains "$stderr" 'class secrecy, level L1 (Routine): an entry is exactly criteria'
+}
+
 @test "a class judged by its criteria alone carries no bound on any level and passes" {
   derive '.classes[0].levels[].damage_up_to = null'
   run --separate-stderr zsh "$S" "$V"
