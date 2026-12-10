@@ -111,9 +111,11 @@ every blocker, the step first resumes the loop with `--fix-verdict
 <work_dir>/verdict-<R>-fix.json`, as `reference/review-loop/subagents.md` says.
 Its exit 0 is `CONVERGED`, and the step goes on to §4. Its exit 20 has promoted
 the closing full sweep, and the step takes that round's boundary. Its refusal,
-exit 2, changes nothing, and the step takes the next boundary as before. An
-exit 20 whose status names a red whole suite is the red-gate fix turn instead,
-and any other exit is read as any loop exit is.
+the exit 2 whose stderr `reference/review-loop/subagents.md` names, changes
+nothing, and the step takes the next boundary as before. Any other exit 2 is a
+usage error: the step reports it and stops. An exit 20 whose status names a red
+whole suite is the red-gate fix turn instead, and any other exit is read as any
+loop exit is.
 `development/agents/resolve-step.md` states the step's side.
 
 **A stalled gate is relaunched once, then the run stops (#3446).** A result

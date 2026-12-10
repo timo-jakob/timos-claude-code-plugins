@@ -142,11 +142,15 @@ round the next round is the closing full sweep, as for any delta round with no
 blockers. When any parked blocker is unsettled or Critical, the step takes the
 next boundary as before, so that blocker is re-raised. The resume is
 `resolve-story-loop.zsh --resume --fix-verdict <work-dir>/verdict-<R>-fix.json`
-with the run's `loop_args`, its `--work-dir`, `--status-file`, `--test-cmd`
-and `--checkpoint`, and no findings file. The loop refuses it, exit 2 with
-nothing written, wherever those conditions do not hold: the refusal changes
-nothing, and the conductor takes the next boundary. Any other exit is read as
-any loop exit is.
+with the run's `--repo`, `--base`, `--issue`, `--work-dir`, `--status-file`,
+`--test-cmd`, `--checkpoint` and `loop_args`, and none of `--findings-file`,
+`--findings-tree`, `--carry-accounting`, `--risk`, `--step-timings` or `--t0`.
+The loop refuses it, exit 2 with nothing written, wherever those conditions do
+not hold, and its stderr then begins `resolve-story-loop: --fix-verdict
+refused:`. That refusal changes nothing, and the conductor takes the next
+boundary. An exit 2 with any other stderr is a usage error of the resume:
+report it and stop, and never take the next boundary on it. Any other exit is
+read as any loop exit is.
 
 **Before every dispatch, clear what an earlier dispatch of the same round and
 kind left behind**: delete `<work-dir>/verdict-<R>-<kind>.json` and, for a

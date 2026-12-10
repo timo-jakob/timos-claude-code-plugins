@@ -89,9 +89,10 @@ parked every blocker, each parked item now {issue, ac_check, file, dimension,
 title, settled_by}, first resume the loop with --fix-verdict
 <work_dir>/verdict-<R>-fix.json (#3560), as reference/review-loop/subagents.md
 says: its exit 0 is CONVERGED, its exit 20 has promoted the closing full sweep,
-and its refusal, exit 2, changes nothing, so take the next round boundary as
-before. An exit 20 whose status names a red whole suite is the red-gate fix
-turn instead, and any other exit is read as any loop exit is. When its
+and its refusal, the exit 2 whose stderr that file names, changes nothing, so
+take the next round boundary as before. Any other exit 2 is a usage error:
+report it and stop. An exit 20 whose status names a red whole suite is the
+red-gate fix turn instead, and any other exit is read as any loop exit is. When its
 stopped_at is fix and verdicts.fix is set, the fix verdict is
 not ok or the fix changed nothing: take the fix step's report-and-stop, and never
 ask for the next round. Relaunch every recovery that would resume
