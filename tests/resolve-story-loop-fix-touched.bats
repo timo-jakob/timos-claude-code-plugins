@@ -435,7 +435,8 @@ STUB_EOF
   # `-x` executability guard beside the gate attestation
   [ "$(grep -c '"\$TREE_ID"' "$LOOP_REAL")" -eq 2 ]
   # ...and every mint goes through the helper
-  [ "$(grep -c '_tree_id "\$repo"' "$LOOP_REAL")" -eq 7 ]
+  # (eight mints: the #3560 --fix-verdict resume added the eighth)
+  [ "$(grep -c '_tree_id "\$repo"' "$LOOP_REAL")" -eq 8 ]
 }
 
 @test "#1435 the fix-touched set and the review scope share ONE path rule" {
@@ -465,10 +466,12 @@ STUB_EOF
   # that one invocation then
   # C-quotes a non-ASCII path and the two sides stop agreeing about the same
   # file. The counts here are LINE counts and each script mentions the flag in
-  # a comment above its call sites, hence 8 calls + 3 comments in dispatch, 1
-  # call + 1 comment in the loop. The behavioural pin is the test below; this
+  # a comment above its call sites, hence 8 calls + 3 comments in dispatch, 3
+  # calls + 1 comment in the loop (the cadence guard, the fix-touched capture
+  # and the #3560 --fix-verdict tree comparison). The behavioural pin is the
+  # test below; this
   # one localises a deletion to the line that lost it.
-  [ "$(grep -cF -- 'core.quotePath=false' "$LOOP_REAL")" -eq 3 ]
+  [ "$(grep -cF -- 'core.quotePath=false' "$LOOP_REAL")" -eq 4 ]
   [ "$(grep -cF -- 'core.quotePath=false' "$D")" -eq 11 ]
 }
 

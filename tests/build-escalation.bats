@@ -1604,3 +1604,88 @@ setup_wd() { WD="$BATS_TEST_TMPDIR/wd"; mkdir -p "$WD"; }
     done
   done
 }
+
+# --- settled parks (#3560) -----------------------------------------------------
+#
+# A park a human settled is not a carried blocker. Below Critical, the
+# consolidator lists its re-raise under the last changelist's `parked`; a
+# Critical stays in `blocking`, stamped `parked_issue`.
+
+# settled_status <status> -> a two-round run whose last round holds one carried
+# unsettled park, one settled Critical, and two settled parks below Critical
+settled_status() {
+  jq -n --arg st "$1" '
+    [{priority:"High", dimension:"tests", file:"b.zsh", line:3, title:"weak assert",
+      description:"the case checks nothing", suggested_fix:"Pin the exact output line.", non_converging:true},
+     {priority:"Critical", dimension:"security", file:"src/token.ts", line:3, title:"Token logged in plain text",
+      description:"d", suggested_fix:"Redact it.", non_converging:true, parked_issue:236,
+      settled_by:"Is token redaction in scope?"}] as $blk
+    | [{priority:"High", dimension:"bugs", file:"src/fetch.ts", line:42, title:"Retry loop has no backoff",
+        issue:234, settled_by:"Is retry backoff in scope?"},
+       {priority:"High", dimension:"tests", file:"src/fetch.test.ts", line:9, title:"Retry test asserts nothing",
+        issue:235, settled_by:"Is retry backoff in scope?"}] as $parked
+    | {status:$st, rounds:2, max_rounds:5,
+       history:[{round:1, blocking:6, conflicts:0}, {round:2, blocking:2, conflicts:0, non_converging:true}],
+       round_changelists:[{round:1, blocking:[range(6) | {priority:"Warning", dimension:"bugs", file:"a.py", line:., title:"t\(.)", non_converging:false}]},
+                          {round:2, summary:{critical:1}, blocking:$blk, parked:$parked}],
+       final_changelist:{round:2, summary:{critical:1, blocking:2, parked:2}, blocking:$blk, parked:$parked,
+                         escalation_reasons:["non_converging_blocker"]}}' > "$ST"
+}
+
+@test "#3560 comment and clean-stop list settled parks below Critical as parked with their follow-up, never among the blockers" {
+  local fmt st
+  for st in ESCALATE_NO_CONVERGENCE BUDGET_EXHAUSTED; do
+  settled_status "$st"
+  for fmt in comment clean-stop; do
+    echo "status: $st, format: $fmt"
+    run --separate-stderr zsh "$S" --status "$ST" --issue 13 --format "$fmt"
+    [ "$status" -eq 0 ]
+    echo "$output" | grep -qxF -- '**Parked, settled by a human answer** (not blockers)'
+    echo "$output" | grep -qxF -- '- `src/fetch.ts:42` [bugs/Warning] Retry loop has no backoff — parked as #234, settled by a human answer'
+    echo "$output" | grep -qxF -- '- `src/fetch.test.ts:9` [tests/Warning] Retry test asserts nothing — parked as #235, settled by a human answer'
+    # the settled Critical is a blocker, and names its follow-up
+    echo "$output" | grep -qxF -- '- `src/token.ts:3` [security/Critical] Token logged in plain text — parked as #236, settled by a human answer; a parked Critical stays a blocker'
+    # a settled park below Critical appears once only: under parked
+    [ "$(echo "$output" | grep -c -- 'Retry loop has no backoff')" -eq 1 ]
+  done
+  done
+  # a run with no settled park renders no parked section
+  vstat ESCALATE_NO_CONVERGENCE '[9,1]' '[{"priority":"Warning","dimension":"tests","file":"b.zsh","line":3,"title":"w","non_converging":true}]'
+  run --separate-stderr zsh "$S" --status "$ST" --format comment
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | grep -c -- 'settled by a human answer')" -eq 0 ]
+}
+
+@test "#3560 the guidance has no entry for a settled park below Critical and keeps the re-judge line for an unsettled one" {
+  setup_wd
+  settled_status ESCALATE_NO_CONVERGENCE
+  # without the settled Critical the retry is eligible
+  jq '.round_changelists[-1].blocking |= map(select(.priority != "Critical")) | .round_changelists[-1].summary.critical = 0' "$ST" > "$ST.tmp" && mv "$ST.tmp" "$ST"
+  printf '%s\n' '- parked: weak assert -> #4242' '- parked: Retry loop has no backoff -> #234' > "$WD/progress.md"
+  run --separate-stderr zsh "$S" --status "$ST" --format guidance --work-dir "$WD"
+  [ "$status" -eq 0 ]
+  echo "$output" | grep -qxF -- '1. `b.zsh:3` [tests/Warning] weak assert'
+  echo "$output" | grep -qxF -- '   - Parked as #4242: re-judge the park before parking it again. Apply the suggested fix when an acceptance criterion of the story asks for this surface, or when the diff of the story removed behaviour that exists at its base; otherwise keep it parked and say why.'
+  [ "$(echo "$output" | grep -c -- 'Retry loop has no backoff')" -eq 0 ]
+  [ "$(echo "$output" | grep -c -- 'Retry test asserts nothing')" -eq 0 ]
+  [ "$(echo "$output" | grep -c -- '^[0-9]*\. ')" -eq 1 ]
+}
+
+@test "#3560 a settled parked Critical refuses the guidance, which names its follow-up and proposes no fix" {
+  setup_wd
+  settled_status ESCALATE_NO_CONVERGENCE
+  run --separate-stderr zsh "$S" --status "$ST" --format guidance --work-dir "$WD"
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  contains "$stderr" 'the self-guided retry is refused (critical)'
+  contains "$stderr" 'a parked Critical a human settled stays a blocker for a human to decide, its follow-up #236'
+  lacks "$stderr" 'Redact it.'
+}
+
+@test "#3560 the escalation shard leaves a settled park out of the guidance and names a settled Critical's follow-up" {
+  local esc
+  esc="$(tr '\n' ' ' < "$REPO_ROOT/development/skills/resolve-issue/reference/escalation.md" | tr -s ' ')"
+  contains "$esc" '**The automatic guidance treats a blocker by its park (#3560).** A parked blocker that a human answer in `<work-dir>/decisions-asked.json` settles is not a carried blocker: the guidance leaves it out and never proposes to fix it, and the escalation and clean-stop comments list it as parked, linked to its follow-up.'
+  contains "$esc" 'A parked blocker no human answer settles is carried, and the guidance asks the fix pass to re-judge the park against the story'"'"'s acceptance criteria and its base behaviour, as before.'
+  contains "$esc" 'A parked Critical that a human answer settles stays in the blocking set: every render names its follow-up, and none proposes to fix it.'
+}

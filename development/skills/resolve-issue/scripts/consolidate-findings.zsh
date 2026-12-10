@@ -150,9 +150,24 @@
 #     extension_risk_threshold is announced on stderr and behaves as the
 #     default. Without --extension, or with the bar off, nothing here differs.
 #
+#   - Settled parks (#3560): with --settled-parks, a finding below Critical whose
+#     file, dimension and normalised title EXACTLY match a park a human settled
+#     (the run's fix verdicts' parked items with a non-null settled_by) leaves
+#     `blocking[]` for a `parked[]` array, carrying the park's `issue` and
+#     `settled_by`. `summary.blocking` and `summary.high` do not count it, it is
+#     never non_converging and never a false trip, and `summary.parked` counts
+#     it. The match is the #983 exact identity and nothing looser: a proximity
+#     or reworded-title match is consolidated as any other finding. A Critical
+#     match stays in `blocking[]`, stamped `parked_issue` and `settled_by`: a
+#     parked Critical is always an open blocker. Placed after the Low filter and
+#     the conflict pass and BEFORE the non-convergence classification. Without
+#     the flag neither `parked` nor `summary.parked` appears, so the output is
+#     byte-identical to a run without it.
+#
 # Usage:
 #   consolidate-findings.zsh --findings FILE [--round N] [--prev FILE]
 #                            [--fix-touched FILE] [--risk FILE] [--extension]
+#                            [--settled-parks FILE]
 #     --findings  aggregate findings JSON for THIS round (required)
 #     --round     round number (default 1)
 #     --prev      previous round's changelist JSON (this script's own output);
@@ -169,6 +184,10 @@
 #                 is ON; a malformed file is then exit 2, naming the entry.
 #     --extension this round is an extension round (#2577): demote against the
 #                 effective extension bar described above.
+#     --settled-parks  the run's settled parks (#3560): a JSON array of {file,
+#                 dimension, title, issue, settled_by} objects, as
+#                 resolve-story-loop.zsh writes to <work-dir>/settled-parks.json.
+#                 A file that is not such an array is exit 2.
 #
 # Exit codes: 0 ok · 2 usage error (including a malformed --risk while the
 #             threshold is on, and any unknown option — the #994 overlay's
@@ -179,7 +198,7 @@
 emulate -L zsh
 setopt nounset pipefail
 
-local usage="usage: consolidate-findings.zsh --findings FILE [--round N] [--prev FILE] [--fix-touched FILE] [--risk FILE] [--extension]"
+local usage="usage: consolidate-findings.zsh --findings FILE [--round N] [--prev FILE] [--fix-touched FILE] [--risk FILE] [--extension] [--settled-parks FILE]"
 
 # A value flag with no value, or one whose value is the NEXT FLAG, is a caller
 # mistake that this script used to turn into the wrong failure. Under `nounset`
@@ -204,7 +223,7 @@ _need_val() {  # $1 = flag, $2 = remaining arg count, $3 = candidate value
     print -u2 -- "consolidate-findings: $1 requires a non-empty value"; exit 2 }
 }
 
-local findings="" round=1 prev="" fix_touched="" risk_file="" extension=0
+local findings="" round=1 prev="" fix_touched="" risk_file="" extension=0 settled_file=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
   --findings) _need_val "$1" $# "${2:-}"; findings="$2"; shift 2 ;;
@@ -216,6 +235,7 @@ while [[ $# -gt 0 ]]; do
   --fix-touched) _need_val "$1" $# "${2:-}"; fix_touched="$2"; shift 2 ;;
   --risk) _need_val "$1" $# "${2:-}"; risk_file="$2"; shift 2 ;;
   --extension) extension=1; shift ;;
+  --settled-parks) _need_val "$1" $# "${2:-}"; settled_file="$2"; shift 2 ;;
   -h|--help) print -r -- "$usage"; exit 0 ;;
   -*) print -u2 -- "unknown flag: $1"; exit 2 ;;
   *) print -u2 -- "unexpected argument: $1"; exit 2 ;;
@@ -267,6 +287,21 @@ if [[ -n "$fix_touched" ]]; then
   [[ -n "$fix_touched_json" ]] || {
     print -u2 -- "consolidate-findings: --fix-touched file yielded no JSON value: $fix_touched"; exit 1 }
   has_touched='true'
+fi
+
+# The run's settled parks (#3560). `has_settled` gates the `parked` output, as
+# `has_touched` gates `class`: an absent flag leaves the changelist exactly as it
+# was before the flag existed.
+local settled_json='[]' has_settled='false'
+if [[ -n "$settled_file" ]]; then
+  [[ -f "$settled_file" && -r "$settled_file" ]] || {
+    print -u2 -- "consolidate-findings: --settled-parks is not a readable file: $settled_file"; exit 2 }
+  settled_json=$(jq -ce 'if type == "array" and all(.[]; type == "object"
+      and (.file | type == "string") and (.dimension | type == "string") and (.title | type == "string")
+      and (.issue | type == "number" and . >= 1 and . == floor) and (.settled_by | type == "string"))
+    then . else error("shape") end' -- "$settled_file" 2>/dev/null) || {
+    print -u2 -- "consolidate-findings: --settled-parks is not an array of {file, dimension, title, issue, settled_by}: $settled_file"; exit 2 }
+  has_settled='true'
 fi
 
 # The risk demotion (#1921). The threshold is parsed by the SAME parser the
@@ -580,6 +615,24 @@ def nearest($c): sort_by(
           detail: "co-located recommendations pull in opposite directions (performance vs code_quality)" }
   ) ) as $conflicts
 
+# SETTLED PARKS (#3560) — a finding below Critical with the exact identity of a
+# park a human settled (same normalised file, same dimension, same normalised
+# title) leaves the item list for `parked`, before the non-convergence
+# classification, so it can never be non_converging or a false trip. A Critical
+# match stays, stamped with the park. An empty normalised title is never a
+# match key (the refusal every title-keyed site here makes).
+# NB: no apostrophes in this block — the jq program is single-quoted.
+| ( [ $settled[] | { f: (.file | normfile), d: .dimension, t: (.title | normtitle),
+                     issue, settled_by } | select(.t != "") ] ) as $sp
+| ( [ $items[] | . as $it
+      | ( [ $sp[] | select(.f == $it.file and .d == $it.dimension
+                           and .t == ($it.title | normtitle)) ] | first ) as $m
+      | if $m == null or ($it.blocking | not) then .
+        elif $it.severity == "CRITICAL" then . + { parked_issue: $m.issue, settled_by: $m.settled_by }
+        else . + { _parked: { issue: $m.issue, settled_by: $m.settled_by } } end ] ) as $items
+| ( [ $items[] | select(has("_parked")) | (del(._parked) + ._parked) ] ) as $parked
+| ( [ $items[] | select(has("_parked") | not) ] ) as $items
+
 # classify carried blockers by cross-round IDENTITY (#983). Candidates are still
 # GATHERED on [file, dimension] + line proximity (#606) — a null line on either
 # side is a wildcard — but the VERDICT is title-identity, not proximity: an exact
@@ -684,7 +737,8 @@ def nearest($c): sort_by(
       conflicts: ($conflicts | length),
       false_trips: ($ftrips | length)
     } + ( if $riskon then { risk_demoted: ([ $items[] | select(.demoted == true) ] | length) }
-          else {} end )),
+          else {} end )
+      + ( if $has_settled then { parked: ($parked | length) } else {} end )),
     blocking: $blocking,
     suggestions: $low,
     conflicts: $conflicts,
@@ -694,13 +748,14 @@ def nearest($c): sort_by(
       ( if ($conflicts | length) > 0 then ["unresolved_conflict"] else [] end )
       + ( if $nonconv then ["non_converging_blocker"] else [] end )
     )
-  }
+  } + ( if $has_settled then { parked: $parked } else {} end )
 '
 
 jq -c --argjson round "$round" --argjson prev "$prev_json" \
   --argjson fixtouched "$fix_touched_json" --argjson has_touched "$has_touched" \
   --argjson riskon "$riskon" --argjson risk "$risk_json" \
   --arg thr_raw "$thr_raw" --argjson thr_milli "$thr_milli" --argjson extbar "$extbar" \
+  --argjson settled "$settled_json" --argjson has_settled "$has_settled" \
   "$PROG" -- "$findings" || {
   print -u2 -- "consolidate-findings: invalid findings JSON: $findings"; exit 1
 }

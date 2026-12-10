@@ -5070,7 +5070,12 @@ the changelist. The `blocking` array (Critical first, then
 High) is what the loop must clear; `suggestions` ride into the dossier (#563) and
 never loop; `false_trips[]`
 are the auto-continued clear false trips (a subset of `blocking`,
-`non_converging: false`).
+`non_converging: false`). With `--settled-parks` (#3560), the run's parks a
+human settled, a finding below Critical with a settled park's exact identity
+(file, dimension, normalised title) is listed in a `parked[]` array, carrying
+the park's `issue` and `settled_by`, and counted in `summary.parked`, never in
+`blocking[]`; a Critical match stays in `blocking[]`, stamped `parked_issue`
+and `settled_by`. Without the flag neither key appears.
 
 ## Review-loop state machine (#562)
 
@@ -5969,7 +5974,7 @@ conductor passes on unopened.
 | panel | `findings_count` | int ≥ 0 on `ok`; null otherwise |
 | fix | `fix_applied` | bool, never null |
 | fix | `files_changed` | int ≥ 0, never null |
-| fix | `parked` | [`{issue, ac_check}`] — one per finding the pass parked: `issue` int ≥ 1, `ac_check` `checked` when the round's fix handoff names an `acceptance_criteria_file`, else `no-ac-file`; `[]` on `failed` (#3074) |
+| fix | `parked` | [`{issue, ac_check, file, dimension, title, settled_by}`] — one per finding the pass parked: `issue` int ≥ 1, `ac_check` `checked` when the round's fix handoff names an `acceptance_criteria_file`, else `no-ac-file` (#3074); `file`, `dimension`, `title` the blocking item of the round's changelist it parks, and `settled_by` the `question` of the `intent` or `gap` entry of `<work-dir>/decisions-asked.json` that settles the park, or `null` (#3560). A settled park below Critical leaves the next round's carry and its blocking set, and a fix that changed nothing with every blocker such a park ends its round through `resolve-story-loop.zsh --resume --fix-verdict`: `CONVERGED` on a full round, the closing full sweep next on a delta round. `[]` on `failed` |
 | fix | `base_checks` | [`{base, at_base}`] — one per finding the pass checked against the story's base before parking (#3075): `base` the full 40-hex merge-base commit id it read, `at_base` `true` for a regression it restored and `false` for a finding it parked; exactly one `at_base: false` check per `parked` item; `[]` on `failed` |
 | decide | `decided_red`, `decided_green`, `malformed` | int ≥ 0 on `ok`; null on `failed` |
 | decide | `ran_commands_file` | absolute path in the work-dir on `ok`; null on `failed` |

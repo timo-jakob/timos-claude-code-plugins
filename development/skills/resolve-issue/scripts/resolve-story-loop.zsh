@@ -203,7 +203,11 @@
 #                        already found nothing, so no reviewer would see
 #                        anything, and re-running the panel cannot help. (An
 #                        empty delta WITH a carry is not refused: see the
-#                        verification-only round above.)
+#                        verification-only round above. Nor, in step mode, is
+#                        the settled-parks state (#3563): when round R's fix
+#                        verdict settled every blocker, round-handoff.zsh
+#                        emptied the carry, so the arm queues round R+1 as the
+#                        closing full sweep and exits AWAITING_FIX instead.)
 #                      * (WIRING-INDEPENDENT) the round is FULL and its panel
 #                        produced NO findings file at all (#1434) — zero blockers on a full round is
 #                        the CONVERGED condition, so an absent aggregate must
@@ -272,6 +276,30 @@
 #                    from a tree the reviewers never read — and the round's
 #                    findings, hence its class stamps, would describe a tree
 #                    that no longer exists.
+#
+#   --fix-verdict FILE  (#3560) --resume only, and no findings file: the fix
+#                    verdict (verdict-<R>-fix.json, in --work-dir) of the round
+#                    the loop last consolidated. It ends that round by what its
+#                    parks are, with no panel round: when the fix pass changed no
+#                    file and every blocker of round R is a park below Critical a
+#                    human settled (its parked item names an intent or gap answer
+#                    of decisions-asked.json in settled_by), a FULL round ends
+#                    CONVERGED and a DELTA round promotes round R+1 to the
+#                    closing full sweep (AWAITING_FIX, nothing to fix). The
+#                    whole-suite check a zero-blocker full round passes still
+#                    runs first (#2926). Anywhere else it is REFUSED, exit 2,
+#                    with no status JSON written and nothing in the work-dir
+#                    changed: the step takes the next round boundary instead.
+#                    When every blocker was a settled park, that boundary's
+#                    delta and carry are empty, and it queues round R+1 as the
+#                    closing full sweep, exit 20 with nothing to fix (#3563).
+#
+#   Settled parks (#3560): before it consolidates round R, the loop gathers the
+#   parked items with a non-null settled_by from every fix verdict of an earlier
+#   round in --work-dir into <work-dir>/settled-parks.json and hands it to the
+#   consolidator, which lists an exact-identity re-raise below Critical under the
+#   changelist's `parked` rather than `blocking`. round-handoff.zsh, which writes
+#   the fix verdict, drops the same parks from verify-<R+1>.json.
 #
 #   --carry-accounting FILE  (#1583) step mode, round >= 2 with a non-empty
 #                    carry: the per-reviewer accounting of the carried entries,
@@ -464,6 +492,8 @@
 #       [--findings-tree TREE_ID] [--carry-accounting FILE] \
 #       [--risk FILE] [--step-timings FILE] [--t0 EPOCH] \
 #       [--checkpoint attended|unattended]                              # step mode
+#   resolve-story-loop.zsh --repo PATH [--base REF] --resume --fix-verdict FILE \
+#       [--test-cmd CMD] [--status-file PATH] [--work-dir DIR] ...  # same-round end
 #   resolve-story-loop.zsh --repo PATH [--base REF] \
 #       --review-cmd CMD --fix-cmd CMD [--test-cmd CMD] ...       # hook mode
 #   resolve-story-loop.zsh --no-review   # skip the loop entirely (fast path;
@@ -543,7 +573,7 @@ local repo="" base="origin/main" review_cmd="" fix_cmd="" test_cmd="" findings_f
 local max_rounds=$MAX_REVIEW_ROUNDS status_file="" work_dir="" no_review=0
 local issue="" telemetry_file="" resume=0 gate_attest="" findings_tree=""
 local carry_accounting="" parent_run_id="" telemetry_dir="" risk="" gate_summary=""
-local step_timings="" t0_given="" checkpoint_mode=""
+local step_timings="" t0_given="" checkpoint_mode="" fix_verdict=""
 
 # A value flag with no value, or one whose value is the NEXT FLAG, is a caller
 # mistake — and both are silent disasters here. Under `nounset` a dangling
@@ -642,6 +672,9 @@ while [[ $# -gt 0 ]]; do
   # --checkpoint (#2920): the session mode the run resolved; with it, every round
   # this invocation consolidates is checkpointed (checkpoint.zsh write)
   --checkpoint) _need_val "$1" $# "${2:-}"; checkpoint_mode="$2"; shift 2 ;;
+  # --fix-verdict (#3560): end the last consolidated round by its fix verdict's
+  # parks, with no panel round — see the header
+  --fix-verdict) _need_val "$1" $# "${2:-}"; fix_verdict="$2"; shift 2 ;;
   --no-review) no_review=1; shift ;;
   --resume) resume=1; shift ;;
   -h|--help)
@@ -666,6 +699,9 @@ while [[ $# -gt 0 ]]; do
     print -r -- "  [--parent-run-id ID]       # the resolve-issue run this loop runs under (#1226)"
     print -r -- "  [--checkpoint MODE]        # attended|unattended: commit + push each consolidated round as a"
     print -r -- "                             # wip checkpoint (#2920); needs --issue"
+    print -r -- "  [--fix-verdict FILE]       # --resume, no findings file: end the last round by its fix verdict's"
+    print -r -- "                             # parks (#3560); refused (exit 2, nothing written) unless every"
+    print -r -- "                             # blocker is a settled park below Critical and no file changed"
     print -r -- "  [--no-review]   # fast path; mutually exclusive with --carry-accounting and --risk"
     exit 0 ;;
   -*) print -u2 -- "unknown flag: $1"; exit 2 ;;
@@ -769,6 +805,17 @@ fi
 # --step-timings (#2197) is one round's timings, refused for the same two reasons.
 [[ -n "$step_timings" && ( -n "$review_cmd" || $no_review -eq 1 ) ]] && {
   print -u2 -- "resolve-story-loop: --step-timings is step-mode only; hook mode times its own --review-cmd and --fix-cmd, and --no-review consolidates nothing"; exit 2 }
+
+# --fix-verdict (#3560) is its own invocation: it consolidates no findings, so
+# it takes none of the round inputs, and it ends a round the loop already
+# consolidated, so it needs --resume.
+if [[ -n "$fix_verdict" ]]; then
+  (( resume )) || {
+    print -u2 -- "resolve-story-loop: --fix-verdict needs --resume — it ends the round the work-dir last consolidated"; exit 2 }
+  [[ -z "$findings_file" && -z "$review_cmd" && -z "$fix_cmd" && $no_review -eq 0 && -z "$carry_accounting" \
+     && -z "$risk" && -z "$findings_tree" && -z "$step_timings" ]] || {
+    print -u2 -- "resolve-story-loop: --fix-verdict consolidates no findings, so it takes no --findings-file, --review-cmd, --fix-cmd, --no-review, --carry-accounting, --risk, --findings-tree or --step-timings"; exit 2 }
+fi
 
 # --issue rides straight into the telemetry envelope, whose contract is a
 # non-negative integer. Before #1004 a junk value (`--issue '#123'` from a
@@ -1992,7 +2039,7 @@ if (( step_mode )) && [[ -z "$test_cmd" ]] \
              && jq -e '.scope == "selected"' -- "$gate_summary" >/dev/null 2>&1; }; }; then
   print -u2 -- "resolve-story-loop: a selected gate (--gate-attest selected:… or a \"scope\":\"selected\" --gate-summary) needs --test-cmd — the loop must be able to run the whole suite before a full round converges (#2926)"; exit 2
 fi
-if (( ! step_mode )); then
+if (( ! step_mode )) && [[ -z "$fix_verdict" ]]; then
   [[ -n "$review_cmd" ]] || {
     print -u2 -- "resolve-story-loop: --review-cmd is required (or use --findings-file / --no-review)"; exit 2 }
   [[ -n "$fix_cmd" ]] || {
@@ -2330,7 +2377,8 @@ else
   # never reported as this run's rounds.
   rm_state_err=$(rm -f -- "$work_dir"/tree-*.txt(N) "$work_dir"/dispatch-tree-*.txt(N) "$work_dir"/verify-*.json(N) "$closing_sweep_file" \
     "$pft_marker" "$max_rounds_file" "$work_dir"/.max-rounds.tmp.*(N) "$work_dir"/fix-touched-*.txt(N) "$work_dir"/fix-base-*.txt(N) \
-    "$work_dir"/gate-[0-9]*.json(N) "$work_dir/.selected-attest" "$work_dir/grants.jsonl" 2>&1) || \
+    "$work_dir"/gate-[0-9]*.json(N) "$work_dir/.selected-attest" "$work_dir/grants.jsonl" \
+    "$work_dir"/scope-mode-*.txt(N) "$work_dir/settled-parks.json" 2>&1) || \
     print -ru2 -- "resolve-story-loop: could not clear the previous run's iteration state in $work_dir (${rm_state_err}) — a foreign fix-verification carry, closing-sweep marker, possible-false-trip marker, max-rounds sidecar (.max-rounds, .max-rounds.tmp.*), grant ledger, fix-touched set or gate record may be adopted (#1434, #1435, #1498, #1576, #1973, #2576)"
   # (the telemetry run-id sidecar is cleared far earlier — see the #995 note
   # above the --no-review fast path, which must run before every exit that can
@@ -2339,6 +2387,232 @@ else
   # the terminal telemetry must report whole-loop wall clock, not the last
   # round's (#971)
   print -r -- "$t0" > "$work_dir/.t0"
+fi
+
+# --- the same-round end (#3560) ---------------------------------------------
+# A fix pass that changed nothing and parked every blocker under a park a human
+# settled leaves a round whose panel, re-run on the unchanged tree, could raise
+# nothing it has not already seen. So --fix-verdict ends that round here, before
+# anything below writes: every refusal is exit 2 with no status JSON and no
+# work-dir change, and the caller takes the next round boundary instead.
+_fix_verdict_refuse() {
+  print -u2 -- "resolve-story-loop: --fix-verdict refused: $1 — take the next round boundary instead (#3560)"
+  exit 2
+}
+# $3 (#3563): `keep-escalation` keeps every escalation reason but
+# non_converging_blocker on the round, for the closing-sweep arm below, which a
+# conflict round can reach; --fix-verdict refuses such a round first, so it
+# clears them all.
+_settled_changelist() {  # $1 = changelist, $2 = verdict JSON [, $3] -> the round with its parks moved
+  jq -c --argjson v "$2" --arg keep "${3:-}" '
+    def nf: (. // "") | tostring | sub("^\\./"; "");
+    def nt: (. // "") | tostring | ascii_downcase | gsub("\\s+"; " ") | sub("^ +"; "") | sub(" +$"; "");
+    ([ $v.parked[] | select(.settled_by != null)
+       | {k: [(.file | nf), .dimension, (.title | nt)], issue, settled_by} ]) as $sp
+    | ([ .blocking[] | . as $b
+         | ([ $sp[] | select(.k == [($b.file | nf), (($b.dimension // "") | tostring), ($b.title | nt)]) ] | first) as $m
+         | $b + {non_converging: false, issue: $m.issue, settled_by: $m.settled_by} ]) as $parked
+    | .blocking = [] | .parked = ((.parked // []) + $parked) | .non_converging = false
+    | .false_trips = []
+    | .escalation_reasons = (if $keep == "keep-escalation"
+        then ((.escalation_reasons // []) - ["non_converging_blocker"]) else [] end)
+    | .summary.blocking = 0 | .summary.high = 0 | .summary.false_trips = 0
+    | .summary.parked = (.parked | length)' -- "$1"
+}
+# Why round R is not "every blocker a park a human settled", or "" when it is.
+# $1 = changelist, $2 = verdict JSON; $3 `any-escalation` (#3563) skips the
+# escalation test, which only --fix-verdict applies. A changelist jq cannot
+# read is a nonzero exit, for the caller to name.
+_settled_why() {
+  jq -r --argjson v "$2" --arg any "${3:-}" '
+    def nf: (. // "") | tostring | sub("^\\./"; "");
+    def nt: (. // "") | tostring | ascii_downcase | gsub("\\s+"; " ") | sub("^ +"; "") | sub(" +$"; "");
+    ([ $v.parked[] | select(.settled_by != null) | [(.file | nf), .dimension, (.title | nt)] ]) as $sp
+    | (if $any == "any-escalation" then [] else ((.escalation_reasons // []) - ["non_converging_blocker"]) end) as $esc
+    # a settled park never counts toward non-convergence, so that reason alone refuses nothing
+    | if ($esc | length) > 0 then "round \(.round) escalated (\($esc | join(", ")))"
+      elif ((.blocking // []) | length) == 0 then "round \(.round) has no blocker to end"
+      elif any(.blocking[]; .priority == "Critical") then "a blocker of round \(.round) is Critical, which no park settles"
+      elif any(.blocking[]; [(.file | nf), ((.dimension // "") | tostring), (.title | nt)] as $k | ($sp | index([$k])) == null)
+        then "a blocker of round \(.round) is not a park a human settled"
+      else "" end' -- "$1" 2>/dev/null
+}
+# Round R's own records say what its settled changelist says: its changelists
+# line becomes that changelist and its history line counts no blocker, so no
+# reader of round_changelists or history takes a settled park for a blocker.
+# $1 = round, $2 = the settled changelist file. Exit 1 on a write failure.
+_record_settled_round() {
+  local rs_tmp=""
+  if rs_tmp=$(mktemp "$work_dir/.changelists.XXXXXX") \
+     && jq -c --argjson r "$1" --slurpfile s "$2" \
+          'if .round == $r then $s[0] else . end' -- "$changelists_file" > "$rs_tmp" \
+     && mv -f -- "$rs_tmp" "$changelists_file" \
+     && rs_tmp=$(mktemp "$work_dir/.history.XXXXXX") \
+     && jq -c --argjson r "$1" \
+          'if .round == $r then .blocking = 0 | .non_converging = false else . end' -- "$history_file" > "$rs_tmp" \
+     && mv -f -- "$rs_tmp" "$history_file"; then
+    return 0
+  fi
+  [[ -n "$rs_tmp" ]] && rm -f -- "$rs_tmp"
+  print -u2 -- "resolve-story-loop: could not record round ${1}'s settled parks in $changelists_file and $history_file"
+  return 1
+}
+# The settled-parks state (#3563), read at the round R+1 boundary whose delta
+# and carry are both empty, in step mode: round R's fix verdict
+# (verdict-<R>-fix.json, read through round-handoff.zsh read-verdict) is kind
+# fix, round R, outcome ok, and every blocker of changelist-<R>.json is a park
+# below Critical a human settled. When it holds, round R is recorded as the
+# --fix-verdict delta branch records it, an escalation reason other than
+# non_converging_blocker kept, round R+1 is queued as the closing full sweep and
+# the invocation exits 20 AWAITING_FIX, consuming nothing of round R+1. When it
+# does not hold it returns 1 having written nothing, and the caller refuses.
+_settled_parks_sweep() {
+  local sp_r=$(( round - 1 ))
+  local sp_clist="$work_dir/changelist-$sp_r.json" sp_vfile="$work_dir/verdict-$sp_r-fix.json"
+  [[ -s "$fix_verification" ]] && [[ "$(jq -c '.' -- "$fix_verification" 2>/dev/null)" == '[]' ]] || return 1
+  [[ -f "$sp_vfile" && -r "$sp_vfile" && -s "$sp_clist" ]] || return 1
+  local sp_json="" sp_why=""
+  sp_json=$(zsh "${self_dir}/round-handoff.zsh" read-verdict --file "$sp_vfile" 2>/dev/null) || return 1
+  jq -e --argjson r "$sp_r" '.kind == "fix" and .round == $r and .outcome == "ok"' <<< "$sp_json" >/dev/null 2>&1 || return 1
+  sp_why=$(_settled_why "$sp_clist" "$sp_json" any-escalation) || return 1
+  [[ -z "$sp_why" ]] || return 1
+  # The --findings-file handed in is the [] of a panel that listed no reviewer,
+  # at the path the queued sweep's --resume is handed too. It is emptied before
+  # anything is written, so a --resume that re-passes it is refused as a missing
+  # aggregate and never consumed as the closing full sweep.
+  : > "$findings_file" || {
+    print -u2 -- "resolve-story-loop: could not empty the round $round findings file $findings_file"; exit 1 }
+  local sp_final="$work_dir/changelist-$sp_r-settled.json"
+  _settled_changelist "$sp_clist" "$sp_json" keep-escalation > "$sp_final" || {
+    print -u2 -- "resolve-story-loop: could not write the settled changelist $sp_final"; exit 1 }
+  _record_settled_round "$sp_r" "$sp_final" || exit 1
+  _promote_closing_sweep "$sp_r" || exit 1
+  local sp_n=0
+  sp_n=$(jq '.parked | length' -- "$sp_final")
+  { print -r -- "**Round $round, queued as the closing full sweep (#3563):** every blocker of round $sp_r is a park a human settled ($sp_n), its fix pass left the tree as it was and nothing is carried — round $closing_sweep_round is the closing full sweep; apply no fix, run its panel again with --final, then --resume" \
+      >> "$work_dir/progress.md" ; } 2>/dev/null || true
+  emit_and_exit "AWAITING_FIX" "$sp_r" 20 "$repo_type" "$review_skill" "$sp_final" "$history_file" "$changelists_file"
+}
+if [[ -n "$fix_verdict" ]]; then
+  [[ -f "$fix_verdict" && -r "$fix_verdict" ]] || _fix_verdict_refuse "$fix_verdict is not a readable file"
+  [[ "${fix_verdict:A:h}" == "${work_dir:A}" ]] || _fix_verdict_refuse "$fix_verdict is not in --work-dir $work_dir"
+  local fv_json="" fv_err=""
+  fv_json=$(zsh "${self_dir}/round-handoff.zsh" read-verdict --file "$fix_verdict" 2>&1) || {
+    fv_err="$fv_json"; _fix_verdict_refuse "${fv_err//$'\n'/ }" }
+  local fv_round=""
+  fv_round=$(jq -r 'if .kind == "fix" then .round else "" end' <<< "$fv_json")
+  [[ "$fv_round" == "$resume_round" ]] || \
+    _fix_verdict_refuse "it is not round ${resume_round}'s fix verdict (kind fix, round ${fv_round:-?})"
+  jq -e '.outcome == "ok"' <<< "$fv_json" >/dev/null || _fix_verdict_refuse "the fix pass did not end ok"
+  jq -e '.files_changed == 0' <<< "$fv_json" >/dev/null || _fix_verdict_refuse "the fix pass changed files"
+  local fv_scope=""
+  [[ -s "$work_dir/scope-mode-$resume_round.txt" ]] && fv_scope="${$(<"$work_dir/scope-mode-$resume_round.txt")//[[:space:]]/}"
+  [[ "$fv_scope" == full || "$fv_scope" == delta ]] || \
+    _fix_verdict_refuse "round ${resume_round}'s scope is not recorded in $work_dir/scope-mode-$resume_round.txt"
+  local fv_clist="$work_dir/changelist-$resume_round.json" fv_why=""
+  fv_why=$(_settled_why "$fv_clist" "$fv_json") || _fix_verdict_refuse "round ${resume_round}'s changelist $fv_clist is unreadable"
+  [[ -z "$fv_why" ]] || _fix_verdict_refuse "$fv_why"
+  # The whole-suite check (#2926) a zero-blocker full round passes: a round only
+  # a selected gate proved runs --test-cmd before it can converge. Without one it
+  # could converge only on the selected proof, so that is refused too — before
+  # anything is written.
+  local fv_selected=0
+  if [[ "$fv_scope" == full ]]; then
+    { [[ -s "$work_dir/gate-$resume_round.json" ]] \
+        && jq -e '.scope == "selected"' -- "$work_dir/gate-$resume_round.json" >/dev/null 2>&1; } && fv_selected=1
+    [[ -s "$work_dir/.selected-attest" ]] && fv_selected=1
+    (( fv_selected )) && [[ -z "$test_cmd" ]] && \
+      _fix_verdict_refuse "only a selected gate proved round ${resume_round}, and there is no --test-cmd to run the whole suite (#2926)"
+  fi
+  # "Changed nothing" is read off the tree, never off the verdict's own count:
+  # the tree must still be the one stamped at round R's AWAITING_FIX, which is
+  # the one its panel read. Loop-internal paths are dropped as
+  # _capture_fix_touched drops them, and the diff lands outside the work-dir.
+  local fv_base="" fv_cur="" fv_moved=""
+  [[ -s "$work_dir/fix-base-$resume_round.txt" ]] && fv_base="${$(<"$work_dir/fix-base-$resume_round.txt")//[[:space:]]/}"
+  [[ -n "$fv_base" ]] || \
+    _fix_verdict_refuse "round ${resume_round}'s pre-fix tree identity is not recorded in $work_dir/fix-base-$resume_round.txt"
+  fv_cur=$(_tree_id "$repo" 2>/dev/null) || fv_cur=""
+  [[ -n "$fv_cur" ]] || _fix_verdict_refuse "the working tree's identity could not be computed"
+  if [[ "$fv_cur" != "$fv_base" ]]; then
+    fv_moved=$(mktemp "${TMPDIR:-/tmp}/fix-verdict-moved.XXXXXX") || \
+      _fix_verdict_refuse "the tree could not be compared with the one round ${resume_round}'s panel read"
+    "${GIT_TREE_ID_BIN:-git}" -C "$repo" -c core.quotePath=false \
+      diff-tree -r --name-only "$fv_base" "$fv_cur" \
+      | sed -E 's#^\./##' | sort -u \
+      | sed -e '/^$/d' -e '\#^\.review/#d' -e '\#^\.claude/telemetry/#d' > "$fv_moved" || {
+      rm -f -- "$fv_moved"
+      _fix_verdict_refuse "the tree could not be compared with the one round ${resume_round}'s panel read" }
+    _drop_loop_internal_paths "$fv_moved"
+    if [[ -s "$fv_moved" ]]; then
+      local fv_moved_list="${(j:, :)${(@f)$(<"$fv_moved")}}"
+      rm -f -- "$fv_moved"
+      _fix_verdict_refuse "the tree moved since round ${resume_round}'s panel read it ($fv_moved_list)"
+    fi
+    rm -f -- "$fv_moved"
+  fi
+  # accepted: from here on the round ends
+  local fv_plan="" fv_rc=0
+  fv_plan=$("$DISPATCH" plan --repo "$repo" --base "$base" --round 1); fv_rc=$?
+  local repo_type="" review_skill=""
+  if (( fv_rc == 0 )); then
+    repo_type=$(print -r -- "$fv_plan" | jq -r '.repo_type // empty')
+    review_skill=$(print -r -- "$fv_plan" | jq -r '.review_skill // empty')
+    topic_review_skills=$(print -r -- "$fv_plan" | jq -c '.topic_review_skills // []') || topic_review_skills='[]'
+  fi
+  local fv_final="$work_dir/changelist-$resume_round-settled.json"
+  _settled_changelist "$fv_clist" "$fv_json" > "$fv_final" || {
+    print -u2 -- "resolve-story-loop: could not write the settled changelist $fv_final"; exit 1 }
+  # round R's own records say what the status says
+  _record_settled_round "$resume_round" "$fv_final" || exit 1
+  local fv_n=0
+  fv_n=$(jq '.parked | length' -- "$fv_final")
+  local fv_status="" fv_note=""
+  if [[ "$fv_scope" == delta ]]; then
+    _promote_closing_sweep "$resume_round" || exit 1
+    fv_status="AWAITING_FIX"
+    fv_note="every blocker is a park a human settled ($fv_n) and the fix pass changed nothing — round $closing_sweep_round is the closing full sweep; apply no fix, just --resume"
+  elif (( fv_selected )) && ! _run_test_cmd "$resume_round"; then
+    print -u2 -- "resolve-story-loop: --test-cmd red on round ${resume_round}'s tree — the selected gate missed a failing test; the round does not converge (#2926)"
+    # a round is always left here: the --resume ceiling guard above refused a
+    # resume whose next round sits past the ceiling in force
+    _promote_closing_sweep "$resume_round" || exit 1
+    fv_status="AWAITING_FIX"
+    fv_note="every blocker is a park a human settled, but the whole suite is red on a tree only a selected gate proved (#2926) — make the gate green in-session, then --resume"
+  else
+    if (( fv_selected )); then
+      rm -f -- "$work_dir/.selected-attest" 2>/dev/null
+      { print -r -- "**Gate (round $resume_round):** the whole suite ran green before convergence — the round's gate had only selected (#2926)" \
+          >> "$work_dir/progress.md" ; } 2>/dev/null || true
+      # the round's history line was written at consolidation, with the selected
+      # gate: it now carries the whole-suite record, or null without one, so the
+      # dossier does not refuse this CONVERGED as selected-only (#2926)
+      local fv_gate='null' fv_hist_tmp=""
+      [[ -s "$work_dir/gate-$resume_round.json" ]] && fv_gate=$(jq -ce \
+        'if type == "object" and .scope != "selected" then . else null end' \
+        -- "$work_dir/gate-$resume_round.json" 2>/dev/null)
+      [[ -n "$fv_gate" ]] || fv_gate='null'
+      if fv_hist_tmp=$(mktemp "$work_dir/.history.XXXXXX") \
+         && jq -c --argjson r "$resume_round" --argjson g "$fv_gate" \
+              'if .round == $r then .gate = $g else . end' -- "$history_file" > "$fv_hist_tmp" \
+         && mv -f -- "$fv_hist_tmp" "$history_file"; then
+        :
+      else
+        [[ -n "$fv_hist_tmp" ]] && rm -f -- "$fv_hist_tmp"
+        print -u2 -- "resolve-story-loop: could not record the whole-suite gate in round ${resume_round}'s history line in $history_file"
+        exit 1
+      fi
+    fi
+    fv_status="CONVERGED"
+    fv_note="every blocker is a park a human settled ($fv_n) and the fix pass changed nothing — converged with no further panel"
+  fi
+  { print -r -- "**Round $resume_round, ended by its fix verdict (#3560):** $fv_note" >> "$work_dir/progress.md" ; } 2>/dev/null || true
+  local fv_code=1
+  case "$fv_status" in
+    CONVERGED) fv_code=0 ;;
+    AWAITING_FIX) fv_code=20 ;;
+  esac
+  emit_and_exit "$fv_status" "$resume_round" "$fv_code" "$repo_type" "$review_skill" "$fv_final" "$history_file" "$changelists_file"
 fi
 
 # Step mode gates the PREVIOUS round's in-session fix here (#971): the fix ran
@@ -2861,6 +3135,22 @@ while (( round <= effective_max )); do
       # sweep the previous round earned is not queued: either the tree really
       # has not moved and the fix pass has not happened yet, or the run's
       # `.closing-sweep` marker was lost after that round was recorded.
+      #
+      # ...or a third way, which is not a lost marker (#3563): round R's fix
+      # pass changed nothing and parked every blocker under a park a human
+      # settled, round-handoff.zsh dropped those parks from the carry, and
+      # --fix-verdict refused to end the round (an unrecorded scope or pre-fix
+      # tree, a selected-only gate with no --test-cmd, a conflict). Then round
+      # R did not find nothing; its every blocker is settled. So this
+      # invocation queues round R+1 as the closing full sweep, consumes
+      # nothing of round R+1, and exits AWAITING_FIX with no fix to apply.
+      # Step mode only: hook mode writes no fix verdict, so it never empties
+      # the carry of settled parks. That the tree has not moved is read off
+      # this round's empty written scope alone, never fix-base-<R>.txt or the
+      # verdict's files_changed; and it cannot fire twice in a row, because
+      # round R+1 is then a full round.
+      # _settled_parks_sweep exits when the state holds, and returns when not.
+      (( step_mode )) && _settled_parks_sweep
       refuse_stale_findings "the round $round delta against the previous round is EMPTY and the previous round left no blockers to verify — nothing has changed since it, so no reviewer would see anything — and with an empty carry there is nothing to fix either. The previous round found nothing, so its closing full sweep should have been queued in $closing_sweep_file: restore that marker (its content is round $round), or re-invoke under the --max-rounds it was written under, rather than ending the run on a delta round. Do NOT invent a code change just to move the tree."
     fi
   fi
@@ -3246,6 +3536,25 @@ while (( round <= effective_max )); do
   # touched nothing".
   [[ -f "$work_dir/fix-touched-$(( round - 1 )).txt" ]] && \
     consolidate_args+=( --fix-touched "$work_dir/fix-touched-$(( round - 1 )).txt" )
+  # the run's settled parks (#3560): every parked item a human answer settled,
+  # from the fix verdicts of the rounds before this one. An unreadable verdict
+  # set costs the match, never the round: its parks then count as before.
+  rm -f -- "$work_dir/settled-parks.json" 2>/dev/null
+  local -a fv_files=( "$work_dir"/verdict-<->-fix.json(N) )
+  if (( ${#fv_files} > 0 )); then
+    jq -cs --argjson r "$round" '
+      [ .[] | select(type == "object" and (.round | type) == "number" and .round < $r)
+        | (.parked // [])[]
+        | select(type == "object" and (.settled_by | type) == "string" and (.file | type) == "string"
+                 and (.dimension | type) == "string" and (.title | type) == "string"
+                 and (.issue | type) == "number")
+        | {file, dimension, title, issue, settled_by} ]' -- "${fv_files[@]}" \
+      > "$work_dir/settled-parks.json" 2>/dev/null || {
+      rm -f -- "$work_dir/settled-parks.json" 2>/dev/null
+      print -u2 -- "resolve-story-loop: could not read the fix verdicts in $work_dir for round $round's settled parks — a re-raise of one counts as a blocker (#3560)" }
+  fi
+  [[ -s "$work_dir/settled-parks.json" ]] && [[ "$(jq 'length' -- "$work_dir/settled-parks.json" 2>/dev/null)" != 0 ]] && \
+    consolidate_args+=( --settled-parks "$work_dir/settled-parks.json" )
   # --- the cadence guard fires HERE (#1435 §10) -----------------------------
   # Last moment before the findings become a changelist. Compare the tree this
   # round's plan was built against with the tree as it stands now: if they
@@ -3297,6 +3606,10 @@ while (( round <= effective_max )); do
   # orphan) — this skew falls to "corrupt work-dir" with no recovery but
   # discarding every prior round. Aborting here instead leaves the two equal, so
   # the round simply re-runs.
+  # the round's scope (#3560): --fix-verdict ends a round by it, in a later
+  # invocation that has no plan of its own for that round
+  print -r -- "$scope_mode" > "$work_dir/scope-mode-$round.txt" 2>/dev/null || \
+    print -u2 -- "resolve-story-loop: could not record round $round's scope in $work_dir/scope-mode-$round.txt — --fix-verdict will refuse that round (#3560)"
   cat -- "$changelist" >> "$changelists_file" || {   # one compact line per round (for the dossier, #563)
     print -u2 -- "resolve-story-loop: could not append the round $round changelist to $changelists_file"; exit 1 }
 

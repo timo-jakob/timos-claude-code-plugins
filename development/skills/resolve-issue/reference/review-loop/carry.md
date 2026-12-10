@@ -143,6 +143,32 @@ blocker, and only `CONVERGED` opens a PR. A run whose only blockers are parked
 therefore ends `ESCALATE_NO_CONVERGENCE` (12) or `BUDGET_EXHAUSTED` (13), and
 takes the extension or the clean stop from there.
 
+**A park a human settled no longer counts (#3560).** The parking rule above
+holds for a park no human answer covers: that blocker is still an open blocker,
+and a run whose only blockers are such parks ends `ESCALATE_NO_CONVERGENCE` (12)
+or `BUDGET_EXHAUSTED` (13), as before. A parked blocker below Critical whose
+park an `intent` or `gap` entry of `<work-dir>/decisions-asked.json` settles
+leaves the blocking set. It is not carried into the next round as a blocker to
+verify, a re-raise of it is matched to its parked record and reported as
+parked, and it never counts toward non-convergence. The human's answer is the
+check the escalation would have asked for. A parked Critical always stays an
+open blocker. Where the frozen text above and this note disagree, this note
+governs.
+
+**A round whose previous blockers were all settled parks lists no reviewer
+(#3563).** Round step 1's empty-delta arm for a carry of `[]` has the panel
+restore `<work-dir>/.closing-sweep` or stop when the marker does not name the
+round. The panel does neither when the previous round's fix verdict,
+`<work-dir>/verdict-<R-1>-fix.json`, is `ok`,
+`<work-dir>/changelist-<R-1>.json` has at least one blocker, and every blocker
+of it is below Critical and is a `parked` item of that verdict whose
+`settled_by` is not null. It then keeps the delta plan, lists
+no reviewer, writes the empty aggregate `[]` and returns `ok`, never
+`not_applicable`. It never writes the marker: the loop queues this round as the
+closing full sweep itself and consolidates nothing of that aggregate, and the
+panel of the boundary taken next reviews the whole story diff. In every other
+case step 1's arm stands.
+
 **The `File it NOW` rule above stays mandatory**: park-time filing is still the
 only place a parked finding is recorded, since no terminal files anything, so a
 park nobody filed is a finding the run dropped.

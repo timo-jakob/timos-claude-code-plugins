@@ -22,10 +22,22 @@ nothing, and never commits, pushes, or runs the gate.
 it holds the story's acceptance criteria and its `story-spec/v1` block. A
 blocker whose surface an acceptance criterion names is applied, never parked —
 that is rule 1's first override. List every finding you park in the verdict's
-`parked` array as `{issue, ac_check}`: `issue` is its follow-up's number, and
-`ac_check` is `checked` when you read the file, or `no-ac-file` when the field
-is `null`. When the field is not `null` but the file cannot be read, edit
-nothing and return `failed` / `cannot-fix`.
+`parked` array as `{issue, ac_check, file, dimension, title, settled_by}`:
+`issue` is its follow-up's number; `file`, `dimension` and `title` are the
+blocking item's own, as the changelist gives them; and `ac_check` is `checked`
+when you read the file, or `no-ac-file` when the field is `null`. When the
+field is not `null` but the file cannot be read, edit nothing and return
+`failed` / `cannot-fix`.
+
+**Name the human answer that settles a park (#3560).** Read
+`<work_dir>/decisions-asked.json` for this one purpose. Set a parked item's
+`settled_by` to the `question` of the `decisions-asked.json` entry whose
+`choice` puts the finding outside this story's scope, and to `null` when no
+entry does, or when the file does not exist. Only an entry of kind `intent` or
+`gap` can settle a park, and an entry of `decisions-taken.json` never does:
+`round-handoff.zsh write-verdict` refuses a `settled_by` that names no such
+entry. A settled park below Critical stops counting as a blocker; a parked
+Critical stays one either way.
 
 **Check the base before you park (#3075).** A finding still headed for a park
 after the acceptance-criteria check is first checked against the story's base,

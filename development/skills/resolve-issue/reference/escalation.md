@@ -119,11 +119,13 @@ itself never asks: its root does, when the root is attended.
       trigger: $m[0].convergence_failures, trend: $c[0].trend, series: $c[0].series,
       carried_blockers: [ ((($s[0].round_changelists // [])[-1] // {}).blocking // [])[]
         | select(.non_converging == true and .possible_false_trip != true)
-        | {title, file, line, dimension, severity: (.severity // .priority), suggested_fix} ],
+        | {title, file, line, dimension, severity: (.severity // .priority), suggested_fix,
+           parked_issue: (.parked_issue // null)} ],
       work_dir: $m[0].work_dir, status_file: $m[0].status_file}
     | .proposal = {recommend: (if .status == "BUDGET_EXHAUSTED" and $c[0].converging
         then "grant" else "guidance" end), add: 3,
-        guidance: ([ .carried_blockers[] | select((.suggested_fix // "") | tostring | test("\\S"))
+        guidance: ([ .carried_blockers[] | select(.parked_issue == null)
+          | select((.suggested_fix // "") | tostring | test("\\S"))
           | "- \(.title) (`\(.file):\(.line)`): \(.suggested_fix)" ]
           | if length == 0 then null else join("\n") end)}' > <scratch_dir>/step-<N>-escalation.json
   ```
@@ -133,7 +135,8 @@ itself never asks: its root does, when the root is attended.
   when the convergence verdict passes (the automatic grant hit its cap),
   `guidance` otherwise.
   `proposal.guidance` drafts guidance from the carried blockers' suggested
-  fixes, `null` when none has one.
+  fixes, `null` when none has one. A carried blocker with a `parked_issue` is
+  listed with that follow-up and never enters the draft guidance (#3560).
 - **The root's mode decides what happens next.** That is its root mode, as
   `reference/chain-steps.md` § The step model (#2940) defines it, never an
   epic's walk mode. An unattended root takes the `stopped` arm as before: a
@@ -182,6 +185,16 @@ itself never asks: its root does, when the root is attended.
 `ESCALATE_CONFLICT` and `ESCALATE_AMBIGUOUS` on an unattended run, and every
 escalation on an attended run, take the terminal below unchanged; their records
 carry `clean_stop: false`.
+
+**The automatic guidance treats a blocker by its park (#3560).** A parked
+blocker that a human answer in `<work-dir>/decisions-asked.json` settles is not
+a carried blocker: the guidance leaves it out and never proposes to fix it, and
+the escalation and clean-stop comments list it as parked, linked to its
+follow-up. A parked blocker no human answer settles is carried, and the guidance
+asks the fix pass to re-judge the park against the story's acceptance criteria
+and its base behaviour, as before. A blocker that is not parked is unchanged. A
+parked Critical that a human answer settles stays in the blocking set: every
+render names its follow-up, and none proposes to fix it.
 
 <!-- moved: escalation-head -->
 A bad escalation costs a human an afternoon; a good one costs two minutes. On
