@@ -222,6 +222,13 @@ seconds() {
   contains "$stderr" 'protection-scheme: schema: classes must be a non-empty list'
 }
 
+@test "schema: classes but no levels reports the missing scale alone" {
+  derive 'del(.levels)'
+  run --separate-stderr zsh "$S" "$V"
+  only_rule schema
+  contains "$stderr" 'protection-scheme: schema: levels must be a non-empty list, lowest level first'
+}
+
 @test "schema: a file that does not parse as YAML is a verdict, not a usage error" {
   printf 'levels: [unclosed\n' > "$V"
   run --separate-stderr zsh "$S" "$V"

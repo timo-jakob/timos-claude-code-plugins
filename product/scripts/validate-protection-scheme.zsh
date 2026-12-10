@@ -144,6 +144,7 @@ if q -e '.levels | type == "array" and length > 0' >/dev/null; then
   done
 else
   flag schema "levels must be a non-empty list, lowest level first"
+  levels_ok=0
 fi
 
 # lbl <level id> — a level as the details name it
@@ -266,7 +267,7 @@ for (( c = 0; c < nc; c++ )); do
     esac
   done
 
-  (( levels_ok && ${#level_ids} > 0 )) || continue
+  (( levels_ok )) || continue
   local -i top=${#level_ids} k=0
 
   # Damage: a class judged by criteria alone has no bound anywhere. Otherwise
