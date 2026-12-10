@@ -9681,9 +9681,13 @@ repository that holds it, a linked submodule being its own repository; it is
 null when no commit has the file. The validator always judges the assessment
 against the scheme as it is now. An otherwise valid assessment whose recorded
 version differs from the current one is **stale**: the meaning of a level may
-have changed, so a human re-confirms the rating with
-`/product:assess-protection-needs`, which records a change and the new version.
-A shallow clone that lacks the commit reads another version, and so reads stale.
+have changed, so a human re-confirms the rating and records a new `changes`
+entry and the current version in `scheme.version`. The version is a commit id,
+so it moves only with a commit: a scheme edit that is not committed keeps the
+old version, and a scheme changed on a branch gets another version when that
+branch is squashed or rebased onto its target, so its assessment is re-confirmed
+after the merge. A shallow clone that lacks the commit reads another version,
+and so reads stale.
 
 **The rules.**
 
@@ -9718,13 +9722,16 @@ A shallow clone that lacks the commit reads another version, and so reads stale.
 <assessment.md>` checks one assessment against the scheme `--scheme` names,
 else the product-document lookup's answer for
 `docs/product/protection-scheme.yaml`, from the git work tree holding the
-assessment or the current directory outside git. It exits:
+assessment or the current directory outside git. For an assessment in a linked
+submodule that work tree is the submodule's own, so a caller whose own lookup
+found the assessment as `linked:<submodule>` passes `--scheme` with that
+lookup's answer for the scheme. It exits:
 
 | Exit | Meaning |
 | --- | --- |
 | 0 | valid, printing `protection-needs: valid` |
 | 1 | invalid, with one stderr line `protection-needs: <rule>: <detail>` for every violation, not only the first |
-| 2 | a usage error, an unreadable file, an invalid scheme, or a check that cannot complete (a missing `jq` or `yq`, a lookup that fails internally) — none of them a verdict on the assessment |
+| 2 | a usage error, an unreadable file, an invalid scheme, or a check that cannot complete (a missing `jq` or `yq`, a lookup that fails internally or finds the scheme's path under a declared submodule's mount) — none of them a verdict on the assessment |
 | 3 | no scheme found, so nothing here is active |
 | 4 | a declared submodule is not initialised, so the scheme cannot be looked up; the message names `git submodule update --init` |
 | 6 | otherwise valid, but stale: the recorded scheme version differs from the current one |

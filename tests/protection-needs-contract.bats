@@ -87,6 +87,12 @@ setup() {
   contains "$SECTION" 'An uninitialised submodule is never read as "no scheme": that would switch every check off.'
 }
 
+@test "the scheme version is a commit id, with its squash, rebase, uncommitted-edit and shallow-clone caveats" {
+  contains "$SECTION" 'The version is a commit id, so it moves only with a commit: a scheme edit that is not committed keeps the old version'
+  contains "$SECTION" 'a scheme changed on a branch gets another version when that branch is squashed or rebased onto its target, so its assessment is re-confirmed after the merge.'
+  contains "$SECTION" 'A shallow clone that lacks the commit reads another version, and so reads stale.'
+}
+
 @test "the contract states the validator's single-file limit" {
   contains "$SECTION" '**The validator checks a single file, so it cannot see a rating edited in place with no change entry, an entry deleted, or an id renumbered or reused.**'
 }

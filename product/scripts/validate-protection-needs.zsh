@@ -39,7 +39,8 @@
 #   1 invalid    (stderr: one line per violation)
 #   2 usage error, an unreadable file, an invalid scheme, or a check that
 #     cannot complete (jq, yq or a sibling script missing, a lookup that fails
-#     internally) — none of which is a verdict on the assessment
+#     internally or finds the scheme's path under a declared submodule's mount)
+#     — none of which is a verdict on the assessment
 #   3 no scheme found       (stderr: `protection-needs: no scheme: …`)
 #   4 a declared submodule is not initialised, so the scheme cannot be looked
 #     up (stderr names `git submodule update --init`)
@@ -108,10 +109,10 @@ fi
 if (( ! have_scheme )); then
   local out
   local -i rc=0
-  out="$(zsh "$lookup" --repo "$root" docs/product/protection-scheme.yaml 2>/dev/null)" || rc=$?
+  out="$(zsh "$lookup" --repo "$root" docs/product/protection-scheme.yaml 2>&1)" || rc=$?
   case $rc in
     0) scheme_file="${out%%$'\t'*}" ;;
-    3|5)
+    3)
       print -r -- "protection-needs: no scheme: docs/product/protection-scheme.yaml is in neither $root nor a" \
         "linked submodule; declare a protection scheme first" >&2
       exit 3 ;;
@@ -119,7 +120,7 @@ if (( ! have_scheme )); then
       print -r -- "protection-needs: the scheme cannot be looked up: a declared submodule is not initialised" \
         "(run git submodule update --init)" >&2
       exit 4 ;;
-    *) print -r -- "$me: the protection-scheme lookup failed (exit $rc)" >&2; exit 2 ;;
+    *) print -r -- "$me: the protection-scheme lookup failed (exit $rc): $out" >&2; exit 2 ;;
   esac
 fi
 scheme_file="${scheme_file:A}"
@@ -274,7 +275,7 @@ if (( block_ok )); then
   local value reason
   for value in ${(f)"$(print -r -- "$block" | jq -r '(.targets // []) | if type == "array" then .[] else empty end
       | select(type == "object") | .value | select(type == "string")' | sort -u)"}; do
-    if secs="$(zsh "$durations" "$value" 2>/dev/null)"; then
+    if secs="$(zsh "$durations" "$value" 2>/dev/null)" && [[ "$secs" == <-> ]]; then
       target_secs="$(jq -c --arg v "$value" --argjson s "$secs" '. + {($v): $s}' <<<"$target_secs")"
     else
       reason="$(zsh "$durations" "$value" 2>&1 >/dev/null | sed -n 2p)"
@@ -456,8 +457,8 @@ if (( block_ok )); then
          then v("schema"; "a target in class \($c), whose guide is none: only a duration class takes a target")
          elif ($t.decided_in | str) | not then v("schema"; "the target of class \($c) does not say where it was decided")
          elif ($t.value | type) != "string" then v("bad-duration"; "the target of class \($c): \($t.value | show) is not a duration")
-         elif ($tsecs[$t.value] | type) == "string"
-         then v("bad-duration"; "the target of class \($c): \($t.value): \($tsecs[$t.value])")
+         elif ($tsecs[$t.value] | type) != "number"
+         then v("bad-duration"; "the target of class \($c): \($t.value): \($tsecs[$t.value] // "" | if . == "" then "not a duration" else . end)")
          else
            ($a.rating | lvl($t.class) | lvl("level")) as $l
            | ($scale.classes[$t.class].tolerates[$l // ""] // null) as $limit
@@ -525,7 +526,7 @@ local recorded
 recorded="$(print -r -- "$block" | jq -c '.scheme.version // null')"
 if [[ "$recorded" != "$current_version" ]]; then
   print -r -- "protection-needs: stale: the assessment records scheme version ${recorded//\"/}, the scheme" \
-    "${scheme_file} is now at ${current_version//\"/}; re-confirm the rating with /product:assess-protection-needs" >&2
+    "${scheme_file} is now at ${current_version//\"/}; re-confirm the rating, then record a change and that version" >&2
   exit 6
 fi
 print -r -- "protection-needs: valid"

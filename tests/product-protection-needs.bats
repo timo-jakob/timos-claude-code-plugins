@@ -219,6 +219,14 @@ git_t() {
   contains "$stderr" 'class secrecy: a raised rating needs a written justification'
 }
 
+@test "unjustified-derivation: a lowered rating with no justification" {
+  derive '.kinds[1].classes.uptime.level = "L3"
+          | .rating.uptime = {"level": "L2", "derivation": "lowered", "justification": null}'
+  validate
+  only_rule unjustified-derivation
+  contains "$stderr" 'class uptime: a lowered rating needs a written justification'
+}
+
 @test "raised-not-above: a raised rating at the highest kind's level" {
   derive '.rating.secrecy.level = "L2"'
   validate
@@ -311,6 +319,13 @@ git_t() {
   validate
   only_rule bad-duration
   contains "$stderr" 'the target of class uptime: P1M: months and years have no fixed length'
+}
+
+@test "bad-duration: a target whose value is the empty string" {
+  derive '.targets[0].value = ""'
+  validate
+  only_rule bad-duration
+  contains "$stderr" 'the target of class uptime: : not a duration'
 }
 
 # --- retired entries --------------------------------------------------------------
@@ -426,6 +441,22 @@ git_t() {
   cp "$FIX/valid.yaml" "$T/policy/docs/product/protection-scheme.yaml"
   validate
   is_valid
+  # its version is read in the submodule's own repository
+  git -C "$T/policy" init -q
+  git -C "$T/policy" add docs/product/protection-scheme.yaml
+  git -C "$T/policy" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m scheme
+  validate
+  [ "$status" -eq 6 ]
+  derive ".scheme.version = \"$(git -C "$T/policy" rev-parse HEAD)\""
+  validate
+  is_valid
+}
+
+@test "exit 2: the scheme's path under a declared submodule's mount is not no scheme" {
+  printf '[submodule "docs"]\n\tpath = docs\n\turl = https://example.invalid/docs.git\n' > "$T/.gitmodules"
+  validate
+  [ "$status" -eq 2 ]
+  contains "$stderr" 'docs/product/protection-scheme.yaml lies inside submodule docs'
 }
 
 @test "--scheme names the scheme in place of the lookup" {
