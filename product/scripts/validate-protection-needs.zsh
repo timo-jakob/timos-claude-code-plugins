@@ -460,7 +460,8 @@ if (( block_ok )); then
          elif ($tsecs[$t.value] | type) != "number"
          then v("bad-duration"; "the target of class \($c): \($t.value): \($tsecs[$t.value] // "" | if . == "" then "not a duration" else . end)")
          else
-           ($a.rating | lvl($t.class) | lvl("level")) as $l
+           # a non-string level is the unknown-level of the rating rule, never a key here
+           ($a.rating | lvl($t.class) | lvl("level") | if type == "string" then . else null end) as $l
            | ($scale.classes[$t.class].tolerates[$l // ""] // null) as $limit
            | select($limit != null and $tsecs[$t.value] > $limit)
            | v("target-too-weak"; "the target of class \($c) is \($t.value) (\($tsecs[$t.value])s), longer than the \($l | lbl) rating tolerates (\($limit)s)")

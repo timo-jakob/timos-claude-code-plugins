@@ -218,6 +218,20 @@ git_t() {
   contains "$stderr" 'protection-needs: unknown-level: kind K-2, class uptime: level '
 }
 
+@test "unknown-level: a rating whose level is a number, in a class that has a target" {
+  derive '.rating.uptime.level = 2'
+  validate
+  only_rule unknown-level
+  contains "$stderr" 'protection-needs: unknown-level: rating.uptime: level 2 is not a level of the scheme'
+}
+
+@test "unknown-level: a rating whose level is an array, in a class that has a target" {
+  derive '.rating.uptime.level = ["L2"]'
+  validate
+  only_rule unknown-level
+  contains "$stderr" 'protection-needs: unknown-level: rating.uptime: level ["L2"] is not a level of the scheme'
+}
+
 @test "missing-class: an active kind with no level in one class" {
   derive 'del(.kinds[0].classes.uptime)'
   validate
