@@ -12,8 +12,8 @@
 # level count: all of them come from the scheme.
 #
 # This is a single-file check: it cannot see a rating edited in place with no
-# change entry, an entry deleted, or an id reused, which only the file's history
-# would show.
+# change entry, an entry deleted, an id reused, or a retired entry named only by
+# the change that introduced it, which only the file's history would show.
 #
 # Every violation is reported, not only the first: one stderr line each,
 #   protection-needs: <rule>: <detail>

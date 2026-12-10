@@ -9710,8 +9710,9 @@ and so reads stale.
   product's level in that class tolerates. A level that tolerates anything takes
   any target.
 - **Nothing is deleted.** A kind or component that leaves becomes `retired`,
-  and a change names it in `affects`. A kind is retired only when the product no
-  longer holds it anywhere, archives and backups included. Retired kinds and
+  and a change records its retirement by naming it in `affects`. A kind is
+  retired only when the product no longer holds it anywhere, archives and
+  backups included. Retired kinds and
   components take no part in the rating, coverage and breaks rules, and need
   neither a scenario nor a level in every class.
 - **An id is unique in the assessment, and never reused or renumbered.**
@@ -9763,9 +9764,11 @@ check off. The rules:
 | `retired-unnamed` | a retired kind or component no change names in `affects` |
 
 **The validator checks a single file, so it cannot see a rating edited in place
-with no change entry, an entry deleted, or an id renumbered or reused.** Those
-are left to the change itself: the assessing agent proposes a change entry for
-every rating it changes, and the human who approves the PR reads the diff.
+with no change entry, an entry deleted, an id renumbered or reused, or a retired
+entry named only by the change that introduced it.** Those are left to the
+change itself: the assessing agent proposes a change entry for every rating it
+changes and every kind or component it retires, and the human who approves the
+PR reads the diff.
 
 ## Agent model selection
 

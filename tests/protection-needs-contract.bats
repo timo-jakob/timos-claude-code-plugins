@@ -76,7 +76,7 @@ setup() {
 }
 
 @test "nothing is deleted, and retired entries take no part in the rules" {
-  contains "$SECTION" '**Nothing is deleted.** A kind or component that leaves becomes `retired`, and a change names it in `affects`. A kind is retired only when the product no longer holds it anywhere, archives and backups included.'
+  contains "$SECTION" '**Nothing is deleted.** A kind or component that leaves becomes `retired`, and a change records its retirement by naming it in `affects`. A kind is retired only when the product no longer holds it anywhere, archives and backups included.'
   contains "$SECTION" 'Retired kinds and components take no part in the rating, coverage and breaks rules'
   contains "$SECTION" '**An id is unique in the assessment, and never reused or renumbered.**'
 }
@@ -99,7 +99,7 @@ setup() {
 }
 
 @test "the contract states the validator's single-file limit" {
-  contains "$SECTION" '**The validator checks a single file, so it cannot see a rating edited in place with no change entry, an entry deleted, or an id renumbered or reused.**'
+  contains "$SECTION" '**The validator checks a single file, so it cannot see a rating edited in place with no change entry, an entry deleted, an id renumbered or reused, or a retired entry named only by the change that introduced it.**'
 }
 
 @test "provenance is the persona contract's mechanism, given as a link and not restated" {
