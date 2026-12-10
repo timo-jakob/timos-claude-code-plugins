@@ -175,6 +175,13 @@ git_t() {
   contains "$stderr" 'kind K-3, class secrecy: level L9 is not a level of the scheme'
 }
 
+@test "unknown-level: a kind whose level is an array of the scheme's level ids" {
+  derive '.kinds[1].classes.uptime.level = ["L2"]'
+  validate
+  [ "$status" -eq 1 ]
+  contains "$stderr" 'protection-needs: unknown-level: kind K-2, class uptime: level '
+}
+
 @test "missing-class: an active kind with no level in one class" {
   derive 'del(.kinds[0].classes.uptime)'
   validate
@@ -405,6 +412,13 @@ git_t() {
   # a later commit that leaves the scheme alone does not move its version
   git_t commit -q --allow-empty -m later
   derive ".scheme.version = \"$v\""
+  validate
+  is_valid
+}
+
+@test "the scheme is looked up from the git work tree holding the assessment, not the current directory" {
+  git_t init -q
+  cd "$BATS_TEST_TMPDIR"
   validate
   is_valid
 }

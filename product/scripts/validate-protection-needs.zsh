@@ -303,7 +303,7 @@ if (( block_ok )); then
     def classes: $scale.classes | keys_unsorted;
     def known($c): $scale.classes | has($c);
     # rank of a level id, 0 = lowest; null for an unknown one
-    def rank: . as $l | $scale.levels | index($l);
+    def rank: . as $l | if ($l | type) == "string" then ($scale.levels | index($l)) else null end;
     def lbl: "\(.) (\($scale.names[.] // "?"))";
     def lvl($k): if type == "object" then .[$k] else null end;
     def active: .status == "active";
