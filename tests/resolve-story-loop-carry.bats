@@ -1833,6 +1833,47 @@ assert_sweep_converges() {
   assert_sweep_converges
 }
 
+@test "#3563 on a later round the boundary reads the round before it, never round 1" {
+  distinct_blocker 1 > "$F"
+  step
+  [ "$status" -eq 20 ]
+  echo "x = 2" > "$R/fixed.py"
+  observed_findings d1 > "$F"
+  step --resume --status-file "$BATS_TEST_TMPDIR/st.json"
+  [ "$status" -eq 20 ]
+  [ "$(cat "$WD/scope-mode-2.txt")" = delta ]
+  observed_answers
+  park_round 2 settled
+  [ "$(jq -c '.' "$WD/verify-3.json")" = '[]' ]
+  rm -f "$WD/fix-base-2.txt"
+  fix_verdict_end 2
+  [ "$status" -eq 2 ]
+  contains "$stderr" "round 2's pre-fix tree identity is not recorded"
+  local h1 c1
+  h1="$(jq -s -c '[.[] | select(.round == 1)]' "$WD/history.jsonl")"
+  c1="$(jq -s -c '[.[] | select(.round == 1)]' "$WD/changelists.jsonl")"
+  # the same --resume as round_2_boundary, here taken at round 3
+  round_2_boundary
+  [ "$status" -eq 20 ]
+  [ "$(echo "$output" | jq -r '.status')" = AWAITING_FIX ]
+  [ "$(echo "$output" | jq '.rounds')" -eq 2 ]
+  [ "$(cat "$WD/.closing-sweep")" = 3 ]
+  [ -e "$WD/changelist-2-settled.json" ]
+  [ ! -e "$WD/changelist-1-settled.json" ]
+  [ "$(jq -s -c '[.[] | select(.round == 2) | .blocking]' "$WD/history.jsonl")" = '[0]' ]
+  [ "$(jq -s -c '[.[] | select(.round == 1)]' "$WD/history.jsonl")" = "$h1" ]
+  [ "$(jq -s -c '[.[] | select(.round == 1)]' "$WD/changelists.jsonl")" = "$c1" ]
+  [ ! -e "$WD/changelist-3.json" ]
+  [ "$(jq -s '[.[] | select(.round == 3)] | length' "$WD/history.jsonl")" -eq 0 ]
+  grep -q -- '^\*\*Round 3, queued as the closing full sweep (#3563):\*\*' "$WD/progress.md"
+  printf '[]' > "$F"
+  step --resume --status-file "$BATS_TEST_TMPDIR/st.json"
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -r '.status')" = CONVERGED ]
+  [ "$(echo "$output" | jq '.rounds')" -eq 3 ]
+  [ "$(cat "$WD/scope-mode-3.txt")" = full ]
+}
+
 @test "#3563 a tree that moved is consolidated as an ordinary delta round, never queued by the new arm" {
   settled_round_1
   rm -f "$WD/fix-base-1.txt"

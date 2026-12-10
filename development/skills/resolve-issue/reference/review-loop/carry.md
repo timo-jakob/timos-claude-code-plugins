@@ -155,6 +155,19 @@ check the escalation would have asked for. A parked Critical always stays an
 open blocker. Where the frozen text above and this note disagree, this note
 governs.
 
+**A round whose previous blockers were all settled parks lists no reviewer
+(#3563).** Round step 1's empty-delta arm for a carry of `[]` has the panel
+restore `<work-dir>/.closing-sweep` or stop when the marker does not name the
+round. The panel does neither when the previous round's fix verdict,
+`<work-dir>/verdict-<R-1>-fix.json`, is `ok` and every blocker of
+`<work-dir>/changelist-<R-1>.json` is below Critical and is a `parked` item of
+that verdict whose `settled_by` is not null. It then keeps the delta plan, lists
+no reviewer, writes the empty aggregate `[]` and returns `ok`, never
+`not_applicable`. It never writes the marker: the loop queues this round as the
+closing full sweep itself and consolidates nothing of that aggregate, and the
+panel of the boundary taken next reviews the whole story diff. In every other
+case step 1's arm stands.
+
 **The `File it NOW` rule above stays mandatory**: park-time filing is still the
 only place a parked finding is recorded, since no terminal files anything, so a
 park nobody filed is a finding the run dropped.

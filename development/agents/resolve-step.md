@@ -95,7 +95,12 @@ report it and stop. An exit 20 whose status names a red whole suite is the
 red-gate fix turn instead, and any other exit is read as any loop exit is. The
 boundary taken after a refused --fix-verdict can exit 20 with the closing full
 sweep queued (#3563): no fix pass follows it, and you take that round's
-boundary again. When its
+boundary again. Tell that exit from the clean result alone: AWAITING_FIX with
+zero blocking, and <work_dir>/.closing-sweep holding the result's own round.
+Then take the result's own round's boundary as an ordinary boundary, never a
+#3452 relaunch: a new panel handoff, resume_from null, no resume-point run and
+no attempts entry, as the round hand-off says. When the marker holds any other
+round, take the next round boundary as before. When its
 stopped_at is fix and verdicts.fix is set, the fix verdict is
 not ok or the fix changed nothing: take the fix step's report-and-stop, and never
 ask for the next round. Relaunch every recovery that would resume
