@@ -1855,8 +1855,9 @@ one_low_finding() {
 
 settled_fixture() {
   # round 2 re-raises the three parked blockers of round 1: two exactly, one at
-  # Critical, and a fourth finding only rewords a settled park's title
-  printf '%s' '[{"severity":"WARNING","dimension":"bugs","file":"src/fetch.ts","line":42,"title":"Retry loop has no backoff","description":"d","reviewer":"js-bug-hunter"},{"severity":"WARNING","dimension":"tests","file":"./src/fetch.test.ts","line":9,"title":"  retry  test asserts nothing ","description":"d","reviewer":"js-test-reviewer"},{"severity":"CRITICAL","dimension":"security","file":"src/token.ts","line":3,"title":"Token logged in plain text","description":"d","reviewer":"js-security-reviewer"},{"severity":"WARNING","dimension":"bugs","file":"src/fetch.ts","line":44,"title":"Retry loop lacks any backoff at all","description":"d","reviewer":"js-bug-hunter"}]' > "$F"
+  # Critical, and a fourth finding only rewords a settled park's title; the last
+  # two carry a settled park's title in another file and in another dimension
+  printf '%s' '[{"severity":"WARNING","dimension":"bugs","file":"src/fetch.ts","line":42,"title":"Retry loop has no backoff","description":"d","reviewer":"js-bug-hunter"},{"severity":"WARNING","dimension":"tests","file":"./src/fetch.test.ts","line":9,"title":"  retry  test asserts nothing ","description":"d","reviewer":"js-test-reviewer"},{"severity":"CRITICAL","dimension":"security","file":"src/token.ts","line":3,"title":"Token logged in plain text","description":"d","reviewer":"js-security-reviewer"},{"severity":"WARNING","dimension":"bugs","file":"src/fetch.ts","line":44,"title":"Retry loop lacks any backoff at all","description":"d","reviewer":"js-bug-hunter"},{"severity":"WARNING","dimension":"bugs","file":"src/other.ts","line":7,"title":"Retry loop has no backoff","description":"d","reviewer":"js-bug-hunter"},{"severity":"WARNING","dimension":"performance","file":"src/fetch.ts","line":300,"title":"Retry loop has no backoff","description":"d","reviewer":"js-perf-reviewer"}]' > "$F"
   printf '%s' '[{"file":"src/fetch.ts","dimension":"bugs","title":"Retry loop has no backoff","issue":234,"settled_by":"Is retry backoff in scope?"},{"file":"src/fetch.test.ts","dimension":"tests","title":"Retry test asserts nothing","issue":235,"settled_by":"Is retry backoff in scope?"},{"file":"src/token.ts","dimension":"security","title":"Token logged in plain text","issue":236,"settled_by":"Is token redaction in scope?"}]' > "$BATS_TEST_TMPDIR/settled.json"
   # the previous round's blockers: the same three, so a re-raise that stayed in
   # blocking would be a non-converging survivor
@@ -1869,9 +1870,11 @@ settled_fixture() {
   [ "$status" -eq 0 ]
   [ "$(echo "$output" | jq -c '[.parked[] | {title, issue, settled_by}] | sort_by(.issue)')" = '[{"title":"Retry loop has no backoff","issue":234,"settled_by":"Is retry backoff in scope?"},{"title":"  retry  test asserts nothing ","issue":235,"settled_by":"Is retry backoff in scope?"}]' ]
   [ "$(echo "$output" | jq '.summary.parked')" -eq 2 ]
-  [ "$(echo "$output" | jq '.summary.blocking')" -eq 2 ]
-  [ "$(echo "$output" | jq '.summary.high')" -eq 1 ]
-  [ "$(echo "$output" | jq -c '[.blocking[].title]')" = '["Token logged in plain text","Retry loop lacks any backoff at all"]' ]
+  [ "$(echo "$output" | jq '.summary.blocking')" -eq 4 ]
+  [ "$(echo "$output" | jq '.summary.high')" -eq 3 ]
+  # the same title in another file, or in another dimension, is no settled park
+  [ "$(echo "$output" | jq -c '[.blocking[] | select(.title == "Retry loop has no backoff") | [.file, .dimension, has("parked_issue")]] | sort')" = '[["src/fetch.ts","performance",false],["src/other.ts","bugs",false]]' ]
+  [ "$(echo "$output" | jq -c '[.blocking[].title] | unique')" = '["Retry loop has no backoff","Retry loop lacks any backoff at all","Token logged in plain text"]' ]
   [ "$(echo "$output" | jq '[.parked[] | select(.non_converging == true or .false_trip == true)] | length')" -eq 0 ]
   [ "$(echo "$output" | jq '[.false_trips[] | select(.title == "Retry loop has no backoff")] | length')" -eq 0 ]
 }
@@ -1899,7 +1902,7 @@ settled_fixture() {
   con --round 2 --prev "$BATS_TEST_TMPDIR/prev.json"
   [ "$status" -eq 0 ]
   [ "$(echo "$output" | jq 'has("parked") or (.summary | has("parked"))')" = false ]
-  [ "$(echo "$output" | jq '.summary.blocking')" -eq 4 ]
+  [ "$(echo "$output" | jq '.summary.blocking')" -eq 6 ]
   printf '%s' '[{"file":"src/fetch.ts","dimension":"bugs","title":"x","issue":234,"settled_by":null}]' > "$BATS_TEST_TMPDIR/bad.json"
   con --settled-parks "$BATS_TEST_TMPDIR/bad.json"
   [ "$status" -eq 2 ]

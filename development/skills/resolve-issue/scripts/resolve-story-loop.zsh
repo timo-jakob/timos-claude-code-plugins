@@ -2467,19 +2467,34 @@ if [[ -n "$fix_verdict" ]]; then
     fv_note="every blocker is a park a human settled ($fv_n) and the fix pass changed nothing — round $closing_sweep_round is the closing full sweep; apply no fix, just --resume"
   elif (( fv_selected )) && ! _run_test_cmd "$resume_round"; then
     print -u2 -- "resolve-story-loop: --test-cmd red on round ${resume_round}'s tree — the selected gate missed a failing test; the round does not converge (#2926)"
-    if (( resume_round == effective_max )); then
-      fv_status="BUDGET_EXHAUSTED"
-      fv_note="every blocker is a park a human settled, but the whole suite is red and no round is left (#2926)"
-    else
-      _promote_closing_sweep "$resume_round" || exit 1
-      fv_status="AWAITING_FIX"
-      fv_note="every blocker is a park a human settled, but the whole suite is red on a tree only a selected gate proved (#2926) — make the gate green in-session, then --resume"
-    fi
+    # a round is always left here: the --resume ceiling guard above refused a
+    # resume whose next round sits past the ceiling in force
+    _promote_closing_sweep "$resume_round" || exit 1
+    fv_status="AWAITING_FIX"
+    fv_note="every blocker is a park a human settled, but the whole suite is red on a tree only a selected gate proved (#2926) — make the gate green in-session, then --resume"
   else
     if (( fv_selected )); then
       rm -f -- "$work_dir/.selected-attest" 2>/dev/null
       { print -r -- "**Gate (round $resume_round):** the whole suite ran green before convergence — the round's gate had only selected (#2926)" \
           >> "$work_dir/progress.md" ; } 2>/dev/null || true
+      # the round's history line was written at consolidation, with the selected
+      # gate: it now carries the whole-suite record, or null without one, so the
+      # dossier does not refuse this CONVERGED as selected-only (#2926)
+      local fv_gate='null' fv_hist_tmp=""
+      [[ -s "$work_dir/gate-$resume_round.json" ]] && fv_gate=$(jq -ce \
+        'if type == "object" and .scope != "selected" then . else null end' \
+        -- "$work_dir/gate-$resume_round.json" 2>/dev/null)
+      [[ -n "$fv_gate" ]] || fv_gate='null'
+      if fv_hist_tmp=$(mktemp "$work_dir/.history.XXXXXX") \
+         && jq -c --argjson r "$resume_round" --argjson g "$fv_gate" \
+              'if .round == $r then .gate = $g else . end' -- "$history_file" > "$fv_hist_tmp" \
+         && mv -f -- "$fv_hist_tmp" "$history_file"; then
+        :
+      else
+        [[ -n "$fv_hist_tmp" ]] && rm -f -- "$fv_hist_tmp"
+        print -u2 -- "resolve-story-loop: could not record the whole-suite gate in round ${resume_round}'s history line in $history_file"
+        exit 1
+      fi
     fi
     fv_status="CONVERGED"
     fv_note="every blocker is a park a human settled ($fv_n) and the fix pass changed nothing — converged with no further panel"
@@ -2489,7 +2504,6 @@ if [[ -n "$fix_verdict" ]]; then
   case "$fv_status" in
     CONVERGED) fv_code=0 ;;
     AWAITING_FIX) fv_code=20 ;;
-    BUDGET_EXHAUSTED) fv_code=13 ;;
   esac
   emit_and_exit "$fv_status" "$resume_round" "$fv_code" "$repo_type" "$review_skill" "$fv_final" "$history_file" "$changelists_file"
 fi

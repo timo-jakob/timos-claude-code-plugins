@@ -119,11 +119,13 @@ itself never asks: its root does, when the root is attended.
       trigger: $m[0].convergence_failures, trend: $c[0].trend, series: $c[0].series,
       carried_blockers: [ ((($s[0].round_changelists // [])[-1] // {}).blocking // [])[]
         | select(.non_converging == true and .possible_false_trip != true)
-        | {title, file, line, dimension, severity: (.severity // .priority), suggested_fix} ],
+        | {title, file, line, dimension, severity: (.severity // .priority), suggested_fix,
+           parked_issue: (.parked_issue // null)} ],
       work_dir: $m[0].work_dir, status_file: $m[0].status_file}
     | .proposal = {recommend: (if .status == "BUDGET_EXHAUSTED" and $c[0].converging
         then "grant" else "guidance" end), add: 3,
-        guidance: ([ .carried_blockers[] | select((.suggested_fix // "") | tostring | test("\\S"))
+        guidance: ([ .carried_blockers[] | select(.parked_issue == null)
+          | select((.suggested_fix // "") | tostring | test("\\S"))
           | "- \(.title) (`\(.file):\(.line)`): \(.suggested_fix)" ]
           | if length == 0 then null else join("\n") end)}' > <scratch_dir>/step-<N>-escalation.json
   ```
@@ -133,7 +135,8 @@ itself never asks: its root does, when the root is attended.
   when the convergence verdict passes (the automatic grant hit its cap),
   `guidance` otherwise.
   `proposal.guidance` drafts guidance from the carried blockers' suggested
-  fixes, `null` when none has one.
+  fixes, `null` when none has one. A carried blocker with a `parked_issue` is
+  listed with that follow-up and never enters the draft guidance (#3560).
 - **The root's mode decides what happens next.** That is its root mode, as
   `reference/chain-steps.md` § The step model (#2940) defines it, never an
   epic's walk mode. An unattended root takes the `stopped` arm as before: a

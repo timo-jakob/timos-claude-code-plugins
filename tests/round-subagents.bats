@@ -1343,5 +1343,5 @@ answers_pin() {  # <squeezed brief text>
   contains "$subs" 'On a delta round the next round is the closing full sweep, as for any delta round with no blockers.'
   contains "$subs" 'When any parked blocker is unsettled or Critical, the step takes the next boundary as before, so that blocker is re-raised.'
   contains "$subs" 'The resume is `resolve-story-loop.zsh --resume --fix-verdict <work-dir>/verdict-<R>-fix.json` with the run'"'"'s `loop_args`, its `--work-dir`, `--status-file`, `--test-cmd` and `--checkpoint`, and no findings file.'
-  contains "$subs" 'The loop refuses it, exit 2 with nothing written, wherever those conditions do not hold'
+  contains "$subs" 'The loop refuses it, exit 2 with nothing written, wherever those conditions do not hold: the refusal changes nothing, and the conductor takes the next boundary. Any other exit is read as any loop exit is.'
 }

@@ -815,6 +815,7 @@ escalation_filter() {
       {blocking: [
         {title: "carried", file: "b.zsh", line: 9, dimension: "tests", priority: "WARNING", non_converging: true, suggested_fix: "assert the exit"},
         {title: "false trip", file: "c", line: 2, dimension: "d", severity: "WARNING", non_converging: true, possible_false_trip: true, suggested_fix: "x"},
+        {title: "settled", file: "t.ts", line: 3, dimension: "security", priority: "CRITICAL", non_converging: true, parked_issue: 236, suggested_fix: "Redact it."},
         {title: "fresh", file: "e", line: 3, dimension: "d", priority: "CRITICAL", non_converging: false}]}]}' > "$D/status.json"
   jq -n '{converging: false, failures: ["trend", "stuck"], series: [1, 3], trend: "regressing"}' > "$D/conv.json"
   run --separate-stderr jq -n --slurpfile m "$D/marker.json" --slurpfile s "$D/status.json" --slurpfile c "$D/conv.json" "$f"
@@ -823,7 +824,9 @@ escalation_filter() {
   [ "$(jq -c '.trigger' <<< "$e")" = '["trend","stuck"]' ]
   [ "$(jq -r '.status, .trend, .work_dir, .status_file' <<< "$e" | tr '\n' ' ')" = "ESCALATE_NO_CONVERGENCE regressing /h/r/2940/work-dir /h/r/2940/status.json " ]
   # only the last round's carried blockers that are not flagged false trips
-  [ "$(jq -r '[.carried_blockers[].title] | join(",")' <<< "$e")" = "carried" ]
+  # (#3560) a settled parked Critical is listed with its follow-up, and the
+  # draft guidance below never proposes its fix
+  [ "$(jq -c '[.carried_blockers[] | [.title, .parked_issue]]' <<< "$e")" = '[["carried",null],["settled",236]]' ]
   [ "$(jq -r '.carried_blockers[0] | [.severity, .file, .line, .suggested_fix] | join(" ")' <<< "$e")" = "WARNING b.zsh 9 assert the exit" ]
   [ "$(jq -r '.proposal.recommend' <<< "$e")" = "guidance" ]
   [ "$(jq -r '.proposal.add' <<< "$e")" = "3" ]

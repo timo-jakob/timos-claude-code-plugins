@@ -144,8 +144,9 @@ next boundary as before, so that blocker is re-raised. The resume is
 `resolve-story-loop.zsh --resume --fix-verdict <work-dir>/verdict-<R>-fix.json`
 with the run's `loop_args`, its `--work-dir`, `--status-file`, `--test-cmd`
 and `--checkpoint`, and no findings file. The loop refuses it, exit 2 with
-nothing written, wherever those conditions do not hold, and its exit is then
-read as any loop exit is.
+nothing written, wherever those conditions do not hold: the refusal changes
+nothing, and the conductor takes the next boundary. Any other exit is read as
+any loop exit is.
 
 **Before every dispatch, clear what an earlier dispatch of the same round and
 kind left behind**: delete `<work-dir>/verdict-<R>-<kind>.json` and, for a

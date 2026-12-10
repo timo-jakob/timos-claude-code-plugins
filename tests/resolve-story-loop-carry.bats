@@ -1461,6 +1461,14 @@ wd_digest() {
   park_round 1 settled
   # round 2's carry holds no settled park: the next panel is never handed one
   [ "$(jq 'length' "$WD/verify-2.json")" -eq 0 ]
+  # a round whose scope is not recorded is refused, with nothing changed
+  mv "$WD/scope-mode-1.txt" "$BATS_TEST_TMPDIR/scope-mode-1.txt"
+  local before; before="$(wd_digest)"
+  fix_verdict_end 1
+  [ "$status" -eq 2 ]
+  contains "$stderr" "round 1's scope is not recorded"
+  [ "$(wd_digest)" = "$before" ]
+  mv "$BATS_TEST_TMPDIR/scope-mode-1.txt" "$WD/scope-mode-1.txt"
   fix_verdict_end 1
   [ "$status" -eq 0 ]
   [ "$(echo "$output" | jq -r '.status')" = CONVERGED ]
@@ -1487,11 +1495,16 @@ wd_digest() {
   contains "$stderr" '--fix-verdict refused: a blocker of round 1 is not a park a human settled'
   [ -z "$output" ]
   [ "$(wd_digest)" = "$before" ]
-  # the next boundary: the panel re-raises all three, and the loop escalates
+  # the next boundary: the panel re-raises all three, and the loop escalates.
+  # A fix verdict the loop cannot read costs the settled-park match, never the round.
+  printf 'not json' > "$WD/verdict-1-fix.json"
   observed_findings d2 > "$F"
   printf '%s' "$(jq -c '[.[] | {file, dimension, title, confirmed: [], re_raised: ["r"], unconfirmed: []}]' "$WD/verify-2.json")" > "$BATS_TEST_TMPDIR/acct.json"
-  step --resume --status-file "$BATS_TEST_TMPDIR/st.json" --carry-accounting "$BATS_TEST_TMPDIR/acct.json"
+  run --separate-stderr env DETECT_STACK_BIN="$STUB" DETECT_LANGS_JSON='{"languages":["python"]}' \
+    zsh "$S" --repo "$R" --base main --work-dir "$WD" --findings-file "$F" \
+    --resume --status-file "$BATS_TEST_TMPDIR/st.json" --carry-accounting "$BATS_TEST_TMPDIR/acct.json"
   [ "$status" -eq 12 ]
+  contains "$stderr" "could not read the fix verdicts in $WD for round 2's settled parks"
   [ "$(echo "$output" | jq -r '.status')" = ESCALATE_NO_CONVERGENCE ]
   [ "$(echo "$output" | jq '.final_changelist | has("parked")')" = false ]
 }
@@ -1519,6 +1532,12 @@ wd_digest() {
   [ "$(jq -c '[.parked[] | [.title, .issue]] | sort' "$WD/changelist-2.json")" = '[["Error toast is not announced",235],["Raw fetch bypasses the API client",234]]' ]
   [ "$(jq -c '[.blocking[] | [.title, .non_converging]]' "$WD/changelist-2.json")" = '[["No test for the retry path",true]]' ]
   [ "$(jq '.summary.blocking' "$WD/changelist-2.json")" -eq 1 ]
+  # round 1's verdict is not the fix verdict of round 2, the round last consolidated
+  local before; before="$(wd_digest)"
+  fix_verdict_end 1
+  [ "$status" -eq 2 ]
+  contains "$stderr" "it is not round 2's fix verdict"
+  [ "$(wd_digest)" = "$before" ]
 }
 
 @test "#3560 the same-round end is refused, with nothing changed, for a Critical, a changed file or a stranger's verdict" {
@@ -1584,9 +1603,18 @@ wd_digest() {
   observed_findings d1 > "$F"
   step
   [ "$status" -eq 20 ]
-  printf '%s' '{"scope":"selected","attested":true,"wall_s":3,"slowest":[],"jobs":null}' > "$WD/gate-1.json"
   observed_answers
   park_round 1 settled
+  # a selected attestation alone marks the round as proved by a selected gate
+  printf 't\n' > "$WD/.selected-attest"
+  fix_verdict_end 1
+  [ "$status" -eq 2 ]
+  contains "$stderr" 'only a selected gate proved round 1, and there is no --test-cmd'
+  rm -f "$WD/.selected-attest"
+  # and so does the round's gate record, which its history line carries
+  printf '%s' '{"scope":"selected","attested":true,"wall_s":3,"slowest":[],"jobs":null}' > "$WD/gate-1.json"
+  jq -c --slurpfile g "$WD/gate-1.json" '.gate = $g[0]' "$WD/history.jsonl" > "$BATS_TEST_TMPDIR/h.jsonl"
+  cp "$BATS_TEST_TMPDIR/h.jsonl" "$WD/history.jsonl"
   # no --test-cmd to run the whole suite: refused, before anything is written
   fix_verdict_end 1
   [ "$status" -eq 2 ]
@@ -1597,8 +1625,12 @@ wd_digest() {
   [ "$(echo "$output" | jq -r '.status')" = AWAITING_FIX ]
   [ "$(cat "$WD/.closing-sweep")" = 2 ]
   rm -f "$WD/.closing-sweep"
-  # a green one converges
+  # a green one converges: the attestation is spent, and the round's history
+  # line no longer names the selected gate (build-dossier.zsh refuses one)
+  printf 't\n' > "$WD/.selected-attest"
   fix_verdict_end 1 --test-cmd 'true'
   [ "$status" -eq 0 ]
   [ "$(echo "$output" | jq -r '.status')" = CONVERGED ]
+  [ ! -e "$WD/.selected-attest" ]
+  [ "$(echo "$output" | jq -c '.history[-1].gate')" = null ]
 }

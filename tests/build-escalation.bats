@@ -1633,9 +1633,11 @@ settled_status() {
 }
 
 @test "#3560 comment and clean-stop list settled parks below Critical as parked with their follow-up, never among the blockers" {
-  settled_status ESCALATE_NO_CONVERGENCE
-  local fmt
+  local fmt st
+  for st in ESCALATE_NO_CONVERGENCE BUDGET_EXHAUSTED; do
+  settled_status "$st"
   for fmt in comment clean-stop; do
+    echo "status: $st, format: $fmt"
     run --separate-stderr zsh "$S" --status "$ST" --issue 13 --format "$fmt"
     [ "$status" -eq 0 ]
     echo "$output" | grep -qxF -- '**Parked, settled by a human answer** (not blockers)'
@@ -1645,6 +1647,7 @@ settled_status() {
     echo "$output" | grep -qxF -- '- `src/token.ts:3` [security/Critical] Token logged in plain text — parked as #236, settled by a human answer; a parked Critical stays a blocker'
     # a settled park below Critical appears once only: under parked
     [ "$(echo "$output" | grep -c -- 'Retry loop has no backoff')" -eq 1 ]
+  done
   done
   # a run with no settled park renders no parked section
   vstat ESCALATE_NO_CONVERGENCE '[9,1]' '[{"priority":"Warning","dimension":"tests","file":"b.zsh","line":3,"title":"w","non_converging":true}]'

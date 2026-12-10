@@ -1010,6 +1010,13 @@ asked() { # the human answers of the run
   write verdict "$(parks_verdict '[{"issue":3081,"ac_check":"checked","file":"app.py","dimension":"bugs","title":"T3081 reworded","settled_by":null}]')"
   [ "$status" -eq 3 ]
   contains "$stderr" "a parked item names no blocking item of the round's changelist: T3081 reworded (app.py, bugs)"
+  # a changelist that cannot be parsed names no blocking item at all
+  cp "$WD/changelist-2.json" "$BATS_TEST_TMPDIR/changelist-2.json"
+  printf 'not json' > "$WD/changelist-2.json"
+  write verdict "$(parks_verdict '[{"issue":3081,"ac_check":"checked","file":"app.py","dimension":"bugs","title":"T3081","settled_by":null}]')"
+  [ "$status" -eq 3 ]
+  contains "$stderr" "changelist-2.json is not a changelist"
+  cp "$BATS_TEST_TMPDIR/changelist-2.json" "$WD/changelist-2.json"
   # a gate-red handoff names no changelist, so nothing can be parked under it
   write handoff "$(fix_handoff gate-red)"
   write verdict "$(parks_verdict '[{"issue":3081,"ac_check":"checked","file":"app.py","dimension":"bugs","title":"T3081","settled_by":null}]')"
@@ -1022,7 +1029,8 @@ asked() { # the human answers of the run
   asked
   jq -c '.blocking' "$WD/changelist-2.json" > "$WD/verify-3.json"
   write handoff "$(fix_handoff awaiting-fix | jq '.acceptance_criteria_file = null')"
-  write verdict "$(parks_verdict '[{"issue":3081,"ac_check":"no-ac-file","file":"app.py","dimension":"bugs","title":"T3081","settled_by":"Is the glob quoting in scope?"},{"issue":3082,"ac_check":"no-ac-file","file":"app.py","dimension":"bugs","title":"T3082","settled_by":null},{"issue":3083,"ac_check":"no-ac-file","file":"lib.zsh","dimension":"bugs","title":"Unquoted glob","settled_by":"Which doc owns the parked surface?"}]')"
+  # the settled park is named by a ./ file and a differently spaced, lower-case title
+  write verdict "$(parks_verdict '[{"issue":3081,"ac_check":"no-ac-file","file":"./app.py","dimension":"bugs","title":"t3081 ","settled_by":"Is the glob quoting in scope?"},{"issue":3082,"ac_check":"no-ac-file","file":"app.py","dimension":"bugs","title":"T3082","settled_by":null},{"issue":3083,"ac_check":"no-ac-file","file":"lib.zsh","dimension":"bugs","title":"Unquoted glob","settled_by":"Which doc owns the parked surface?"}]')"
   [ "$status" -eq 0 ]
   [ "$(jq -c '[.[].title]' "$WD/verify-3.json")" = '["T3082","Unquoted glob"]' ]
   # a verdict that settles nothing leaves the carry byte-identical
@@ -1030,5 +1038,14 @@ asked() { # the human answers of the run
   local before; before="$(shasum -a 256 "$WD/verify-3.json")"
   write verdict "$(parks_verdict '[{"issue":3082,"ac_check":"no-ac-file","file":"app.py","dimension":"bugs","title":"T3082","settled_by":null}]')"
   [ "$status" -eq 0 ]
+  [ "$(shasum -a 256 "$WD/verify-3.json")" = "$before" ]
+  # a carry that cannot be rewritten never costs the verdict: it is written, and the failure says so
+  printf 'not json' > "$WD/verify-3.json"
+  before="$(shasum -a 256 "$WD/verify-3.json")"
+  rm -f "$WD/verdict-2-fix.json"
+  write verdict "$(parks_verdict '[{"issue":3081,"ac_check":"no-ac-file","file":"app.py","dimension":"bugs","title":"T3081","settled_by":"Is the glob quoting in scope?"}]')"
+  [ "$status" -eq 0 ]
+  [ -f "$WD/verdict-2-fix.json" ]
+  contains "$stderr" 'could not drop the settled parks from'
   [ "$(shasum -a 256 "$WD/verify-3.json")" = "$before" ]
 }
