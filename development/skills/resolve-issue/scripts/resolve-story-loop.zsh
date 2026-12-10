@@ -2476,6 +2476,12 @@ _settled_parks_sweep() {
   jq -e --argjson r "$sp_r" '.kind == "fix" and .round == $r and .outcome == "ok"' <<< "$sp_json" >/dev/null 2>&1 || return 1
   sp_why=$(_settled_why "$sp_clist" "$sp_json" any-escalation) || return 1
   [[ -z "$sp_why" ]] || return 1
+  # The --findings-file handed in is the [] of a panel that listed no reviewer,
+  # at the path the queued sweep's --resume is handed too. It is emptied before
+  # anything is written, so a --resume that re-passes it is refused as a missing
+  # aggregate and never consumed as the closing full sweep.
+  : > "$findings_file" || {
+    print -u2 -- "resolve-story-loop: could not empty the round $round findings file $findings_file"; exit 1 }
   local sp_final="$work_dir/changelist-$sp_r-settled.json"
   _settled_changelist "$sp_clist" "$sp_json" keep-escalation > "$sp_final" || {
     print -u2 -- "resolve-story-loop: could not write the settled changelist $sp_final"; exit 1 }
@@ -2483,7 +2489,7 @@ _settled_parks_sweep() {
   _promote_closing_sweep "$sp_r" || exit 1
   local sp_n=0
   sp_n=$(jq '.parked | length' -- "$sp_final")
-  { print -r -- "**Round $round, queued as the closing full sweep (#3563):** every blocker of round $sp_r is a park a human settled ($sp_n), its fix pass left the tree as it was and nothing is carried — round $closing_sweep_round is the closing full sweep; apply no fix, just --resume" \
+  { print -r -- "**Round $round, queued as the closing full sweep (#3563):** every blocker of round $sp_r is a park a human settled ($sp_n), its fix pass left the tree as it was and nothing is carried — round $closing_sweep_round is the closing full sweep; apply no fix, run its panel again with --final, then --resume" \
       >> "$work_dir/progress.md" ; } 2>/dev/null || true
   emit_and_exit "AWAITING_FIX" "$sp_r" 20 "$repo_type" "$review_skill" "$sp_final" "$history_file" "$changelists_file"
 }

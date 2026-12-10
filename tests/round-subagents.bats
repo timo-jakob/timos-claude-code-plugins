@@ -1356,6 +1356,8 @@ answers_pin() {  # <squeezed brief text>
   contains "$subs" 'Taking round R+1'"'"'s boundary again is an ordinary boundary with no fix pass since the last one, never a relaunch of the round: the conductor clears as below and writes a new round-mode panel handoff, the launch input'"'"'s `resume_from` is `null`, and it runs no `resume-point` and records no attempts entry. That panel plans with `--final`.'
   local carry; carry="$(squeeze < "$RL/carry.md")"
   contains "$carry" '**A round whose previous blockers were all settled parks lists no reviewer (#3563).**'
-  contains "$carry" 'The panel does neither when the previous round'"'"'s fix verdict, `<work-dir>/verdict-<R-1>-fix.json`, is `ok` and every blocker of `<work-dir>/changelist-<R-1>.json` is below Critical and is a `parked` item of that verdict whose `settled_by` is not null.'
+  contains "$carry" 'The panel does neither when the previous round'"'"'s fix verdict, `<work-dir>/verdict-<R-1>-fix.json`, is `ok`, `<work-dir>/changelist-<R-1>.json` has at least one blocker, and every blocker of it is below Critical and is a `parked` item of that verdict whose `settled_by` is not null.'
+  local wr; wr="$(squeeze < "$RL/workflow-round.md")"
+  contains "$wr" 'A clean result of whose round the loop consolidated nothing gets no block (#3563): when the loop status is `AWAITING_FIX` with zero blocking and `<work-dir>/.closing-sweep` holds the result'"'"'s own round, no `changelist-<R>.json` exists and the root prints nothing.'
   contains "$carry" 'It then keeps the delta plan, lists no reviewer, writes the empty aggregate `[]` and returns `ok`, never `not_applicable`. It never writes the marker: the loop queues this round as the closing full sweep itself and consolidates nothing of that aggregate, and the panel of the boundary taken next reviews the whole story diff. In every other case step 1'"'"'s arm stands.'
 }

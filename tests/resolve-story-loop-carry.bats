@@ -1777,6 +1777,8 @@ assert_sweep_queued() {
   case "$stderr" in *'delta against the previous round is EMPTY'*) false ;; esac
   grep -q -- '^\*\*Round 2, queued as the closing full sweep (#3563):\*\*.*round 2 is the closing full sweep' "$WD/progress.md"
   [ ! -e "$WD/changelist-2.json" ]
+  # the reviewer-less [] it was handed is emptied, so re-passing it is refused
+  [ ! -s "$F" ]
   [ "$(jq -s '[.[] | select(.round == 2)] | length' "$WD/history.jsonl")" -eq 0 ]
   [ "$(jq -s '[.[] | select(.round == 2)] | length' "$WD/changelists.jsonl")" -eq 0 ]
   # round 1's records are the ones the --fix-verdict delta branch writes
