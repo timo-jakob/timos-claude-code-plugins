@@ -387,3 +387,10 @@ h3503_pins() {  # <round-handoff.md squeezed> <resolve-step.md squeezed>
   contains "$r" 'Before that boundary, when the fix verdict has files_changed 0 and parked every blocker, each parked item now {issue, ac_check, file, dimension, title, settled_by}, first resume the loop with --fix-verdict <work_dir>/verdict-<R>-fix.json (#3560)'
   contains "$r" 'its exit 0 is CONVERGED, its exit 20 has promoted the closing full sweep, and its refusal, the exit 2 whose stderr that file names, changes nothing, so take the next round boundary as before. Any other exit 2 is a usage error: report it and stop. An exit 20 whose status names a red whole suite is the red-gate fix turn instead, and any other exit is read as any loop exit is.'
 }
+
+@test "#3563 the boundary the step takes after a refused --fix-verdict can queue the closing full sweep, with no fix pass" {
+  local t; t="$(steps_section 'The round hand-off (#3493)')"
+  contains "$t" 'The boundary the step takes after a refused `--fix-verdict` can exit 20 with the closing full sweep queued (#3563): when every blocker was a park a human settled, that round'"'"'s delta and carry are empty, so no fix pass follows, and the step takes that round'"'"'s boundary again, as a new `round-requested`.'
+  local r; r="$(flat "$RSTEP")"
+  contains "$r" 'The boundary taken after a refused --fix-verdict can exit 20 with the closing full sweep queued (#3563): no fix pass follows it, and you take that round'"'"'s boundary again.'
+}

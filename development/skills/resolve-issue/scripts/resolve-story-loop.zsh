@@ -203,7 +203,11 @@
 #                        already found nothing, so no reviewer would see
 #                        anything, and re-running the panel cannot help. (An
 #                        empty delta WITH a carry is not refused: see the
-#                        verification-only round above.)
+#                        verification-only round above. Nor, in step mode, is
+#                        the settled-parks state (#3563): when round R's fix
+#                        verdict settled every blocker, round-handoff.zsh
+#                        emptied the carry, so the arm queues round R+1 as the
+#                        closing full sweep and exits AWAITING_FIX instead.)
 #                      * (WIRING-INDEPENDENT) the round is FULL and its panel
 #                        produced NO findings file at all (#1434) — zero blockers on a full round is
 #                        the CONVERGED condition, so an absent aggregate must
@@ -286,6 +290,9 @@
 #                    runs first (#2926). Anywhere else it is REFUSED, exit 2,
 #                    with no status JSON written and nothing in the work-dir
 #                    changed: the step takes the next round boundary instead.
+#                    When every blocker was a settled park, that boundary's
+#                    delta and carry are empty, and it queues round R+1 as the
+#                    closing full sweep, exit 20 with nothing to fix (#3563).
 #
 #   Settled parks (#3560): before it consolidates round R, the loop gathers the
 #   parked items with a non-null settled_by from every fix verdict of an earlier
@@ -2392,8 +2399,12 @@ _fix_verdict_refuse() {
   print -u2 -- "resolve-story-loop: --fix-verdict refused: $1 — take the next round boundary instead (#3560)"
   exit 2
 }
-_settled_changelist() {  # $1 = changelist, $2 = verdict JSON -> the round with its parks moved
-  jq -c --argjson v "$2" '
+# $3 (#3563): `keep-escalation` keeps every escalation reason but
+# non_converging_blocker on the round, for the closing-sweep arm below, which a
+# conflict round can reach; --fix-verdict refuses such a round first, so it
+# clears them all.
+_settled_changelist() {  # $1 = changelist, $2 = verdict JSON [, $3] -> the round with its parks moved
+  jq -c --argjson v "$2" --arg keep "${3:-}" '
     def nf: (. // "") | tostring | sub("^\\./"; "");
     def nt: (. // "") | tostring | ascii_downcase | gsub("\\s+"; " ") | sub("^ +"; "") | sub(" +$"; "");
     ([ $v.parked[] | select(.settled_by != null)
@@ -2402,9 +2413,79 @@ _settled_changelist() {  # $1 = changelist, $2 = verdict JSON -> the round with 
          | ([ $sp[] | select(.k == [($b.file | nf), (($b.dimension // "") | tostring), ($b.title | nt)]) ] | first) as $m
          | $b + {non_converging: false, issue: $m.issue, settled_by: $m.settled_by} ]) as $parked
     | .blocking = [] | .parked = ((.parked // []) + $parked) | .non_converging = false
-    | .false_trips = [] | .escalation_reasons = []
+    | .false_trips = []
+    | .escalation_reasons = (if $keep == "keep-escalation"
+        then ((.escalation_reasons // []) - ["non_converging_blocker"]) else [] end)
     | .summary.blocking = 0 | .summary.high = 0 | .summary.false_trips = 0
     | .summary.parked = (.parked | length)' -- "$1"
+}
+# Why round R is not "every blocker a park a human settled", or "" when it is.
+# $1 = changelist, $2 = verdict JSON; $3 `any-escalation` (#3563) skips the
+# escalation test, which only --fix-verdict applies. A changelist jq cannot
+# read is a nonzero exit, for the caller to name.
+_settled_why() {
+  jq -r --argjson v "$2" --arg any "${3:-}" '
+    def nf: (. // "") | tostring | sub("^\\./"; "");
+    def nt: (. // "") | tostring | ascii_downcase | gsub("\\s+"; " ") | sub("^ +"; "") | sub(" +$"; "");
+    ([ $v.parked[] | select(.settled_by != null) | [(.file | nf), .dimension, (.title | nt)] ]) as $sp
+    | (if $any == "any-escalation" then [] else ((.escalation_reasons // []) - ["non_converging_blocker"]) end) as $esc
+    # a settled park never counts toward non-convergence, so that reason alone refuses nothing
+    | if ($esc | length) > 0 then "round \(.round) escalated (\($esc | join(", ")))"
+      elif ((.blocking // []) | length) == 0 then "round \(.round) has no blocker to end"
+      elif any(.blocking[]; .priority == "Critical") then "a blocker of round \(.round) is Critical, which no park settles"
+      elif any(.blocking[]; [(.file | nf), ((.dimension // "") | tostring), (.title | nt)] as $k | ($sp | index([$k])) == null)
+        then "a blocker of round \(.round) is not a park a human settled"
+      else "" end' -- "$1" 2>/dev/null
+}
+# Round R's own records say what its settled changelist says: its changelists
+# line becomes that changelist and its history line counts no blocker, so no
+# reader of round_changelists or history takes a settled park for a blocker.
+# $1 = round, $2 = the settled changelist file. Exit 1 on a write failure.
+_record_settled_round() {
+  local rs_tmp=""
+  if rs_tmp=$(mktemp "$work_dir/.changelists.XXXXXX") \
+     && jq -c --argjson r "$1" --slurpfile s "$2" \
+          'if .round == $r then $s[0] else . end' -- "$changelists_file" > "$rs_tmp" \
+     && mv -f -- "$rs_tmp" "$changelists_file" \
+     && rs_tmp=$(mktemp "$work_dir/.history.XXXXXX") \
+     && jq -c --argjson r "$1" \
+          'if .round == $r then .blocking = 0 | .non_converging = false else . end' -- "$history_file" > "$rs_tmp" \
+     && mv -f -- "$rs_tmp" "$history_file"; then
+    return 0
+  fi
+  [[ -n "$rs_tmp" ]] && rm -f -- "$rs_tmp"
+  print -u2 -- "resolve-story-loop: could not record round ${1}'s settled parks in $changelists_file and $history_file"
+  return 1
+}
+# The settled-parks state (#3563), read at the round R+1 boundary whose delta
+# and carry are both empty, in step mode: round R's fix verdict
+# (verdict-<R>-fix.json, read through round-handoff.zsh read-verdict) is kind
+# fix, round R, outcome ok, and every blocker of changelist-<R>.json is a park
+# below Critical a human settled. When it holds, round R is recorded as the
+# --fix-verdict delta branch records it, an escalation reason other than
+# non_converging_blocker kept, round R+1 is queued as the closing full sweep and
+# the invocation exits 20 AWAITING_FIX, consuming nothing of round R+1. When it
+# does not hold it returns 1 having written nothing, and the caller refuses.
+_settled_parks_sweep() {
+  local sp_r=$(( round - 1 ))
+  local sp_clist="$work_dir/changelist-$sp_r.json" sp_vfile="$work_dir/verdict-$sp_r-fix.json"
+  [[ -s "$fix_verification" ]] && [[ "$(jq -c '.' -- "$fix_verification" 2>/dev/null)" == '[]' ]] || return 1
+  [[ -f "$sp_vfile" && -r "$sp_vfile" && -s "$sp_clist" ]] || return 1
+  local sp_json="" sp_why=""
+  sp_json=$(zsh "${self_dir}/round-handoff.zsh" read-verdict --file "$sp_vfile" 2>/dev/null) || return 1
+  jq -e --argjson r "$sp_r" '.kind == "fix" and .round == $r and .outcome == "ok"' <<< "$sp_json" >/dev/null 2>&1 || return 1
+  sp_why=$(_settled_why "$sp_clist" "$sp_json" any-escalation) || return 1
+  [[ -z "$sp_why" ]] || return 1
+  local sp_final="$work_dir/changelist-$sp_r-settled.json"
+  _settled_changelist "$sp_clist" "$sp_json" keep-escalation > "$sp_final" || {
+    print -u2 -- "resolve-story-loop: could not write the settled changelist $sp_final"; exit 1 }
+  _record_settled_round "$sp_r" "$sp_final" || exit 1
+  _promote_closing_sweep "$sp_r" || exit 1
+  local sp_n=0
+  sp_n=$(jq '.parked | length' -- "$sp_final")
+  { print -r -- "**Round $round, queued as the closing full sweep (#3563):** every blocker of round $sp_r is a park a human settled ($sp_n), its fix pass left the tree as it was and nothing is carried — round $closing_sweep_round is the closing full sweep; apply no fix, just --resume" \
+      >> "$work_dir/progress.md" ; } 2>/dev/null || true
+  emit_and_exit "AWAITING_FIX" "$sp_r" 20 "$repo_type" "$review_skill" "$sp_final" "$history_file" "$changelists_file"
 }
 if [[ -n "$fix_verdict" ]]; then
   [[ -f "$fix_verdict" && -r "$fix_verdict" ]] || _fix_verdict_refuse "$fix_verdict is not a readable file"
@@ -2423,18 +2504,7 @@ if [[ -n "$fix_verdict" ]]; then
   [[ "$fv_scope" == full || "$fv_scope" == delta ]] || \
     _fix_verdict_refuse "round ${resume_round}'s scope is not recorded in $work_dir/scope-mode-$resume_round.txt"
   local fv_clist="$work_dir/changelist-$resume_round.json" fv_why=""
-  fv_why=$(jq -r --argjson v "$fv_json" '
-    def nf: (. // "") | tostring | sub("^\\./"; "");
-    def nt: (. // "") | tostring | ascii_downcase | gsub("\\s+"; " ") | sub("^ +"; "") | sub(" +$"; "");
-    ([ $v.parked[] | select(.settled_by != null) | [(.file | nf), .dimension, (.title | nt)] ]) as $sp
-    | ((.escalation_reasons // []) - ["non_converging_blocker"]) as $esc
-    # a settled park never counts toward non-convergence, so that reason alone refuses nothing
-    | if ($esc | length) > 0 then "round \(.round) escalated (\($esc | join(", ")))"
-      elif ((.blocking // []) | length) == 0 then "round \(.round) has no blocker to end"
-      elif any(.blocking[]; .priority == "Critical") then "a blocker of round \(.round) is Critical, which no park settles"
-      elif any(.blocking[]; [(.file | nf), ((.dimension // "") | tostring), (.title | nt)] as $k | ($sp | index([$k])) == null)
-        then "a blocker of round \(.round) is not a park a human settled"
-      else "" end' -- "$fv_clist" 2>/dev/null) || _fix_verdict_refuse "round ${resume_round}'s changelist $fv_clist is unreadable"
+  fv_why=$(_settled_why "$fv_clist" "$fv_json") || _fix_verdict_refuse "round ${resume_round}'s changelist $fv_clist is unreadable"
   [[ -z "$fv_why" ]] || _fix_verdict_refuse "$fv_why"
   # The whole-suite check (#2926) a zero-blocker full round passes: a round only
   # a selected gate proved runs --test-cmd before it can converge. Without one it
@@ -2487,24 +2557,8 @@ if [[ -n "$fix_verdict" ]]; then
   local fv_final="$work_dir/changelist-$resume_round-settled.json"
   _settled_changelist "$fv_clist" "$fv_json" > "$fv_final" || {
     print -u2 -- "resolve-story-loop: could not write the settled changelist $fv_final"; exit 1 }
-  # round R's own records say what the status says: its changelists line is the
-  # settled changelist and its history line counts no blocker, so no reader of
-  # round_changelists or history takes a settled park for a blocker
-  local fv_rec_tmp=""
-  if fv_rec_tmp=$(mktemp "$work_dir/.changelists.XXXXXX") \
-     && jq -c --argjson r "$resume_round" --slurpfile s "$fv_final" \
-          'if .round == $r then $s[0] else . end' -- "$changelists_file" > "$fv_rec_tmp" \
-     && mv -f -- "$fv_rec_tmp" "$changelists_file" \
-     && fv_rec_tmp=$(mktemp "$work_dir/.history.XXXXXX") \
-     && jq -c --argjson r "$resume_round" \
-          'if .round == $r then .blocking = 0 | .non_converging = false else . end' -- "$history_file" > "$fv_rec_tmp" \
-     && mv -f -- "$fv_rec_tmp" "$history_file"; then
-    :
-  else
-    [[ -n "$fv_rec_tmp" ]] && rm -f -- "$fv_rec_tmp"
-    print -u2 -- "resolve-story-loop: could not record round ${resume_round}'s settled parks in $changelists_file and $history_file"
-    exit 1
-  fi
+  # round R's own records say what the status says
+  _record_settled_round "$resume_round" "$fv_final" || exit 1
   local fv_n=0
   fv_n=$(jq '.parked | length' -- "$fv_final")
   local fv_status="" fv_note=""
@@ -3075,6 +3129,22 @@ while (( round <= effective_max )); do
       # sweep the previous round earned is not queued: either the tree really
       # has not moved and the fix pass has not happened yet, or the run's
       # `.closing-sweep` marker was lost after that round was recorded.
+      #
+      # ...or a third way, which is not a lost marker (#3563): round R's fix
+      # pass changed nothing and parked every blocker under a park a human
+      # settled, round-handoff.zsh dropped those parks from the carry, and
+      # --fix-verdict refused to end the round (an unrecorded scope or pre-fix
+      # tree, a selected-only gate with no --test-cmd, a conflict). Then round
+      # R did not find nothing; its every blocker is settled. So this
+      # invocation queues round R+1 as the closing full sweep, consumes
+      # nothing of round R+1, and exits AWAITING_FIX with no fix to apply.
+      # Step mode only: hook mode writes no fix verdict, so it never empties
+      # the carry of settled parks. That the tree has not moved is read off
+      # this round's empty written scope alone, never fix-base-<R>.txt or the
+      # verdict's files_changed; and it cannot fire twice in a row, because
+      # round R+1 is then a full round.
+      # _settled_parks_sweep exits when the state holds, and returns when not.
+      (( step_mode )) && _settled_parks_sweep
       refuse_stale_findings "the round $round delta against the previous round is EMPTY and the previous round left no blockers to verify — nothing has changed since it, so no reviewer would see anything — and with an empty carry there is nothing to fix either. The previous round found nothing, so its closing full sweep should have been queued in $closing_sweep_file: restore that marker (its content is round $round), or re-invoke under the --max-rounds it was written under, rather than ending the run on a delta round. Do NOT invent a code change just to move the tree."
     fi
   fi

@@ -1345,3 +1345,11 @@ answers_pin() {  # <squeezed brief text>
   contains "$subs" 'The resume is `resolve-story-loop.zsh --resume --fix-verdict <work-dir>/verdict-<R>-fix.json` with the run'"'"'s `--repo`, `--base`, `--issue`, `--work-dir`, `--status-file`, `--test-cmd`, `--checkpoint` and `loop_args`, and none of `--findings-file`, `--findings-tree`, `--carry-accounting`, `--risk`, `--step-timings` or `--t0`.'
   contains "$subs" 'The loop refuses it, exit 2 with nothing written, wherever those conditions do not hold, and its stderr then begins `resolve-story-loop: --fix-verdict refused:`. That refusal changes nothing, and the conductor takes the next boundary. An exit 2 with any other stderr is a usage error of the resume: report it and stop, and never take the next boundary on it. Any other exit is read as any loop exit is.'
 }
+
+@test "#3563: the boundary after a refused --fix-verdict can queue the closing full sweep, and the empty-delta arm says it does not fire then" {
+  local subs; subs="$(squeeze < "$SUBS")"
+  contains "$subs" '**The boundary taken after a refused `--fix-verdict` can queue the closing full sweep (#3563).** When every blocker of round R was a park a human settled, that boundary'"'"'s delta and carry are both empty, and the loop exits 20 `AWAITING_FIX` with round R+1 queued as the closing full sweep and its status reporting R rounds.'
+  contains "$subs" 'No fix pass follows that exit, since no blocker is left: the conductor takes round R+1'"'"'s boundary again, and that round is the closing full sweep.'
+  local x2; x2="$(squeeze < "$RL/exit-2-stale-findings.md")"
+  contains "$x2" 'This refusal does not fire when round R'"'"'s fix verdict settled every blocker (#3563): in step mode that empty delta and empty carry queue round R+1 as the closing full sweep, exit 20, instead.'
+}

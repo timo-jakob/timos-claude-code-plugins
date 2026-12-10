@@ -116,6 +116,10 @@ nothing, and the step takes the next boundary as before. Any other exit 2 is a
 usage error: the step reports it and stops. An exit 20 whose status names a red
 whole suite is the red-gate fix turn instead, and any other exit is read as any
 loop exit is.
+The boundary the step takes after a refused `--fix-verdict` can exit 20 with
+the closing full sweep queued (#3563): when every blocker was a park a human
+settled, that round's delta and carry are empty, so no fix pass follows, and
+the step takes that round's boundary again, as a new `round-requested`.
 `development/agents/resolve-step.md` states the step's side.
 
 **A stalled gate is relaunched once, then the run stops (#3446).** A result

@@ -131,7 +131,10 @@ takes the autonomous arm and never prompts.
      re-invoke under the `--max-rounds` the marker was written under (step 1
      sets out why the marker is the reachable state). **Never invent a code
      change just to move the tree.** Stop only when you cannot establish that
-     the previous round was a zero-blocker delta round.
+     the previous round was a zero-blocker delta round. This refusal does not
+     fire when round R's fix verdict settled every blocker (#3563): in step
+     mode that empty delta and empty carry queue round R+1 as the closing full
+     sweep, exit 20, instead.
 
    **Re-pass the same `--gate-attest` on the recovery re-invoke** (plugin repos).
    The refusal happens *after* the resume-start gate has already run (or validly
