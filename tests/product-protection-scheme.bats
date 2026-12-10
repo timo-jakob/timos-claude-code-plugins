@@ -76,7 +76,7 @@ seconds() {
 @test "duplicate-id: two levels with one id" {
   derive '.levels[2].id = "L2"'
   run --separate-stderr zsh "$S" "$V"
-  [ "$status" -eq 1 ]
+  only_rule duplicate-id
   contains "$stderr" 'protection-scheme: duplicate-id: level id L2 is used more than once'
 }
 
@@ -399,6 +399,19 @@ section() {
   contains "$s" '**The family hard-codes no class, no level name and no level count.**'
   contains "$s" '**A level holds only an upper bound, so no hole can be written.**'
   contains "$s" 'The same length written two ways is equal (`P14D` and `P2W`, `PT24H` and `P1D`). Months and years are rejected'
+}
+
+@test "the contract states where the scheme lives, the class fields and the validator's exits" {
+  local s
+  s="$(section)"
+  contains "$s" 'It lives at `docs/product/protection-scheme.yaml` in a target repo, found through the product-document lookup'
+  contains "$s" 'so it may sit in a linked policy repository.'
+  contains "$s" '| `levels` | object[] | the levels, lowest first, each exactly `id` and `name` |'
+  contains "$s" 'a `none` class'"'"'s `guide_label` may be null.'
+  contains "$s" 'an entry of exactly three fields: `criteria` (text), `damage_up_to` (a whole, non-negative amount, or null) and `tolerates` (a duration, or null; always null in a `none` class).'
+  contains "$s" 'It exits 0 on a valid file, printing `protection-scheme: valid`, and 1 on an invalid one'
+  contains "$s" 'It exits 2 on a usage error or an unreadable file; a missing `yq` or `jq` exits 2 too'
+  contains "$s" 'A file that does not parse as YAML is a `schema` violation.'
 }
 
 @test "the contract's invented example is itself a valid scheme" {

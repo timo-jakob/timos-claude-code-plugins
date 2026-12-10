@@ -114,8 +114,12 @@ for key in ${(f)"$(q 'keys[] | select(IN("schema", "currency", "levels", "classe
 done
 
 # levels: a non-empty list of {id, name}, lowest first
+# levels_ok is 0 once a level entry is rejected: the scale is then incomplete,
+# so the checks that need the whole scale are skipped instead of reporting
+# violations the one rejected entry would only seem to cause.
 local -a level_ids=()
 local -A level_name=()
+local -i levels_ok=1
 if q -e '.levels | type == "array" and length > 0' >/dev/null; then
   local -i i nl
   nl="$(q '.levels | length')"
@@ -124,6 +128,7 @@ if q -e '.levels | type == "array" and length > 0' >/dev/null; then
                                  and (.name | type == "string" and test("\\S"))
                                  and (keys - ["id", "name"] | length == 0)' >/dev/null; then
       flag schema "levels[$i] must be exactly an id and a name, both non-empty strings"
+      levels_ok=0
       continue
     fi
     local id="" name=""
@@ -131,6 +136,7 @@ if q -e '.levels | type == "array" and length > 0' >/dev/null; then
     name="$(q --argjson i $i '.levels[$i].name')"
     if (( ${+level_name[$id]} )); then
       flag duplicate-id "level id $id is used more than once"
+      levels_ok=0
       continue
     fi
     level_ids+=( "$id" )
@@ -198,7 +204,7 @@ for (( c = 0; c < nc; c++ )); do
 
   local lid=""
   for lid in ${(f)"$(q --argjson c $c '.classes[$c].levels | keys_unsorted[]')"}; do
-    (( ${+level_name[$lid]} )) || flag schema "class $cid has an entry for $lid, which is not a declared level"
+    (( levels_ok == 0 || ${+level_name[$lid]} )) || flag schema "class $cid has an entry for $lid, which is not a declared level"
   done
 
   # Walk the declared levels in order, keeping each one's bound and duration
@@ -260,7 +266,7 @@ for (( c = 0; c < nc; c++ )); do
     esac
   done
 
-  (( ${#level_ids} > 0 )) || continue
+  (( levels_ok && ${#level_ids} > 0 )) || continue
   local -i top=${#level_ids} k=0
 
   # Damage: a class judged by criteria alone has no bound anywhere. Otherwise
