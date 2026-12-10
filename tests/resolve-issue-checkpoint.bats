@@ -318,12 +318,14 @@ step_outcome() {  # KIND — round 1's outcome for KIND, status verdict_written
     | zsh "$SCRIPTS/round-outcome.zsh" write --work-dir "$WD" >/dev/null
 }
 
-# fix_files [TRIGGER] [FILES_CHANGED] — round 1's fix pass finished ok: its
-# handoff (trigger awaiting-fix by default), verdict and outcome
+# fix_files [TRIGGER] [FILES_CHANGED] [PARKED] — round 1's fix pass finished
+# ok: its handoff (trigger awaiting-fix by default), verdict and outcome; the
+# verdict parks the first PARKED (default 0) of the changelist's three blockers
 fix_files() {
-  local trig="${1:-awaiting-fix}" n="${2:-1}" tl
+  local trig="${1:-awaiting-fix}" n="${2:-1}" p="${3:-0}" tl
   if [ "$trig" = awaiting-fix ]; then
-    echo '{"changes":[]}' > "$WD/changelist-1.json"
+    jq -n '{changes:[], blocking:[range(1;4) | {file:"app.py", dimension:"bugs", title:("B\(.)")}]}' \
+      > "$WD/changelist-1.json"
     tl='{changelist:($w+"/changelist-1.json")}'
   else
     echo red > "$WD/gate-1.log"
@@ -333,8 +335,10 @@ fix_files() {
     tree_id:\"t\",work_dir:\$w,status_file:\$s,worktree_root:\$r,trigger:\$t,grant:null,guidance:null,
     rule2_mandatory:false,profile_fix_rules:null,acceptance_criteria_file:null} + $tl" \
     | zsh "$SCRIPTS/round-handoff.zsh" write-handoff --work-dir "$WD" >/dev/null || return 1
-  jq -n --argjson n "$n" '{schema:"round-verdict/v1",kind:"fix",round:1,outcome:"ok",cause:null,
-    fix_applied:($n > 0),files_changed:$n,parked:[],base_checks:[]}' \
+  jq -n --argjson n "$n" --argjson p "$p" '{schema:"round-verdict/v1",kind:"fix",round:1,outcome:"ok",cause:null,
+    fix_applied:($n > 0),files_changed:$n,
+    parked:[range(1;$p+1) | {issue:(3600+.),ac_check:"no-ac-file",file:"app.py",dimension:"bugs",title:("B\(.)"),settled_by:null}],
+    base_checks:[range(0;$p) | {base:"4b825dc642cb6eb9a060e54bf8d69288fbee4904",at_base:false}]}' \
     | zsh "$SCRIPTS/round-handoff.zsh" write-verdict --work-dir "$WD" >/dev/null || return 1
   step_outcome fix
 }
@@ -476,15 +480,38 @@ resume_point() {
   [ "$(fix_state)" = not-started ]
 }
 
-@test "#3559 fix-state edge rows: files_changed decides on the checkpoint's tree, and a gate-red handoff is never a finished fix" {
+@test "#3559 #3561 fix-state edge rows: on the checkpoint's tree a no-op fix is finished only when it parked every blocker, and a gate-red handoff is never a finished fix" {
   awaiting_checkpoint
+  # the restored status records blocking 3
+  [ "$(jq -r '.final_changelist.summary.blocking' "$SF")" = 3 ]
   fix_files awaiting-fix 1
   [ "$(fix_state)" = not-started ]
-  fix_files awaiting-fix 0
+  fix_files awaiting-fix 0 3
+  [ "$(jq -r '.parked | length' "$WD/verdict-1-fix.json")" = 3 ]
   [ "$(fix_state)" = finished ]
+  fix_files awaiting-fix 0 2
+  [ "$(jq -r '.parked | length' "$WD/verdict-1-fix.json")" = 2 ]
+  [ "$(fix_state)" = not-started ]
+  fix_files awaiting-fix 0 0
+  [ "$(jq -r '.parked | length' "$WD/verdict-1-fix.json")" = 0 ]
+  [ "$(fix_state)" = not-started ]
+  # a verdict whose parked is absent parks nothing
+  jq 'del(.parked)' "$WD/verdict-1-fix.json" > "$WD/v" && mv "$WD/v" "$WD/verdict-1-fix.json"
+  [ "$(fix_state)" = not-started ]
   echo "print(2)" > "$R/app.py"
   fix_files gate-red 1
   [ "$(fix_state)" = partial ]
+}
+
+@test "#3561 fix-state finished: a no-op fix that parked fewer than every blocker is finished on a changed tree" {
+  awaiting_checkpoint
+  echo "print(2)" > "$R/app.py"
+  fix_files awaiting-fix 0 1
+  [ "$(jq -r '.files_changed' "$WD/verdict-1-fix.json")" = 0 ]
+  [ "$(jq -r '.parked | length' "$WD/verdict-1-fix.json")" = 1 ]
+  [ "$(fix_state)" = finished ]
+  fix_files awaiting-fix 0 0
+  [ "$(fix_state)" = finished ]
 }
 
 @test "#3559 fix-state: null from last_round 0 and off AWAITING_FIX with blocking > 0, exit 3 with no marker, 1 with no tree identity, and no file changed" {
@@ -1011,6 +1038,60 @@ cp_3559_arch() {
   done
   for n in "${CP_3559_RETIRED[@]}"; do
     run cp_3559_pins "$ref $n" "$arch" "$hdr"
+    [ "$status" -ne 0 ] || { echo "still held with: $n"; return 1; }
+  done
+}
+
+# --- #3561: a no-op fix pass is finished only when it parked every blocker ------
+
+CP_3561_NEEDLES=(
+  'A fix pass that changed nothing counts as `finished` only when it parked every blocker; otherwise the state is `not-started` and round k is relaunched from `loop` (#3561).'
+)
+CP_3561_ARCH_NEEDLES=(
+  'A fix pass that changed nothing counts as `finished` only when it parked every blocker; otherwise the state is `not-started` and round k is relaunched from its loop step (#3561).'
+)
+CP_3561_HEADER_NEEDLES=(
+  'the verdict'"'"'s files_changed is 0 and its parked array holds at least the restored status file'"'"'s final_changelist.summary.blocking entries (#3561); else not-started'
+  'A fix pass that changed nothing counts as finished only when it parked every blocker: otherwise the state is not-started and the root relaunches round k from loop.'
+  'A parked that is absent or not an array parks nothing.'
+)
+CP_3561_RETIRED=(
+  'the verdict'"'"'s files_changed is 0; else not-started'
+)
+
+cp_3561_pins() {  # <checkpoint.md text> <ARCHITECTURE.md paragraph> <checkpoint.zsh header>, each squeezed
+  local n
+  for n in "${CP_3561_NEEDLES[@]}"; do contains "$1" "$n" || return 1; done
+  for n in "${CP_3561_ARCH_NEEDLES[@]}"; do contains "$2" "$n" || return 1; done
+  for n in "${CP_3561_HEADER_NEEDLES[@]}"; do contains "$3" "$n" || return 1; done
+  for n in "${CP_3561_RETIRED[@]}"; do lacks "$3" "$n" || return 1; done
+}
+
+@test "#3561 checkpoint.md's finished bullet, checkpoint.zsh's header and ARCHITECTURE.md state that a no-op fix is finished only when it parked every blocker" {
+  cp_3561_pins "$(flat "$REPO_ROOT/development/skills/resolve-issue/reference/checkpoint.md")" \
+    "$(cp_3559_arch)" "$(cp_3559_header)"
+}
+
+@test "#3561 MUTATION: cutting each needle, or restoring the retired header phrase, reds the pins" {
+  local ref arch hdr n
+  ref="$(flat "$REPO_ROOT/development/skills/resolve-issue/reference/checkpoint.md")"
+  arch="$(cp_3559_arch)"
+  [ -n "$arch" ]
+  hdr="$(cp_3559_header)"
+  for n in "${CP_3561_NEEDLES[@]}"; do
+    run cp_3561_pins "${ref//"$n"/}" "$arch" "$hdr"
+    [ "$status" -ne 0 ] || { echo "still held after cutting: $n"; return 1; }
+  done
+  for n in "${CP_3561_ARCH_NEEDLES[@]}"; do
+    run cp_3561_pins "$ref" "${arch//"$n"/}" "$hdr"
+    [ "$status" -ne 0 ] || { echo "still held after cutting: $n"; return 1; }
+  done
+  for n in "${CP_3561_HEADER_NEEDLES[@]}"; do
+    run cp_3561_pins "$ref" "$arch" "${hdr//"$n"/}"
+    [ "$status" -ne 0 ] || { echo "still held after cutting: $n"; return 1; }
+  done
+  for n in "${CP_3561_RETIRED[@]}"; do
+    run cp_3561_pins "$ref" "$arch" "$hdr $n"
     [ "$status" -ne 0 ] || { echo "still held with: $n"; return 1; }
   done
 }
