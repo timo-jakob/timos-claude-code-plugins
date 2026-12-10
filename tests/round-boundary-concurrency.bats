@@ -685,12 +685,12 @@ _roster_hits() {
   # what the cadence IS — without this the page names it and points at §3.5
   # while saying nothing about what happens
   # #2926: the boundary starts the test gate, which selects on a plugin repo
-  contains "$body" 'mints one tree identity, starts the test gate in the background and dispatches the panel against that same tree'
+  contains "$body" "mints one tree identity, starts the test gate in the background and launches the round's workflow, whose panel reviews that same tree"
   # …the guardrail, or a reader takes the overlap for a weakened gate
   contains "$body" 'it still runs on every round that applied a fix, and consolidation still waits for it to come back green'
   # …the cost, which is the half a summary drops first
   contains "$body" 'a red gate discards that round'
-  contains "$body" "§3.5's round protocol"
+  contains "$body" "§3.5's round protocol states the ordering and the red-gate arm"
   contains "$body" 'nothing here restates them'
   # …and the magnitude is deferred rather than independently derived, so the two
   # sites cannot quote different totals for the same run
@@ -704,9 +704,27 @@ _roster_hits() {
   [ -n "$ln" ]
   body="$(prose_window "$EXPLAIN" "$ln" 16)"
   contains "$body" 'while the full test suite runs against the same tree at the same time'
-  contains "$body" 'the suite is the one thing that does run in the background'
+  # #3455: the round is one background workflow, and the suite runs beside it
+  contains "$body" 'The round itself is one background workflow'
+  contains "$body" 'The suite runs beside it, in its own background process, which the driver starts before it launches the round'
   contains "$body" 'Consolidate — and this is what waits for the suite'
   contains "$body" "A suite that comes back red discards that round's findings and restarts the boundary"
+}
+
+@test "#3455 the review-loop explanation's Watching it run says the round's workflow dispatches, never the driving session" {
+  local ln body
+  ln="$(prose_gate_lines "$EXPLAIN" 'The loop now runs in step mode')"
+  [ -n "$ln" ]
+  body="$(prose_window "$EXPLAIN" "$ln" 4)"
+  contains "$body" 'each round is one background workflow the driving session launches and waits for'
+  ln="$(prose_gate_lines "$EXPLAIN" 'One workflow per round, and you are asked between rounds')"
+  [ -n "$ln" ]
+  body="$(prose_window "$EXPLAIN" "$ln" 10)"
+  contains "$body" "the round's workflow dispatches its subagents itself"
+  contains "$body" 'The driving session never dispatches them'
+  contains "$body" 'A round asks you nothing while it runs'
+  contains "$body" 'since a step cannot launch a workflow itself'
+  lacks "$body" 'spawned in-session'
 }
 
 @test "#1497 AC4 ARCHITECTURE states the cadence once, scoped, and points at §3.5" {
@@ -1274,11 +1292,14 @@ _roster_hits() {
 
 @test "#1497 non-vacuity: a doc site that loses its §3.5 pointer reds" {
   local F="$BATS_TEST_TMPDIR/explain-no-pointer.md" ln body
-  sed "s|\`/development:resolve-issue\` §3.5's round protocol|elsewhere|" "$EXPLAIN" > "$F"
+  sed "s|\`/development:resolve-issue\` §3.5's round protocol states the ordering|the skill states the ordering|" "$EXPLAIN" > "$F"
   ln="$(prose_gate_lines "$F" 'The gate and the panel run concurrently.')"
   [ -n "$ln" ]
   body="$(prose_window "$F" "$ln" 14)"
-  lacks "$body" "§3.5's round protocol"
+  # the decided-pass pointer just above the paragraph survives the rewrite, so
+  # only the cadence pointer's own wording can red this
+  contains "$body" "§3.5's round protocol, under"
+  lacks "$body" "§3.5's round protocol states the ordering and the red-gate arm"
 }
 
 @test "#1497 non-vacuity: an ARCHITECTURE site that claims the LOOP enforces it reds" {

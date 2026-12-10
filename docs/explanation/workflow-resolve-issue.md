@@ -77,12 +77,17 @@ Before any PR exists, the change goes through up to five review rounds on your m
 named snapshot of the working tree, so its findings can never be about code that has since changed. The full story —
 budgets, promotion, what you see while it runs — is in [The local review loop](review-loop.md).
 
-1. **Mint the tree identity.** The conductor records exactly which tree this round reviews.
-2. **Run the full test gate,** in the background, against that tree.
-3. **Run the panel,** at the same time. The `round-panel` subagent starts one reviewer for each dimension of the repo
-   type's review (bugs, security, tests and so on) and collects their findings.
-4. **Wait for the gate.** A red gate is fixed first, by `round-fix`; that round's findings are thrown away, because
-   they were about a tree that failed its tests, and the round starts again.
+Each round is one background workflow, the checked-in `review-round.js` (#3449). The run prepares the round, launches
+the workflow and waits for its result. It never dispatches the round's subagents itself.
+
+1. **Mint the tree identity.** Before the launch, the run records exactly which tree this round reviews.
+2. **Start the full test gate,** in the background, against that tree. Then it launches the round's workflow.
+3. **Run the panel,** while the gate runs. Inside the workflow, `round-panel` plans one reviewer for each dimension of
+   the repo type's review (bugs, security, tests and so on). The workflow starts those reviewers, and `round-panel`
+   collects their findings.
+4. **Wait for the gate.** The workflow waits for the gate the run started. A red gate ends the round: the run has it
+   fixed, that round's findings are thrown away, because they were about a tree that failed its tests, and the round
+   starts again.
 5. **Decide tool claims.** `round-decide` runs the commands reviewers attached to claims about what a tool would
    report, and keeps only the claims that hold.
 6. **Weigh risk (optional).** When a risk threshold is set, `round-risk` weighs probability against impact and demotes
@@ -92,6 +97,12 @@ budgets, promotion, what you see while it runs — is in [The local review loop]
 8. **Fix.** With blockers left, `round-fix` applies a fix pass, bounded by the rule
    [The local review loop](review-loop.md) states for what a fix may change. The next round is a *delta*: it reviews
    only what the fix changed, and re-checks the previous round's blockers.
+
+The workflow then returns its result and ends. **Between rounds, the run you are attending asks you** each open
+decision the round raised that is yours to make, then prepares and launches the next round. In a run you started, the
+issue's own step prepares each round and hands it to that attending session, which launches it: a step cannot launch
+a workflow itself (#3493). A round step that fails relaunches its round once, from the last step that finished; a
+second failure for the same cause stops the run.
 
 ### How the loop ends {#resolve-how-the-loop-ends}
 
@@ -129,9 +140,10 @@ budgets, promotion, what you see while it runs — is in [The local review loop]
 
 | Actor | Does |
 | --- | --- |
-| You | Start the run; answer questions about a blocker the run cannot classify, and extension questions; approve PRs on a Claude-plugin repo |
-| `resolve-issue` (conductor) | Branches, implements, runs gates and scripts, commits, mints the writer token |
+| You | Start the run; answer questions about a blocker the run cannot classify, a round's open decisions between rounds, and extension questions; approve PRs on a Claude-plugin repo |
+| `resolve-issue` (conductor) | Branches, implements, starts each round's gate, launches each round's workflow and reads its result, commits, mints the writer token |
 | `story-readiness` | Gates every story, and every child of an epic, before any code |
+| `review-round.js` | Runs one review round as a background workflow: dispatches the round's subagents in order and returns the round's result |
 | `round-panel` and its reviewers | Review each round's tree, one reviewer per dimension |
 | `round-decide`, `round-risk` | Settle tool claims; optionally weigh risk |
 | `round-fix` | Apply each fix pass; never commits, pushes or runs the gate |

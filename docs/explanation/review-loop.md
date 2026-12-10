@@ -27,10 +27,10 @@ carries.
    inspects the change and emits findings (bugs, security, performance, code
    quality, tests — plus resilience on the service languages, and Swift-6
    compliance on Swift), while the full test suite runs against the same tree at
-   the same time. The panel runs as visible in-session agents, never as a hidden
-   background process; the *suite* is the one thing that does run in the
-   background, because it is a deterministic test run rather than a model-driven
-   step.
+   the same time. The round itself is **one background workflow**, the
+   checked-in `review-round.js`: it dispatches the panel and every later step of
+   the round in order, then returns one result. The suite runs beside it, in its
+   own background process, which the driver starts before it launches the round.
 2. **Consolidate** — and this is what waits for the suite. A reviewer reports
    blockers (Critical + Warning), evidence-capped tool claims and scope-bounded
    follow-ups only; a plain observation below the bar is not reported. Findings
@@ -72,7 +72,8 @@ nothing here restates it.
 
 **The gate and the panel run concurrently.** Both only *read* the working tree,
 so a round boundary mints one tree identity, starts the test gate in the
-background and dispatches the panel against that same tree, instead of making
+background and launches the round's workflow, whose panel reviews that same
+tree, instead of making
 the panel queue behind the suite. Nothing about the gate changes — it still
 runs on every round that applied a fix, and consolidation still waits for it
 to come back green — so what is saved is the shorter of the two,
@@ -90,10 +91,11 @@ whole suite is green on its tree, so a test the selection missed costs a round,
 never a merged PR.
 
 **The wait between the two is a turn boundary, not a poll.** Having started the
-gate and dispatched the panel, the driver ends its turn: every reviewer's result
-comes back as a harness notification that re-invokes it. The background suite is
-the one thing nothing announces, so it is collected once, by a single
-background loop whose exit is its one notice, rather than watched. This is
+gate and launched the round's workflow, the driver ends its turn: the round's
+result comes back as a harness notification that re-invokes it. The background suite is
+the one thing nothing announces to the driver, so the round's workflow waits
+for it and its verdict comes back inside the round's result; the driver starts
+no waiter of its own. This is
 a cost rule as much as a style one — a run that polls instead spends a third of
 its turns and a third of its input tokens on answers it was going to be handed
 anyway. The normative statement — what a waiting turn may not do, and the single
@@ -171,13 +173,19 @@ since neither blocks (below).
 The loop is transparent by construction. Earlier versions allowed the
 model-driven steps to run inside headless `claude -p` hooks, which put a whole
 multi-round loop behind a single opaque background task — you saw nothing
-until it exited. The loop now runs in **step mode**: the driving session
-processes one round per loop invocation, so everything model-driven happens in
-the session where you can see it.
+until it exited. The loop now runs in **step mode**: one loop invocation per
+round, and each round is one background workflow the driving session launches
+and waits for. The workflow runs that one round and returns; nothing runs past
+it unseen.
 
-- **Review agents are visible** — each round's panel is spawned in-session,
-  one named agent per review dimension, so the terminal shows who is
-  reviewing what.
+- **One workflow per round, and you are asked between rounds** — the round's
+  workflow dispatches its subagents itself: the panel, one named reviewer per
+  review dimension, then the decide, risk and fix passes. The driving session
+  never dispatches them. When the round returns, the session you are attending
+  asks you each open decision the round raised that is yours to make, then
+  launches the next round. A round asks you nothing while it runs. In a run you
+  started, the issue's own step prepares each round and hands it to that
+  attending session to launch, since a step cannot launch a workflow itself.
 - **A narrated summary per round** — after each round the session reports the
   blockers found by severity (critical / warning / suggestion), the new-vs-carried
   split, how many of the previous round's blockers the fix pass actually cleared,

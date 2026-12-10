@@ -188,6 +188,24 @@ tracked_diagrams() {
   contains "$section" 'A run you started then keeps going through every follow-up the build files'
 }
 
+@test "#3455 the resolve-issue page says each round is one workflow the run launches, and who does what" {
+  local page loop who
+  page="$REPO_ROOT/docs/explanation/workflow-resolve-issue.md"
+  loop="$(tr '\n' ' ' < "$page" | tr -s ' ' | sed -n 's/.*## The review loop\(.*\)### How the loop ends.*/\1/p')"
+  contains "$loop" 'Each round is one background workflow, the checked-in `review-round.js` (#3449).'
+  contains "$loop" "It never dispatches the round's subagents itself."
+  # the order: the gate starts first, the panel runs beside it, the workflow waits for it
+  contains "$loop" "**Start the full test gate,** in the background, against that tree. Then it launches the round's workflow."
+  contains "$loop" '**Run the panel,** while the gate runs. Inside the workflow,'
+  contains "$loop" 'The workflow waits for the gate the run started.'
+  # between rounds
+  contains "$loop" 'a step cannot launch a workflow itself (#3493)'
+  contains "$loop" 'A round step that fails relaunches its round once, from the last step that finished; a second failure for the same cause stops the run.'
+  who="$(tr '\n' ' ' < "$page" | tr -s ' ' | sed -n 's/.*## Who does what\(.*\)/\1/p')"
+  contains "$who" "launches each round's workflow and reads its result"
+  contains "$who" "dispatches the round's subagents in order and returns the round's result"
+}
+
 @test "#3022 refine-issue's diagrams draw the question kinds, conditional approval, split, epic walk and chained entry" {
   # One flow split across two diagrams on the same page, so each stays readable
   # at page width; each label is pinned in the source that draws it.
