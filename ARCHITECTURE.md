@@ -253,7 +253,9 @@ than how its code is built and kept healthy.
   (`personas/v1`, `docs/personas.md` in a target repo), the **rendering** of
   product documents to PDF and ePub, and the **protection scheme**
   ([`protection-scheme/v1`](#protection-scheme-protection-schemev1), #3270), an
-  owner's scale a product is assessed against. Its own copy of the prose-hash script,
+  owner's scale a product is assessed against, and the **protection-needs
+  assessment** ([`protection-needs/v1`](#protection-needs-protection-needsv1),
+  #3271) that rates a product on it. Its own copy of the prose-hash script,
   `product/scripts/prose-hash.zsh`, is byte-identical to
   `development/skills/refine-issue/scripts/story-spec-prose-hash.zsh`, and a
   `cmp` test (`tests/product-plugin.bats`) keeps the two equal.
@@ -9521,6 +9523,252 @@ rules:
 | `bad-amount` | a `damage_up_to` that is not a whole, non-negative number |
 
 Each detail names the class and the levels involved, by id and name.
+
+## Protection needs (`protection-needs/v1`)
+
+A **protection-needs assessment** rates one whole product against the owner's
+[protection scheme](#protection-scheme-protection-schemev1) (#3271, epic #3269):
+the kinds of information the product holds, the product's level per
+class, what each component contributes to it, the targets the owner has decided,
+and a dated log of changes. A component, a repo or a single Feature is never
+rated on its own; a component states only its contribution to the whole. The
+assessment lives at `docs/product/protection-needs.md` in a target repo, found
+through the product-document lookup like any product document
+([The `product` plugin](#the-product-plugin--outside-the-languagetopic-model)),
+one per product, like the charter. The `product` plugin owns it:
+`product/scripts/validate-protection-needs.zsh` checks it.
+
+### The assessment file (`docs/product/protection-needs.md`)
+
+The same two-layer shape as the charter. The prose is human-authoritative and
+sits between `<!-- protection-needs:prose:start -->` and
+`<!-- protection-needs:prose:end -->`. It is followed by a collapsed `<details>`
+block holding one fenced `json` object, the generated mirror. Provenance is the
+persona contract's mechanism, unchanged: `provenance.prose_sha256` hashes the
+bytes between the two sentinels, normalised and compared exactly as
+[Provenance and staleness detection](#provenance-and-staleness-detection)
+states for `personas/v1`. This section does not restate it.
+
+The prose sections come in this order: Summary, Scope, Kinds of information,
+The product's rating, Components, Decided targets, Changes. Each is one level-two
+heading with exactly that text, and the prose holds no
+other level-two heading. Kinds of information gives, for each kind and class,
+the level and one sentence saying what would happen. Changes is a dated log,
+newest first.
+
+### The `protection-needs/v1` block
+
+An invented example: a small booking product with three kinds, two components,
+a raised rating with its aggregation argument and one decided target, rated on
+the invented scheme above (`prose_sha256` is an illustrative digest):
+
+```json
+{
+  "schema": "protection-needs/v1",
+  "provenance": {
+    "generated_by": "protection-assessor via /product:assess-protection-needs",
+    "generated_at": "2026-11-20T10:00:00Z",
+    "prose_sha256": "9a3c5e7f1b2d4f6a8c0e1f3a5b7d9c2e4f6a8b0c1d3e5f7a9b2c4d6e8f0a1b3c"
+  },
+  "scheme": {
+    "path": "docs/product/protection-scheme.yaml",
+    "origin": "linked:policy",
+    "version": "3f2a9c1e5b7d4f6a8c0e2b4d6f8a1c3e5b7d9f0a"
+  },
+  "components": [
+    { "id": "booking-api", "name": "Booking API", "status": "active" },
+    { "id": "web-app", "name": "Web app", "status": "active" }
+  ],
+  "kinds": [
+    {
+      "id": "K-1",
+      "name": "Guest contact details",
+      "status": "active",
+      "classes": {
+        "secrecy": { "level": "L2", "scenario": "A leaked list of guests reaches the press." },
+        "uptime": { "level": "L1", "scenario": "Staff call guests back later." }
+      }
+    },
+    {
+      "id": "K-2",
+      "name": "Booking calendar",
+      "status": "active",
+      "classes": {
+        "secrecy": { "level": "L1", "scenario": "A competitor sees how full the tables are." },
+        "uptime": { "level": "L2", "scenario": "Guests are turned away for a day." }
+      }
+    },
+    {
+      "id": "K-3",
+      "name": "Menu and opening hours",
+      "status": "active",
+      "classes": {
+        "secrecy": { "level": "L1", "scenario": "Nothing here is private." },
+        "uptime": { "level": "L1", "scenario": "Guests phone instead." }
+      }
+    }
+  ],
+  "rating": {
+    "secrecy": {
+      "level": "L3",
+      "derivation": "raised",
+      "justification": "The booking API holds every guest of the group in one database, so one breach exposes all of them."
+    },
+    "uptime": { "level": "L2", "derivation": "highest", "justification": null }
+  },
+  "contributions": [
+    {
+      "component": "booking-api",
+      "handles": ["K-1", "K-2", "K-3"],
+      "classes": {
+        "secrecy": { "contribution": "breaks", "reason": "Every guest's details leak." },
+        "uptime": { "contribution": "breaks", "reason": "Nobody can book." }
+      }
+    },
+    {
+      "component": "web-app",
+      "handles": ["K-2", "K-3"],
+      "classes": {
+        "secrecy": { "contribution": "degrades", "reason": "It stores nothing." },
+        "uptime": { "contribution": "degrades", "reason": "Guests book by phone." }
+      }
+    }
+  ],
+  "targets": [
+    { "class": "uptime", "value": "PT12H", "decided_in": "#12" }
+  ],
+  "changes": [
+    {
+      "id": "PC-2026-11-1",
+      "date": "2026-11-20",
+      "what": "First assessment.",
+      "why": "Tablebook goes live.",
+      "affects": ["K-1", "K-2", "K-3", "booking-api", "web-app"],
+      "evidence": ["#12"]
+    }
+  ]
+}
+```
+
+**Field contract.**
+
+| Field | Type | Value |
+| --- | --- | --- |
+| `schema` | string | `"protection-needs/v1"` |
+| `provenance` | object | `generated_by`, `generated_at`, `prose_sha256` (64 lowercase hex digits), as for `personas/v1` |
+| `scheme` | object | `path`, the relative path looked up (`docs/product/protection-scheme.yaml`), `origin` as the product-document lookup gave it, and `version`, below |
+| `components` | object[] | each `id` (a lower-case slug), `name` and `status` |
+| `kinds` | object[] | each `id` (`K-<n>`), `name`, `status` and `classes`: class id → `{ level, scenario }` |
+| `rating` | object | class id → `{ level, derivation, justification }`; `derivation` is `highest`, `raised` or `lowered` |
+| `contributions` | object[] | one per component: `component`, `handles` (kind ids) and `classes`: class id → `{ contribution, reason }` |
+| `targets` | object[] | each `class`, `value` (a duration) and `decided_in` (where the owner decided it) |
+| `changes` | object[] | the log, newest first: `id` (`PC-<yyyy>-<mm>-<n>`, the year and month of its `date`), `date`, `what`, `why`, `affects[]` (kind and component ids), `evidence[]` |
+
+`status` is `active` or `retired`. Every class and level id is the scheme's.
+Every active kind has a level and a scenario in every class of the scheme, the
+rating has a level in every class, and every active component's contribution
+names every class. A `justification` is null only on a `highest` rating.
+
+**A contribution answers one question, the same in every class:** *if this
+component alone failed or was compromised, what happens to the product's need in
+this class?* `breaks`: the need is no longer met. For secrecy, information at
+the product's level is exposed; for a loss of data, data at that level is gone.
+`degrades`: the product is worse, but the need holds. `none`: it does not
+matter. The reason is one line.
+
+**The scheme's version** is the commit that last changed the scheme file, in the
+repository that holds it, a linked submodule being its own repository; it is
+null when no commit has the file. The validator always judges the assessment
+against the scheme as it is now. An otherwise valid assessment whose recorded
+version differs from the current one is **stale**: the meaning of a level may
+have changed, so a human re-confirms the rating and records a new `changes`
+entry and the current version in `scheme.version`. The version is a commit id,
+so it moves only with a commit: a scheme edit that is not committed keeps the
+old version, and a scheme changed on a branch gets another version when that
+branch is squashed or rebased onto its target, so its assessment is re-confirmed
+after the merge. A shallow clone that lacks the commit reads another version,
+and so reads stale.
+
+**The rules.**
+
+- **Highest wins.** A class's rating is the highest level any active kind has in
+  that class, unless its derivation says otherwise. With no active kind, the
+  highest level is the scheme's lowest.
+- **Raising and lowering need a written reason.** `raised` is for aggregation:
+  many records of a harmless kind in one place are not harmless. `lowered` is
+  for distribution: no single place holds enough to matter. Either needs a
+  `justification`. A `raised` rating sits above the highest kind level; a
+  `lowered` one sits below it, by at most one level.
+- **Coverage.** Every active kind is handled by at least one active component,
+  every active component has a contribution, and every id a contribution or a
+  change names resolves.
+- **Someone carries each need.** For a class rated above the scheme's lowest
+  level, at least one active component `breaks` it. A product whose need nobody
+  can break has the wrong rating or the wrong contributions.
+- **Targets are at least as strict as the level.** A target is a duration in a
+  class whose scheme guide is a duration, no longer than the duration the
+  product's level in that class tolerates. A level that tolerates anything takes
+  any target.
+- **Nothing is deleted.** A kind or component that leaves becomes `retired`,
+  and a change records its retirement by naming it in `affects`. A kind is
+  retired only when the product no longer holds it anywhere, archives and
+  backups included. Retired kinds and
+  components take no part in the rating, coverage and breaks rules, and need
+  neither a scenario nor a level in every class.
+- **An id is unique in the assessment, and never reused or renumbered.**
+
+### The validator (`validate-protection-needs.zsh`)
+
+`product/scripts/validate-protection-needs.zsh [--scheme <scheme.yaml>]
+<assessment.md>` checks one assessment against the scheme `--scheme` names,
+else the product-document lookup's answer for
+`docs/product/protection-scheme.yaml`, from the git work tree holding the
+assessment or the current directory outside git. For an assessment in a linked
+submodule that work tree is the submodule's own, so a caller whose own lookup
+found the assessment as `linked:<submodule>` passes `--scheme` with that
+lookup's answer for the scheme. It exits:
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | valid, printing `protection-needs: valid` |
+| 1 | invalid, with one stderr line `protection-needs: <rule>: <detail>` for every violation, not only the first |
+| 2 | a usage error, an unreadable file, an invalid scheme, or a check that cannot complete (a missing `jq` or `yq`, a lookup that fails internally or finds the scheme's path under a declared submodule's mount) — none of them a verdict on the assessment |
+| 3 | no scheme found, so nothing here is active |
+| 4 | a declared submodule is not initialised, so the scheme cannot be looked up; the message names `git submodule update --init` |
+| 6 | otherwise valid, but stale: the recorded scheme version differs from the current one |
+
+An uninitialised submodule is never read as "no scheme": that would switch every
+check off. The rules:
+
+| Rule | A violation |
+| --- | --- |
+| `schema` | the layout or the block's shape breaks the contract: sentinels, the section order, the `<details>` block, a field's type, a `status`, a `derivation`, a contribution value or its reason, a target in a class whose guide is not a duration |
+| `stale-prose` | `provenance.prose_sha256` does not match the prose |
+| `bad-id-shape` | a kind, component or change id that does not have its shape |
+| `duplicate-id` | an id used more than once, or a component with more than one contribution |
+| `bad-date` | a change whose `date` is not a calendar date, or not in the month its id names |
+| `unknown-class` | a class id the scheme does not have |
+| `unknown-level` | a level id the scheme does not have |
+| `missing-class` | an active kind, the rating or an active component's contribution that leaves out a class of the scheme |
+| `missing-scenario` | an active kind's level with no scenario |
+| `rating-not-highest` | a `highest` rating that is not the highest active kind level, or a `lowered` one that is not below it |
+| `unjustified-derivation` | a `raised` or `lowered` rating with no justification |
+| `raised-not-above` | a `raised` rating not above the highest active kind level |
+| `lowered-too-far` | a `lowered` rating more than one level below the highest active kind level |
+| `kind-unhandled` | an active kind no active component handles |
+| `component-without-contribution` | an active component with no contribution |
+| `unresolved-id` | a contribution's component, a handled kind or a change's `affects` id the assessment does not have |
+| `nobody-breaks` | a class rated above the lowest level that no active component breaks |
+| `target-too-weak` | a target longer than the duration the product's level tolerates |
+| `bad-duration` | a target value that is not a duration of weeks, days, hours and minutes |
+| `retired-unnamed` | a retired kind or component no change names in `affects` |
+
+**The validator checks a single file, so it cannot see a rating edited in place
+with no change entry, an entry deleted, an id renumbered or reused, or a retired
+entry named only by the change that introduced it.** Those are left to the
+change itself: the assessing agent proposes a change entry for every rating it
+changes and every kind or component it retires, and the human who approves the
+PR reads the diff.
 
 ## Agent model selection
 
