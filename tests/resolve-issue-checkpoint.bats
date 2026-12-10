@@ -486,6 +486,10 @@ resume_point() {
   [ "$(jq -r '.final_changelist.summary.blocking' "$SF")" = 3 ]
   fix_files awaiting-fix 1
   [ "$(fix_state)" = not-started ]
+  # a fix that reports changed files is not finished here, even with every blocker parked
+  fix_files awaiting-fix 1 3
+  [ "$(jq -r '.parked | length' "$WD/verdict-1-fix.json")" = 3 ]
+  [ "$(fix_state)" = not-started ]
   fix_files awaiting-fix 0 3
   [ "$(jq -r '.parked | length' "$WD/verdict-1-fix.json")" = 3 ]
   [ "$(fix_state)" = finished ]
@@ -498,6 +502,10 @@ resume_point() {
   # a verdict whose parked is absent parks nothing
   jq 'del(.parked)' "$WD/verdict-1-fix.json" > "$WD/v" && mv "$WD/v" "$WD/verdict-1-fix.json"
   [ "$(fix_state)" = not-started ]
+  # more parked entries than the live status file's blocking count is still every blocker
+  awaiting_fix 1
+  fix_files awaiting-fix 0 2
+  [ "$(fix_state)" = finished ]
   echo "print(2)" > "$R/app.py"
   fix_files gate-red 1
   [ "$(fix_state)" = partial ]
