@@ -229,6 +229,67 @@ seconds() {
   contains "$stderr" 'protection-scheme: schema: levels must be a non-empty list, lowest level first'
 }
 
+@test "schema: an unknown top-level field" {
+  derive '.extra = 1'
+  run --separate-stderr zsh "$S" "$V"
+  only_rule schema
+  contains "$stderr" 'protection-scheme: schema: unknown top-level field: extra'
+}
+
+@test "schema: a level with an extra field, and a level without a name" {
+  derive '.levels[1].rank = 2'
+  run --separate-stderr zsh "$S" "$V"
+  only_rule schema
+  contains "$stderr" 'levels[1] must be exactly an id and a name, both non-empty strings'
+  cp "$FIX/valid.yaml" "$V"
+  derive 'del(.levels[1].name)'
+  run --separate-stderr zsh "$S" "$V"
+  only_rule schema
+  contains "$stderr" 'levels[1] must be exactly an id and a name, both non-empty strings'
+}
+
+@test "schema: a class that is not a mapping" {
+  derive '.classes += ["junk"]'
+  run --separate-stderr zsh "$S" "$V"
+  only_rule schema
+  contains "$stderr" 'protection-scheme: schema: classes[2] must be a mapping'
+}
+
+@test "schema: a class without an id" {
+  derive 'del(.classes[0].id)'
+  run --separate-stderr zsh "$S" "$V"
+  only_rule schema
+  contains "$stderr" 'protection-scheme: schema: classes[0] has no id'
+}
+
+@test "schema: a class with an unknown field" {
+  derive '.classes[0].owner = "x"'
+  run --separate-stderr zsh "$S" "$V"
+  only_rule schema
+  contains "$stderr" 'protection-scheme: schema: class secrecy has an unknown field: owner'
+}
+
+@test "schema: a class without a name" {
+  derive 'del(.classes[0].name)'
+  run --separate-stderr zsh "$S" "$V"
+  only_rule schema
+  contains "$stderr" 'protection-scheme: schema: class secrecy has no name'
+}
+
+@test "schema: a none class whose guide_label is not a string" {
+  derive '.classes[0].guide_label = 5'
+  run --separate-stderr zsh "$S" "$V"
+  only_rule schema
+  contains "$stderr" 'protection-scheme: schema: class secrecy: guide_label must be a string or null'
+}
+
+@test "schema: a class whose levels is not a mapping" {
+  derive '.classes[0].levels = []'
+  run --separate-stderr zsh "$S" "$V"
+  only_rule schema
+  contains "$stderr" 'protection-scheme: schema: class secrecy: levels must be a mapping of level id to entry'
+}
+
 @test "schema: a file that does not parse as YAML is a verdict, not a usage error" {
   printf 'levels: [unclosed\n' > "$V"
   run --separate-stderr zsh "$S" "$V"
@@ -317,6 +378,23 @@ EOF
   run --separate-stderr env PATH="$bin" zsh "$S" "$V"
   [ "$status" -eq 2 ]
   contains "$stderr" 'yq is not on PATH'
+}
+
+@test "exit 2: a missing jq is no verdict on the scheme" {
+  local bin="$BATS_TEST_TMPDIR/bin" t
+  mkdir -p "$bin"
+  for t in yq zsh head mktemp rm sed; do ln -s "$(command -v "$t")" "$bin/$t"; done
+  run --separate-stderr env PATH="$bin" zsh "$S" "$V"
+  [ "$status" -eq 2 ]
+  contains "$stderr" 'jq is not on PATH'
+}
+
+@test "exit 2: a missing sibling script is no verdict on the scheme" {
+  mkdir -p "$BATS_TEST_TMPDIR/solo"
+  cp "$S" "$BATS_TEST_TMPDIR/solo/"
+  run --separate-stderr zsh "$BATS_TEST_TMPDIR/solo/validate-protection-scheme.zsh" "$V"
+  [ "$status" -eq 2 ]
+  contains "$stderr" 'a sibling script is missing'
 }
 
 # --- durations --------------------------------------------------------------
