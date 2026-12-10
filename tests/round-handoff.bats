@@ -25,6 +25,12 @@ setup() {
   # The script resolves paths with :A, so compare against the resolved form
   # (macOS puts TMPDIR under a /var -> /private/var symlink).
   WD_REAL="$(cd "$WD" && pwd -P)"
+  # the changelist fix_handoff's awaiting-fix trigger names: a parked item must
+  # name one of its blocking items (#3560)
+  jq -nc '{round: 2, blocking: [
+      {file: "app.py", dimension: "bugs", title: "T3081", priority: "High"},
+      {file: "app.py", dimension: "bugs", title: "T3082", priority: "High"},
+      {file: "lib.zsh", dimension: "bugs", title: "Unquoted glob", priority: "Critical"}]}' > "$WD/changelist-2.json"
 }
 
 # --- valid fixtures ---------------------------------------------------------
@@ -118,7 +124,9 @@ rejected() {
   [ "$(printf '%s\n' "$stderr" | wc -l | tr -d ' ')" -eq 1 ]
   starts_with "$stderr" "round-handoff: "
   contains "$stderr" "$1"
-  [ -z "$(find "$WD" -name '*.json' -print)" ]
+  # only the handoff and verdict files this door writes: the fixture's own
+  # changelist and decisions files (#3560) are inputs, not output
+  [ -z "$(find "$WD" \( -name 'handoff-*.json' -o -name 'verdict-*.json' \) -print)" ]
 }
 
 # round_trip <handoff|verdict> <json> <expected file name>
@@ -208,7 +216,7 @@ round_trip() {
 }
 
 @test "round-trip: fix verdict listing the findings it parked, with their AC check (#3074)" {
-  round_trip verdict "$(fix_verdict_ok | jq '.parked = [{issue: 3081, ac_check: "checked"}, {issue: 3082, ac_check: "no-ac-file"}] | .base_checks = [.parked[] | {base: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", at_base: false}]')" verdict-2-fix.json
+  round_trip verdict "$(fix_verdict_ok | jq '.parked = [{issue: 3081, ac_check: "checked", file: "app.py", dimension: "bugs", title: "T3081", settled_by: null}, {issue: 3082, ac_check: "no-ac-file", file: "app.py", dimension: "bugs", title: "T3082", settled_by: null}] | .base_checks = [.parked[] | {base: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", at_base: false}]')" verdict-2-fix.json
 }
 
 @test "round-trip: fix verdict cannot-fix" {
@@ -610,20 +618,20 @@ round_trip() {
 }
 
 @test "rejects a parked item whose ac_check is outside its closed set (#3074)" {
-  write verdict "$(fix_verdict_ok | jq '.parked = [{issue: 3081, ac_check: "skipped"}] | .base_checks = [.parked[] | {base: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", at_base: false}]')"
-  rejected "parked item is not {issue, ac_check}"
+  write verdict "$(fix_verdict_ok | jq '.parked = [{issue: 3081, ac_check: "skipped", file: "app.py", dimension: "bugs", title: "T3081", settled_by: null}] | .base_checks = [.parked[] | {base: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", at_base: false}]')"
+  rejected "parked item is not {issue, ac_check, file, dimension, title, settled_by}"
 }
 
 @test "rejects a parked no-ac-file when the round's fix handoff names an acceptance-criteria file (#3074)" {
   write handoff "$(fix_handoff awaiting-fix)"
-  write verdict "$(fix_verdict_ok | jq '.parked = [{issue: 3081, ac_check: "no-ac-file"}] | .base_checks = [.parked[] | {base: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", at_base: false}]')"
+  write verdict "$(fix_verdict_ok | jq '.parked = [{issue: 3081, ac_check: "no-ac-file", file: "app.py", dimension: "bugs", title: "T3081", settled_by: null}] | .base_checks = [.parked[] | {base: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", at_base: false}]')"
   [ "$status" -eq 3 ]
   contains "$stderr" "ac_check is not checked, which handoff-2-fix.json implies"
 }
 
 @test "rejects a parked checked when the round's fix handoff carries a null acceptance_criteria_file (#3074)" {
   write handoff "$(fix_handoff awaiting-fix | jq '.acceptance_criteria_file = null')"
-  write verdict "$(fix_verdict_ok | jq '.parked = [{issue: 3081, ac_check: "checked"}] | .base_checks = [.parked[] | {base: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", at_base: false}]')"
+  write verdict "$(fix_verdict_ok | jq '.parked = [{issue: 3081, ac_check: "checked", file: "app.py", dimension: "bugs", title: "T3081", settled_by: null}] | .base_checks = [.parked[] | {base: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", at_base: false}]')"
   [ "$status" -eq 3 ]
   contains "$stderr" "ac_check is not no-ac-file, which handoff-2-fix.json implies"
   [ ! -f "$WD/verdict-2-fix.json" ]
@@ -631,7 +639,7 @@ round_trip() {
 
 @test "rejects a verdict whose parked items disagree, one checked and one no-ac-file (#3074)" {
   write handoff "$(fix_handoff awaiting-fix)"
-  write verdict "$(fix_verdict_ok | jq '.parked = [{issue: 3081, ac_check: "checked"}, {issue: 3082, ac_check: "no-ac-file"}] | .base_checks = [.parked[] | {base: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", at_base: false}]')"
+  write verdict "$(fix_verdict_ok | jq '.parked = [{issue: 3081, ac_check: "checked", file: "app.py", dimension: "bugs", title: "T3081", settled_by: null}, {issue: 3082, ac_check: "no-ac-file", file: "app.py", dimension: "bugs", title: "T3082", settled_by: null}] | .base_checks = [.parked[] | {base: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", at_base: false}]')"
   [ "$status" -eq 3 ]
   contains "$stderr" "ac_check is not checked, which handoff-2-fix.json implies"
   [ ! -f "$WD/verdict-2-fix.json" ]
@@ -639,25 +647,25 @@ round_trip() {
 
 @test "writes a verdict whose every parked item is checked beside a handoff naming an acceptance-criteria file (#3074)" {
   write handoff "$(fix_handoff awaiting-fix)"
-  write verdict "$(fix_verdict_ok | jq '.parked = [{issue: 3081, ac_check: "checked"}, {issue: 3082, ac_check: "checked"}] | .base_checks = [.parked[] | {base: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", at_base: false}]')"
+  write verdict "$(fix_verdict_ok | jq '.parked = [{issue: 3081, ac_check: "checked", file: "app.py", dimension: "bugs", title: "T3081", settled_by: null}, {issue: 3082, ac_check: "checked", file: "app.py", dimension: "bugs", title: "T3082", settled_by: null}] | .base_checks = [.parked[] | {base: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", at_base: false}]')"
   [ "$status" -eq 0 ]
   [ -f "$WD/verdict-2-fix.json" ]
 }
 
 @test "writes a verdict whose every parked item is no-ac-file beside a handoff with a null acceptance_criteria_file (#3074)" {
   write handoff "$(fix_handoff awaiting-fix | jq '.acceptance_criteria_file = null')"
-  write verdict "$(fix_verdict_ok | jq '.parked = [{issue: 3081, ac_check: "no-ac-file"}, {issue: 3082, ac_check: "no-ac-file"}] | .base_checks = [.parked[] | {base: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", at_base: false}]')"
+  write verdict "$(fix_verdict_ok | jq '.parked = [{issue: 3081, ac_check: "no-ac-file", file: "app.py", dimension: "bugs", title: "T3081", settled_by: null}, {issue: 3082, ac_check: "no-ac-file", file: "app.py", dimension: "bugs", title: "T3082", settled_by: null}] | .base_checks = [.parked[] | {base: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", at_base: false}]')"
   [ "$status" -eq 0 ]
   [ -f "$WD/verdict-2-fix.json" ]
 }
 
 @test "rejects a cannot-fix verdict that parks a finding (#3074)" {
-  write verdict "$(fix_verdict_ok | jq '.outcome = "failed" | .cause = "cannot-fix" | .fix_applied = false | .files_changed = 0 | .parked = [{issue: 3081, ac_check: "checked"}] | .base_checks = [.parked[] | {base: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", at_base: false}]')"
+  write verdict "$(fix_verdict_ok | jq '.outcome = "failed" | .cause = "cannot-fix" | .fix_applied = false | .files_changed = 0 | .parked = [{issue: 3081, ac_check: "checked", file: "app.py", dimension: "bugs", title: "T3081", settled_by: null}] | .base_checks = [.parked[] | {base: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", at_base: false}]')"
   rejected "and park nothing"
 }
 
 @test "writes a verdict recording a restored regression beside a parked finding (#3075)" {
-  write verdict "$(fix_verdict_ok | jq '.parked = [{issue: 3081, ac_check: "checked"}] | .base_checks = [{base: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", at_base: true}, {base: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", at_base: false}]')"
+  write verdict "$(fix_verdict_ok | jq '.parked = [{issue: 3081, ac_check: "checked", file: "app.py", dimension: "bugs", title: "T3081", settled_by: null}] | .base_checks = [{base: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", at_base: true}, {base: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", at_base: false}]')"
   [ "$status" -eq 0 ]
   [ "$(jq -c '[.base_checks[].at_base]' "$WD/verdict-2-fix.json")" = '[true,false]' ]
 }
@@ -683,7 +691,7 @@ round_trip() {
 }
 
 @test "rejects a parked finding with no at_base false check (#3075)" {
-  write verdict "$(fix_verdict_ok | jq '.parked = [{issue: 3081, ac_check: "checked"}]')"
+  write verdict "$(fix_verdict_ok | jq '.parked = [{issue: 3081, ac_check: "checked", file: "app.py", dimension: "bugs", title: "T3081", settled_by: null}]')"
   rejected "base_checks does not hold exactly one at_base false check per parked item"
 }
 
@@ -940,4 +948,87 @@ round_trip() {
 @test "usage: a dangling --file exits 2" {
   run --separate-stderr zsh "$S" read-handoff --file
   [ "$status" -eq 2 ]
+}
+
+# --- settled parks (#3560) -----------------------------------------------------
+
+# a fix verdict parking the given items, one at_base false check each
+parks_verdict() { # $1 = the parked array as JSON
+  fix_verdict_ok | jq --argjson p "$1" '.fix_applied = false | .files_changed = 0 | .parked = $p
+    | .base_checks = [.parked[] | {base: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", at_base: false}]'
+}
+asked() { # the human answers of the run
+  jq -nc '[{question: "Is the glob quoting in scope?", kind: "intent", choice: "No, split to #3081"},
+           {question: "Which doc owns the parked surface?", kind: "gap", choice: "the follow-up #3082"},
+           {question: "Mention the cap?", kind: "scope", choice: "no"}]' > "$WD/decisions-asked.json"
+}
+
+@test "#3560 writes a parked item whose settled_by names an intent or a gap answer of decisions-asked.json" {
+  asked
+  write handoff "$(fix_handoff awaiting-fix | jq '.acceptance_criteria_file = null')"
+  write verdict "$(parks_verdict '[{"issue":3081,"ac_check":"no-ac-file","file":"app.py","dimension":"bugs","title":"T3081","settled_by":"Is the glob quoting in scope?"},{"issue":3082,"ac_check":"no-ac-file","file":"./app.py","dimension":"bugs","title":"t3082 ","settled_by":"Which doc owns the parked surface?"}]')"
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '[.parked[].settled_by]' "$WD/verdict-2-fix.json")" = '["Is the glob quoting in scope?","Which doc owns the parked surface?"]' ]
+  # and the reader accepts it beside the same files
+  run --separate-stderr zsh "$S" read-verdict --file "$WD/verdict-2-fix.json"
+  [ "$status" -eq 0 ]
+}
+
+@test "#3560 rejects a parked item that lacks file, dimension or title, or whose settled_by is not a string or null" {
+  local bad
+  for bad in 'del(.parked[0].title)' 'del(.parked[0].settled_by)' '.parked[0].settled_by = ""' \
+             '.parked[0].settled_by = 7' '.parked[0].file = ""' '.parked[0].dimension = null'; do
+    echo "edit: $bad"
+    write verdict "$(parks_verdict '[{"issue":3081,"ac_check":"checked","file":"app.py","dimension":"bugs","title":"T3081","settled_by":null}]' | jq "$bad")"
+    rejected "parked item is not {issue, ac_check, file, dimension, title, settled_by}"
+  done
+}
+
+@test "#3560 rejects a settled_by that names only a decisions-taken.json entry, an entry of another kind, or with no decisions-asked.json" {
+  local item='[{"issue":3081,"ac_check":"checked","file":"app.py","dimension":"bugs","title":"T3081","settled_by":"Pick the jq form?"}]'
+  # a missing decisions-asked.json settles nothing
+  write verdict "$(parks_verdict "$item")"
+  rejected "settled_by names no intent or gap entry of decisions-asked.json: Pick the jq form?"
+  # the pipeline's own decision, recorded in decisions-taken.json, never settles one
+  asked
+  jq -nc '[{question: "Pick the jq form?", choice: "a", evidence: "e", how_to_overrule: "h"}]' > "$WD/decisions-taken.json"
+  write verdict "$(parks_verdict "$item")"
+  rejected "settled_by names no intent or gap entry of decisions-asked.json: Pick the jq form?"
+  # an answer of a kind other than intent or gap
+  write verdict "$(parks_verdict "$(jq -c '.[0].settled_by = "Mention the cap?"' <<<"$item")")"
+  rejected "settled_by names no intent or gap entry of decisions-asked.json: Mention the cap?"
+  [ ! -f "$WD/verdict-2-fix.json" ]
+}
+
+@test "#3560 rejects a parked item that names no blocking item of the round's changelist" {
+  asked
+  write handoff "$(fix_handoff awaiting-fix)"
+  write verdict "$(parks_verdict '[{"issue":3081,"ac_check":"checked","file":"app.py","dimension":"tests","title":"T3081","settled_by":null}]')"
+  [ "$status" -eq 3 ]
+  contains "$stderr" "a parked item names no blocking item of the round's changelist: T3081 (app.py, tests)"
+  # a reworded title is not the blocking item either
+  write verdict "$(parks_verdict '[{"issue":3081,"ac_check":"checked","file":"app.py","dimension":"bugs","title":"T3081 reworded","settled_by":null}]')"
+  [ "$status" -eq 3 ]
+  contains "$stderr" "a parked item names no blocking item of the round's changelist: T3081 reworded (app.py, bugs)"
+  # a gate-red handoff names no changelist, so nothing can be parked under it
+  write handoff "$(fix_handoff gate-red)"
+  write verdict "$(parks_verdict '[{"issue":3081,"ac_check":"checked","file":"app.py","dimension":"bugs","title":"T3081","settled_by":null}]')"
+  [ "$status" -eq 3 ]
+  contains "$stderr" "handoff-2-fix.json names no readable changelist"
+  [ ! -f "$WD/verdict-2-fix.json" ]
+}
+
+@test "#3560 a settled park below Critical leaves the next round's carry; a Critical and an unsettled park stay" {
+  asked
+  jq -c '.blocking' "$WD/changelist-2.json" > "$WD/verify-3.json"
+  write handoff "$(fix_handoff awaiting-fix | jq '.acceptance_criteria_file = null')"
+  write verdict "$(parks_verdict '[{"issue":3081,"ac_check":"no-ac-file","file":"app.py","dimension":"bugs","title":"T3081","settled_by":"Is the glob quoting in scope?"},{"issue":3082,"ac_check":"no-ac-file","file":"app.py","dimension":"bugs","title":"T3082","settled_by":null},{"issue":3083,"ac_check":"no-ac-file","file":"lib.zsh","dimension":"bugs","title":"Unquoted glob","settled_by":"Which doc owns the parked surface?"}]')"
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '[.[].title]' "$WD/verify-3.json")" = '["T3082","Unquoted glob"]' ]
+  # a verdict that settles nothing leaves the carry byte-identical
+  jq -c '.blocking' "$WD/changelist-2.json" > "$WD/verify-3.json"
+  local before; before="$(shasum -a 256 "$WD/verify-3.json")"
+  write verdict "$(parks_verdict '[{"issue":3082,"ac_check":"no-ac-file","file":"app.py","dimension":"bugs","title":"T3082","settled_by":null}]')"
+  [ "$status" -eq 0 ]
+  [ "$(shasum -a 256 "$WD/verify-3.json")" = "$before" ]
 }

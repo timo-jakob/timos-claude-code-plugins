@@ -655,6 +655,12 @@ _filing_path_mentions() {
   grep -qF 'a parked blocker is still an open blocker, and only `CONVERGED` opens a PR.' <<< "$t"
   grep -qF 'therefore ends `ESCALATE_NO_CONVERGENCE` (12) or `BUDGET_EXHAUSTED` (13), and takes the extension or the clean stop from there.' <<< "$t"
   grep -qF '**The `File it NOW` rule above stays mandatory**' <<< "$t"
+  # #3560 narrows the #2601 rule: a park a human settled leaves the blocking
+  # set, a park no answer covers keeps the run from CONVERGED as before
+  grep -qF '**A park a human settled no longer counts (#3560).** The parking rule above holds for a park no human answer covers: that blocker is still an open blocker, and a run whose only blockers are such parks ends `ESCALATE_NO_CONVERGENCE` (12) or `BUDGET_EXHAUSTED` (13), as before.' <<< "$t"
+  grep -qF 'A parked blocker below Critical whose park an `intent` or `gap` entry of `<work-dir>/decisions-asked.json` settles leaves the blocking set.' <<< "$t"
+  grep -qF 'It is not carried into the next round as a blocker to verify, a re-raise of it is matched to its parked record and reported as parked, and it never counts toward non-convergence.' <<< "$t"
+  grep -qF 'A parked Critical always stays an open blocker. Where the frozen text above and this note disagree, this note governs.' <<< "$t"
   # the residue-era note and its #1581 deferral are gone
   lacks "$t" 'exit 14'
   lacks "$t" 'residue-eligible'

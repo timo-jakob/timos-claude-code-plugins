@@ -132,6 +132,21 @@ rule 1 — the `- parked:` notes in `<work-dir>/progress.md` name each of the
 round's blocking items. Take the next boundary there, so the parked items are
 re-raised as step 3 says.
 
+**A fix pass that changed nothing and parked every blocker ends the round by
+what the parks are (#3560).** When every blocker of the round is a parked
+blocker below Critical that a human answer in `<work-dir>/decisions-asked.json`
+settles, the gate is green and the round was full-scope, the step resumes the
+loop and the round ends `CONVERGED` with no further panel: a panel on an
+unchanged tree can raise nothing the round has not already seen. On a delta
+round the next round is the closing full sweep, as for any delta round with no
+blockers. When any parked blocker is unsettled or Critical, the step takes the
+next boundary as before, so that blocker is re-raised. The resume is
+`resolve-story-loop.zsh --resume --fix-verdict <work-dir>/verdict-<R>-fix.json`
+with the run's `loop_args`, its `--work-dir`, `--status-file`, `--test-cmd`
+and `--checkpoint`, and no findings file. The loop refuses it, exit 2 with
+nothing written, wherever those conditions do not hold, and its exit is then
+read as any loop exit is.
+
 **Before every dispatch, clear what an earlier dispatch of the same round and
 kind left behind**: delete `<work-dir>/verdict-<R>-<kind>.json` and, for a
 panel, what its mode replaces:

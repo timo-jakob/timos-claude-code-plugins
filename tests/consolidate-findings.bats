@@ -1850,3 +1850,61 @@ one_low_finding() {
   [ "$status" -eq 0 ]
   [ "$(jq '.round' <<<"$output")" -eq 3 ]
 }
+
+# --- settled parks (#3560) -----------------------------------------------------
+
+settled_fixture() {
+  # round 2 re-raises the three parked blockers of round 1: two exactly, one at
+  # Critical, and a fourth finding only rewords a settled park's title
+  printf '%s' '[{"severity":"WARNING","dimension":"bugs","file":"src/fetch.ts","line":42,"title":"Retry loop has no backoff","description":"d","reviewer":"js-bug-hunter"},{"severity":"WARNING","dimension":"tests","file":"./src/fetch.test.ts","line":9,"title":"  retry  test asserts nothing ","description":"d","reviewer":"js-test-reviewer"},{"severity":"CRITICAL","dimension":"security","file":"src/token.ts","line":3,"title":"Token logged in plain text","description":"d","reviewer":"js-security-reviewer"},{"severity":"WARNING","dimension":"bugs","file":"src/fetch.ts","line":44,"title":"Retry loop lacks any backoff at all","description":"d","reviewer":"js-bug-hunter"}]' > "$F"
+  printf '%s' '[{"file":"src/fetch.ts","dimension":"bugs","title":"Retry loop has no backoff","issue":234,"settled_by":"Is retry backoff in scope?"},{"file":"src/fetch.test.ts","dimension":"tests","title":"Retry test asserts nothing","issue":235,"settled_by":"Is retry backoff in scope?"},{"file":"src/token.ts","dimension":"security","title":"Token logged in plain text","issue":236,"settled_by":"Is token redaction in scope?"}]' > "$BATS_TEST_TMPDIR/settled.json"
+  # the previous round's blockers: the same three, so a re-raise that stayed in
+  # blocking would be a non-converging survivor
+  printf '%s' '{"round":1,"blocking":[{"file":"src/fetch.ts","dimension":"bugs","line":42,"title":"Retry loop has no backoff"},{"file":"src/fetch.test.ts","dimension":"tests","line":9,"title":"Retry test asserts nothing"},{"file":"src/token.ts","dimension":"security","line":3,"title":"Token logged in plain text"}]}' > "$BATS_TEST_TMPDIR/prev.json"
+}
+
+@test "#3560 an exact re-raise of a settled park below Critical is listed under parked, never blocking, non-converging or a false trip" {
+  settled_fixture
+  con --round 2 --prev "$BATS_TEST_TMPDIR/prev.json" --settled-parks "$BATS_TEST_TMPDIR/settled.json"
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -c '[.parked[] | {title, issue, settled_by}] | sort_by(.issue)')" = '[{"title":"Retry loop has no backoff","issue":234,"settled_by":"Is retry backoff in scope?"},{"title":"  retry  test asserts nothing ","issue":235,"settled_by":"Is retry backoff in scope?"}]' ]
+  [ "$(echo "$output" | jq '.summary.parked')" -eq 2 ]
+  [ "$(echo "$output" | jq '.summary.blocking')" -eq 2 ]
+  [ "$(echo "$output" | jq '.summary.high')" -eq 1 ]
+  [ "$(echo "$output" | jq -c '[.blocking[].title]')" = '["Token logged in plain text","Retry loop lacks any backoff at all"]' ]
+  [ "$(echo "$output" | jq '[.parked[] | select(.non_converging == true or .false_trip == true)] | length')" -eq 0 ]
+  [ "$(echo "$output" | jq '[.false_trips[] | select(.title == "Retry loop has no backoff")] | length')" -eq 0 ]
+}
+
+@test "#3560 a Critical re-raise of a settled park stays blocking, carried and counted, stamped with its follow-up" {
+  settled_fixture
+  con --round 2 --prev "$BATS_TEST_TMPDIR/prev.json" --settled-parks "$BATS_TEST_TMPDIR/settled.json"
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -c '.blocking[] | select(.title == "Token logged in plain text") | [.priority, .parked_issue, .settled_by, .non_converging]')" = '["Critical",236,"Is token redaction in scope?",true]' ]
+  [ "$(echo "$output" | jq '.non_converging')" = true ]
+  [ "$(echo "$output" | jq '.summary.critical')" -eq 1 ]
+}
+
+@test "#3560 a reworded or proximity-only match of a settled park is consolidated as any other finding" {
+  settled_fixture
+  con --round 2 --prev "$BATS_TEST_TMPDIR/prev.json" --settled-parks "$BATS_TEST_TMPDIR/settled.json"
+  [ "$status" -eq 0 ]
+  # same file and dimension, two lines away, a reworded title: blocking, and the
+  # #983 verdict on it is the usual one (it shares tokens with the prior: ambiguous)
+  [ "$(echo "$output" | jq -c '.blocking[] | select(.title == "Retry loop lacks any backoff at all") | [.priority, .non_converging, has("parked_issue")]')" = '["High",true,false]' ]
+}
+
+@test "#3560 without --settled-parks the changelist carries no parked key; a malformed set is a usage error" {
+  settled_fixture
+  con --round 2 --prev "$BATS_TEST_TMPDIR/prev.json"
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq 'has("parked") or (.summary | has("parked"))')" = false ]
+  [ "$(echo "$output" | jq '.summary.blocking')" -eq 4 ]
+  printf '%s' '[{"file":"src/fetch.ts","dimension":"bugs","title":"x","issue":234,"settled_by":null}]' > "$BATS_TEST_TMPDIR/bad.json"
+  con --settled-parks "$BATS_TEST_TMPDIR/bad.json"
+  [ "$status" -eq 2 ]
+  contains "$output" 'is not an array of {file, dimension, title, issue, settled_by}'
+  con --settled-parks "$BATS_TEST_TMPDIR/absent.json"
+  [ "$status" -eq 2 ]
+  contains "$output" 'is not a readable file'
+}

@@ -84,7 +84,13 @@ status, the status file the launch input names, as
 reference/chain-steps/round-handoff.md § The round hand-off (#3493) says. When
 the result's stopped_at is not fix, never run again a fix pass whose verdict the
 result's verdicts.fix records: on AWAITING_FIX, go straight to the next round
-boundary. When its stopped_at is fix and verdicts.fix is set, the fix verdict is
+boundary. Before that boundary, when the fix verdict has files_changed 0 and
+parked every blocker, each parked item now {issue, ac_check, file, dimension,
+title, settled_by}, first resume the loop with --fix-verdict
+<work_dir>/verdict-<R>-fix.json (#3560), as reference/review-loop/subagents.md
+says: its exit 0 is CONVERGED, its exit 20 has promoted the closing full sweep,
+and its refusal, exit 2, changes nothing, so take the next round boundary as
+before. When its stopped_at is fix and verdicts.fix is set, the fix verdict is
 not ok or the fix changed nothing: take the fix step's report-and-stop, and never
 ask for the next round. Relaunch every recovery that would resume
 mid-round from its resume point (#3452): a new round-requested whose launch

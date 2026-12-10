@@ -102,6 +102,16 @@ straight to the next round boundary. A result stopped at `fix` with
 `verdicts.fix` set, a fix verdict that is not `ok` or a fix that changed nothing
 and parked fewer than every blocker, takes the fix step's report-and-stop and
 never asks for the next round.
+**A fix that changed nothing and parked every blocker may end its round
+(#3560).** Each `parked` item of a fix verdict is `{issue, ac_check, file,
+dimension, title, settled_by}`, `settled_by` naming the `question` of the human
+answer in `<work_dir>/decisions-asked.json` that settles the park, or `null`.
+Before that next boundary, when `verdicts.fix` has `files_changed: 0` and parked
+every blocker, the step first resumes the loop with `--fix-verdict
+<work_dir>/verdict-<R>-fix.json`, as `reference/review-loop/subagents.md` says.
+Its exit 0 is `CONVERGED`, and the step goes on to §4. Its exit 20 has promoted
+the closing full sweep, and the step takes that round's boundary. Its refusal,
+exit 2, changes nothing, and the step takes the next boundary as before.
 `development/agents/resolve-step.md` states the step's side.
 
 **A stalled gate is relaunched once, then the run stops (#3446).** A result

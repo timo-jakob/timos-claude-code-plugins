@@ -82,6 +82,16 @@
 # possible_false_trip. `used` counts the ledger's guided grants (null without
 # --work-dir).
 #
+# Settled parks (#3560): a park a human settled is not a carried blocker. The
+# consolidator lists an exact re-raise of one below Critical under the last
+# changelist's `parked`, so no count, verdict or guidance entry here sees it;
+# `comment` and `clean-stop` list those parks on their own, each with its
+# follow-up's #<issue>. A settled parked Critical stays in `blocking`, stamped
+# `parked_issue`: every render names its follow-up, and none proposes a fix for
+# it — it is a Critical, so the self-guided retry always refuses, and the
+# guidance refusal names its follow-up. A park no human answer settles is
+# carried as before, and the guidance keeps its re-judge line.
+#
 # Exit codes: 0 ok · 2 usage · 1 internal (unreadable / invalid status JSON)
 
 emulate -L zsh
@@ -233,6 +243,7 @@ ESCALATE_NO_CONVERGENCE)
     def safe: tostring | gsub("[\r\n`]"; " ") | .[0:200];
     ((.final_changelist.blocking // []) | map(select(.non_converging))) | if length==0 then "" else
     (.[] | "- `\(.file | safe)\(if (.line | type) == "number" then ":\(.line)" else "" end)` [\(.dimension | safe)/\((.priority // "High") | sevword)] \(.title | safe)"
+      + (if (.parked_issue | type) == "number" then " — parked as #\(.parked_issue), settled by a human answer; a parked Critical stays a blocker" else "" end)
       + (if .matched_prior then
           "\n  - matched prior-round blocker "
           + (if ((.matched_prior.line | type) != "number" or (.line | type) != "number") then "(no line recorded on one side — matched file-wide)" else "at line \(.matched_prior.line)" end)
@@ -246,12 +257,23 @@ BUDGET_EXHAUSTED)
     def safe: tostring | gsub("[\r\n`]"; " ") | .[0:200];
     (.final_changelist.blocking // []) | if length==0 then "" else
     (.[] | "- `\(.file | safe)\(if (.line | type) == "number" then ":\(.line)" else "" end)` [\(.dimension | safe)/\((.priority // "High") | sevword)] \(.title | safe)"
+      + (if (.parked_issue | type) == "number" then " — parked as #\(.parked_issue), settled by a human answer; a parked Critical stays a blocker" else "" end)
       + (if .false_trip == true then " — identity-cleared false trip (#983): landed in a prior-round blocker match window but shares no title terms, so it is a FRESH blocker, not a stuck one" else "" end)) end' "$status_file") ;;
 ESCALATE_AMBIGUOUS)
   detail=$(jq -r '(.final_changelist.dispatch_error // {}) | if . == {} then "" else
     "- \(.error): \(.detail // "")" end' "$status_file") ;;
 *) detail="" ;;
 esac
+
+# the last round's settled parks below Critical (#3560): listed as parked, never
+# among the blockers. Empty when the last changelist has none.
+local parked_lines=""
+parked_lines=$(jq -r '
+  def sevword: if .=="Critical" then "Critical" elif .=="High" then "Warning" else "Suggestion" end;
+  def safe: tostring | gsub("[\r\n`]"; " ") | .[0:200];
+  (.final_changelist.parked // []) | if length == 0 then "" else
+  (.[] | "- `\(.file | safe)\(if (.line | type) == "number" then ":\(.line)" else "" end)` [\(.dimension | safe)/\((.priority // "High") | sevword)] \(.title | safe) — parked as #\(.issue), settled by a human answer") end' \
+  "$status_file") || parked_lines=""
 
 # --- per-round progress table + convergence assessment (#969) ----------------
 # Both are derived from .round_changelists (the full per-round changelists the
@@ -479,8 +501,14 @@ fi
 # re-judged against the story's acceptance criteria (#3074) and its base
 # behaviour (#3075).
 if [[ "$fmt" == "guidance" ]]; then
+  # A parked Critical a human settled (#3560) is a Critical, so it always refuses
+  # the retry: the refusal names its follow-up, and nothing proposes to fix it.
+  local settled_crit=""
+  settled_crit=$(jq -r '[ (.round_changelists[-1].blocking // [])[]
+      | select((.parked_issue | type) == "number") | "#\(.parked_issue)" ] | unique | join(", ")' \
+    "$status_file" 2>/dev/null) || settled_crit=""
   [[ "$(jq -r '.self_guided.eligible' <<< "$verdict")" == "true" ]] || {
-    print -u2 -- "build-escalation: the self-guided retry is refused ($(jq -r '.self_guided.refusals | join(", ")' <<< "$verdict")), so there is no automatic guidance to post"; exit 2 }
+    print -u2 -- "build-escalation: the self-guided retry is refused ($(jq -r '.self_guided.refusals | join(", ")' <<< "$verdict")), so there is no automatic guidance to post${settled_crit:+ — a parked Critical a human settled stays a blocker for a human to decide, its follow-up ${settled_crit}}"; exit 2 }
   local items=""
   items=$(jq -r --argjson parked "$parked_json" '
     def sevword: if .=="Critical" then "Critical" elif .=="High" then "Warning" else "Suggestion" end;
@@ -542,6 +570,12 @@ if [[ "$fmt" == "clean-stop" ]]; then
       print -r -- "**Remaining blockers**"
       print -r --
       print -r -- "$detail"
+    fi
+    if [[ -n "$parked_lines" ]]; then
+      print -r --
+      print -r -- "**Parked, settled by a human answer** (not blockers)"
+      print -r --
+      print -r -- "$parked_lines"
     fi
     print -r --
     print -r -- "**Round history** (${rounds}/${max_rounds} rounds)"
@@ -659,6 +693,12 @@ fi
     print -r -- "**Details**"
     print -r --
     print -r -- "$detail"
+    print -r --
+  fi
+  if [[ -n "$parked_lines" ]]; then
+    print -r -- "**Parked, settled by a human answer** (not blockers)"
+    print -r --
+    print -r -- "$parked_lines"
     print -r --
   fi
   print -r -- "**Round history** (${rounds}/${max_rounds} rounds)"

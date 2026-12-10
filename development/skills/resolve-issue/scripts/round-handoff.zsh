@@ -29,10 +29,15 @@
 #     integers, rule2_mandatory a bool, carry_entries items with string file,
 #     dimension and title, the panel's base a non-empty string, every path
 #     field absolute (worktree_root, on every kind, included — #2018), the
-#     fix verdict's parked items each an {issue, ac_check} pair whose
-#     ac_check agrees with the round's fix handoff beside it (#3074), and its
-#     base_checks each a {base, at_base} pair, with one at_base false per
-#     parked item (#3075);
+#     fix verdict's parked items each an {issue, ac_check, file, dimension,
+#     title, settled_by} object whose ac_check agrees with the round's fix
+#     handoff beside it (#3074), and its base_checks each a {base, at_base}
+#     pair, with one at_base false per parked item (#3075);
+#   - the settled parks (#3560): a parked item's settled_by is null or the
+#     `question` of an `intent` or `gap` entry of <work-dir>/decisions-asked.json
+#     (an entry of decisions-taken.json never settles a park), and, beside the
+#     round's fix handoff, its file, dimension and title name a blocking item of
+#     the changelist that handoff names;
 #   - the conditional rules: carry_entries non-empty exactly in the carry
 #     modes; a cause exactly when outcome is not ok; not_applicable on a panel
 #     verdict only; the per-kind nullability rules;
@@ -41,6 +46,11 @@
 #     work_dir :A-equals the directory the file sits in. A verdict carries no
 #     work_dir, so its work-dir is the one it is written to (--work-dir) or read
 #     from (the file's directory).
+#
+# One write beyond the file itself (#3560): a fix verdict that settles a park
+# below Critical rewrites <work-dir>/verify-<R+1>.json, the next round's
+# fix-verification carry, without that blocker, so the next panel is never
+# handed it to verify. A Critical stays in the carry, settled or not.
 #
 # Pure function of its input and the filesystem: no GitHub, no git.
 #
@@ -231,9 +241,12 @@ def verdict_checks:
     | (if (.fix_applied | type) != "boolean" then "fix_applied is not a bool"
        elif (.files_changed | nonneg) | not then "files_changed is not a non-negative integer"
        elif (.parked | type) != "array" then "parked is not an array"
-       elif any(.parked[]; (type == "object" and (keys == ["ac_check", "issue"])
-             and (.issue | isint and . >= 1) and (.ac_check | IN("checked", "no-ac-file"))) | not)
-         then "parked item is not {issue, ac_check} with ac_check checked or no-ac-file"
+       elif any(.parked[]; (type == "object"
+             and (keys == ["ac_check", "dimension", "file", "issue", "settled_by", "title"])
+             and (.issue | isint and . >= 1) and (.ac_check | IN("checked", "no-ac-file"))
+             and (.file | str) and (.dimension | str) and (.title | str)
+             and (.settled_by == null or (.settled_by | str))) | not)
+         then "parked item is not {issue, ac_check, file, dimension, title, settled_by} with ac_check checked or no-ac-file and settled_by a string or null"
        elif (.base_checks | type) != "array" then "base_checks is not an array"
        elif any(.base_checks[]; (type == "object" and (keys == ["at_base", "base"])
              and (.base | type == "string" and test("^[0-9a-f]{40}$")) and (.at_base | type == "boolean")) | not)
@@ -340,6 +353,40 @@ if [[ "$family" == verdict && "$obj_kind" == fix && -f "$sibling" ]]; then
     || reject "a parked item's ac_check is not $ac_want, which handoff-${obj_round}-fix.json implies"
 fi
 
+# A settled park (#3560) names, in settled_by, the `question` of an `intent` or
+# `gap` entry of decisions-asked.json beside the verdict: a human answer. An
+# entry of decisions-taken.json, the pipeline's own record, never settles one,
+# and a missing or unreadable decisions-asked.json settles nothing.
+if [[ "$family" == verdict && "$obj_kind" == fix ]] \
+   && print -r -- "$raw" | jq -e 'any(.parked[]; .settled_by != null)' >/dev/null; then
+  local asked="$src_dir/decisions-asked.json" unsettled=""
+  unsettled="$(print -r -- "$raw" | jq -r --slurpfile a "$asked" '
+      ([ $a[0][]? | select(type == "object" and (.kind | IN("intent", "gap"))) | .question ]) as $qs
+      | [ .parked[] | select(.settled_by != null) | .settled_by | select(IN($qs[]) | not) ] | first // empty' \
+      2>/dev/null)" || unsettled="$(print -r -- "$raw" | jq -r '[.parked[] | .settled_by // empty] | first')"
+  [[ -z "$unsettled" ]] \
+    || reject "a parked item's settled_by names no intent or gap entry of decisions-asked.json: $unsettled"
+fi
+
+# Beside the round's fix handoff, every parked item names a blocking item of the
+# changelist that handoff names (#3560): file, dimension and normalised title.
+# A gate-red handoff names no changelist, so nothing it fixes can be parked.
+if [[ "$family" == verdict && "$obj_kind" == fix && -f "$sibling" ]] \
+   && print -r -- "$raw" | jq -e '(.parked | length) > 0' >/dev/null; then
+  local clist="" unnamed=""
+  clist="$(jq -r '.changelist // empty' "$sibling" 2>/dev/null)" || clist=""
+  [[ -n "$clist" && -f "$clist" && -r "$clist" ]] \
+    || reject "a parked item names no blocking item of the round's changelist: handoff-${obj_round}-fix.json names no readable changelist"
+  unnamed="$(print -r -- "$raw" | jq -r --slurpfile c "$clist" '
+      def nf: (. // "") | tostring | sub("^\\./"; "");
+      def nt: (. // "") | tostring | ascii_downcase | gsub("\\s+"; " ") | sub("^ +"; "") | sub(" +$"; "");
+      ([ $c[0].blocking[]? | {f: (.file | nf), d: ((.dimension // "") | tostring), t: (.title | nt)} ]) as $blk
+      | [ .parked[] | select({f: (.file | nf), d: .dimension, t: (.title | nt)} as $p | ($blk | index([$p])) == null)
+          | "\(.title) (\(.file), \(.dimension))" ] | first // empty' 2>/dev/null)" \
+    || reject "a parked item names no blocking item of the round's changelist: $clist is not a changelist"
+  [[ -z "$unnamed" ]] || reject "a parked item names no blocking item of the round's changelist: $unnamed"
+fi
+
 if [[ "$io" == read ]]; then
   print -r -- "$raw" | jq -c .
   exit 0
@@ -353,5 +400,29 @@ if ! print -r -- "$raw" | jq -c . > "$tmp" || ! mv -f "$tmp" "$target"; then
   rm -f "$tmp"
   print -u2 -r -- "round-handoff.zsh: could not write $target"
   exit 1
+fi
+# A settled park below Critical leaves the next round's carry (#3560). The
+# carry is round R's blocking array, written by the loop before this fix pass
+# ran, so the park can only be subtracted here, once the verdict says it is
+# settled. Matched by file, dimension and normalised title; a Critical entry is
+# kept. Never fatal to the verdict, which is already written: a failure says so.
+local carry="$src_dir/verify-$(( obj_round + 1 )).json"
+if [[ "$family" == verdict && "$obj_kind" == fix && -s "$carry" ]] \
+   && print -r -- "$raw" | jq -e 'any(.parked[]; .settled_by != null)' >/dev/null; then
+  local ctmp=""
+  if ctmp="$(mktemp "$src_dir/.verify-$(( obj_round + 1 )).XXXXXX")" \
+     && jq -c --argjson v "$(print -r -- "$raw" | jq -c .)" '
+          def nf: (. // "") | tostring | sub("^\\./"; "");
+          def nt: (. // "") | tostring | ascii_downcase | gsub("\\s+"; " ") | sub("^ +"; "") | sub(" +$"; "");
+          ([ $v.parked[] | select(.settled_by != null) | [(.file | nf), .dimension, (.title | nt)] ]) as $s
+          | [ .[] | select((.priority == "Critical")
+                           or (([(.file | nf), ((.dimension // "") | tostring), (.title | nt)] as $k
+                                | $s | index([$k])) == null)) ]' "$carry" > "$ctmp" \
+     && mv -f "$ctmp" "$carry"; then
+    :
+  else
+    [[ -n "$ctmp" ]] && rm -f "$ctmp"
+    print -u2 -r -- "round-handoff.zsh: could not drop the settled parks from $carry — the next round still carries them"
+  fi
 fi
 print -r -- "$target"

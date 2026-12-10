@@ -1399,3 +1399,206 @@ pft_findings() {  # $1 = round
   [ ! -e "$WD/.closing-sweep" ]
   [ "$(echo "$output" | jq '.possible_false_trip_auto_continues')" -eq 1 ]
 }
+
+# --- #3560: a park a human settled no longer counts ---------------------------
+#
+# The observed run (timo-jakob/dashboard-frontend#13): round 1 raises three
+# Warning blockers the human already split out to follow-ups #234 and #235, and
+# the fix pass edits nothing and parks all three. The fix handoff and verdict go
+# through round-handoff.zsh, the door the fix subagent writes them through, so
+# the carry it rewrites is the one the loop then reads.
+
+RH() { printf '%s' "$REPO_ROOT/development/skills/resolve-issue/scripts/round-handoff.zsh"; }
+
+observed_findings() {  # $1 = description, so consecutive rounds are never byte-identical
+  printf '[{"severity":"WARNING","dimension":"bugs","file":"app.py","line":1,"title":"Raw fetch bypasses the API client","description":"%s","reviewer":"r"},{"severity":"WARNING","dimension":"bugs","file":"app.py","line":60,"title":"Error toast is not announced","description":"%s","reviewer":"r"},{"severity":"WARNING","dimension":"tests","file":"app.py","line":90,"title":"No test for the retry path","description":"%s","reviewer":"r"}]' "$1" "$1" "$1"
+}
+
+# the human's split, as the root records it: two intent answers
+observed_answers() {
+  printf '%s' '[{"question":"Is the API-client migration in scope?","kind":"intent","choice":"No, it is #234"},{"question":"Are the toast and retry tests in scope?","kind":"intent","choice":"No, they are #235"}]' > "$WD/decisions-asked.json"
+}
+
+# park every blocker of round $1 through round-handoff.zsh. $2: "settled" names
+# the answer that covers each park, "unsettled" names none. $3: files_changed.
+park_round() {
+  local r="$1" how="$2" changed="${3:-0}"
+  jq -nc --arg wd "$WD" --argjson r "$r" '{schema: "round-handoff/v1", kind: "fix", round: $r,
+      tree_id: "t", work_dir: $wd, status_file: ($wd + "/status.json"), trigger: "awaiting-fix",
+      grant: null, guidance: null, rule2_mandatory: false, profile_fix_rules: null,
+      worktree_root: "/tmp/wt", acceptance_criteria_file: null,
+      changelist: ($wd + "/changelist-\($r).json")}' | zsh "$(RH)" write-handoff --work-dir "$WD" >/dev/null
+  jq -c --arg how "$how" --argjson changed "$changed" '
+      def issue: if (.title | test("API client|Token")) then 234 else 235 end;
+      def by: if (.title | test("API client|Token")) then "Is the API-client migration in scope?"
+              else "Are the toast and retry tests in scope?" end;
+      {schema: "round-verdict/v1", kind: "fix", round: .round, outcome: "ok", cause: null,
+       fix_applied: ($changed > 0), files_changed: $changed,
+       parked: [ .blocking[] | {issue: issue, ac_check: "no-ac-file", file, dimension, title,
+                                settled_by: (if $how == "settled" then by else null end)} ],
+       base_checks: [ .blocking[] | {base: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", at_base: false} ]}' \
+    "$WD/changelist-$r.json" | zsh "$(RH)" write-verdict --work-dir "$WD" >/dev/null
+}
+
+# the same-round end, on the REAL loop: the wrapper would add a carry accounting
+fix_verdict_end() {  # $1 = round, then extra flags
+  local r="$1"; shift
+  run --separate-stderr env DETECT_STACK_BIN="$STUB" DETECT_LANGS_JSON='{"languages":["python"]}' \
+    zsh "$LOOP_REAL" --repo "$R" --base main --work-dir "$WD" --resume \
+    --fix-verdict "$WD/verdict-$r-fix.json" --status-file "$BATS_TEST_TMPDIR/st.json" "$@"
+}
+
+# a digest of everything the work-dir and the status file hold
+wd_digest() {
+  (cd "$WD" && find . -type f -print | LC_ALL=C sort | xargs shasum -a 256; shasum -a 256 "$BATS_TEST_TMPDIR/st.json")
+}
+
+@test "#3560 the observed run ends round 1 CONVERGED with its three settled parks, with no panel round" {
+  observed_findings d1 > "$F"
+  step --status-file "$BATS_TEST_TMPDIR/st.json"
+  [ "$status" -eq 20 ]
+  observed_answers
+  park_round 1 settled
+  # round 2's carry holds no settled park: the next panel is never handed one
+  [ "$(jq 'length' "$WD/verify-2.json")" -eq 0 ]
+  fix_verdict_end 1
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -r '.status')" = CONVERGED ]
+  [ "$(echo "$output" | jq '.rounds')" -eq 1 ]
+  [ "$(echo "$output" | jq -c '[.final_changelist.parked[] | .issue] | sort')" = '[234,235,235]' ]
+  [ "$(echo "$output" | jq -c '[.final_changelist.parked[].title] | sort')" = '["Error toast is not announced","No test for the retry path","Raw fetch bypasses the API client"]' ]
+  [ "$(echo "$output" | jq '.final_changelist.summary.blocking')" -eq 0 ]
+  # no panel ran and no findings file was read: history still holds one round
+  [ "$(echo "$output" | jq '.history | length')" -eq 1 ]
+  [ "$(jq -r '.status' "$BATS_TEST_TMPDIR/st.json")" = CONVERGED ]
+  grep -q -- '^\*\*Round 1, ended by its fix verdict (#3560):\*\* every blocker is a park a human settled (3)' "$WD/progress.md"
+}
+
+@test "#3560 the same run with no decisions-asked.json answer is refused the same-round end and escalates exit 12 in round 2" {
+  observed_findings d1 > "$F"
+  step --status-file "$BATS_TEST_TMPDIR/st.json"
+  [ "$status" -eq 20 ]
+  park_round 1 unsettled
+  # an unsettled park is carried as today
+  [ "$(jq 'length' "$WD/verify-2.json")" -eq 3 ]
+  local before; before="$(wd_digest)"
+  fix_verdict_end 1
+  [ "$status" -eq 2 ]
+  contains "$stderr" '--fix-verdict refused: a blocker of round 1 is not a park a human settled'
+  [ -z "$output" ]
+  [ "$(wd_digest)" = "$before" ]
+  # the next boundary: the panel re-raises all three, and the loop escalates
+  observed_findings d2 > "$F"
+  printf '%s' "$(jq -c '[.[] | {file, dimension, title, confirmed: [], re_raised: ["r"], unconfirmed: []}]' "$WD/verify-2.json")" > "$BATS_TEST_TMPDIR/acct.json"
+  step --resume --status-file "$BATS_TEST_TMPDIR/st.json" --carry-accounting "$BATS_TEST_TMPDIR/acct.json"
+  [ "$status" -eq 12 ]
+  [ "$(echo "$output" | jq -r '.status')" = ESCALATE_NO_CONVERGENCE ]
+  [ "$(echo "$output" | jq '.final_changelist | has("parked")')" = false ]
+}
+
+@test "#3560 a settled park re-raised in a later round is listed as parked and leaves the carry; an unsettled one still counts" {
+  observed_findings d1 > "$F"
+  step
+  [ "$status" -eq 20 ]
+  observed_answers
+  # the fix pass edits a file and parks only the two blockers the human split
+  # out; the third it leaves for the next round to verify
+  echo "x = 1" > "$R/fixed.py"
+  jq -c '.blocking = [.blocking[] | select(.title != "No test for the retry path")]' "$WD/changelist-1.json" > "$BATS_TEST_TMPDIR/cl.json"
+  cp "$WD/changelist-1.json" "$BATS_TEST_TMPDIR/cl-full.json"
+  cp "$BATS_TEST_TMPDIR/cl.json" "$WD/changelist-1.json"
+  park_round 1 settled 1
+  cp "$BATS_TEST_TMPDIR/cl-full.json" "$WD/changelist-1.json"
+  [ "$(jq -c '[.[].title]' "$WD/verify-2.json")" = '["No test for the retry path"]' ]
+  # round 2 re-raises everything: the two settled parks land in parked, and the
+  # unsettled survivor is the only blocker, non-converging
+  observed_findings d2 > "$F"
+  step --resume --status-file "$BATS_TEST_TMPDIR/st.json" \
+    --carry-accounting "$(printf '%s' '[{"file":"app.py","dimension":"tests","title":"No test for the retry path","confirmed":[],"re_raised":["r"],"unconfirmed":[]}]' > "$BATS_TEST_TMPDIR/a.json"; printf '%s' "$BATS_TEST_TMPDIR/a.json")"
+  [ "$status" -eq 12 ]
+  [ "$(jq -c '[.parked[] | [.title, .issue]] | sort' "$WD/changelist-2.json")" = '[["Error toast is not announced",235],["Raw fetch bypasses the API client",234]]' ]
+  [ "$(jq -c '[.blocking[] | [.title, .non_converging]]' "$WD/changelist-2.json")" = '[["No test for the retry path",true]]' ]
+  [ "$(jq '.summary.blocking' "$WD/changelist-2.json")" -eq 1 ]
+}
+
+@test "#3560 the same-round end is refused, with nothing changed, for a Critical, a changed file or a stranger's verdict" {
+  printf '%s' '[{"severity":"CRITICAL","dimension":"security","file":"app.py","line":1,"title":"Token logged in plain text","description":"d","reviewer":"r"}]' > "$F"
+  step --status-file "$BATS_TEST_TMPDIR/st.json"
+  [ "$status" -eq 20 ]
+  observed_answers
+  park_round 1 settled
+  # a settled Critical stays in the carry and keeps the round open
+  [ "$(jq -c '[.[].title]' "$WD/verify-2.json")" = '["Token logged in plain text"]' ]
+  local before; before="$(wd_digest)"
+  fix_verdict_end 1
+  [ "$status" -eq 2 ]
+  contains "$stderr" 'a blocker of round 1 is Critical, which no park settles'
+  [ "$(wd_digest)" = "$before" ]
+  # a fix pass that changed a file
+  jq -c '.files_changed = 2 | .fix_applied = true' "$WD/verdict-1-fix.json" > "$BATS_TEST_TMPDIR/v.json"
+  cp "$BATS_TEST_TMPDIR/v.json" "$WD/verdict-1-fix.json"
+  before="$(wd_digest)"
+  fix_verdict_end 1
+  [ "$status" -eq 2 ]
+  contains "$stderr" '--fix-verdict refused: the fix pass changed files'
+  [ "$(wd_digest)" = "$before" ]
+  # a verdict outside the work-dir, and a usage error without --resume
+  cp "$WD/verdict-1-fix.json" "$BATS_TEST_TMPDIR/verdict-1-fix.json"
+  run --separate-stderr env DETECT_STACK_BIN="$STUB" DETECT_LANGS_JSON='{"languages":["python"]}' \
+    zsh "$LOOP_REAL" --repo "$R" --base main --work-dir "$WD" --resume --fix-verdict "$BATS_TEST_TMPDIR/verdict-1-fix.json"
+  [ "$status" -eq 2 ]
+  contains "$stderr" 'is not in --work-dir'
+  run --separate-stderr env DETECT_STACK_BIN="$STUB" DETECT_LANGS_JSON='{"languages":["python"]}' \
+    zsh "$LOOP_REAL" --repo "$R" --base main --work-dir "$WD" --fix-verdict "$WD/verdict-1-fix.json"
+  [ "$status" -eq 2 ]
+  contains "$stderr" '--fix-verdict needs --resume'
+  [ "$(wd_digest)" = "$before" ]
+}
+
+@test "#3560 on a delta round the same conditions promote the closing full sweep instead of converging" {
+  distinct_blocker 1 > "$F"
+  step
+  [ "$status" -eq 20 ]
+  echo "x = 2" > "$R/fixed.py"
+  observed_findings d1 > "$F"
+  step --resume --status-file "$BATS_TEST_TMPDIR/st.json"
+  [ "$status" -eq 20 ]
+  [ "$(cat "$WD/scope-mode-2.txt")" = delta ]
+  observed_answers
+  park_round 2 settled
+  fix_verdict_end 2
+  [ "$status" -eq 20 ]
+  [ "$(echo "$output" | jq -r '.status')" = AWAITING_FIX ]
+  [ "$(echo "$output" | jq '.final_changelist.summary.blocking')" -eq 0 ]
+  [ "$(echo "$output" | jq '.final_changelist.parked | length')" -eq 3 ]
+  [ "$(cat "$WD/.closing-sweep")" = 3 ]
+  # the sweep itself is a full round with nothing carried, and converges clean
+  printf '[]' > "$F"
+  step --resume --status-file "$BATS_TEST_TMPDIR/st.json"
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -r '.status')" = CONVERGED ]
+  [ "$(echo "$output" | jq '.rounds')" -eq 3 ]
+}
+
+@test "#3560 a round only a selected gate proved runs the whole suite before the same-round end converges" {
+  observed_findings d1 > "$F"
+  step
+  [ "$status" -eq 20 ]
+  printf '%s' '{"scope":"selected","attested":true,"wall_s":3,"slowest":[],"jobs":null}' > "$WD/gate-1.json"
+  observed_answers
+  park_round 1 settled
+  # no --test-cmd to run the whole suite: refused, before anything is written
+  fix_verdict_end 1
+  [ "$status" -eq 2 ]
+  contains "$stderr" 'only a selected gate proved round 1, and there is no --test-cmd'
+  # a red whole suite ends the round as #2926 does: the closing sweep is next
+  fix_verdict_end 1 --test-cmd 'false'
+  [ "$status" -eq 20 ]
+  [ "$(echo "$output" | jq -r '.status')" = AWAITING_FIX ]
+  [ "$(cat "$WD/.closing-sweep")" = 2 ]
+  rm -f "$WD/.closing-sweep"
+  # a green one converges
+  fix_verdict_end 1 --test-cmd 'true'
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -r '.status')" = CONVERGED ]
+}

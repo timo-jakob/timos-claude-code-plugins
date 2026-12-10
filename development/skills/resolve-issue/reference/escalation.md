@@ -183,6 +183,16 @@ itself never asks: its root does, when the root is attended.
 escalation on an attended run, take the terminal below unchanged; their records
 carry `clean_stop: false`.
 
+**The automatic guidance treats a blocker by its park (#3560).** A parked
+blocker that a human answer in `<work-dir>/decisions-asked.json` settles is not
+a carried blocker: the guidance leaves it out and never proposes to fix it, and
+the escalation and clean-stop comments list it as parked, linked to its
+follow-up. A parked blocker no human answer settles is carried, and the guidance
+asks the fix pass to re-judge the park against the story's acceptance criteria
+and its base behaviour, as before. A blocker that is not parked is unchanged. A
+parked Critical that a human answer settles stays in the blocking set: every
+render names its follow-up, and none proposes to fix it.
+
 <!-- moved: escalation-head -->
 A bad escalation costs a human an afternoon; a good one costs two minutes. On
 any `ESCALATE_*` / `BUDGET_EXHAUSTED` status, produce **one** decision-ready

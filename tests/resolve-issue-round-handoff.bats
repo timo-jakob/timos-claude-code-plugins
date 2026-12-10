@@ -377,3 +377,13 @@ h3503_pins() {  # <round-handoff.md squeezed> <resolve-step.md squeezed>
   lacks "$t" 'reset'
   lacks "$t" 'clears no file'
 }
+
+@test "#3560 the step ends a round whose fix parked every blocker through the loop's --fix-verdict" {
+  local t; t="$(steps_section 'The round hand-off (#3493)')"
+  contains "$t" '**A fix that changed nothing and parked every blocker may end its round (#3560).** Each `parked` item of a fix verdict is `{issue, ac_check, file, dimension, title, settled_by}`'
+  contains "$t" 'Before that next boundary, when `verdicts.fix` has `files_changed: 0` and parked every blocker, the step first resumes the loop with `--fix-verdict <work_dir>/verdict-<R>-fix.json`'
+  contains "$t" 'Its exit 0 is `CONVERGED`, and the step goes on to §4. Its exit 20 has promoted the closing full sweep, and the step takes that round'"'"'s boundary. Its refusal, exit 2, changes nothing, and the step takes the next boundary as before.'
+  local r; r="$(flat "$RSTEP")"
+  contains "$r" 'Before that boundary, when the fix verdict has files_changed 0 and parked every blocker, each parked item now {issue, ac_check, file, dimension, title, settled_by}, first resume the loop with --fix-verdict <work_dir>/verdict-<R>-fix.json (#3560)'
+  contains "$r" 'its exit 0 is CONVERGED, its exit 20 has promoted the closing full sweep, and its refusal, exit 2, changes nothing, so take the next round boundary as before.'
+}
