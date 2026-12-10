@@ -91,6 +91,42 @@ git_t() {
   contains "$stderr" 'a target in class secrecy, whose guide is none'
 }
 
+@test "schema: an assessment with no prose_sha256" {
+  derive 'del(.provenance.prose_sha256)'
+  validate
+  only_rule schema
+  contains "$stderr" 'provenance.prose_sha256 is not 64 lowercase hex digits'
+}
+
+@test "schema: a top-level list that is not an array of objects" {
+  derive '.targets = {}'
+  validate
+  only_rule schema
+  contains "$stderr" 'targets is not an array of objects'
+}
+
+@test "schema: a component whose status is neither active nor retired" {
+  derive '.components += [{"id": "old-kiosk", "name": "Old kiosk", "status": "gone"}]
+          | .changes[0].affects += ["old-kiosk"]'
+  validate
+  only_rule schema
+  contains "$stderr" ': status is gone, expected active or retired'
+}
+
+@test "schema: a kind whose status is neither active nor retired" {
+  derive '.kinds[3].status = "gone"'
+  validate
+  only_rule schema
+  contains "$stderr" 'kind K-4: status is gone, expected active or retired'
+}
+
+@test "schema: a rating whose derivation is not highest, raised or lowered" {
+  derive '.rating.secrecy.derivation = "averaged"'
+  validate
+  only_rule schema
+  contains "$stderr" 'rating.secrecy: derivation is averaged, expected highest, raised or lowered'
+}
+
 @test "stale-prose: a level changed in the prose and the block not regenerated" {
   sed 's/^- Uptime: Serious (L2), the highest level of any kind\.$/- Uptime: Severe (L3)./' "$A" > "$A.new"
   mv "$A.new" "$A"
