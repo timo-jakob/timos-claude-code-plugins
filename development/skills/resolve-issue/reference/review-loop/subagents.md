@@ -151,6 +151,21 @@ refused:`. That refusal changes nothing, and the conductor takes the next
 boundary. An exit 2 with any other stderr is a usage error of the resume:
 report it and stop, and never take the next boundary on it. Any other exit is
 read as any loop exit is.
+**The boundary taken after a refused `--fix-verdict` can queue the closing full
+sweep (#3563).** When every blocker of round R was a park a human settled, that
+boundary's delta and carry are both empty, and the loop exits 20
+`AWAITING_FIX` with round R+1 queued as the closing full sweep and its status
+reporting R rounds. No fix pass follows that exit, since no blocker is left:
+the conductor takes round R+1's boundary again, and that round is the closing
+full sweep. The conductor tells that exit by its zero blocking and by
+`<work-dir>/.closing-sweep` holding R+1, the round whose boundary it just took,
+never by the refusal, which writes nothing. When the marker holds R+2, round
+R+1 was consolidated as a delta round with no blockers, and the next boundary
+is round R+2's. Taking round R+1's boundary again is an ordinary boundary with
+no fix pass since the last one, never a relaunch of the round: the conductor
+clears as below and writes a new round-mode panel handoff, the launch input's
+`resume_from` is `null`, and it runs no `resume-point` and records no attempts
+entry. That panel plans with `--final`.
 
 **Before every dispatch, clear what an earlier dispatch of the same round and
 kind left behind**: delete `<work-dir>/verdict-<R>-<kind>.json` and, for a

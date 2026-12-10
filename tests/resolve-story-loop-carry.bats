@@ -1730,3 +1730,224 @@ wd_digest() {
   [ ! -e "$WD/.selected-attest" ]
   [ "$(echo "$output" | jq -c '.history[-1].gate')" = null ]
 }
+
+# --- #3563: a refused --fix-verdict queues the closing full sweep -------------
+#
+# #3560's observed run, where --fix-verdict cannot end round 1: every blocker is
+# a settled park, round-handoff.zsh emptied the carry, and the fix pass changed
+# nothing, so round 2's delta and carry are both empty. The round 2 boundary
+# then queues round 2 as the closing full sweep instead of refusing EMPTY-DELTA.
+
+# round 1 of the observed run, parked and settled, with no fix verdict end yet
+settled_round_1() {
+  observed_findings d1 > "$F"
+  step --status-file "$BATS_TEST_TMPDIR/st.json"
+  [ "$status" -eq 20 ]
+  observed_answers
+  park_round 1 settled
+  [ "$(jq -c '.' "$WD/verify-2.json")" = '[]' ]
+}
+
+# $1 = the stderr --fix-verdict is refused with; it must change nothing
+refused_fix_verdict() {
+  local before; before="$(wd_digest)"
+  fix_verdict_end 1
+  [ "$status" -eq 2 ]
+  contains "$stderr" "$1"
+  [ -z "$output" ]
+  [ "$(wd_digest)" = "$before" ]
+}
+
+# the round 2 boundary: its panel saw the empty delta and found nothing
+round_2_boundary() {
+  printf '[]' > "$F"
+  run --separate-stderr env DETECT_STACK_BIN="$STUB" DETECT_LANGS_JSON='{"languages":["python"]}' \
+    zsh "$S" --repo "$R" --base main --work-dir "$WD" --findings-file "$F" \
+    --resume --status-file "$BATS_TEST_TMPDIR/st.json" "$@"
+}
+
+# criteria 1 and 2: the boundary queued the sweep and consumed nothing of round 2
+assert_sweep_queued() {
+  [ "$status" -eq 20 ]
+  [ "$(echo "$output" | jq -r '.status')" = AWAITING_FIX ]
+  [ "$(echo "$output" | jq '.rounds')" -eq 1 ]
+  [ "$(echo "$output" | jq -c '[.final_changelist.parked[] | .issue] | sort')" = '[234,235,235]' ]
+  [ "$(echo "$output" | jq -c '[.final_changelist.parked[].title] | sort')" = '["Error toast is not announced","No test for the retry path","Raw fetch bypasses the API client"]' ]
+  [ "$(cat "$WD/.closing-sweep")" = 2 ]
+  case "$stderr" in *'delta against the previous round is EMPTY'*) false ;; esac
+  grep -q -- '^\*\*Round 2, queued as the closing full sweep (#3563):\*\*.*round 2 is the closing full sweep' "$WD/progress.md"
+  [ ! -e "$WD/changelist-2.json" ]
+  # the reviewer-less [] it was handed is emptied, so re-passing it is refused
+  [ ! -s "$F" ]
+  [ "$(jq -s '[.[] | select(.round == 2)] | length' "$WD/history.jsonl")" -eq 0 ]
+  [ "$(jq -s '[.[] | select(.round == 2)] | length' "$WD/changelists.jsonl")" -eq 0 ]
+  # round 1's records are the ones the --fix-verdict delta branch writes
+  [ "$(jq -s -c '[.[] | select(.round == 1) | .blocking]' "$WD/history.jsonl")" = '[0]' ]
+  [ "$(jq -s -c '[.[] | select(.round == 1) | [(.blocking | length), (.parked | length)]]' "$WD/changelists.jsonl")" = '[[0,3]]' ]
+}
+
+# criterion 3: the next --resume is the closing full sweep, and converges
+assert_sweep_converges() {
+  printf '[]' > "$F"
+  step --resume --status-file "$BATS_TEST_TMPDIR/st.json"
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -r '.status')" = CONVERGED ]
+  [ "$(echo "$output" | jq '.rounds')" -eq 2 ]
+  [ "$(cat "$WD/scope-mode-2.txt")" = full ]
+}
+
+@test "#3563 an unrecorded scope: the round 2 boundary queues the closing full sweep, which converges" {
+  settled_round_1
+  rm -f "$WD/scope-mode-1.txt"
+  refused_fix_verdict "round 1's scope is not recorded"
+  round_2_boundary
+  assert_sweep_queued
+  assert_sweep_converges
+}
+
+@test "#3563 an unrecorded pre-fix tree: the round 2 boundary queues the closing full sweep, which converges" {
+  settled_round_1
+  rm -f "$WD/fix-base-1.txt"
+  refused_fix_verdict "round 1's pre-fix tree identity is not recorded"
+  round_2_boundary
+  assert_sweep_queued
+  assert_sweep_converges
+}
+
+@test "#3563 a selected-only gate with no --test-cmd: the round 2 boundary queues the closing full sweep, which converges" {
+  settled_round_1
+  printf '%s' '{"scope":"selected","attested":true,"wall_s":3,"slowest":[],"jobs":null}' > "$WD/gate-1.json"
+  refused_fix_verdict 'only a selected gate proved round 1, and there is no --test-cmd'
+  round_2_boundary
+  assert_sweep_queued
+  assert_sweep_converges
+}
+
+@test "#3563 a conflict round: the round 2 boundary queues the closing full sweep and round 1 keeps unresolved_conflict" {
+  settled_round_1
+  jq -c '.escalation_reasons = ["unresolved_conflict", "non_converging_blocker"]' "$WD/changelist-1.json" > "$BATS_TEST_TMPDIR/cl-esc.json"
+  cp "$BATS_TEST_TMPDIR/cl-esc.json" "$WD/changelist-1.json"
+  refused_fix_verdict '--fix-verdict refused: round 1 escalated (unresolved_conflict)'
+  round_2_boundary
+  assert_sweep_queued
+  [ "$(jq -s -c '[.[] | select(.round == 1) | .escalation_reasons]' "$WD/changelists.jsonl")" = '[["unresolved_conflict"]]' ]
+  [ "$(jq -c '.escalation_reasons' "$WD/changelist-1-settled.json")" = '["unresolved_conflict"]' ]
+  assert_sweep_converges
+}
+
+@test "#3563 on a later round the boundary reads the round before it, never round 1" {
+  distinct_blocker 1 > "$F"
+  step
+  [ "$status" -eq 20 ]
+  echo "x = 2" > "$R/fixed.py"
+  observed_findings d1 > "$F"
+  step --resume --status-file "$BATS_TEST_TMPDIR/st.json"
+  [ "$status" -eq 20 ]
+  [ "$(cat "$WD/scope-mode-2.txt")" = delta ]
+  observed_answers
+  park_round 2 settled
+  [ "$(jq -c '.' "$WD/verify-3.json")" = '[]' ]
+  rm -f "$WD/fix-base-2.txt"
+  fix_verdict_end 2
+  [ "$status" -eq 2 ]
+  contains "$stderr" "round 2's pre-fix tree identity is not recorded"
+  local h1 c1
+  h1="$(jq -s -c '[.[] | select(.round == 1)]' "$WD/history.jsonl")"
+  c1="$(jq -s -c '[.[] | select(.round == 1)]' "$WD/changelists.jsonl")"
+  # the same --resume as round_2_boundary, here taken at round 3
+  round_2_boundary
+  [ "$status" -eq 20 ]
+  [ "$(echo "$output" | jq -r '.status')" = AWAITING_FIX ]
+  [ "$(echo "$output" | jq '.rounds')" -eq 2 ]
+  [ "$(cat "$WD/.closing-sweep")" = 3 ]
+  [ -e "$WD/changelist-2-settled.json" ]
+  [ ! -e "$WD/changelist-1-settled.json" ]
+  [ "$(jq -s -c '[.[] | select(.round == 2) | .blocking]' "$WD/history.jsonl")" = '[0]' ]
+  [ "$(jq -s -c '[.[] | select(.round == 1)]' "$WD/history.jsonl")" = "$h1" ]
+  [ "$(jq -s -c '[.[] | select(.round == 1)]' "$WD/changelists.jsonl")" = "$c1" ]
+  [ ! -e "$WD/changelist-3.json" ]
+  [ "$(jq -s '[.[] | select(.round == 3)] | length' "$WD/history.jsonl")" -eq 0 ]
+  grep -q -- '^\*\*Round 3, queued as the closing full sweep (#3563):\*\*' "$WD/progress.md"
+  printf '[]' > "$F"
+  step --resume --status-file "$BATS_TEST_TMPDIR/st.json"
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -r '.status')" = CONVERGED ]
+  [ "$(echo "$output" | jq '.rounds')" -eq 3 ]
+  [ "$(cat "$WD/scope-mode-3.txt")" = full ]
+}
+
+@test "#3563 a tree that moved is consolidated as an ordinary delta round, never queued by the new arm" {
+  settled_round_1
+  rm -f "$WD/fix-base-1.txt"
+  echo "x = 1" > "$R/moved.py"
+  round_2_boundary
+  [ -e "$WD/changelist-2.json" ]
+  [ "$(jq -s '[.[] | select(.round == 2)] | length' "$WD/history.jsonl")" -eq 1 ]
+  run grep -c -- '(#3563)' "$WD/progress.md"
+  [ "$output" = 0 ]
+}
+
+# criterion 6: every other empty-delta, empty-carry state is refused as today
+assert_refused_as_today() {
+  [ "$status" -eq 2 ]
+  [ "$(echo "$output" | jq -r '.status')" = STALE_FINDINGS ]
+  contains "$stderr" 'the previous round left no blockers to verify'
+  contains "$stderr" 'restore that marker'
+  contains "$stderr" 'Do NOT invent a code change'
+  [ ! -e "$WD/.closing-sweep" ]
+  [ ! -e "$WD/changelist-1-settled.json" ]
+  [ "$(grep -c -- '(#3563)' "$WD/progress.md")" = 0 ]
+}
+
+@test "#3563 blockers, a carry emptied by hand and no fix verdict are refused STALE_FINDINGS as today" {
+  observed_findings d1 > "$F"
+  step --status-file "$BATS_TEST_TMPDIR/st.json"
+  [ "$status" -eq 20 ]
+  printf '[]' > "$WD/verify-2.json"
+  round_2_boundary
+  assert_refused_as_today
+}
+
+@test "#3563 a fix verdict that did not end ok, or an unreadable one, is refused STALE_FINDINGS as today" {
+  settled_round_1
+  jq -c '.outcome = "failed" | .cause = "cannot-fix" | .parked = [] | .base_checks = []' "$WD/verdict-1-fix.json" > "$BATS_TEST_TMPDIR/v.json"
+  cp "$BATS_TEST_TMPDIR/v.json" "$WD/verdict-1-fix.json"
+  zsh "$(RH)" read-verdict --file "$WD/verdict-1-fix.json" >/dev/null
+  round_2_boundary
+  assert_refused_as_today
+  printf 'not json' > "$WD/verdict-1-fix.json"
+  round_2_boundary
+  assert_refused_as_today
+}
+
+@test "#3563 a verdict of another round is refused STALE_FINDINGS as today" {
+  settled_round_1
+  jq -c '.round = 2' "$WD/verdict-1-fix.json" > "$BATS_TEST_TMPDIR/v.json"
+  cp "$BATS_TEST_TMPDIR/v.json" "$WD/verdict-1-fix.json"
+  round_2_boundary
+  assert_refused_as_today
+}
+
+@test "#3563 a blocker no settled park matches is refused STALE_FINDINGS as today" {
+  settled_round_1
+  jq -c '.parked[2].settled_by = null' "$WD/verdict-1-fix.json" > "$BATS_TEST_TMPDIR/v.json"
+  cp "$BATS_TEST_TMPDIR/v.json" "$WD/verdict-1-fix.json"
+  round_2_boundary
+  assert_refused_as_today
+}
+
+@test "#3563 a Critical blocker is refused STALE_FINDINGS as today" {
+  settled_round_1
+  jq -c '.blocking[0].priority = "Critical"' "$WD/changelist-1.json" > "$BATS_TEST_TMPDIR/cl.json"
+  cp "$BATS_TEST_TMPDIR/cl.json" "$WD/changelist-1.json"
+  round_2_boundary
+  assert_refused_as_today
+}
+
+@test "#3563 a round 1 with no blocker is refused STALE_FINDINGS as today" {
+  settled_round_1
+  jq -c '.blocking = []' "$WD/changelist-1.json" > "$BATS_TEST_TMPDIR/cl.json"
+  cp "$BATS_TEST_TMPDIR/cl.json" "$WD/changelist-1.json"
+  round_2_boundary
+  assert_refused_as_today
+}

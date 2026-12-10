@@ -1345,3 +1345,19 @@ answers_pin() {  # <squeezed brief text>
   contains "$subs" 'The resume is `resolve-story-loop.zsh --resume --fix-verdict <work-dir>/verdict-<R>-fix.json` with the run'"'"'s `--repo`, `--base`, `--issue`, `--work-dir`, `--status-file`, `--test-cmd`, `--checkpoint` and `loop_args`, and none of `--findings-file`, `--findings-tree`, `--carry-accounting`, `--risk`, `--step-timings` or `--t0`.'
   contains "$subs" 'The loop refuses it, exit 2 with nothing written, wherever those conditions do not hold, and its stderr then begins `resolve-story-loop: --fix-verdict refused:`. That refusal changes nothing, and the conductor takes the next boundary. An exit 2 with any other stderr is a usage error of the resume: report it and stop, and never take the next boundary on it. Any other exit is read as any loop exit is.'
 }
+
+@test "#3563: the boundary after a refused --fix-verdict can queue the closing full sweep, and the empty-delta arm says it does not fire then" {
+  local subs; subs="$(squeeze < "$SUBS")"
+  contains "$subs" '**The boundary taken after a refused `--fix-verdict` can queue the closing full sweep (#3563).** When every blocker of round R was a park a human settled, that boundary'"'"'s delta and carry are both empty, and the loop exits 20 `AWAITING_FIX` with round R+1 queued as the closing full sweep and its status reporting R rounds.'
+  contains "$subs" 'No fix pass follows that exit, since no blocker is left: the conductor takes round R+1'"'"'s boundary again, and that round is the closing full sweep.'
+  local x2; x2="$(squeeze < "$RL/exit-2-stale-findings.md")"
+  contains "$x2" 'This refusal does not fire when the previous round'"'"'s fix verdict settled every blocker (#3563): in step mode that empty delta and empty carry queue this round as the closing full sweep, exit 20, instead.'
+  contains "$subs" 'The conductor tells that exit by its zero blocking and by `<work-dir>/.closing-sweep` holding R+1, the round whose boundary it just took, never by the refusal, which writes nothing. When the marker holds R+2, round R+1 was consolidated as a delta round with no blockers, and the next boundary is round R+2'"'"'s.'
+  contains "$subs" 'Taking round R+1'"'"'s boundary again is an ordinary boundary with no fix pass since the last one, never a relaunch of the round: the conductor clears as below and writes a new round-mode panel handoff, the launch input'"'"'s `resume_from` is `null`, and it runs no `resume-point` and records no attempts entry. That panel plans with `--final`.'
+  local carry; carry="$(squeeze < "$RL/carry.md")"
+  contains "$carry" '**A round whose previous blockers were all settled parks lists no reviewer (#3563).**'
+  contains "$carry" 'The panel does neither when the previous round'"'"'s fix verdict, `<work-dir>/verdict-<R-1>-fix.json`, is `ok`, `<work-dir>/changelist-<R-1>.json` has at least one blocker, and every blocker of it is below Critical and is a `parked` item of that verdict whose `settled_by` is not null.'
+  local wr; wr="$(squeeze < "$RL/workflow-round.md")"
+  contains "$wr" 'A clean result of whose round the loop consolidated nothing gets no block (#3563): when the loop status is `AWAITING_FIX` with zero blocking and `<work-dir>/.closing-sweep` holds the result'"'"'s own round, no `changelist-<R>.json` exists and the root prints nothing.'
+  contains "$carry" 'It then keeps the delta plan, lists no reviewer, writes the empty aggregate `[]` and returns `ok`, never `not_applicable`. It never writes the marker: the loop queues this round as the closing full sweep itself and consolidates nothing of that aggregate, and the panel of the boundary taken next reviews the whole story diff. In every other case step 1'"'"'s arm stands.'
+}

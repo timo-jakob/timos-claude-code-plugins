@@ -91,7 +91,11 @@ run's ending, the root prints one block to the human: the stdout of
 
 The root adds no figure, sum or round-off of its own. The block the loop
 appends to `<work-dir>/progress.md` is unchanged. A non-zero exit is a call
-built wrong: fix it and run it again. It never stops the round.
+built wrong: fix it and run it again. It never stops the round. A clean result
+of whose round the loop consolidated nothing gets no block (#3563): when the
+loop status is `AWAITING_FIX` with zero blocking and `<work-dir>/.closing-sweep`
+holds the result's own round, no `changelist-<R>.json` exists and the root
+prints nothing.
 
 **A launch that cannot start is reported, never worked around.** When the
 workflow cannot be launched, the run reports the launch error and stops, as
