@@ -501,7 +501,7 @@ _background_wait_pins() {
   load_fix_brief
   contains "$fix" 'When the handoff'"'"'s `acceptance_criteria_file` is not `null`, read it before parking any finding'
   contains "$fix" 'A blocker whose surface an acceptance criterion names is applied, never parked'
-  contains "$fix" "List every finding you park in the verdict's \`parked\` array as \`{issue, ac_check}\`: \`issue\` is its follow-up's number"
+  contains "$fix" "List every finding you park in the verdict's \`parked\` array as \`{issue, ac_check, file, dimension, title, settled_by}\`: \`issue\` is its follow-up's number; \`file\`, \`dimension\` and \`title\` are the blocking item's own, as the changelist gives them"
   contains "$fix" '`ac_check` is `checked` when you read the file, or `no-ac-file` when the field is `null`'
   contains "$fix" 'When the field is not `null` but the file cannot be read, edit nothing and return `failed` / `cannot-fix`'
   load_section
@@ -1329,4 +1329,19 @@ answers_pin() {  # <squeezed brief text>
   # and neither shard keeps a frozen block
   lacks "$x2" '<!-- moved:'
   lacks "$x20" '<!-- moved:'
+}
+
+@test "#3560: the fix brief names the human answer that settles a park, and the round ends by what its parks are" {
+  load_fix_brief
+  contains "$fix" '**Name the human answer that settles a park (#3560).** Read `<work_dir>/decisions-asked.json` for this one purpose.'
+  contains "$fix" 'Set a parked item'"'"'s `settled_by` to the `question` of the `decisions-asked.json` entry whose `choice` puts the finding outside this story'"'"'s scope, and to `null` when no entry does, or when the file does not exist.'
+  contains "$fix" 'Only an entry of kind `intent` or `gap` can settle a park, and an entry of `decisions-taken.json` never does: `round-handoff.zsh write-verdict` refuses a `settled_by` that names no such entry.'
+  contains "$fix" 'A settled park below Critical stops counting as a blocker; a parked Critical stays one either way.'
+  local subs; subs="$(squeeze < "$SUBS")"
+  contains "$subs" '**A fix pass that changed nothing and parked every blocker ends the round by what the parks are (#3560).**'
+  contains "$subs" 'When every blocker of the round is a parked blocker below Critical that a human answer in `<work-dir>/decisions-asked.json` settles, the gate is green and the round was full-scope, the step resumes the loop and the round ends `CONVERGED` with no further panel'
+  contains "$subs" 'On a delta round the next round is the closing full sweep, as for any delta round with no blockers.'
+  contains "$subs" 'When any parked blocker is unsettled or Critical, the step takes the next boundary as before, so that blocker is re-raised.'
+  contains "$subs" 'The resume is `resolve-story-loop.zsh --resume --fix-verdict <work-dir>/verdict-<R>-fix.json` with the run'"'"'s `--repo`, `--base`, `--issue`, `--work-dir`, `--status-file`, `--test-cmd`, `--checkpoint` and `loop_args`, and none of `--findings-file`, `--findings-tree`, `--carry-accounting`, `--risk`, `--step-timings` or `--t0`.'
+  contains "$subs" 'The loop refuses it, exit 2 with nothing written, wherever those conditions do not hold, and its stderr then begins `resolve-story-loop: --fix-verdict refused:`. That refusal changes nothing, and the conductor takes the next boundary. An exit 2 with any other stderr is a usage error of the resume: report it and stop, and never take the next boundary on it. Any other exit is read as any loop exit is.'
 }

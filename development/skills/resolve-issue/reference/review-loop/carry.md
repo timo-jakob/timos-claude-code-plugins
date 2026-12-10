@@ -143,6 +143,18 @@ blocker, and only `CONVERGED` opens a PR. A run whose only blockers are parked
 therefore ends `ESCALATE_NO_CONVERGENCE` (12) or `BUDGET_EXHAUSTED` (13), and
 takes the extension or the clean stop from there.
 
+**A park a human settled no longer counts (#3560).** The parking rule above
+holds for a park no human answer covers: that blocker is still an open blocker,
+and a run whose only blockers are such parks ends `ESCALATE_NO_CONVERGENCE` (12)
+or `BUDGET_EXHAUSTED` (13), as before. A parked blocker below Critical whose
+park an `intent` or `gap` entry of `<work-dir>/decisions-asked.json` settles
+leaves the blocking set. It is not carried into the next round as a blocker to
+verify, a re-raise of it is matched to its parked record and reported as
+parked, and it never counts toward non-convergence. The human's answer is the
+check the escalation would have asked for. A parked Critical always stays an
+open blocker. Where the frozen text above and this note disagree, this note
+governs.
+
 **The `File it NOW` rule above stays mandatory**: park-time filing is still the
 only place a parked finding is recorded, since no terminal files anything, so a
 park nobody filed is a finding the run dropped.
