@@ -706,9 +706,25 @@ _roster_hits() {
   contains "$body" 'while the full test suite runs against the same tree at the same time'
   # #3455: the round is one background workflow, and the suite runs beside it
   contains "$body" 'The round itself is one background workflow'
-  contains "$body" 'The suite runs beside it, in its own background process'
+  contains "$body" 'The suite runs beside it, in its own background process, which the driver starts before it launches the round'
   contains "$body" 'Consolidate — and this is what waits for the suite'
   contains "$body" "A suite that comes back red discards that round's findings and restarts the boundary"
+}
+
+@test "#3455 the review-loop explanation's Watching it run says the round's workflow dispatches, never the driving session" {
+  local ln body
+  ln="$(prose_gate_lines "$EXPLAIN" 'The loop now runs in step mode')"
+  [ -n "$ln" ]
+  body="$(prose_window "$EXPLAIN" "$ln" 4)"
+  contains "$body" 'each round is one background workflow the driving session launches and waits for'
+  ln="$(prose_gate_lines "$EXPLAIN" 'One workflow per round, and you are asked between rounds')"
+  [ -n "$ln" ]
+  body="$(prose_window "$EXPLAIN" "$ln" 10)"
+  contains "$body" "the round's workflow dispatches its subagents itself"
+  contains "$body" 'The driving session never dispatches them'
+  contains "$body" 'A round asks you nothing while it runs'
+  contains "$body" 'since a step cannot launch a workflow itself'
+  lacks "$body" 'spawned in-session'
 }
 
 @test "#1497 AC4 ARCHITECTURE states the cadence once, scoped, and points at §3.5" {

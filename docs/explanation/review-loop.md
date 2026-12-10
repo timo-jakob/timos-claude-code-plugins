@@ -93,8 +93,9 @@ never a merged PR.
 **The wait between the two is a turn boundary, not a poll.** Having started the
 gate and launched the round's workflow, the driver ends its turn: the round's
 result comes back as a harness notification that re-invokes it. The background suite is
-the one thing nothing announces, so it is collected once, by a single
-background loop whose exit is its one notice, rather than watched. This is
+the one thing nothing announces to the driver, so the round's workflow waits
+for it and its verdict comes back inside the round's result; the driver starts
+no waiter of its own. This is
 a cost rule as much as a style one — a run that polls instead spends a third of
 its turns and a third of its input tokens on answers it was going to be handed
 anyway. The normative statement — what a waiting turn may not do, and the single

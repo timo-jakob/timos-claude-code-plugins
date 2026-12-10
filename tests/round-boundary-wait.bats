@@ -577,13 +577,16 @@ _round_dispatch_carveout() {
   # saying nothing about what it does
   contains "$body" 'the driver ends its turn'
   contains "$body" 'comes back as a harness notification that re-invokes it'
+  # #3455: what is launched is the round's workflow, and one result comes back
+  contains "$body" "Having started the gate and launched the round's workflow, the driver ends its turn: the round's result comes back"
+  lacks "$body" "every reviewer's result"
   # the page must not sweep the gate into that clause either — the same defect
   # as the SKILL pin above, in the voice a reader meets first
   contains "$body" 'The background suite is the one thing nothing announces'
   # …and the half that carries the operative instruction. Without it the page
   # can keep the "nothing announces it" clause and still tell a reader to watch
   # the suite, contradicting the rule it claims to defer to.
-  contains "$body" 'it is collected once, by a single background loop whose exit is its one notice, rather than watched'
+  contains "$body" "so the round's workflow waits for it and its verdict comes back inside the round's result; the driver starts no waiter of its own"
   # …and why it is a cost rule, which is the half that makes it non-negotiable
   contains "$body" 'a third of its turns and a third of its input tokens'
   # ONE needle, carrying the pointer and the disclaimer together. It is the
