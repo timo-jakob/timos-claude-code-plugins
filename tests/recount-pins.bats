@@ -63,6 +63,11 @@ figure() { jq -r --arg f "$2" '.figures[] | select(.figure == $f) | .'"$3" <<< "
   [ "$(figure "$output" titled-pointers derived)" -eq 1 ]
   [ "$(figure "$output" swept-files file)" = tests/early-exit-reader-guard.bats ]
   [ "$(figure "$output" titled-pointers file)" = MAINTAINING.md ]
+  # --repo defaults to the current directory
+  cd "$R"
+  run "$S" --check
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.ok' <<< "$output")" = true ]
 }
 
 @test "#3546 --check reports pinned against derived for each moved figure and exits 1" {
@@ -128,6 +133,19 @@ figure() { jq -r --arg f "$2" '.figures[] | select(.figure == $f) | .'"$3" <<< "
   [ "$(cat "$R/tests/leaky.bats")" = "$before" ]
   run "$S" --repo "$R" --home-isolation
   [ "$output" = '["tests/leaky.bats"]' ]
+}
+
+@test "#3546 --home-isolation reports a suite naming any one of the telemetry-writing scripts" {
+  make_fixture
+  local n
+  for n in bootstrap-telemetry collect-telemetry emit-telemetry estimate-step maintenance-telemetry \
+    narrate-estimate resolve-story-loop rollup-telemetry story-telemetry; do
+    printf '#!/usr/bin/env bats\nsetup() { S=%s.zsh; }\n' "$n" > "$R/tests/leaky-$n.bats"
+  done
+  git -C "$R" add -A
+  run "$S" --repo "$R" --home-isolation
+  [ "$status" -eq 0 ]
+  [ "$output" = '["tests/leaky-bootstrap-telemetry.bats","tests/leaky-collect-telemetry.bats","tests/leaky-emit-telemetry.bats","tests/leaky-estimate-step.bats","tests/leaky-maintenance-telemetry.bats","tests/leaky-narrate-estimate.bats","tests/leaky-resolve-story-loop.bats","tests/leaky-rollup-telemetry.bats","tests/leaky-story-telemetry.bats"]' ]
 }
 
 @test "#3546 --home-isolation on a repo whose suites are all isolated prints []" {

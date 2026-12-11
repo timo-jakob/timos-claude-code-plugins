@@ -42,8 +42,13 @@ These are the §3 rules for this repo type. The conductor's generic bullet says
   redirect created, so the round-1 panel gets no self-check line rather than an
   empty one.
 - **Run the pin check before the gate, and start no gate on a red pin (#3546).**
-  Next to the self-check, after implementation and before the first gate, run
+  Next to the self-check, as the last step before a gate launch: after the
+  self-check's final re-run and its waivers, stage the story's files with
+  `git -C <worktree_root> add -A`, since the pins count what `git ls-files`
+  lists, and run
   `<this skill's base dir>/scripts/check-pins.zsh --repo <worktree_root> --base <base>`.
+  Stage and run it again after any later edit that precedes a gate, an
+  in-session red-gate fix included.
   It runs the derived-figure pins the story diff can move, the bats tests tagged
   `pin`, and prints `{ok, not_ok, failed, wall_s, …}` with bats' own exit.
   Unlike the self-check it is **blocking**. Fix each pin it names in the same
@@ -52,7 +57,7 @@ These are the §3 rules for this repo type. The conductor's generic bullet says
   `home_isolation` names gets `export HOME="$BATS_TEST_TMPDIR/home"` from you,
   never from a script. A pin still red after that re-run means the gate is not
   started: the run ends as a red gate it could not fix. On an exit 2, your own
-  malformed call, fix it and re-run once; an exit 3, or a second 2, is a
+  malformed call or a file you left unstaged, fix it and re-run once; an exit 3, or a second 2, is a
   runtime failure that also starts no gate.
 - **Run the blessed single-run parallel gate rather than bare `bats`:**
   `<resolve-issue skill-base-dir>/scripts/run-gate.zsh --tests-dir tests` (#980)
@@ -191,12 +196,16 @@ pointer; neither half is restated here, severity included.
 ## Fix-pass rules
 
 **Run the pin check as each fix pass's last step (#3546).** After its last
-edit, the fix pass runs
+edit, the fix pass stages its files with `git -C <worktree_root> add -A` and
+runs
 `<this skill's base dir>/scripts/check-pins.zsh --repo <worktree_root> --base <base>`,
 `<base>` being the round's panel handoff `base`. It fixes every pin the check
 names in the same pass, as this profile's Gate says, and runs it again. A pin
 still red after that re-run makes the fix verdict `failed` / `cannot-fix`,
-which is already the fix pass's report-and-stop. Whoever carries this body into
+written as that verdict always is, with `fix_applied: false`,
+`files_changed: 0`, `parked: []` and `base_checks: []`: the fix pass leaves
+its edits in the tree, reverts nothing, and names each red pin in a notice of
+its outcome document. Whoever carries this body into
 a fix prompt writes `<this skill's base dir>` as that directory's absolute
 path, since the fix subagent cannot load this skill.
 

@@ -24,6 +24,10 @@
 # no select-tests.zsh, or when it fails, every file holding a pin runs. The pin
 # suites run `git ls-files`, so select-tests puts them in its always-run set.
 #
+# The pins count what `git ls-files` lists, so an untracked file would move a
+# figure only once it is staged: the script refuses a work tree that holds one
+# (exit 2). Stage the story's files first, `git -C PATH add -A`.
+#
 # HOME isolation (#1972) is reported, never fixed: when the repo carries
 # scripts/recount-pins.zsh, its --home-isolation report is `home_isolation`, the
 # suites that name a telemetry-writing script but lack
@@ -36,7 +40,8 @@
 # files it ran, repo-relative; `wall_s` the whole check's wall-clock seconds.
 #
 # Exit: bats' real exit status: 0 when every pin passed, or when no selected
-# file holds a pin (nothing is run); non-zero when a pin is red. 2 a usage error;
+# file holds a pin (nothing is run); non-zero when a pin is red. 2 a usage error, or
+# an untracked file in the work tree;
 # 3 a runtime failure (bats or jq missing, a repo that is not a git work tree).
 
 emulate -L zsh
@@ -81,6 +86,8 @@ done
 command -v jq >/dev/null 2>&1 || die "jq is required"
 command -v bats >/dev/null 2>&1 || die "bats is required"
 top="$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" || die "not a git work tree: $repo"
+untracked="$(git -C "$top" ls-files --others --exclude-standard)" || die "git ls-files failed in $top"
+[[ -z "$untracked" ]] || usage "untracked files, which no pin counts yet; run git -C $top add -A, then re-run: ${untracked//$'\n'/ }"
 
 # --- the files holding a pin ---------------------------------------------------
 typeset -a pinned=()
