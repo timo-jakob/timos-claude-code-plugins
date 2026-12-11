@@ -22,10 +22,11 @@ arm, except on an attended clean stop:
   `intent` question under ARCHITECTURE.md's *Decision rights*, so it is asked
   and never decided for the human. On a clean stop it asks after the
   extension's answer, Stop included. On a grant it asks about this verdict's
-  items before it deletes the verdict file and re-dispatches, and asks about the
-  run's next verdict that is not `round-requested`, whichever fresh step writes
-  it, only for the items not in that answered list: the step resumes on the same
-  status file, so that verdict names the earlier items again.
+  items before `chain-handoff.zsh resume-clean-stop` moves the verdict file
+  aside and it re-dispatches, and asks about the run's next verdict that is not
+  `round-requested`, whichever fresh step writes it, only for the items not in
+  that answered list: the step resumes on the same status file, so that verdict
+  names the earlier items again.
 - **An unattended root files every suggested follow-up.**
 - **Each filed item** is read from the step's verdict file, never retyped, so
   no shell expands its title. `<k>` is the item's 0-based index, its list
