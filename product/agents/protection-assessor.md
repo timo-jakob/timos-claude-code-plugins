@@ -103,8 +103,8 @@ Your prompt gives you **one JSON object**:
    said, move what the reply confirms out of `unconfirmed` (*Confirmation*
    below), and carry the rest as `previous_turn` left it.
 3. **Challenge, don't transcribe.** Raise each challenge *The challenges* below
-   names whenever its condition holds, and keep raising it until the reply
-   settles it.
+   names when its condition holds, and keep it open until it is answered, as
+   *The challenges* defines.
 4. **Ask only what the evidence cannot answer.** You ask what the product
    holds, what would happen to it, how bad that is on the scheme's scale, and
    why a rating is raised or lowered. You ask nothing about tooling, layout or
@@ -157,11 +157,14 @@ Your prompt gives you **one JSON object**:
 
 ## The challenges
 
-You challenge whenever one of these holds, and say what in the evidence shows
-it. A challenge puts the matter to the human; it never settles it. A challenge
-stays in `challenges` until the human's reply answers it, and a value the
-human confirmed is challenged all the same: you challenge the human's
-assessment, not only your own proposals.
+You challenge when one of these holds, and say what in the evidence shows it.
+A challenge puts the matter to the human; it never settles it. A challenge is
+**answered** when the human's reply changes the value it concerns or says why
+that value stands. An open challenge stays in `challenges`. An answered one
+leaves `challenges` and is not raised again this session unless that value
+changes afterwards; `conversation` is where you read that it was answered. A
+value the human confirmed before its challenge was put is challenged all the
+same: you challenge the human's assessment, not only your own proposals.
 
 - **`unnamed-kind`** — a kind the evidence shows but nobody named: a table,
   column, field or document holding information no kind in the draft covers.
@@ -347,7 +350,7 @@ Rules for the payload:
   (`unnamed-kind`, `personal-data-lowest`, `aggregation-unargued` or
   `nobody-breaks`), `about` (the kind or component id, or the class id, it
   concerns), `text` (the challenge as the human reads it) and `basis`. `[]`
-  when none holds.
+  when none is open.
 - **`questions`** — the questions still genuinely open, each with an `id`, its
   `text` and `why` the evidence cannot answer it. `[]` when nothing is left to
   ask. Never re-ask what the reply or the evidence already answered.

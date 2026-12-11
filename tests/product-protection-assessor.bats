@@ -247,8 +247,18 @@ setup() {
 # --- the challenges ---------------------------------------------------------
 
 @test "it challenges the human's assessment, not only its own proposals" {
-  contains "$FLAT" "a value the human confirmed is challenged all the same: you challenge the human's assessment, not only your own proposals."
+  contains "$FLAT" "A value the human confirmed before its challenge was put is challenged all the same: you challenge the human's assessment, not only your own proposals."
   contains "$FLAT" "A challenge puts the matter to the human; it never settles it."
+}
+
+@test "a challenge's exit is defined once: answered, it leaves and stays out unless its value changes" {
+  contains "$FLAT" "A challenge is **answered** when the human's reply changes the value it concerns or says why that value stands."
+  contains "$FLAT" "An open challenge stays in \`challenges\`. An answered one leaves \`challenges\` and is not raised again this session unless that value changes afterwards; \`conversation\` is where you read that it was answered."
+  contains "$FLAT" "names when its condition holds, and keep it open until it is answered, as *The challenges* defines."
+  lacks "$FLAT" "whenever its condition holds"
+  lacks "$FLAT" "until the reply settles it"
+  lacks "$FLAT" "stays in \`challenges\` until the human's reply answers it"
+  lacks "$FLAT" "when none holds"
 }
 
 @test "it challenges a kind the evidence shows but nobody named" {
@@ -322,6 +332,7 @@ setup() {
   contains "$howto" "It is a **by-hand check before a \`product\` release**, not part of the per-PR suite"
   contains "$howto" "## The recorded verdict"
   contains "$howto" "tests/fixtures/protection-reference/"
+  contains "$howto" 'rm "$T/TASK.md"'
 }
 
 # --- the rest of the turn contract -------------------------------------------
@@ -358,7 +369,7 @@ setup() {
 @test "each output key's payload rule is stated" {
   contains "$FLAT" '**`kinds`** — every kind, proposed or carried: the `protection-needs/v1` kind (`id`, `name`, `status`, `classes`: class id → `{ level, scenario }`) plus its `basis`. `[]` when there is none yet.'
   contains "$FLAT" '**`components`** — every component: `id`, `name`, `status` and `basis`.'
-  contains "$FLAT" '**`challenges`** — the challenges still open, each with `type` (`unnamed-kind`, `personal-data-lowest`, `aggregation-unargued` or `nobody-breaks`), `about` (the kind or component id, or the class id, it concerns), `text` (the challenge as the human reads it) and `basis`. `[]` when none holds.'
+  contains "$FLAT" '**`challenges`** — the challenges still open, each with `type` (`unnamed-kind`, `personal-data-lowest`, `aggregation-unargued` or `nobody-breaks`), `about` (the kind or component id, or the class id, it concerns), `text` (the challenge as the human reads it) and `basis`. `[]` when none is open.'
   contains "$FLAT" '**`questions`** — the questions still genuinely open, each with an `id`, its `text` and `why` the evidence cannot answer it. `[]` when nothing is left to ask.'
   contains "$FLAT" '**`targets`** — the owner'"'"'s decided targets, each `class`, `value` (a duration) and `decided_in`. `[]` when none was stated.'
   contains "$FLAT" '**`change_entries`** — the change entries this session adds, in the contract'"'"'s `changes` shape, newest first.'
