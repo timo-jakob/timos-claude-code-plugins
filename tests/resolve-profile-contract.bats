@@ -1055,10 +1055,16 @@ _arch_order_violation() {
     [ -z "$empty" ] || bad+="$p: $empty"$'\n'
   done < <(_profiles)
   [ -z "$bad" ] || { printf 'heading(s) with no body:\n%s\n' "$bad" >&2; return 1; }
-  # ...and the three that have nothing to say actually say so, rather than
-  # carrying prose that merely looks like a rule
+  # ...and the two that have nothing to say actually say so, rather than
+  # carrying prose that merely looks like a rule. Fix-pass rules carries one
+  # since #3546, the pin check each fix pass runs last.
   local h
-  for h in "Fix-pass rules" "Documentation expectations" "Residue"; do
+  awk '/^## / { cur = substr($0, 4); next } cur == "Fix-pass rules" && NF { print; exit }' "$PROFILE" \
+    | grep -qF '**Run the pin check as each fix pass'"'"'s last step (#3546).**' || {
+    printf 'the claude-plugin profile heading Fix-pass rules no longer opens with its #3546 rule\n' >&2
+    return 1
+  }
+  for h in "Documentation expectations" "Residue"; do
     awk -v want="$h" '
       /^## / { cur = substr($0, 4); next }
       cur == want && NF { print; exit }
@@ -1606,6 +1612,9 @@ _gate_pair_violations() {
   while IFS= read -r p; do
     [ -n "$p" ] || continue
     for h in "Fix-pass rules" "Documentation expectations" "Residue"; do
+      # the one decided rule: the claude-plugin pin check each fix pass runs
+      # last (#3546), which the #1504 case above pins
+      [ "$p/$h" = "development-claude-plugin/skills/resolve-profile/SKILL.md/Fix-pass rules" ] && continue
       sec="$(_profile_section "$REPO_ROOT/$p" "$h")"
       # `|| true`: a DROPPED or emptied heading is exactly what this reports,
       # and `grep -m1 .` exits 1 on empty input — the bare form aborts under

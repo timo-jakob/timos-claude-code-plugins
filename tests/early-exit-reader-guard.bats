@@ -76,7 +76,8 @@ setup() {
 }
 
 # The pinned size of the sweep: every tracked tests/*.bats + tests/*.bash.
-SWEPT_FILES=360
+# scripts/recount-pins.zsh derives it (#3546), and its --write moves this line.
+SWEPT_FILES=362
 
 exceptions() {
   cat <<'EOF'
@@ -543,11 +544,13 @@ fixture_suite() {
   git -C "$root" add -- "$rel"
 }
 
+# bats test_tags=pin
 @test "#1797 the sweep reads every tracked tests/*.bats and tests/*.bash: the count is pinned" {
   local n swept
-  n="$(git -C "$REPO_ROOT" ls-files -z -- 'tests/*.bats' 'tests/*.bash' | tr -cd '\000' | wc -c | tr -d ' ')"
-  [ "$n" -eq "$SWEPT_FILES" ] || {
-    printf 'git ls-files enumerates %s files, the pin says %s: update SWEPT_FILES\n' "$n" "$SWEPT_FILES" >&2
+  run "$REPO_ROOT/scripts/recount-pins.zsh" --repo "$REPO_ROOT" --check --figure swept-files
+  n="$(jq -r '.figures[0].derived' <<< "$output")"
+  [ "$status" -eq 0 ] && [ "$n" -eq "$SWEPT_FILES" ] || {
+    printf 'git ls-files enumerates %s files, the pin says %s: update SWEPT_FILES (scripts/recount-pins.zsh --write)\n' "$n" "$SWEPT_FILES" >&2
     return 1
   }
   # ...and the scanner reads exactly that set, not a narrower one

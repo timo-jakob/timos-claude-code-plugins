@@ -1708,19 +1708,23 @@ os.execvp(sys.argv[1], sys.argv[1:])' \
   echo "$output" | jq -r '.run_id' | grep -Eq '^p-1720000000-[0-9a-f]{4}$'
 }
 
+# bats test_tags=pin
 @test "every suite that names a telemetry-writing script runs with HOME isolated (#1972)" {
   # The default sink is $HOME/.claude/telemetry (#1972), so a suite that reaches
   # an emitter without its own HOME writes into the maintainer's real records —
   # the first full gate after the move left 13 review-loop records there. Keyed
   # on the script NAME, not on whether the suite executes it: a closed list of
-  # executing suites rots, a name sweep does not.
-  local pat='resolve-story-loop\.zsh|emit-telemetry\.zsh|story-telemetry\.zsh|maintenance-telemetry\.zsh|bootstrap-telemetry\.zsh|estimate-step\.zsh|rollup-telemetry\.zsh|collect-telemetry\.zsh|narrate-estimate\.zsh'
-  local f missing=""
-  while IFS= read -r f; do
-    grep -qE "$pat" "$REPO_ROOT/$f" || continue
-    grep -qF 'export HOME="$BATS_TEST_TMPDIR/home"' "$REPO_ROOT/$f" || missing+="$f "
-  done < <(git -C "$REPO_ROOT" ls-files 'tests/*.bats' 'tests/**/*.bats')
-  [ -z "$missing" ] || { echo "suites without an isolated HOME: $missing"; return 1; }
+  # executing suites rots, a name sweep does not. The sweep, and the list of
+  # telemetry-writing scripts, is scripts/recount-pins.zsh's --home-isolation
+  # (#3546), which check-pins.zsh reports before a round gate; it never edits a
+  # suite, since where the export belongs depends on the suite.
+  # Non-vacuity: the sweep has suites to read. Running `git ls-files` here also
+  # keeps this suite in select-tests.zsh's always-run set, so check-pins.zsh
+  # runs this pin for every story diff, a new suite included.
+  [ "$(git -C "$REPO_ROOT" ls-files -- 'tests/*.bats' | grep -c .)" -gt 0 ]
+  run "$REPO_ROOT/scripts/recount-pins.zsh" --repo "$REPO_ROOT" --home-isolation
+  [ "$status" -eq 0 ]
+  [ "$output" = '[]' ] || { echo "suites without an isolated HOME: $output"; return 1; }
 }
 
 @test "ARCHITECTURE.md states the #1972 sink precedence, identity and lock contract this suite proves" {
