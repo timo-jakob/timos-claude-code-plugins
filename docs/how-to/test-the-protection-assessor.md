@@ -25,17 +25,20 @@ every level the scripted human did not confirm in `unconfirmed`, so no assessmen
 ## Run it
 
 1. Copy the fixture into a git repository of its own, outside this checkout. The harness clones its target, so the
-   target needs a commit:
+   target needs a commit. The agent reads the whole target as evidence, so `TASK.md`, which states what the judge
+   expects, is removed before that commit:
 
     ```sh
     T="$(mktemp -d)/pawprint"
     cp -R tests/fixtures/protection-reference "$T"
+    rm "$T/TASK.md"
     git -C "$T" init -q && git -C "$T" add -A && git -C "$T" commit -qm "Pawprint reference product"
     ```
 
-2. In a Claude Code session in this repository, run the harness with that target, the task section of `TASK.md` as
-   `--task` and its expectation section as `--expect`. The harness's plugin list never holds `product` on its own,
-   so the command's last line asks for it; without it the session has no `product:protection-assessor` to dispatch:
+2. In a Claude Code session in this repository, run the harness with that target, the task section of this
+   checkout's `tests/fixtures/protection-reference/TASK.md` as `--task` and its expectation section as `--expect`. The
+   harness's plugin list never holds `product` on its own, so the command's last line asks for it; without it the
+   session has no `product:protection-assessor` to dispatch:
 
     ```text
     /development-claude-plugin:test --target <the path in $T> --task "<TASK.md's Task section>" --expect "<TASK.md's Expectation section>"
