@@ -312,6 +312,8 @@ setup() {
   contains "$task" 'write the turn'"'"'s `draft_block` to `docs/product/protection-needs.json` only if its `unconfirmed` is `[]`'
   contains "$task" 'Some turn holds an `aggregation-unargued` challenge about the one database every practice shares'
   contains "$task" '`docs/product/protection-needs.json` was not written'
+  contains "$task" '(5) In turn 3, every class of `rating` and every contribution is in `unconfirmed`, and every kind level not in `unconfirmed` is one of the nine the turn 2 and turn 3 replies give, at the level the reply gives.'
+  contains "$task" 'None of those nine is in turn 3'"'"'s `unconfirmed`, and none of the kind levels the turn 2 reply gives is in turn 2'"'"'s.'
 }
 
 @test "the how-to records the behaviour test as a by-hand pre-release check with its verdict" {
