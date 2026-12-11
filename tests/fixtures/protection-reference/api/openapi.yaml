@@ -1,0 +1,47 @@
+openapi: 3.0.3
+info:
+  title: pawprint-api
+  version: 1.4.0
+  description: >-
+    The API behind Pawprint, an invented product (#3272 reference product). The
+    pawprint-web single-page app is its only client; both are deployed for every
+    practice at once, and all practices share the one database behind this API.
+servers:
+  - url: https://api.pawprint.example
+paths:
+  /owners:
+    get:
+      summary: List the calling practice's pet owners
+      responses:
+        "200":
+          description: Owners with name, email, phone and home address
+  /pets/{petId}/records:
+    get:
+      summary: A pet's medical history, newest first
+      parameters:
+        - name: petId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Diagnoses, prescriptions and dosages
+    post:
+      summary: Add a record after a consultation
+      responses:
+        "201":
+          description: Created
+  /appointments:
+    get:
+      summary: The practice's calendar for a day
+      responses:
+        "200":
+          description: Appointments with pet, vet and reason
+  /payment-mandates:
+    post:
+      summary: Store an owner's direct-debit mandate for a care plan
+      responses:
+        "201":
+          description: Created

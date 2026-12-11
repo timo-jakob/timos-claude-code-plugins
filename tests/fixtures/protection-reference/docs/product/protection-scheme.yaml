@@ -1,0 +1,63 @@
+# An invented protection scheme (protection-scheme/v1) for the protection-assessor's
+# reference product, Pawprint (#3272). Every name, amount and duration is made up.
+schema: protection-scheme/v1
+currency: EUR
+levels:
+  - id: P1
+    name: Low
+  - id: P2
+    name: Elevated
+  - id: P3
+    name: Critical
+classes:
+  - id: confidentiality
+    name: Confidentiality
+    guide: none
+    guide_label: null
+    levels:
+      P1:
+        criteria: Disclosure is awkward for one practice and is forgotten within the week.
+        damage_up_to: 5000
+        tolerates: null
+      P2:
+        criteria: Disclosure reaches pet owners and the practice has to apologise in writing.
+        damage_up_to: 100000
+        tolerates: null
+      P3:
+        criteria: Disclosure costs practices their customers or brings a regulator's fine.
+        damage_up_to: null
+        tolerates: null
+  - id: integrity
+    name: Integrity
+    guide: none
+    guide_label: null
+    levels:
+      P1:
+        criteria: A wrong entry is noticed and corrected by staff the same day.
+        damage_up_to: 5000
+        tolerates: null
+      P2:
+        criteria: A wrong entry leads to a wrong invoice or a missed appointment.
+        damage_up_to: 100000
+        tolerates: null
+      P3:
+        criteria: A wrong entry leads to a wrong treatment of an animal.
+        damage_up_to: null
+        tolerates: null
+  - id: availability
+    name: Availability
+    guide: duration
+    guide_label: Tolerable outage
+    levels:
+      P1:
+        criteria: Staff carry on with paper and enter it later.
+        damage_up_to: 5000
+        tolerates: P3D
+      P2:
+        criteria: Appointments are missed and owners are turned away for a day.
+        damage_up_to: 100000
+        tolerates: P1D
+      P3:
+        criteria: A vet treats an animal without its history.
+        damage_up_to: null
+        tolerates: PT2H
