@@ -103,7 +103,7 @@ transition rule below.
 
 ### The two stages at a glance
 
-```
+```text
 Idea ──promote──▶ product stage ──▶ Defined ──▶ technical stage ──▶ Ready ──▶ resolve-issue
                   (/product:define-feature,      (refine-issue,
                    human present, what/why)       unattended, how)
