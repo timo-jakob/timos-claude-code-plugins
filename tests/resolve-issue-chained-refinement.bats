@@ -865,7 +865,7 @@ escalation_filter() {
     'A non-null `proposal.guidance` is offered as the draft guidance.' \
     'That one call records the grant, as `record-grant.zsh --work-dir <escalation.work_dir> --status <escalation.status_file> --add 3` does,' \
     '`start_at: "0a"`, `after: null` and `resume: "clean_stop"`.' \
-    'Otherwise dispatch a fresh issue step.' \
+    'Only on its exit 0 dispatch a fresh issue step.' \
     'so a second clean stop comes back here.' \
     'Only **Stop** ends the step: the root then takes the `stopped` arm, as an unattended root does.' \
     '"<skill-base-dir>/scripts/build-escalation.zsh" --status <the marker'"'"'s status_file> \ --format verdict --work-dir <the marker'"'"'s work_dir> > <scratch_dir>/step-<N>-convergence.json' \

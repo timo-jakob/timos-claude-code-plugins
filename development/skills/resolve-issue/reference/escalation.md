@@ -165,8 +165,10 @@ itself never asks: its root does, when the root is attended.
      writes nothing: the verdict is not this clean stop, the kept state is
      gone, or `record-grant.zsh` did not record the grant. Report its reason,
      dispatch nothing, and take the `stopped` arm as **Stop** does.
-     Otherwise dispatch a fresh issue step. Its verdict is read
-     as any other, so a second clean stop comes back here.
+     Any other non-zero exit is a tooling failure that may leave the handoff
+     unwritten: report it, dispatch nothing, and take the `stopped` arm the
+     same way. Only on its exit 0 dispatch a fresh issue step. Its verdict is
+     read as any other, so a second clean stop comes back here.
   4. Only **Stop** ends the step: the root then takes the `stopped` arm, as an
      unattended root does.
 - **The re-dispatched step resumes the kept clean stop** in place of a fresh

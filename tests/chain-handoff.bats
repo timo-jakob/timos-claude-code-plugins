@@ -474,6 +474,8 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   contains "$c" 'A `scripts/chain-handoff.zsh` call needs that file in place and moves it aside itself: the root deletes nothing before one.'
   contains "$e" 'Then run `"<skill-base-dir>/scripts/chain-handoff.zsh" resume-clean-stop --handoff <scratch_dir>/step-<N>-handoff.json` (#3545).'
   contains "$e" 'Its exit 3 writes nothing: the verdict is not this clean stop, the kept state is gone, or `record-grant.zsh` did not record the grant. Report its reason, dispatch nothing, and take the `stopped` arm as **Stop** does.'
+  contains "$e" 'Any other non-zero exit is a tooling failure that may leave the handoff unwritten: report it, dispatch nothing, and take the `stopped` arm the same way. Only on its exit 0 dispatch a fresh issue step.'
+  lacks "$e" 'Otherwise dispatch a fresh issue step.'
   # every subcommand the docs name is one the script dispatches
   local sub
   for sub in record-result launch-args prepare-step resume-clean-stop next-leaf; do
