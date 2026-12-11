@@ -151,17 +151,24 @@ itself never asks: its root does, when the root is attended.
      `proposal.recommend`'s option recommended. A non-null `proposal.guidance`
      is offered as the draft guidance. A question the human asks is answered
      and the question re-asked, as step 3 says.
-  3. On a grant, post any guidance as step 4 says, then record it:
-     `record-grant.zsh --work-dir <escalation.work_dir> --status
-     <escalation.status_file> --add 3`. Ask about this verdict's `deferred`
-     follow-ups before the verdict file goes
+  3. On a grant, post any guidance as step 4 says. Ask about this verdict's
+     `deferred` follow-ups before the verdict file goes
      (`reference/chain-steps/deferred-follow-ups.md` § A step's deferred
-     follow-ups (#3077)). Remove the `needs-human-decision` label
-     the clean stop added, delete the step's old verdict file, write a fresh
-     handoff for the same issue with the same `scratch_dir`, `chained_from` and
-     `parent_run_id`, `start_at: "0a"`, `after: null` and `resume:
-     "clean_stop"`, and dispatch a fresh issue step. Its verdict is read as any
-     other, so a second clean stop comes back here.
+     follow-ups (#3077)). Then run `"<skill-base-dir>/scripts/chain-handoff.zsh"
+     resume-clean-stop --handoff <scratch_dir>/step-<N>-handoff.json` (#3545).
+     That one call records the grant, as `record-grant.zsh --work-dir
+     <escalation.work_dir> --status <escalation.status_file> --add 3` does,
+     removes the `needs-human-decision` label the clean stop added, moves the
+     step's old verdict file aside and writes a fresh handoff for the same
+     issue with the same `scratch_dir`, `chained_from` and `parent_run_id`,
+     `start_at: "0a"`, `after: null` and `resume: "clean_stop"`. Its exit 3
+     writes nothing: the verdict is not this clean stop, the kept state is
+     gone, or `record-grant.zsh` did not record the grant. Report its reason,
+     dispatch nothing, and take the `stopped` arm as **Stop** does.
+     Any other non-zero exit is a tooling failure that may leave the handoff
+     unwritten: report it, dispatch nothing, and take the `stopped` arm the
+     same way. Only on its exit 0 dispatch a fresh issue step. Its verdict is
+     read as any other, so a second clean stop comes back here.
   4. Only **Stop** ends the step: the root then takes the `stopped` arm, as an
      unattended root does.
 - **The re-dispatched step resumes the kept clean stop** in place of a fresh

@@ -863,12 +863,14 @@ escalation_filter() {
     'An attended root runs the interactive extension (`reference/interactive/extension.md`) on the step'"'"'s kept state, with the same options and recommendation as a direct attended run:' \
     'Ask the extension'"'"'s step 2 question with AskUserQuestion, marking `proposal.recommend`'"'"'s option recommended.' \
     'A non-null `proposal.guidance` is offered as the draft guidance.' \
-    '`record-grant.zsh --work-dir <escalation.work_dir> --status <escalation.status_file> --add 3`.' \
-    '`start_at: "0a"`, `after: null` and `resume: "clean_stop"`, and dispatch a fresh issue step.' \
+    'That one call records the grant, as `record-grant.zsh --work-dir <escalation.work_dir> --status <escalation.status_file> --add 3` does,' \
+    '`start_at: "0a"`, `after: null` and `resume: "clean_stop"`.' \
+    'Only on its exit 0 dispatch a fresh issue step.' \
     'so a second clean stop comes back here.' \
     'Only **Stop** ends the step: the root then takes the `stopped` arm, as an unattended root does.' \
     '"<skill-base-dir>/scripts/build-escalation.zsh" --status <the marker'"'"'s status_file> \ --format verdict --work-dir <the marker'"'"'s work_dir> > <scratch_dir>/step-<N>-convergence.json' \
-    'On a grant, post any guidance as step 4 says, then record it:' \
+    'On a grant, post any guidance as step 4 says.' \
+    'Then run `"<skill-base-dir>/scripts/chain-handoff.zsh" resume-clean-stop --handoff <scratch_dir>/step-<N>-handoff.json` (#3545).' \
     '**The step builds the payload** after the marker is written, from the marker (the `marker` path `clean-stop.zsh dir` prints),' \
     '`trigger` is the marker'"'"'s `convergence_failures`.' \
     '`proposal.recommend` is the option a direct attended run recommends: `grant` only on `BUDGET_EXHAUSTED` when the convergence verdict passes' \
@@ -879,7 +881,7 @@ escalation_filter() {
     '`proposal.guidance` drafts guidance from the carried blockers'"'"' suggested fixes, `null` when none has one.' \
     'Show `build-escalation.zsh --status <escalation.status_file> --format summary --grants <grants>`, where `grants` counts this issue'"'"'s grants in this run, starting at 0.' \
     'A question the human asks is answered and the question re-asked, as step 3 says.' \
-    'Remove the `needs-human-decision` label the clean stop added, delete the step'"'"'s old verdict file, write a fresh handoff for the same issue with the same `scratch_dir`, `chained_from` and `parent_run_id`,' \
+    'removes the `needs-human-decision` label the clean stop added, moves the step'"'"'s old verdict file aside and writes a fresh handoff for the same issue with the same `scratch_dir`, `chained_from` and `parent_run_id`,' \
     'It notes `resumed_from: clean_stop`, runs §0a'"'"'s precheck, checks out the marker'"'"'s `branch` from `origin`, runs §1b, skips §0b, §1, §2 and §3, and records `gate_verdict: READY`.' \
     'Then it continues at the extension'"'"'s step 5 (`reference/interactive/extension-grant.md`), with the grant already recorded and any guidance already posted:'
   do
@@ -913,7 +915,7 @@ escalation_filter() {
     'A suggestion the run waived is not handed back: it stays waived.' \
     'The root mode is the one the root resolved before its first dispatch with `scripts/resolve-session.zsh --inferred attended`, never a step'"'"'s own mode.' \
     'On a clean stop it asks after the extension'"'"'s answer, Stop included.' \
-    'On a grant it asks about this verdict'"'"'s items before it deletes the verdict file and re-dispatches, and asks about the run'"'"'s next verdict that is not `round-requested`, whichever fresh step writes it, only for the items not in that answered list: the step resumes on the same status file, so that verdict names the earlier items again.' \
+    'On a grant it asks about this verdict'"'"'s items before `chain-handoff.zsh resume-clean-stop` moves the verdict file aside and it re-dispatches, and asks about the run'"'"'s next verdict that is not `round-requested`, whichever fresh step writes it, only for the items not in that answered list: the step resumes on the same status file, so that verdict names the earlier items again.' \
     '**Each filed item** is read from the step'"'"'s verdict file, never retyped, so no shell expands its title.' \
     '`<k>` is the item'"'"'s 0-based index, its list number minus one.' \
     'passed as one argument, which exits non-zero, so nothing is filed, when no item has that index; its finding is' \
@@ -960,9 +962,9 @@ escalation_filter() {
   jq -e --arg t "$hostile" '. == {file: "follow-up", line: null, dimension: "follow-up", title: $t}' <<< "$f" >/dev/null
   run --separate-stderr zsh "$q" add --repo-dir "$D/repo" --issue 2940 --entry 3031 --kind follow-up --after 2940 --finding "$f"
   [ "$status" -eq 0 ]
-  # a grant asks about the first list before escalation.md's step 3 deletes the verdict file
+  # a grant asks about the first list before escalation.md's step 3 moves the verdict file aside
   local e; e="$(flat "$REPO_ROOT/$ESC_REL")"
-  contains "$e" 'Ask about this verdict'"'"'s `deferred` follow-ups before the verdict file goes (`reference/chain-steps/deferred-follow-ups.md` § A step'"'"'s deferred follow-ups (#3077)). Remove the `needs-human-decision` label'
+  contains "$e" 'Ask about this verdict'"'"'s `deferred` follow-ups before the verdict file goes (`reference/chain-steps/deferred-follow-ups.md` § A step'"'"'s deferred follow-ups (#3077)). Then run `"<skill-base-dir>/scripts/chain-handoff.zsh" resume-clean-stop'
   # chain-steps.md routes the root there before every verdict arm
   t="$(flat "$STEPS")"
   contains "$t" 'and has handled its `deferred` follow-ups (#3077): see `reference/chain-steps/deferred-follow-ups.md` § A step'"'"'s deferred follow-ups (#3077)'
