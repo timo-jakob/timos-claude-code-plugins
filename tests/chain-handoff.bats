@@ -175,8 +175,8 @@ GUARDS=(
 refused() {  # <reason>: the last run refused with exit 3, that reason, nothing written
   [ "$status" -eq 3 ] || { echo "exit $status, not 3: $stderr"; return 1; }
   [ -z "$output" ] || { echo "printed on a refusal: $output"; return 1; }
-  contains "$stderr" "chain-handoff: "
-  contains "$stderr" "$1"
+  contains "$stderr" "chain-handoff: " || return 1
+  contains "$stderr" "$1" || return 1
   [ "$(snapshot)" = "$BEFORE" ] || { echo "a refusal wrote: $(snapshot)"; return 1; }
 }
 
@@ -366,6 +366,10 @@ refused() {  # <reason>: the last run refused with exit 3, that reason, nothing 
 @test "resume-clean-stop refuses a verdict that is not a clean stop: no grant, no label" {
   case_stale_verdict_clean_stop "$SCRIPT"
   refused "stale verdict"
+  clean_stop_verdict '{"cause":"tooling"}'
+  BEFORE="$(snapshot)"
+  run --separate-stderr zsh "$SCRIPT" resume-clean-stop --handoff "$SCR/step-3545-handoff.json"
+  refused "it is stopped with cause tooling, not a clean stop"
   [ ! -e "$D/cs/.max-rounds" ]
   [ ! -s "$GH_LOG" ]
 }
@@ -450,11 +454,14 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   c="$(flat "$REPO_ROOT/$REF/chain-steps.md")"
   e="$(flat "$REPO_ROOT/$REF/escalation.md")"
   contains "$h" 'the `args` are what `launch-args --launch <launch input>` prints, the result is written by `record-result --launch <launch input> --from <the Workflow task'"'"'s output file>`, and the failure document by `record-result --launch <launch input> --launch-error <message>`.'
-  contains "$h" 'A `--from` refusal, a round mismatch included, is a launch that returned no usable result: its reason is the `--launch-error` message.'
+  contains "$h" 'Each of these is one `scripts/chain-handoff.zsh` call (#3545), which checks its input and, on its exit 3, writes nothing and names why:'
+  contains "$h" 'A `--from` refusal, a round mismatch included, is a launch that returned no usable result: its reason is the `--launch-error` message. So is every `launch-args` refusal but the one for a result that already exists. When the `--launch-error` call itself exits non-zero, the root takes the arms `chain-steps.md` gives a step that still writes no valid verdict.'
   contains "$h" '`scripts/chain-handoff.zsh prepare-step --handoff <scratch_dir>/step-<N>-handoff.json --result <the result'"'"'s path> --answers <a file holding step 3'"'"'s answers as a JSON array>` writes that handoff, replacing `answers`, and moves the step'"'"'s old verdict file aside.'
-  contains "$h" 'it refuses a verdict other than the `round-requested` that asked for this round, an answer with no `kind`, one whose `question` is no open decision'"'"'s verbatim, and one a decisions file already names.'
-  contains "$c" 'The root writes that handoff with `scripts/chain-handoff.zsh next-leaf --handoff <the earlier child'"'"'s handoff> --issue <N>` (#3545), which takes `after` from the earlier child'"'"'s `done` PR'
+  contains "$h" 'Its exit 3 writes nothing: it refuses a verdict other than the `round-requested` that asked for this round, an answer with no `kind`, one whose `question` is no open decision'"'"'s verbatim, and one a decisions file already names. On an answer refusal the root corrects the answers file from step 3'"'"'s entries and calls again. On any other it reports the reason, dispatches nothing and takes the arms `chain-steps.md` gives a step that still writes no valid verdict.'
+  contains "$c" 'The root writes that handoff with `scripts/chain-handoff.zsh next-leaf --handoff <the earlier child'"'"'s handoff> --issue <N>` (#3545), which takes `after` from the earlier child'"'"'s `done` PR and, on its exit 3, writes nothing: that PR is not merged or its verdict is not `done`. The earlier child is the chain'"'"'s last child that is `done` with its PR merged; with none, `after` is `null` and the root makes no call. On exit 3 the root waits for the merge as E3 does and calls again; a PR that stays unmerged parks the children that depend on it. A `start_at: "1"` handoff is never `next-leaf`'"'"'s.'
+  contains "$c" 'A `scripts/chain-handoff.zsh` call needs that file in place and moves it aside itself: the root deletes nothing before one.'
   contains "$e" 'Then run `"<skill-base-dir>/scripts/chain-handoff.zsh" resume-clean-stop --handoff <scratch_dir>/step-<N>-handoff.json` (#3545).'
+  contains "$e" 'Its exit 3 writes nothing: the verdict is not this clean stop, the kept state is gone, or `record-grant.zsh` did not record the grant. Report its reason, dispatch nothing, and take the `stopped` arm as **Stop** does.'
   # every subcommand the docs name is one the script dispatches
   local sub
   for sub in record-result launch-args prepare-step resume-clean-stop next-leaf; do

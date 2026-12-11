@@ -34,8 +34,8 @@
 #     file already there is refused unless it holds the same document.
 #
 #   launch-args --launch <work_dir>/round-<R>-launch.json [--resume-from STEP]
-#     Print the launch input, checked as review-round.js checks its args, as
-#     the Workflow tool's `args`. --resume-from (panel, decide, risk or loop)
+#     Print the launch input as the Workflow tool's `args`, after checking
+#     its fields and that it sits in its work_dir. --resume-from (panel, decide, risk or loop)
 #     sets its resume_from; loop needs gate null. Refused when the round's
 #     result already exists: that round ran. Writes nothing.
 #

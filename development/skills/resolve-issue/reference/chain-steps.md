@@ -57,7 +57,8 @@ step handoff file and a step verdict file. Both are contracts in ARCHITECTURE.md
 `scratch_dir` is the root's own scratch directory, outside the repository, and
 every step of the run shares it. Before each dispatch the root deletes the
 issue's old verdict file, so it never reads a previous step's result as the new
-one.
+one. A `scripts/chain-handoff.zsh` call needs that file in place and moves it
+aside itself: the root deletes nothing before one.
 
 An issue-run step's handoff carries the step-handoff/v1 fields and six more,
 which a reader that does not read them ignores:
@@ -87,8 +88,12 @@ passes to step 1's branch script as `--after`. The root writes that handoff
 with `scripts/chain-handoff.zsh next-leaf --handoff <the earlier child's
 handoff> --issue <N>` (#3545), which takes `after` from the earlier child's
 `done` PR and, on its exit 3, writes nothing: that PR is not merged or its
-verdict is not `done`. A refinement step's handoff is the plain step-handoff/v1
-object plus `"kind": "refinement"`.
+verdict is not `done`. The earlier child is the chain's last child that is
+`done` with its PR merged; with none, `after` is `null` and the root makes no
+call. On exit 3 the root waits for the merge as E3 does and calls again; a PR
+that stays unmerged parks the children that depend on it. A `start_at: "1"`
+handoff is never `next-leaf`'s. A refinement step's handoff is the plain
+step-handoff/v1 object plus `"kind": "refinement"`.
 
 **Read every verdict against the contract** before acting on it:
 

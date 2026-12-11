@@ -55,7 +55,11 @@ time.
    --launch <launch input> --from <the Workflow task's output file>`, and the
    failure document by `record-result --launch <launch input> --launch-error
    <message>`. A `--from` refusal, a round mismatch included, is a launch that
-   returned no usable result: its reason is the `--launch-error` message. When the result's `gate.state` is
+   returned no usable result: its reason is the `--launch-error` message. So is
+   every `launch-args` refusal but the one for a result that already exists.
+   When the `--launch-error` call itself exits non-zero, the root takes the
+   arms `chain-steps.md` gives a step that still writes no valid verdict.
+   When the result's `gate.state` is
    `"gate-stalled"` (#3446), the root tells the human which leaf is silent and
    for how long once it has written the file, in one line:
    `round <R>: the <gate.leaf> heartbeat has been silent for <gate.silent_s> s`.
@@ -94,7 +98,10 @@ time.
    Its exit 3 writes nothing: it refuses a verdict other than the
    `round-requested` that asked for this round, an answer with no `kind`, one
    whose `question` is no open decision's verbatim, and one a decisions file
-   already names. The root then reports the reason and dispatches nothing.
+   already names. On an answer refusal the root corrects the answers file
+   from step 3's entries and calls again. On any other it reports the reason,
+   dispatches nothing and takes the arms `chain-steps.md` gives a step that
+   still writes no valid verdict.
 
 **A step's run state survives between dispatches only in its durable work-dir,
 never in a step's context.** The launch input, the round's result, the loop's
