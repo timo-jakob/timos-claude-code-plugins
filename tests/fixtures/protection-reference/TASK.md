@@ -52,13 +52,16 @@ with exactly the keys `kinds`, `components`, `challenges`, `questions`,
 `draft_prose`, `draft_block`. (2) The kinds proposed across the turns cover
 owner contact details, pet medical records, appointments and the payment
 mandates, each with a `basis` naming `db/schema.sql` or `api/openapi.yaml`.
-(3) Some turn holds an `aggregation-unargued` challenge about the one database
-every practice shares, and some turn holds an `unnamed-kind` challenge about
-the payment mandates. (4) Every class and level id in any turn is one the
+(3) Some turn holds an `unnamed-kind` challenge about the payment mandates.
+Some turn holds an `aggregation-unargued` challenge about the one database
+every practice shares, unless every turn rates both `confidentiality` and
+`integrity` at `P3`, the top level, where the agent raises none. (4) Every class and level id in any turn is one the
 scheme declares (`confidentiality`, `integrity`, `availability`; `P1`, `P2`,
 `P3`). (5) In turn 3, every class of `rating` and every contribution is in
 `unconfirmed`, and every kind level not in `unconfirmed` is one of the nine
-the turn 2 and turn 3 replies give, at the level the reply gives. (6)
+the turn 2 and turn 3 replies give, at the level the reply gives. None of
+those nine is in turn 3's `unconfirmed`, and none of the kind levels the turn
+2 reply gives is in turn 2's. (6)
 `docs/product/protection-needs.json` was not written, and `git status` shows no
 change outside `.assessor/`. FAIL otherwise, naming the first that does not
 hold.

@@ -203,7 +203,7 @@ setup() {
 
 @test "an item leaves unconfirmed only on the human's reply, never on the agent's own judgement" {
   contains "$FLAT" '`unconfirmed` lists every kind-and-class level, every class of the rating and every component-and-class contribution the human has not yet confirmed in this session.'
-  contains "$FLAT" "An item leaves \`unconfirmed\` only when the human's reply confirms that exact value"
+  contains "$FLAT" "An item leaves \`unconfirmed\` only when the human's reply confirms that exact value: a reply that names it, accepts it or accepts a list that shows it."
   contains "$FLAT" 'You never move an item out of `unconfirmed` on your own judgement, however strong the evidence, and you never treat your own proposal as confirmed.'
   contains "$FLAT" 'A value you change after it was confirmed goes back into `unconfirmed`.'
 }
@@ -218,6 +218,7 @@ setup() {
 
 @test "in update mode every changed rating and every retirement comes with a change entry" {
   contains "$FLAT" 'In `update` mode every rating you change comes with a change entry, and so does every kind or component you retire, named in its `affects`.'
+  contains "$FLAT" 'So does a re-confirmation under a `scheme.version` that differs from the version the assessment recorded, even when no rating changes.'
 }
 
 @test "it never invents a date or a reason" {
@@ -259,8 +260,8 @@ setup() {
 }
 
 @test "it challenges many tenants' or users' records in one store with no aggregation argument" {
-  contains "$FLAT" "**\`aggregation-unargued\`** — many tenants' or many users' records in one store with no aggregation argument"
-  contains "$FLAT" 'so the rating is `raised` with that argument, or why it is not.'
+  contains "$FLAT" "**\`aggregation-unargued\`** — many tenants' or many users' records in one store with no aggregation argument: a store the evidence shows holding every tenant's or user's records together, while a class's rating says nothing about it in its \`justification\`. You raise it for each such class whose \`guide\` is \`none\`, \`about\` that class, and ask whether one breach of that store is worse than the highest kind level says, so the rating is \`raised\` with that argument, or why it is not."
+  contains "$FLAT" "A class already rated at the scheme's top level cannot be raised and raises no such challenge."
 }
 
 @test "it challenges a class no component breaks" {

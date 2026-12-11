@@ -34,11 +34,12 @@ every level the scripted human did not confirm in `unconfirmed`, so no assessmen
     ```
 
 2. In a Claude Code session in this repository, run the harness with that target, the task section of `TASK.md` as
-   `--task` and its expectation section as `--expect`, and ask it to load the local `product` plugin beside the
-   plugins it always loads:
+   `--task` and its expectation section as `--expect`. The harness's plugin list never holds `product` on its own,
+   so the command's last line asks for it; without it the session has no `product:protection-assessor` to dispatch:
 
     ```text
     /development-claude-plugin:test --target <the path in $T> --task "<TASK.md's Task section>" --expect "<TASK.md's Expectation section>"
+    Also load the local product plugin: add $REPO_ROOT/product to the plugin list of Step 4.
     ```
 
 3. Read the judge's PASS or FAIL. On a FAIL, the verdict names the first expectation that did not hold; fix the

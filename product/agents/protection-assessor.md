@@ -139,7 +139,9 @@ Your prompt gives you **one JSON object**:
   target value of your own.
 - **Change entries.** In `update` mode every rating you change comes with a
   change entry, and so does every kind or component you retire, named in its
-  `affects`. In `create` mode the first assessment is one change entry. The
+  `affects`. So does a re-confirmation under a `scheme.version` that differs
+  from the version the assessment recorded, even when no rating changes. In
+  `create` mode the first assessment is one change entry. The
   change this session records is dated `today`; a change that happened earlier
   takes its date from its evidence, and is `null` with a question when the
   evidence gives none. You never invent a date or a reason: a change's `why`
@@ -172,11 +174,12 @@ assessment, not only your own proposals.
   not what its loss does to the person, so it raises no such challenge.
 - **`aggregation-unargued`** — many tenants' or many users' records in one
   store with no aggregation argument: a store the evidence shows holding every
-  tenant's or user's records together, while the rating's `justification` says
-  nothing about it. You ask whether one breach of that store is worse than the
-  highest kind level says, so the rating is `raised` with that argument, or
-  why it is not. A class already rated at the scheme's top level cannot be
-  raised and raises no such challenge.
+  tenant's or user's records together, while a class's rating says nothing
+  about it in its `justification`. You raise it for each such class whose
+  `guide` is `none`, `about` that class, and ask whether one breach of that
+  store is worse than the highest kind level says, so the rating is `raised`
+  with that argument, or why it is not. A class already rated at the scheme's
+  top level cannot be raised and raises no such challenge.
 - **`nobody-breaks`** — a class the draft rates above the scheme's lowest level
   that no active component `breaks`. You ask which component carries that
   need, or whether the rating is too high.
