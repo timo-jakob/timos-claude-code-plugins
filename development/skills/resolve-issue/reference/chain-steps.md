@@ -83,8 +83,12 @@ differs from its `chained_from` is an E3 child's run, which §2 parks by
 terminal (c). A blocker step's `chained_from` is the blocker itself
 (#2941). `after` is `null`, or, for a child of E3's sequential chain, the
 merge commit of the child before it (the PR's `mergeCommit.oid`), which the step
-passes to step 1's branch script as `--after`. A refinement step's handoff is the
-plain step-handoff/v1 object plus `"kind": "refinement"`.
+passes to step 1's branch script as `--after`. The root writes that handoff
+with `scripts/chain-handoff.zsh next-leaf --handoff <the earlier child's
+handoff> --issue <N>` (#3545), which takes `after` from the earlier child's
+`done` PR and, on its exit 3, writes nothing: that PR is not merged or its
+verdict is not `done`. A refinement step's handoff is the plain step-handoff/v1
+object plus `"kind": "refinement"`.
 
 **Read every verdict against the contract** before acting on it:
 

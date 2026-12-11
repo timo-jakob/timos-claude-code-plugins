@@ -48,7 +48,14 @@ time.
    root writes `{round: R, clean: false, stopped_at: "launch", failed_steps:
    ["launch"], open_decisions: [], error: <message>}` to that file in its
    place and goes on as below. The root stops nothing itself: the fresh step
-   reads that result and stops the run. When the result's `gate.state` is
+   reads that result and stops the run. Each of these is one
+   `scripts/chain-handoff.zsh` call (#3545), which checks its input and, on its
+   exit 3, writes nothing and names why: the `args` are what `launch-args
+   --launch <launch input>` prints, the result is written by `record-result
+   --launch <launch input> --from <the Workflow task's output file>`, and the
+   failure document by `record-result --launch <launch input> --launch-error
+   <message>`. A `--from` refusal, a round mismatch included, is a launch that
+   returned no usable result: its reason is the `--launch-error` message. When the result's `gate.state` is
    `"gate-stalled"` (#3446), the root tells the human which leaf is silent and
    for how long once it has written the file, in one line:
    `round <R>: the <gate.leaf> heartbeat has been silent for <gate.silent_s> s`.
@@ -80,7 +87,14 @@ time.
 4. **The root re-dispatches a fresh step.** It dispatches a fresh
    `development:resolve-step`, never the agent that asked for the round, with
    the same handoff but `resume` set to the result file's absolute path and
-   `answers` holding step 3's answers.
+   `answers` holding step 3's answers. `scripts/chain-handoff.zsh prepare-step
+   --handoff <scratch_dir>/step-<N>-handoff.json --result <the result's path>
+   --answers <a file holding step 3's answers as a JSON array>` writes that
+   handoff, replacing `answers`, and moves the step's old verdict file aside.
+   Its exit 3 writes nothing: it refuses a verdict other than the
+   `round-requested` that asked for this round, an answer with no `kind`, one
+   whose `question` is no open decision's verbatim, and one a decisions file
+   already names. The root then reports the reason and dispatches nothing.
 
 **A step's run state survives between dispatches only in its durable work-dir,
 never in a step's context.** The launch input, the round's result, the loop's
