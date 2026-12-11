@@ -81,7 +81,9 @@ run's ending, the root prints one block to the human: the stdout of
   the next boundary holds no full run's green result and starts the full gate
   (`delta-rounds.md`, item 3), so the gate line stays the `estimate for gate:`
   one; when it is null, that boundary starts no gate at all (`core.md`, *No fix
-  pass ran since the last boundary*), so the block gets no gate line.
+  pass ran since the last boundary*). The loop step then runs the whole suite
+  itself, and the block shows that wait as the gate's no-data line: the root
+  passes `--estimate 'estimate for gate: no estimate (no data)'`.
   The `loop` step has no estimator and gets no line;
 - or `--ending <the loop status>`, with no `--estimate`, whenever no further
   round follows: on every other loop status, and on an `AWAITING_FIX` round
