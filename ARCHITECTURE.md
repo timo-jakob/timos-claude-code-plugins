@@ -337,6 +337,19 @@ than how its code is built and kept healthy.
   lives. On the human's approval it writes the charter, then runs
   `validate-charter.zsh`, then `render-document.zsh`; a failure of either is
   reported with its output and never as success. It does not commit or push.
+- **How an assessment is written (#3273).** `/product:assess-protection-needs`
+  finds `docs/product/protection-needs.md` with the lookup as the charter skill
+  finds the charter: its own file means update mode, exit 3 means create mode,
+  and an assessment that is `linked:…` stops the skill without a write, naming
+  the repository to run it in. It stops, naming the reason, when no scheme is
+  found, when `validate-protection-scheme.zsh` rejects the scheme, and when a
+  linked repository is not initialised. It writes nothing while the
+  `protection-assessor` agent lists anything as unconfirmed, and before the
+  first write into a public repository, or one whose visibility it cannot
+  read, it asks the human for explicit confirmation, since an assessment holds
+  damage scenarios. On the human's approval it writes the assessment, then
+  runs `validate-protection-needs.zsh`, then `render-document.zsh`. It does
+  not commit or push.
 - **No charter, no guessing.** Every product skill that needs the charter
   finds it with the lookup, and when the lookup finds none it offers to run
   `/product:define-charter` then and there — or, in a repo that links a shared
