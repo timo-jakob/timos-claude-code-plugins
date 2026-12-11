@@ -374,13 +374,21 @@ checks state.
   corner and error `test_cases` a surface-touching story must carry are never
   such a choice: they describe observable behaviour, not implementation, so
   they stay required.
-- **An acceptance criterion that pins an implementation detail is an advisory,
-  never a failure.** When a criterion fixes a detail that no architecture
-  position, requirement or external interface requires (a specific CIDR, an
-  exact-set check on internal config), add an `implementation-pinned` advisory
-  naming the criterion (below), and judge the checks as if the criterion stated
-  its observable behaviour. Such a criterion is still testable, so it does not
-  fail check 1.
+- **A story that lacks implementation detail is not under-specified (#3597).**
+  No check fails and no `refinement_questions` entry is raised because a story
+  names no files, no test names or no exact wording: what to touch and how to
+  word it is the builder's call.
+- **A story that pins an implementation detail gets an advisory, never a
+  failure.** When the story, anywhere in its prose or its block, fixes a detail
+  that no architecture position, requirement or external interface requires (a
+  list of the files it will touch, a test name, exact wording to write, a
+  specific CIDR, an exact-set check on internal config), add an
+  `implementation-pinned` advisory naming where it sits (below), and judge the
+  checks as if the story stated the observable behaviour. Such a story is still
+  testable, so it does not fail check 1. Exact stays exact where it is our
+  opinion or a contract: a tool choice, a threshold, a security rule, an
+  external interface, or the wording an answered `gap` question records in a
+  document, is not an implementation detail, and raises no advisory.
 
 ## Decide from the target architecture first (#3354)
 
@@ -526,7 +534,8 @@ Rules for the payload:
   problems (unknown id, stale registry, no registry, a registry the lookup
   could not read) found when validating a story-spec block's `personas`
   against the target repo's `personas/v1` registry (#668, #3352), and
-  acceptance criteria that pin an implementation detail (#2902). Each entry is
+  acceptance criteria that pin an implementation detail (#2902), or any other
+  part of the story that does (#3597). Each entry is
   `{ "kind": "persona-unknown" | "persona-registry-stale" |
   "persona-registry-missing" | "persona-registry-unreadable" |
   "implementation-pinned", "message": "…" }`. A persona advisory's `message`
@@ -535,7 +544,12 @@ Rules for the payload:
   `implementation-pinned` advisory's
   `message` reads `criterion <N> pins implementation; consider stating the
   observable behaviour`, with `<N>` the criterion's 1-based number in the
-  story. **Advisories never change the verdict** — a `READY` story with
+  story, when the detail sits in an acceptance criterion. Anywhere else it reads
+  `<section> pins implementation; consider stating the observable behaviour`,
+  with `<section>` the heading the detail sits under, `story body` when it sits
+  under none, or `story-spec block` when it sits in the block outside
+  `acceptance_criteria`. One advisory per place, however many details it pins
+  there. **Advisories never change the verdict** — a `READY` story with
   advisories is still `READY`. Empty (`[]`) when there is nothing to note, the
   common case; a persona-less story raises no persona advisory.
 - Never invent a reason to fail a well-specified story, and never wave through a

@@ -6,7 +6,9 @@
 # (ARCHITECTURE.md, #2899), and an open one always fails a check; an unpinned implementation choice fails no check
 # and yields no refinement question; and an acceptance criterion that
 # pins an implementation detail is an `implementation-pinned` advisory, never a
-# failure. These pins are prose pins: the agent is a model, so the suite holds
+# failure. #3597 extends the advisory to a file list, a test name or exact
+# wording anywhere in the story, and states that a story lacking such detail
+# fails nothing. These pins are prose pins: the agent is a model, so the suite holds
 # the rule's text in place, sentence by sentence.
 
 bats_require_minimum_version 1.5.0
@@ -58,17 +60,33 @@ rule_block() {
   contains "$FLAT" '- `refinement_questions` is a list of concrete, answerable questions — one per gap you found: a check'"'"'s prescribed question, or an open `intent` or `gap` question about the change, which always fails a check; never an unpinned implementation choice (#2902). Empty (`[]`) when `verdict` is `READY`.'
 }
 
-@test "an implementation-pinning criterion is an advisory, never a failure (#2902)" {
-  contains "$FLAT" '**An acceptance criterion that pins an implementation detail is an advisory, never a failure.** When a criterion fixes a detail that no architecture position, requirement or external interface requires (a specific CIDR, an exact-set check on internal config), add an `implementation-pinned` advisory naming the criterion (below), and judge the checks as if the criterion stated its observable behaviour. Such a criterion is still testable, so it does not fail check 1.'
+@test "an implementation-pinning story is an advisory, never a failure (#2902, #3597)" {
+  contains "$FLAT" '**A story that pins an implementation detail gets an advisory, never a failure.** When the story, anywhere in its prose or its block, fixes a detail that no architecture position, requirement or external interface requires (a list of the files it will touch, a test name, exact wording to write, a specific CIDR, an exact-set check on internal config), add an `implementation-pinned` advisory naming where it sits (below), and judge the checks as if the story stated the observable behaviour. Such a story is still testable, so it does not fail check 1.'
+}
+
+@test "the superseded criterion-only advisory rule is gone (#3597)" {
+  lacks "$FLAT" '**An acceptance criterion that pins an implementation detail is an advisory, never a failure.**'
+}
+
+@test "a story lacking implementation detail fails no check and asks nothing (#3597)" {
+  contains "$FLAT" '**A story that lacks implementation detail is not under-specified (#3597).** No check fails and no `refinement_questions` entry is raised because a story names no files, no test names or no exact wording: what to touch and how to word it is the builder'"'"'s call.'
+}
+
+@test "exact stays exact where it is our opinion or a contract (#3597)" {
+  contains "$FLAT" 'Exact stays exact where it is our opinion or a contract: a tool choice, a threshold, a security rule, an external interface, or the wording an answered `gap` question records in a document, is not an implementation detail, and raises no advisory.'
 }
 
 @test "the advisories field lists implementation-pinned among its kinds (#2902)" {
   contains "$FLAT" '{ "kind": "persona-unknown" | "persona-registry-stale" | "persona-registry-missing" | "persona-registry-unreadable" | "implementation-pinned", "message": "…" }'
-  contains "$FLAT" 'and acceptance criteria that pin an implementation detail (#2902).'
+  contains "$FLAT" 'and acceptance criteria that pin an implementation detail (#2902), or any other part of the story that does (#3597).'
 }
 
 @test "the implementation-pinned advisory's message is fixed (#2902)" {
-  contains "$FLAT" 'an `implementation-pinned` advisory'"'"'s `message` reads `criterion <N> pins implementation; consider stating the observable behaviour`, with `<N>` the criterion'"'"'s 1-based number in the story.'
+  contains "$FLAT" 'an `implementation-pinned` advisory'"'"'s `message` reads `criterion <N> pins implementation; consider stating the observable behaviour`, with `<N>` the criterion'"'"'s 1-based number in the story, when the detail sits in an acceptance criterion.'
+}
+
+@test "an advisory outside the criteria names its section (#3597)" {
+  contains "$FLAT" 'Anywhere else it reads `<section> pins implementation; consider stating the observable behaviour`, with `<section>` the heading the detail sits under, `story body` when it sits under none, or `story-spec block` when it sits in the block outside `acceptance_criteria`. One advisory per place, however many details it pins there.'
 }
 
 @test "advisories still never change the verdict (#2902)" {
@@ -84,11 +102,11 @@ rule_block() {
   [ -n "$rule" ]
   [ -n "$risk" ]
   [ "$rule" -lt "$risk" ]
-  # and the block, ending at the blank line after its bullets, carries exactly its three bullets
+  # and the block, ending at the blank line after its bullets, carries exactly its four bullets
   local block
   block="$(rule_block)"
-  ends_with "$block" 'Such a criterion is still testable, so it does not fail check 1. '
-  [ "$(grep -o ' - \*\*' <<<"$block" | wc -l | tr -d ' ')" = "3" ]
+  ends_with "$block" 'is not an implementation detail, and raises no advisory. '
+  [ "$(grep -o ' - \*\*' <<<"$block" | wc -l | tr -d ' ')" = "4" ]
 }
 
 @test "checks 3 and 5 are untouched by the rule (#2902)" {

@@ -8416,6 +8416,11 @@ The `story-spec:prose:start`/`:end` sentinels bound the prose the provenance has
 covers (below), exactly as `personas/v1` does. When `refine-issue` writes the
 block, it wraps the (refined) issue prose in the sentinels; the block follows.
 
+A story body does not list the files it will touch. The declared inventory is
+derived when the story is sized, from the prose and `scope_boundaries.in`, which
+names areas. A split child's inventory travels in the split payload, not in the
+child's prose (#3597).
+
 ### The `story-spec/v1` block
 
 One fenced `json` object inside the `<details>`. Shape:

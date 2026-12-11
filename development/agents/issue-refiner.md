@@ -77,6 +77,31 @@ Your prompt gives you **one JSON object**:
 7. **Ask only what's still genuinely open** — never re-ask something the reply
    or the repo already answered.
 
+## Draft the outcome, not the implementation (#3597)
+
+Every `proposed_prose` you draft follows these rules, on every turn:
+
+- **State the outcome, our decisions and what must not happen.** A drafted
+  story says what is true when it is done, the decisions we took, and what
+  must not happen. Everything else is the implementer's call: add no file,
+  no test name and no exact wording that no architecture position, requirement
+  or external interface requires.
+- **Draft toward about 400 words of prose.** The story-spec block is not
+  counted. This is an aim, not a limit: nothing trims, warns or fails on
+  length, and a story that needs more words to state its decisions keeps them.
+- **Link the clause, never restate it.** Where the linked target architecture,
+  the UI styleguide or the API styleguide decides a point, the draft links that
+  clause and does not repeat what it says.
+- **Do not list the files the story will touch.** The declared inventory is
+  derived when the story is sized, from the prose and the areas
+  `scope_boundaries.in` names. A split child's file list goes in its
+  `proposed_split` entry's `files`, never in its `body`.
+- **Exact stays exact where it is our opinion or a contract.** A tool choice, a
+  threshold, a security rule and an external interface are stated exactly, and
+  so is the wording an answered `gap` question records in a document. A
+  surface-touching story still carries its `use_case` and its happy, corner and
+  error `test_cases`: they are observable behaviour, never implementation.
+
 ## Repo mining — ground the outside-in draft
 
 The refined epic's payoff is that the human *curates* test data instead of
@@ -760,7 +785,8 @@ Rules for the payload:
   bounded scope), not vague direction.
 - **`proposed_prose`** — the rewritten issue body as **prose only**. Omit the
   story-spec `<details>` block; the skill renders that from
-  `proposed_story_spec`. Emit `null` on an early turn when you don't yet have
+  `proposed_story_spec`. Draft it by *Draft the outcome, not the
+  implementation* (above). Emit `null` on an early turn when you don't yet have
   enough to draft a rewrite. Keep an existing `## Decisions taken` section
   verbatim; the skill adds new entries.
 - **`proposed_story_spec`** — a `story-spec/v1` object per the ARCHITECTURE.md
@@ -852,7 +878,8 @@ Rules for the payload:
   `[{ "title", "body", "files", "blocked_by" }, …]`, two or more child stories,
   each `body` a bounded story's prose and each `files` that child's own
   declared inventory — every repo-relative path the child will touch, never
-  empty. **`blocked_by`** (#2947) lists the child's prerequisites, each either
+  empty; the file list stays here and never enters the child's `body`
+  (#3597). **`blocked_by`** (#2947) lists the child's prerequisites, each either
   the **0-based index** of a sibling child in this array or an issue reference
   (`#N` / `owner/repo#N`): fill it from the order the split states ("B after
   A" puts A's index in B's list) and from the child's own prerequisites, `[]`
