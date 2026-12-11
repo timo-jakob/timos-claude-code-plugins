@@ -73,7 +73,7 @@ rule_block() {
 }
 
 @test "exact stays exact where it is our opinion or a contract (#3597)" {
-  contains "$FLAT" 'Exact stays exact where it is our opinion or a contract: a tool choice, a threshold, a security rule, an external interface, or the wording an answered `gap` question records in a document, is not an implementation detail, and raises no advisory.'
+  contains "$FLAT" 'Exact stays exact where it is our opinion or a contract: a tool choice, a threshold, a security rule, an external interface, or the wording an answered `gap` question records in a document, is not an implementation detail, and raises no advisory. The `## Decisions taken` section, and the block fields the Story-spec contract requires (`test_cases`, `testable_checks`, `use_case`), are never an implementation pin and raise no advisory.'
 }
 
 @test "the advisories field lists implementation-pinned among its kinds (#2902)" {
@@ -105,7 +105,7 @@ rule_block() {
   # and the block, ending at the blank line after its bullets, carries exactly its four bullets
   local block
   block="$(rule_block)"
-  ends_with "$block" 'is not an implementation detail, and raises no advisory. '
+  ends_with "$block" 'are never an implementation pin and raise no advisory. '
   [ "$(grep -o ' - \*\*' <<<"$block" | wc -l | tr -d ' ')" = "4" ]
 }
 

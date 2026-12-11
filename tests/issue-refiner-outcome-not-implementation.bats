@@ -57,7 +57,7 @@ story_spec_contract() {
 }
 
 @test "a deciding clause is linked, never restated (#3597)" {
-  contains "$(section)" '**Link the clause, never restate it.** Where the linked target architecture, the UI styleguide or the API styleguide decides a point, the draft links that clause and does not repeat what it says.'
+  contains "$(section)" '**Link the clause, never restate it.** Where an active target-architecture clause decides a point — in the repo'"'"'s own file or a linked one, a UI or API styleguide page included through its `ref` clause — the draft links the clause by citing it in the evidence form of *The Decisions-taken record* (*Decide from the target architecture first*, below) and does not repeat what it says.'
 }
 
 @test "a story body lists no files, and a split child's files stay in the payload (#3597)" {
@@ -66,7 +66,7 @@ story_spec_contract() {
 }
 
 @test "exact stays exact for opinions and contracts, and surface cases stay required (#3597)" {
-  contains "$(section)" '**Exact stays exact where it is our opinion or a contract.** A tool choice, a threshold, a security rule and an external interface are stated exactly, and so is the wording an answered `gap` question records in a document. A surface-touching story still carries its `use_case` and its happy, corner and error `test_cases`: they are observable behaviour, never implementation.'
+  contains "$(section)" '**Exact stays exact where it is our opinion or a contract.** A tool choice, a threshold, a security rule and an external interface are stated exactly, and so is the wording an answered `gap` question records in a document. A point a cited clause decides is cited by the rule above, not restated. A surface-touching story still carries its `use_case` and its happy, corner and error `test_cases`: they are observable behaviour, never implementation.'
 }
 
 @test "proposed_prose points at the drafting rules (#3597)" {

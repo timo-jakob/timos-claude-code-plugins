@@ -388,7 +388,10 @@ checks state.
   testable, so it does not fail check 1. Exact stays exact where it is our
   opinion or a contract: a tool choice, a threshold, a security rule, an
   external interface, or the wording an answered `gap` question records in a
-  document, is not an implementation detail, and raises no advisory.
+  document, is not an implementation detail, and raises no advisory. The
+  `## Decisions taken` section, and the block fields the Story-spec contract
+  requires (`test_cases`, `testable_checks`, `use_case`), are never an
+  implementation pin and raise no advisory.
 
 ## Decide from the target architecture first (#3354)
 

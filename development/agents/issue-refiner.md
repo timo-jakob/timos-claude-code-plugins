@@ -89,9 +89,12 @@ Every `proposed_prose` you draft follows these rules, on every turn:
 - **Draft toward about 400 words of prose.** The story-spec block is not
   counted. This is an aim, not a limit: nothing trims, warns or fails on
   length, and a story that needs more words to state its decisions keeps them.
-- **Link the clause, never restate it.** Where the linked target architecture,
-  the UI styleguide or the API styleguide decides a point, the draft links that
-  clause and does not repeat what it says.
+- **Link the clause, never restate it.** Where an active target-architecture
+  clause decides a point — in the repo's own file or a linked one, a UI or API
+  styleguide page included through its `ref` clause — the draft links the
+  clause by citing it in the evidence form of *The Decisions-taken record*
+  (*Decide from the target architecture first*, below) and does not repeat
+  what it says.
 - **Do not list the files the story will touch.** The declared inventory is
   derived when the story is sized, from the prose and the areas
   `scope_boundaries.in` names. A split child's file list goes in its
@@ -99,6 +102,7 @@ Every `proposed_prose` you draft follows these rules, on every turn:
 - **Exact stays exact where it is our opinion or a contract.** A tool choice, a
   threshold, a security rule and an external interface are stated exactly, and
   so is the wording an answered `gap` question records in a document. A
+  point a cited clause decides is cited by the rule above, not restated. A
   surface-touching story still carries its `use_case` and its happy, corner and
   error `test_cases`: they are observable behaviour, never implementation.
 
