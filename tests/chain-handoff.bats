@@ -374,6 +374,18 @@ refused() {  # <reason>: the last run refused with exit 3, that reason, nothing 
   [ ! -s "$GH_LOG" ]
 }
 
+@test "resume-clean-stop refuses when record-grant.zsh does not record the grant: no label, verdict in place" {
+  handoff
+  clean_stop_verdict
+  printf '%s' '{}' > "$D/cs/status.json"  # no usable max_rounds: record-grant.zsh exits 1
+  BEFORE="$(snapshot)"
+  run --separate-stderr zsh "$SCRIPT" resume-clean-stop --handoff "$SCR/step-3545-handoff.json"
+  refused "record-grant.zsh refused the grant"
+  [ ! -e "$D/cs/.max-rounds" ]
+  [ ! -s "$GH_LOG" ]
+  [ -f "$SCR/step-3545-verdict.json" ]
+}
+
 # --- next-leaf ---------------------------------------------------------------------
 
 @test "next-leaf writes the next child's handoff with after set to the merge commit" {
