@@ -213,7 +213,10 @@ write while the agent's `unconfirmed` is non-empty — and while `challenges` or
 for the file before then, refuse, list what is still open, and go on with the
 loop. A level is confirmed only by the human, in this session: you never
 confirm one on their behalf, and you never move an item out of `unconfirmed`
-yourself.
+yourself. In update mode a value that stands unchanged from the existing
+assessment counts as confirmed, as the agent's *Confirmation* rule states: its
+`unconfirmed` list is the only test you apply, and you never re-ask a carried
+value yourself.
 
 **Stop looping on approval.** When `unconfirmed`, `challenges` and `questions`
 are all `[]`, present the final `draft_prose` and `draft_block` — in update
@@ -343,7 +346,8 @@ which the human drives.
   kinds, levels, scenarios or contributions yourself; spawn
   `product:protection-assessor`. Never let the agent write files or GitHub.
 - **Every written level was confirmed by the human.** No level, rating or
-  contribution is written that the human did not confirm in this session.
+  contribution is written that the human did not confirm in this session. A
+  value carried unchanged in update mode counts as confirmed, as Step 1 says.
 - **Human-approved, working-tree write.** Only after the human approves the
   exact assessment, and only to `docs/product/protection-needs.md`, the
   `.gitignore` line and the rendered files under `dist/product/`. No commit,
