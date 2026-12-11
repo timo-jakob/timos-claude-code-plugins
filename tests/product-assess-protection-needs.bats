@@ -77,6 +77,7 @@ setup() {
   contains "$FLAT" 'Run the skill in the repository that holds the product'"'"'s documents: the repo itself for a single-repo product, the shared docs repository for a multi-repo one.'
   contains "$FLAT" 'The evidence directories are the target repo root first, then each `--evidence` directory in the order given, each as an absolute path.'
   contains "$FLAT" 'A `--evidence` path that is not a readable directory **stops the skill before the interview**, naming it'
+  contains "$FLAT" 'the assessment does not depend on them, so a missing one stops nothing.'
 }
 
 # --- Step 0: the three lookup outcomes --------------------------------------
@@ -113,6 +114,8 @@ setup() {
 
 @test "the scheme is found with the same lookup" {
   contains "$FLAT" '"<skill-base-dir>/../../scripts/resolve-product-doc.zsh" --repo <target repo root> docs/product/protection-scheme.yaml'
+  contains "$FLAT" 'A scheme in a linked repository is an ordinary answer'
+  contains "$FLAT" '**exit 0** (origin `own` or `linked:<submodule path>`) → check it, below.'
 }
 
 @test "no scheme found is a clean stop naming the reason" {
