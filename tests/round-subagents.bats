@@ -509,7 +509,7 @@ _background_wait_pins() {
   contains "$section" "the body's acceptance criteria verbatim, followed by its \`story-spec/v1\` block when one exists"
   contains "$section" "writes into the blocking loop's work-dir before the first round launch or fix handoff of the run, whichever comes first, replacing any copy an earlier run left"
   lacks "$section" 'before its first fix handoff of the run'
-  contains "$section" "The gate-red handoff the conductor writes, and the launch input's \`fix\` object the round workflow builds the awaiting-fix handoff from, both carry the round's \`grant\` (or \`null\`)"
+  contains "$section" "The gate-red handoff the conductor writes, and the launch input's \`fix\` object the round workflow builds the awaiting-fix handoff from, both carry the round's \`grant\` (or \`null\`) and its \`guidance\` (composed as \`round-handoff.md\` says of \`fix.guidance\`), and \`profile_fix_rules\`"
   lacks "$section" 'In both cases the handoff also carries'
   contains "$section" "The gate-red handoff also carries \`rule2_mandatory\` (step 3's histogram trigger); the round workflow reads it from the loop."
   contains "$section" "on the workflow route the root passes that body as \`fix.profile_fix_rules_body\`, and the workflow's fix prompt carries it"
