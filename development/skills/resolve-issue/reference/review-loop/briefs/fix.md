@@ -97,6 +97,9 @@ An exit 2 is your own malformed identity: fix the file and re-run. The comment
 is how #2588 reads, by machine, which story and which finding the follow-up
 came from.
 
+A `guidance` line that begins `Guidance rung 1:` is the review loop's own
+guidance rung (#3614): follow its rule in every fix you make this round.
+
 On either trigger, apply `grant.severity_bar` when a grant is set, the human's
 `guidance`, rule 2's collapse as **mandatory** when `rule2_mandatory` is `true`
 (advisory otherwise, *The third histogram state* in

@@ -264,6 +264,30 @@ the match was against, so re-wording a finding cannot buy a second one. If an
 identity comes back ambiguous again, that repetition is itself the evidence, and
 the run stops as it always did.
 
+### The guidance ladder: its first rung
+
+A run whose blockers fall to zero and then come back is on a treadmill: each
+fix pass answers the last round's findings by adding something, and the next
+round finds something in what was added. The loop does not wait for a human to
+notice. At every round boundary, attended or unattended, the run reads its
+*guidance rung* from the blocker counts of the rounds so far.
+
+- **Trigger.** Rung 1 is reached on the run's first reopen: a round with
+  blockers right after a round with none. Once reached, it holds for the rest of
+  the run.
+- **Who is guided.** The fix pass, from the round after the reopen on. The
+  reviewers are not told anything new, and the run does not stop: a run with
+  rounds left simply goes on.
+- **What the guidance says.** Fix by deleting or narrowing. Add no new arm,
+  flag, option or normative paragraph. Where a rule is restated in several
+  places, keep one and point to it from the others.
+
+The run posts that guidance once on the issue, tagged as automatic and naming
+the round series that reached the rung, so the thread shows why later fixes
+look the way they do. A resumed run finds the post recorded and does not repeat
+it. The unattended run's self-guided retry (a stuck run's one automatic
+guidance) is unchanged and posts its own, separate comment.
+
 ### Why the residue ending was retired
 
 The loop once had a second PR-opening ending: a run whose last two rounds found
