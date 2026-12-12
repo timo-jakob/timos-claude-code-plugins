@@ -215,6 +215,10 @@ field_ids() {
   contains "$block" 'Exit 2 is your own malformed call: fix it and re-run.'
 }
 
+@test "SKILL.md's State D no-drift stop lets a differing bug.yml or feature.yml through (#3619)" {
+  contains "$(tr -s '[:space:]' ' ' < "$SKILL")" "So does a \`bug.yml\` or \`feature.yml\` that differs from its template (step 4's issue-forms paragraph, #3619 — its comparison runs before this stop is decided): do not stop — continue to the Step 2 plan."
+}
+
 @test "bootstrap's Step 3 file list names all four forms (#3619)" {
   grep -qF -- '- `.github/ISSUE_TEMPLATE/feature.yml`, `enabler.yml`, `bug.yml`, `idea.yml`' "$SKILL"
 }

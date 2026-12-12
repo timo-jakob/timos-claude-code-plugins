@@ -34,7 +34,8 @@ setup() {
 }
 
 # gh: logs argv; `repo view`, `issue list`, `pr list`, a team's members and a
-# GraphQL issue read are served from $FIX. GH_FAIL names one of those to fail.
+# GraphQL issue read are served from $FIX. `issue list --label <l>` serves
+# issues-<l>.json when it exists. GH_FAIL names one of those to fail.
 stub_gh() {
   local bin="$BATS_TEST_TMPDIR/bin"
   mkdir -p "$bin"
@@ -43,7 +44,14 @@ stub_gh() {
 printf '%s\n' "$*" >> "$GH_LOG"
 case "$1 $2" in
   "repo view") [ "${GH_FAIL:-}" != repo ] || exit 1; echo acme/widgets ;;
-  "issue list") [ "${GH_FAIL:-}" != issues ] || exit 1; cat "$FIX/issues.json" ;;
+  "issue list")
+    [ "${GH_FAIL:-}" != issues ] || exit 1
+    f="$FIX/issues.json"; prev=""
+    for a in "$@"; do
+      [ "$prev" != --label ] || [ ! -f "$FIX/issues-$a.json" ] || f="$FIX/issues-$a.json"
+      prev="$a"
+    done
+    cat "$f" ;;
   "pr list") [ "${GH_FAIL:-}" != prs ] || exit 1; cat "$FIX/prs.json" ;;
   "api --paginate")
     [ "${GH_FAIL:-}" != team ] || exit 1
@@ -604,6 +612,16 @@ reason_of() {
   [ "$(jq -r '[.[].number] | join(",")' <<< "$output")" = '71,72,70,74,73,75' ]
   [ "$(jq -r '.[0] | [.priority_high, .author, .created_at] | join(" ")' <<< "$output")" = 'true alice-owner 2026-10-04T00:00:00Z' ]
   [ "$(jq -r '.[0] | keys | join(",")' <<< "$output")" = 'author,created_at,number,priority_high,reason,state,title' ]
+}
+
+@test "list: an issue labelled type:bug, bug or both is listed exactly once (#3619)" {
+  { bug_issue 80 erin-reporter 2026-10-01T00:00:00Z; bug_issue 82 erin-reporter 2026-10-03T00:00:00Z; } \
+    | jq -s '.' > "$FIX/issues-type:bug.json"
+  { bug_issue 81 erin-reporter 2026-10-02T00:00:00Z; bug_issue 82 erin-reporter 2026-10-03T00:00:00Z; } \
+    | jq -s '.' > "$FIX/issues-bug.json"
+  run --separate-stderr zsh "$LIST" --repo acme/widgets --repo-dir "$CHECKOUT"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '[.[].number] | sort | join(",")' <<< "$output")" = '80,81,82' ]
 }
 
 @test "list: no open bug prints an empty array" {
