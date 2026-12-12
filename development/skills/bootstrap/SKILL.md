@@ -416,7 +416,8 @@ flow. Stop and ask for input wherever marked; do not guess.
    the fallback, not the default path. On this unauthenticated continuation the
    GitHub-side Step 4 actions (4b branch protection, 4b.5 labels, secret storage)
    will fail without auth: degrade each to its `SETUP.md` manual instruction
-   rather than re-prompting mid-run — the Step 4.5 preflight makes one more
+   (the 4b.5 type labels, which `SETUP.md` does not cover, to that step's Step 5
+   TODO) rather than re-prompting mid-run — the Step 4.5 preflight makes one more
    `gh auth login` offer before the setup automation.
 
 #### State D: git repo with GitHub remote, `gh` authenticated
@@ -7167,7 +7168,11 @@ the repo is missing, with its fixed colour and description, prints `created` or
 GitHub's default `bug` and `enhancement` included. Exit 0 means all four exist.
 Exit 3 is a `gh` failure (stderr names the call): do not retry; report it in
 Step 5 as a TODO to re-run the command once the account can create labels. Exit
-2 is your own malformed call: fix it and re-run.
+2 is your own malformed call: fix it and re-run once.
+
+When `has_github_remote` is `false` there is no repo to label: do not run the
+script, and never pass a guessed slug. Report it in Step 5 as a TODO to run the
+command once the GitHub repo exists.
 
 The four issue forms themselves (`.github/ISSUE_TEMPLATE/feature.yml`,
 `enabler.yml`, `bug.yml`, `idea.yml`) are written in Step 3 under the

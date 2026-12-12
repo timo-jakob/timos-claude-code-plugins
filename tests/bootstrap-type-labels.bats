@@ -212,7 +212,15 @@ field_ids() {
   starts_with "$block" '### 4b.5. Workflow and type labels (`blocked`, `type:`)'
   contains "$block" "It creates each of \`type:feature\`, \`type:enabler\`, \`type:bug\` and \`type:idea\` the repo is missing, with its fixed colour and description, prints \`created\` or \`present\` per label, and never recolours, renames or deletes an existing label — GitHub's default \`bug\` and \`enhancement\` included."
   contains "$block" 'Exit 3 is a `gh` failure (stderr names the call): do not retry; report it in Step 5 as a TODO to re-run the command once the account can create labels.'
-  contains "$block" 'Exit 2 is your own malformed call: fix it and re-run.'
+  contains "$block" 'Exit 2 is your own malformed call: fix it and re-run once.'
+  contains "$block" 'When `has_github_remote` is `false` there is no repo to label: do not run the script, and never pass a guessed slug. Report it in Step 5 as a TODO to run the command once the GitHub repo exists.'
+}
+
+@test "SKILL.md's State D issue-forms paragraph offers the diff and runs the label call (#3619)" {
+  local para
+  para="$(sed -n '/The issue forms need two things/,/never name a label the repo lacks/p' "$SKILL" | tr -s '[:space:]' ' ')"
+  contains "$para" 'compare those two on-disk files with their templates: one that differs is shown in the Step 2 plan as a diff with **skip** as the default'
+  contains "$para" "And whenever this run writes any issue form — a gap-fill render or an accepted overwrite — run Step 4b.5's \`ensure-type-labels.zsh\` call once the plan is confirmed, with that step's exit handling, so the forms never name a label the repo lacks."
 }
 
 @test "SKILL.md's State D no-drift stop lets a differing bug.yml or feature.yml through (#3619)" {
