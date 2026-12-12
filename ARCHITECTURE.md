@@ -4472,7 +4472,8 @@ repo type, so no profile has a residue rule to state.
 
 Profiles populated today: **8** — **claude-plugin** (its blessed
 `run-gate.zsh` gate and attestation capture, its degraded-mode relay, its epic
-verification command, §4's version-bump rule, and the **Panel** pointer above),
+verification command, §4's version-bump rule, the **Panel** pointer above, and
+the pin check its **Gate** and **Fix-pass rules** run, #3546),
 plus **python**, **java**, **go**, **swift** and **kubernetes** (#1505), and
 **javascript** (#1071) (each
 naming the whole-suite command its own plugin's ci-fixer already runs, or for
@@ -4536,6 +4537,38 @@ The file reaches round 1 through the `plan` descriptor's `self_check_path` key
 (*Review-panel invocation contract*, below): the panel brief passes `--self-check` on round 1
 when the file exists, and the review skill's prompt template adds a `Self-check
 waivers (round 1):` line only when that value is non-null.
+
+**The pin check (#3546).** The writer of a change, on the initial
+implementation and on every fix pass, runs `check-pins.zsh` over the
+pin-tagged tests its diff can move before the round gate starts. It fixes what
+the check reports in the same pass and runs it again. A pin still red after
+that stops the round: on a fix pass the fix verdict is not ok, and on the
+initial implementation the gate is not started. Unlike `untested-surface.zsh`,
+this check is blocking.
+
+- `development-claude-plugin/skills/resolve-profile/scripts/check-pins.zsh
+  --repo PATH [--base REF]` runs `bats --filter-tags pin` over the bats files
+  `select-tests.zsh --base` selects for the story diff that hold a test tagged
+  `# bats test_tags=pin`, or over every such file when the selection is `full`.
+  It prints one JSON summary, `{ok, not_ok, failed, wall_s, selection, files,
+  home_isolation}`, and exits with bats' real exit status. The profile's
+  **Gate** runs it next to the self-check, and its **Fix-pass rules** run it as
+  each fix pass's last step.
+- A **pin** is a test whose figure a change moves mechanically. In this
+  repository there are four: the `SWEPT_FILES` test in
+  `tests/early-exit-reader-guard.bats`, the two `MAINTAINING.md` row-figure
+  tripwires in `tests/reference-pointer-sweeps.bats` (*Work-dir artifact names*
+  and *resolve-issue reference pointers*) and the #1972 HOME-isolation check in
+  `tests/telemetry-emit.bats`.
+- `scripts/recount-pins.zsh` is the one derivation of the five figures those
+  pins hold — `SWEPT_FILES` and the rows' instruction-site files, distinct
+  stems, reference mentions and titled pointers. `--check` prints pinned
+  against derived, `--write` rewrites the pins in place, and the two suites
+  take their derived figures from it. HOME isolation is reported, never fixed:
+  `--home-isolation`, which `check-pins.zsh` relays as `home_isolation`, names
+  each suite that mentions a telemetry-writing script without
+  `export HOME="$BATS_TEST_TMPDIR/home"`, and the writer adds the line.
+  `recount-pins.zsh` never edits a suite's setup.
 
 ## Review-panel invocation contract (#560)
 

@@ -31,6 +31,10 @@
 # TRIPWIRES. Every figure is read back OUT of the sweep's own row in
 # MAINTAINING.md's *Invariants in force*, so a pointer or an artifact site
 # appearing or vanishing reds this suite until that row is updated in the same PR.
+# The artifact and reference-pointer rows' four figures, and the rows they count,
+# are derived once, by scripts/recount-pins.zsh (#3546): its --check is the
+# tripwire, and `--write` moves the row figures when a change moves them. Those
+# two tripwires carry the `pin` tag that check-pins.zsh runs before a round gate.
 #
 # MUTATION CONTROLS (MAINTAINING.md, *Carry a non-vacuity control*), each run
 # over a throwaway copy of the real sites through the SAME functions:
@@ -67,6 +71,7 @@ setup() {
   POINTER_ROW='**resolve-issue section pointers**'
   ARTIFACT_ROW='**Work-dir artifact names**'
   REFPTR_ROW='**resolve-issue reference pointers**'
+  RECOUNT="$REPO_ROOT/scripts/recount-pins.zsh"
 }
 
 # Every swept file in the git work tree $1, repo-relative, one per line.
@@ -196,38 +201,22 @@ route_problem_in() {
 # 2. work-dir artifact names
 # ---------------------------------------------------------------------------
 
-# A stem: filename characters plus the round tokens the normaliser rewrites.
-STEM_RE='([A-Za-z0-9._-]|\$\(\([^)]*\)\)|\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|<[^>]*>|\*)+'
-
-# Normalise stdin, one reference per line: drop the `<work-dir>/` / `$work_dir/`
-# prefix (quoted or braced), rewrite every round token — `<…>`, `$((…))`,
-# `$name`, a glob `*` — to `<N>`, and drop a trailing sentence period.
+# The normaliser, the script's stems and the prose sites are scripts/recount-pins.zsh's
+# (#3546), the one derivation the artifact row's figures come from: drop the
+# `<work-dir>/` / `$work_dir/` prefix, rewrite every round token to `<N>`, and
+# drop a trailing sentence period.
 normalise_stems() {
-  sed -E \
-    -e 's#^(<work-dir>|"?\$\{?work_dir\}?"?)/##' \
-    -e 's#\$\(\([^)]*\)\)#<N>#g' \
-    -e 's#\$\{?[A-Za-z_][A-Za-z0-9_]*\}?#<N>#g' \
-    -e 's#<[^>]*>#<N>#g' \
-    -e 's#\*#<N>#g' \
-    -e 's#\.+$##'
+  "$RECOUNT" --normalise
 }
 
 # The distinct stems the script names (the source of truth).
 script_stems_in() {
-  grep -oE -- "\"?\\\$\\{?work_dir\\}?\"?/$STEM_RE" "$1/$SCRIPT_REL" \
-    | normalise_stems | sort -u
+  "$RECOUNT" --repo "$1" --rows script-stems
 }
 
 # One row per prose instruction site: file TAB normalised stem.
 prose_stems_in() {
-  local root="$1" f
-  while IFS= read -r f; do
-    [ -n "$f" ] || continue
-    case "$f" in *.md) ;; *) continue ;; esac
-    grep -oE -- "<work-dir>/$STEM_RE" "$root/$f" | normalise_stems \
-      | awk -v f="$f" '{ printf "%s\t%s\n", f, $0 }'
-  done < <(swept_files_in "$root")
-  return 0
+  "$RECOUNT" --repo "$1" --rows artifact-sites
 }
 
 # The session-written exceptions, read out of the artifact row.
@@ -279,27 +268,12 @@ refptr_files_in() {
     ARCHITECTURE.md MAINTAINING.md | sort
 }
 
-# One row per mention: file TAB path TAB title (empty when no `§` follows).
-# A mention is `reference/<path>.md`, optionally prefixed by
-# `development/skills/resolve-issue/`, `resolve-issue/` or `<skill-base-dir>/`,
-# and otherwise never preceded by a path character — so `docs/reference/x.md` is
-# not one. A title is the `§` that follows (after an
-# optional closing backtick and comma, across a line break): an italic
-# `*…*` title, whitespace-flattened, or else the rest of that line.
+# One row per mention: file TAB path TAB title (empty when no `§` follows),
+# derived by scripts/recount-pins.zsh (#3546), whose header states the mention
+# pattern: `reference/<path>.md`, never preceded by a path character, so
+# `docs/reference/x.md` is not one, and the `§` title that may follow it.
 refptr_mentions_in() {
-  local root="$1" f
-  while IFS= read -r f; do
-    [ -n "$f" ] || continue
-    # The name rides in the environment: under `-n`, a second ARGV entry would
-    # be opened as an input file rather than read as the name.
-    REFPTR_FILE="$f" perl -0777 -ne '
-      my $f = $ENV{REFPTR_FILE};
-      while (/(?:(?<![\w.\/-])(?:development\/skills\/)?resolve-issue\/|<skill-base-dir>\/|(?<![\w.\/-]))reference\/([\w\/.-]+?\.md)(`?,?[ \t]*\n?[ \t]*(?:[#>][ \t]*)?§[ \t]*(?:\*([^*]+)\*|([^\n]*)))?/g) {
-        my ($p, $t) = ($1, defined $3 ? $3 : (defined $4 ? $4 : ""));
-        $t =~ s/\s+/ /g; $t =~ s/^ | $//g;
-        print "$f\treference/$p\t$t\n";
-      }' "$root/$f" </dev/null
-  done < <(refptr_files_in "$root")
+  "$RECOUNT" --repo "$1" --rows reference-mentions
 }
 
 # The headings of a reference file, `#`s and surrounding `*` stripped.
@@ -536,16 +510,12 @@ EOF
   [ -z "$output" ] || { printf '%s\n' "$output" >&2; return 1; }
 }
 
+# bats test_tags=pin
 @test "#1492 TRIPWIRE: instruction-site files, distinct stems and exceptions equal the artifact row's" {
-  local files stems s_files s_stems exc derived_exc
-  files="$(prose_stems_in "$REPO_ROOT" | cut -f1 | sort -u | wc -l | tr -d ' ')"
-  stems="$(prose_stems_in "$REPO_ROOT" | cut -f2 | sort -u | wc -l | tr -d ' ')"
-  s_files="$(row_figure "$REPO_ROOT" "$ARTIFACT_ROW" 'instruction-site files')"
-  s_stems="$(row_figure "$REPO_ROOT" "$ARTIFACT_ROW" 'distinct stems')"
-  [ -n "$s_files" ] && [ -n "$s_stems" ] || {
-    echo "MAINTAINING.md's artifact row is missing or states no figures" >&2; return 1; }
-  [ "$files" = "$s_files" ] || { echo "row says $s_files instruction-site files, derived $files" >&2; return 1; }
-  [ "$stems" = "$s_stems" ] || { echo "row says $s_stems distinct stems, derived $stems" >&2; return 1; }
+  local exc derived_exc
+  run "$RECOUNT" --repo "$REPO_ROOT" --check --figure instruction-site-files --figure distinct-stems
+  [ "$status" -eq 0 ] || {
+    printf 'the artifact row moved (scripts/recount-pins.zsh --write rewrites it):\n%s\n' "$output" >&2; return 1; }
   # the exception list is exactly the prose stems the script does not write
   exc="$(recorded_exceptions_in "$REPO_ROOT")"
   derived_exc="$(comm -23 <(prose_stems_in "$REPO_ROOT" | cut -f2 | sort -u) <(script_stems_in "$REPO_ROOT"))"
@@ -599,16 +569,11 @@ EOF
   [ "$(printf '%s\n' "$output" | sed -n 2p)" = "$(printf 'ARCHITECTURE.md\treference/review-loop/carry.md\tCarry accounting — confirmed, re-raised, unconfirmed (#1583)')" ]
 }
 
+# bats test_tags=pin
 @test "#2055 TRIPWIRE: the mention and titled-pointer counts equal the reference-pointer row's figures" {
-  local mentions titled s_mentions s_titled
-  mentions="$(refptr_mentions_in "$REPO_ROOT" | wc -l | tr -d ' ')"
-  titled="$(refptr_mentions_in "$REPO_ROOT" | awk -F'\t' '$3 != ""' | wc -l | tr -d ' ')"
-  s_mentions="$(row_figure "$REPO_ROOT" "$REFPTR_ROW" 'reference mentions')"
-  s_titled="$(row_figure "$REPO_ROOT" "$REFPTR_ROW" 'titled pointers')"
-  [ -n "$s_mentions" ] && [ -n "$s_titled" ] || {
-    echo "MAINTAINING.md's reference-pointer row is missing or states no figures" >&2; return 1; }
-  [ "$mentions" = "$s_mentions" ] || { echo "row says $s_mentions reference mentions, derived $mentions" >&2; return 1; }
-  [ "$titled" = "$s_titled" ] || { echo "row says $s_titled titled pointers, derived $titled" >&2; return 1; }
+  run "$RECOUNT" --repo "$REPO_ROOT" --check --figure reference-mentions --figure titled-pointers
+  [ "$status" -eq 0 ] || {
+    printf 'the reference-pointer row moved (scripts/recount-pins.zsh --write rewrites it):\n%s\n' "$output" >&2; return 1; }
 }
 
 @test "#2055 MUTATION: the reference-pointer sweep reds on a missing file and a renamed heading" {
