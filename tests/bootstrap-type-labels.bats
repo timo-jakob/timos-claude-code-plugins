@@ -204,6 +204,7 @@ field_ids() {
   contains "$block" '"<skill-base-dir>/scripts/ensure-type-labels.zsh" --repo "<owner>/<repo>"'
   contains "$block" 'a missing form is written, and an existing `bug.yml` or `feature.yml` that differs'
   contains "$block" 'with **skip** as the default'
+  contains "$block" "A State D run never reaches Step 3 for a form already on disk, and makes the same offer from its step 4's issue-forms paragraph."
 }
 
 @test "Step 4b.5 states what the script guarantees and how its exits are handled (#3619)" {
@@ -213,12 +214,20 @@ field_ids() {
   contains "$block" "It creates each of \`type:feature\`, \`type:enabler\`, \`type:bug\` and \`type:idea\` the repo is missing, with its fixed colour and description, prints \`created\` or \`present\` per label, and never recolours, renames or deletes an existing label — GitHub's default \`bug\` and \`enhancement\` included."
   contains "$block" 'Exit 3 is a `gh` failure (stderr names the call): do not retry; report it in Step 5 as a TODO to re-run the command once the account can create labels.'
   contains "$block" 'Exit 2 is your own malformed call: fix it and re-run once.'
-  contains "$block" 'When `has_github_remote` is `false` there is no repo to label: do not run the script, and never pass a guessed slug. Report it in Step 5 as a TODO to run the command once the GitHub repo exists.'
+  contains "$block" 'When no GitHub repo exists at this point — `has_github_remote` was `false` at detection and Q1 was answered no, or its `gh repo create` failed — there is no repo to label: do not run the script, and never pass a guessed slug.'
+  contains "$block" 'Report it in Step 5 as a TODO to run the command once the GitHub repo exists; that TODO is left only when no repo exists.'
+  contains "$block" "A repo Q1 just created is labelled as usual, although detection's \`has_github_remote\` still reads \`false\`: pass the \`<owner>/<repo>\` that \`gh repo create\` created."
+}
+
+@test "SKILL.md's State C routes the 4b.5 type labels to that step's gh-failure Step 5 TODO (#3619)" {
+  contains "$(tr -s '[:space:]' ' ' < "$SKILL")" 'degrade each to its `SETUP.md` manual instruction (the 4b.5 type labels, which `SETUP.md` does not cover, to the Step 5 TODO that step gives a `gh` failure) rather than re-prompting mid-run'
 }
 
 @test "SKILL.md's State D issue-forms paragraph offers the diff and runs the label call (#3619)" {
   local para
   para="$(sed -n '/The issue forms need two things/,/never name a label the repo lacks/p' "$SKILL" | tr -s '[:space:]' ' ')"
+  contains "$para" '`.github/ISSUE_TEMPLATE/*` is an unstamped scaffold, so the drift detector never sees a `bug.yml` or `feature.yml` written before the type labels.'
+  contains "$para" "and an accepted overwrite is a committable delta, which step 5a's no-drift stop does not swallow."
   contains "$para" 'compare those two on-disk files with their templates: one that differs is shown in the Step 2 plan as a diff with **skip** as the default'
   contains "$para" "And whenever this run writes any issue form — a gap-fill render or an accepted overwrite — run Step 4b.5's \`ensure-type-labels.zsh\` call once the plan is confirmed, with that step's exit handling, so the forms never name a label the repo lacks."
 }
