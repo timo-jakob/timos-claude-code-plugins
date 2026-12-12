@@ -616,6 +616,7 @@ reason_of() {
   run --separate-stderr zsh "$LIST" --repo-dir "$CHECKOUT"
   [ "$status" -eq 0 ]
   contains "$(cat "$GH_LOG")" 'issue list --repo acme/widgets --label bug --state open'
+  contains "$(cat "$GH_LOG")" 'issue list --repo acme/widgets --label type:bug --state open'
 }
 
 @test "list: a failed gh read, or an undecidable check, is exit 1" {

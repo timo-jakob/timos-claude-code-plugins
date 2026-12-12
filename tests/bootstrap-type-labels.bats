@@ -171,7 +171,8 @@ field_ids() {
   [ "$(form_json feature.yml | jq -r '.body[] | select(.id == "who") | .attributes.label')" = 'Who is it for?' ]
   [ "$(form_json feature.yml | jq -r '.body[] | select(.id == "problem") | .attributes.label')" = 'What problem does it solve for them?' ]
   [ "$(form_json feature.yml | jq -r '.body[] | select(.id == "outcome") | .attributes.label')" = 'What can they see or do when it is done?' ]
-  run grep -niE 'proposal|proposed solution' "$FORMS/feature.yml"
+  [ "$(form_json feature.yml | jq -r '.body[] | select(.id == "out-of-scope") | .attributes.label')" = 'Out of scope' ]
+  run grep -niE 'proposal|proposed solution' "$FORMS/feature.yml" "$FORMS/enabler.yml" "$FORMS/idea.yml"
   [ "$status" -eq 1 ]
 }
 
@@ -179,6 +180,8 @@ field_ids() {
   [ "$(field_ids enabler.yml true)" = '["called-for-by","what-changes"]' ]
   [ "$(field_ids enabler.yml false)" = '["must-not-change"]' ]
   [ "$(form_json enabler.yml | jq -r '.body[0].attributes.label')" = 'Which target-architecture clause or change-log entry calls for it?' ]
+  [ "$(form_json enabler.yml | jq -r '.body[] | select(.id == "what-changes") | .attributes.label')" = 'What changes?' ]
+  [ "$(form_json enabler.yml | jq -r '.body[] | select(.id == "must-not-change") | .attributes.label')" = 'What must not change?' ]
 }
 
 @test "bug.yml keeps today's fields and adds an optional breaks-which-story field (#3619)" {
@@ -190,6 +193,7 @@ field_ids() {
 @test "idea.yml has exactly one field, and it is required (#3619)" {
   [ "$(form_json idea.yml | jq '.body | length')" -eq 1 ]
   [ "$(field_ids idea.yml true)" = '["idea"]' ]
+  [ "$(form_json idea.yml | jq -r '.body[] | select(.id == "idea") | .attributes.label')" = 'What is the idea?' ]
 }
 
 # --- AC3 and AC4: bootstrap wiring and the contract --------------------------

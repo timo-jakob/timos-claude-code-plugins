@@ -626,6 +626,18 @@ flow. Stop and ask for input wherever marked; do not guess.
    (ask which license), `.gitignore` (merge, don't copy), and the JavaScript
    `prettierignore` fragment (the input of §3d's merge, never a file to render).
 
+   **The issue forms need two things rendering missing paths never reaches
+   (#3619).** `.github/ISSUE_TEMPLATE/*` is an unstamped scaffold, so the drift
+   detector never sees a `bug.yml` or `feature.yml` written before the type
+   labels. In whichever of steps 3, 4 and 5 this State D run reaches, compare
+   those two on-disk files with their templates: one that differs is shown in
+   the Step 2 plan as a diff with **skip** as the default (Step 3's
+   *Idempotency rules*, rule 3), and an accepted overwrite is a committable
+   delta, which step 5a's no-drift stop does not swallow. And whenever this run
+   writes any issue form — a gap-fill render or an accepted overwrite — run
+   Step 4b.5's `ensure-type-labels.zsh` call once the plan is confirmed, with
+   that step's exit handling, so the forms never name a label the repo lacks.
+
    **One exception to "render blind": the acceptance stage (#714).** When
    `missing_artifacts` contains `.github/workflows/acceptance.yml` (and/or
    `tests/acceptance/cli/test_smoke.py`), it is there because `detect-stack.sh`
@@ -914,7 +926,10 @@ flow. Stop and ask for input wherever marked; do not guess.
       continue to the Step 2 plan, and on confirmation its install is the
       delta.) So does a pending styleguide adoption gap (§3k.5a, #3016 — its Q8
       is asked before this stop is decided): do not stop — continue to the
-      Step 2 plan. So does a pending linked-docs gap (§3a.1, #3355 — its checks
+      Step 2 plan. So does a `bug.yml` or `feature.yml` that differs from its
+      template (step 4's issue-forms paragraph, #3619 — its comparison runs
+      before this stop is decided): do not stop — continue to the Step 2 plan.
+      So does a pending linked-docs gap (§3a.1, #3355 — its checks
       run before this stop is decided): do not stop — continue to the Step 2
       plan.
 
@@ -7159,6 +7174,8 @@ The four issue forms themselves (`.github/ISSUE_TEMPLATE/feature.yml`,
 *Idempotency rules*: a missing form is written, and an existing `bug.yml` or
 `feature.yml` that differs — a repo bootstrapped before the type labels, or a
 form the user customised — is shown as a diff with **skip** as the default.
+A State D run never reaches Step 3 for a form already on disk, and makes the
+same offer from its step 4's issue-forms paragraph.
 
 ### 4c (Java). Build script — enforce Kotlin DSL, then wire Java build plugins (Java only)
 

@@ -92,7 +92,7 @@ the concern order then decides what the budget is spent on first.
 
 ### The bugs concern — analysis, confirmation, fix {#maintenance-the-bugs-concern}
 
-The bugs concern works the repository's open issues labelled `bug`, and never fixes one straight from its report.
+The bugs concern works the repository's open issues labelled `type:bug` or `bug`, and never fixes one straight from its report.
 A bug moves through two runs with a human between them:
 
 1. **Analysis.** The `bug-analyst` agent reproduces the report against the current code and the repository's own

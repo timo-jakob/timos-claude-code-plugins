@@ -7,7 +7,9 @@
 #
 # --repo defaults to the session's repo (`gh repo view`); --repo-dir is the
 # checkout whose CODEOWNERS decides who is a code owner (default: the current
-# directory). It reads the open `bug`-labelled issues, the open PRs' closing
+# directory). It reads the open issues labelled `type:bug` or `bug` (the bug
+# form's label, ARCHITECTURE.md *Issue types*, and the one it applied before
+# #3619), the open PRs' closing
 # references, the code owners (codeowners-logins.zsh) and, for each eligible
 # bug that is not held, check-bug-confirmation.zsh's answer.
 #
@@ -75,12 +77,20 @@ case $? in
 esac
 typeset -a owners=(${(f)"$(<"$tmp/owners")"})
 
-if ! gh issue list --repo "$repo" --label bug --state open --limit 1000 \
-    --json number,title,author,labels,createdAt > "$tmp/issues" 2>/dev/null \
-    || ! jq -e 'type == "array"' "$tmp/issues" >/dev/null 2>&1; then
+# `gh issue list` ANDs repeated --label flags, so each label is its own read;
+# an issue carrying both is kept once.
+for label in type:bug bug; do
+  if ! gh issue list --repo "$repo" --label "$label" --state open --limit 1000 \
+      --json number,title,author,labels,createdAt > "$tmp/issues.$label" 2>/dev/null \
+      || ! jq -e 'type == "array"' "$tmp/issues.$label" >/dev/null 2>&1; then
+    print -u2 "$me: could not list the open bug issues of $repo"
+    exit 1
+  fi
+done
+jq -s 'add | unique_by(.number)' "$tmp/issues.type:bug" "$tmp/issues.bug" > "$tmp/issues" || {
   print -u2 "$me: could not list the open bug issues of $repo"
   exit 1
-fi
+}
 if ! gh pr list --repo "$repo" --state open --limit 1000 \
     --json number,closingIssuesReferences > "$tmp/prs" 2>/dev/null \
     || ! jq -e 'type == "array"' "$tmp/prs" >/dev/null 2>&1; then
