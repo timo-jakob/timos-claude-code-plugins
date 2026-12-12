@@ -202,7 +202,7 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   local h="$REPO_ROOT/development/skills/resolve-issue/reference/chain-steps/round-handoff.md"
   contains "$(flat "$h")" 'is one string: the guidance rung'"'"'s line (`workflow-round.md`, #3614), any granted-round guidance'
   local b="$REPO_ROOT/development/skills/resolve-issue/reference/review-loop/briefs/fix.md"
-  contains "$(flat "$b")" 'A `guidance` line that begins `Guidance rung 1:` is the review loop'"'"'s own guidance rung (#3614): it makes step 3'"'"'s *A fix pass subtracts* binding this round as that rule is written, rule 1'"'"'s overrides and rule 2'"'"'s two-site case included, so a surface an acceptance criterion names and a `Decision:` line still win.'
+  contains "$(flat "$b")" 'A `guidance` line that begins `Guidance rung 1:` is the review loop'"'"'s own guidance rung (#3614): follow it as guidance within step 3'"'"'s *A fix pass subtracts* as that rule is written. It changes none of that rule'"'"'s bindings, so a surface an acceptance criterion names and a `Decision:` line still win.'
 }
 
 @test "the review-loop explanation describes the first rung: its trigger, who is guided and what it says" {
