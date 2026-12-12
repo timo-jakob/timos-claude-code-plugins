@@ -25,6 +25,17 @@ step #3442's split assigns to it. `review-round.js`'s header records that split.
   round's boundary as step 1 says and launches it as step 2 says, since no
   root above it will.
 
+**The guidance rung is read at every round boundary after round 1 (#3614).**
+On both launch paths, in every session mode, the party that writes round
+R's launch input first runs `<skill-base-dir>/scripts/post-rung-guidance.zsh
+--status <status_file> --work-dir <work_dir> --issue <N>` on the loop status
+round R-1 left. It never stops the run: a run with budget left goes on to round
+R. Its `guidance`, when not null, is the first line of the launch input's
+`fix.guidance`, so from the round after rung 1 is reached every fix pass
+carries the rung-1 rule. The script posts that guidance on the issue once,
+recorded in the work-dir; on a `comment` of `failed`, relay its stderr line
+once. Its exit 2 is your own call: fix it. On its exit 1, relay its stderr line and pass no rung line on.
+
 **A round's result is read as `round-handoff.md` says, on both launch paths,
 and so are its recoveries.** This shard restates none of those rules. No root
 and no step re-derives a verdict from a subagent's prose.
