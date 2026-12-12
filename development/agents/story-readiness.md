@@ -383,13 +383,14 @@ checks state.
   that no architecture position, requirement or external interface requires (a
   list of the files it will touch, a test name, exact wording to write, a
   specific CIDR, an exact-set check on internal config), add an
-  `implementation-pinned` advisory naming where it sits (below). The pin itself
-  fails no check: judge every check on what the story states apart from it, so
-  a pinned detail never fails check 1 and never satisfies it either. Exact
-  stays exact where it is our opinion or a contract: a tool choice, a
-  threshold, a security rule, an external interface, or the wording an answered
-  `gap` question records in a document, is not an implementation detail, and
-  raises no advisory. The `## Decisions taken` section, and the block fields
+  `implementation-pinned` advisory naming where it sits (below). Being a pin
+  fails no check. Judge check 1 on what the story states apart from the pin, so
+  a pinned detail never fails check 1 and never satisfies it either; the sizing
+  step and every other check read what the pin states as written. Exact stays
+  exact where it is our opinion or a contract: a tool choice, a threshold, a
+  security rule, an external interface, or the wording an answered `gap`
+  question records in a document, is not an implementation detail, and raises
+  no advisory. The `## Decisions taken` section, and the block fields
   the Story-spec contract requires (`test_cases`, `testable_checks`,
   `use_case`), are never an implementation pin and raise no advisory.
 
