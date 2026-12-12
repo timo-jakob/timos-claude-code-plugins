@@ -6799,7 +6799,7 @@ copied from the status JSON, `false` when it has none; `true` on every record
 emitted after the run's self-guided retry, so that record's `outcome` is the
 retry's outcome), `possible_false_trip_auto_continues`, `findings_by_round`,
 `gate_by_round`, `step_wall_s_by_round`, `skipped_dimensions_by_round`,
-`convergence_assessment`, and `fixed`
+`convergence_assessment`, `guidance_rung`, and `fixed`
 (blockers found and cleared) vs `waived` (distinct Low items logged: since
 the #3169 Low filter only the `decides:` and `follow-up:` lanes and risk-demoted
 items, #3170).
@@ -6828,6 +6828,24 @@ joins the
 findings on `round`.
 `possible_false_trip_auto_continues` (#1498) is copied from the status JSON with
 the same always-present reading stated there.
+`guidance_rung` (#3613) is `{rung, rung_1_round, rung_2_round, by_round}`, the
+output of `guidance-rung.zsh --status` on the same status JSON, embedded as it
+prints it so no second derivation exists. It reads the blocker series
+`convergence_assessment.blocking_by_round` holds. A **reopen** is a round with
+one or more blockers directly after a round with none; a **non-falling step** is
+a round whose blocking count is at or above the previous round's, when the
+previous round's was above zero. Rung 1 is reached on the first reopen, rung 2
+on the second reopen or the first non-falling step, and rung 0 is neither. A
+rung, once reached, holds for the rest of the run, and so does every rung below
+it, so `rung_1_round` is never later than `rung_2_round`. `rung` is the rung in
+force after the last round, `rung_1_round` and `rung_2_round` the round each
+was reached in (`null` when it was not), and `by_round` is `[{round, rung}]`,
+the rung in force per round, joining the findings on `round`. A round's number
+is its changelist's `round`, else its position. A run with fewer than two
+rounds is rung 0, and one with no round has an empty `by_round`. Nothing acts on
+the rung yet. The script exits 2 on a bad `--status` operand and 1 when the
+status JSON cannot be read; the builder then exits 1 rather than emit a payload
+without its rung.
 The payload carries no `promotion_phase` and no per-round `promoted` count
 since #3132, and a status JSON that still holds `promotion_phase` builds the
 same payload as one without it. A record emitted before #3132 may carry both

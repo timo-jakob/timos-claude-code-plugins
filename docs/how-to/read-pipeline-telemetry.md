@@ -144,6 +144,7 @@ sections of `ARCHITECTURE.md` named under each table.
 | `step_wall_s_by_round` | array of objects | per round: `round` and the `panel` / `decide` / `risk` / `fix` seconds, or `null` |
 | `skipped_dimensions_by_round` | array of objects | per round: `round`, the review dimensions its plan offered to leave out (until #2925 part 3b only `contract` was honoured from this list, and `manifest_bump` was left out of every delta round that did not carry it, whatever its entry or reason), and `skip_reasons`, each dimension's reason (`carried`, `touched`, `undecided`, `none` or `full`); either is `null` on a record that predates it |
 | `convergence_assessment` | object or `null` | `blocking_by_round`, `trend`, `blockers_moving`, `carried_final`, `possible_false_trips`; `null` when no round ran |
+| `guidance_rung` | object | `rung`, `rung_1_round`, `rung_2_round`, `by_round`; the guidance rung computed from the blocker series (rung 1 on the first reopen, rung 2 on the second reopen or the first non-falling step, 0 otherwise, never falling), the round each rung was reached in (`null` when not reached) and, in `by_round`, each round's `round` and the `rung` in force |
 | `fixed` | integer | blocking findings found and cleared |
 | `waived` | integer | distinct Low items the loop logged: since #3169 the `decides:` and `follow-up:` lanes plus risk-demoted items, as `Suggestion` counts them; a record written before #3169 counts every reviewer-emitted Low, so cut before/after comparisons on the record's `ts` |
 

@@ -82,7 +82,7 @@ EOF
   done
   # ...and exactly the payload keys it does own
   [ "$(echo "$output" | jq -c 'keys_unsorted | sort')" = \
-    '["auto_guided_retry","convergence_assessment","escalation","findings_by_round","fixed","gate_by_round","grants","max_rounds","possible_false_trip_auto_continues","rounds","skipped_dimensions_by_round","status","step_wall_s_by_round","waived"]' ]
+    '["auto_guided_retry","convergence_assessment","escalation","findings_by_round","fixed","gate_by_round","grants","guidance_rung","max_rounds","possible_false_trip_auto_continues","rounds","skipped_dimensions_by_round","status","step_wall_s_by_round","waived"]' ]
 }
 
 @test "#2197 step_wall_s_by_round is read from history[]: a timed round, and a pre-key line reads null" {
@@ -761,4 +761,32 @@ EOF
   local arch
   arch="$(tr '\n' ' ' < "$REPO_ROOT/ARCHITECTURE.md" | tr -s ' ')"
   contains "$arch" '`auto_guided_retry` (#3076: copied from the status JSON, `false` when it has none; `true` on every record emitted after the run'"'"'s self-guided retry, so that record'"'"'s `outcome` is the retry'"'"'s outcome)'
+}
+
+@test "#3613 the payload carries the guidance rung per round and the round each rung was reached in" {
+  printf '%s\n' '{"status":"BUDGET_EXHAUSTED","rounds":5,"max_rounds":5,"round_changelists":[
+    {"round":1,"blocking":[{"priority":"High","dimension":"bugs","file":"a","line":1,"title":"x"}],"suggestions":[]},
+    {"round":2,"blocking":[],"suggestions":[]},
+    {"round":3,"blocking":[{"priority":"High","dimension":"bugs","file":"a","line":2,"title":"y"}],"suggestions":[]},
+    {"round":4,"blocking":[],"suggestions":[]},
+    {"round":5,"blocking":[{"priority":"High","dimension":"bugs","file":"a","line":3,"title":"z"}],"suggestions":[]}]}' > "$ST"
+  run zsh "$S" --status "$ST"
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -c '.guidance_rung')" = '{"rung":2,"rung_1_round":3,"rung_2_round":5,"by_round":[{"round":1,"rung":0},{"round":2,"rung":0},{"round":3,"rung":1},{"round":4,"rung":1},{"round":5,"rung":2}]}' ]
+  # the payload embeds guidance-rung.zsh's own output, never a second derivation
+  [ "$(echo "$output" | jq -c '.guidance_rung')" = "$(zsh "$REPO_ROOT/development/skills/resolve-issue/scripts/guidance-rung.zsh" --status "$ST")" ]
+}
+
+@test "#3613 a run with no round carries rung 0 with no round reached and an empty by_round" {
+  printf '%s\n' '{"status":"SKIPPED","rounds":0,"max_rounds":5}' > "$ST"
+  run zsh "$S" --status "$ST"
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -c '.guidance_rung')" = '{"rung":0,"rung_1_round":null,"rung_2_round":null,"by_round":[]}' ]
+}
+
+@test "#3613 a status whose rounds cannot be read is exit 1, never a payload without its rung" {
+  printf '%s\n' '{"status":"CONVERGED","rounds":1,"max_rounds":5,"round_changelists":7}' > "$ST"
+  run zsh "$S" --status "$ST"
+  [ "$status" -eq 1 ]
+  contains "$output" "build-telemetry-record:"
 }
