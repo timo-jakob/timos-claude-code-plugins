@@ -1926,8 +1926,8 @@ Copy from `templates/common/`:
   refreshes the `timos-claude-code-plugins` marketplace and updates its installed plugins to the latest version
   **without changing which plugins are enabled/disabled** (#404). Run it before a `/development:maintenance` run to be
   sure you're on the latest maintenance behavior + templates. Static (no substitution); not drift-tracked.
-- `.github/ISSUE_TEMPLATE/bug.yml`
-- `.github/ISSUE_TEMPLATE/feature.yml`
+- `.github/ISSUE_TEMPLATE/feature.yml`, `enabler.yml`, `bug.yml`, `idea.yml` — the four issue-type forms, each
+  applying exactly its one `type:` label (ARCHITECTURE.md, *Issue types*; the labels are created in Step 4b.5).
 - `.github/PULL_REQUEST_TEMPLATE.md`
 - `CONTRIBUTING.md`
 - `SETUP.md` (manual steps the user must do after bootstrap)
@@ -7122,7 +7122,7 @@ status — Step 5 keys its branch-protection checklist item on it. Do not retry.
 carries (on the OpenTofu path, `opentofu-ci.yml`'s `gate`). Relaying the language-app list instead would hand the user two
 conflicting recipes in one run.
 
-### 4b.5. Workflow labels (`blocked`)
+### 4b.5. Workflow and type labels (`blocked`, `type:`)
 
 Create the `blocked` label the `/development:resolve-issue` dependency
 precheck applies when it rejects an issue with open GitHub-native blockers
@@ -7138,6 +7138,27 @@ The other workflow labels (`needs-refinement`, `needs-human-decision`) stay
 use-time-created by their skills via the same ensure-label idiom — this step
 exists because an autonomous rejection should not depend on label-creation
 permissions at rejection time.
+
+Then create the four issue-type labels the issue forms apply
+(ARCHITECTURE.md, *Issue types*, #3619):
+
+```bash
+"<skill-base-dir>/scripts/ensure-type-labels.zsh" --repo "<owner>/<repo>"
+```
+
+It creates each of `type:feature`, `type:enabler`, `type:bug` and `type:idea`
+the repo is missing, with its fixed colour and description, prints `created` or
+`present` per label, and never recolours, renames or deletes an existing label —
+GitHub's default `bug` and `enhancement` included. Exit 0 means all four exist.
+Exit 3 is a `gh` failure (stderr names the call): do not retry; report it in
+Step 5 as a TODO to re-run the command once the account can create labels. Exit
+2 is your own malformed call: fix it and re-run.
+
+The four issue forms themselves (`.github/ISSUE_TEMPLATE/feature.yml`,
+`enabler.yml`, `bug.yml`, `idea.yml`) are written in Step 3 under the
+*Idempotency rules*: a missing form is written, and an existing `bug.yml` or
+`feature.yml` that differs — a repo bootstrapped before the type labels, or a
+form the user customised — is shown as a diff with **skip** as the default.
 
 ### 4c (Java). Build script — enforce Kotlin DSL, then wire Java build plugins (Java only)
 

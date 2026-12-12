@@ -7902,6 +7902,34 @@ closes the loop: the human answers in the thread and re-runs
 gate read the issue's *comments*, the decision becomes implementation context and
 the next run can converge. No PR exists until it does.
 
+## Issue types (#3619)
+
+Every issue a person files has one of four types, and carries **at most one**
+type label saying which (epic #3196):
+
+- `type:feature`, colour `a2eeef`: Something a user can see or do
+- `type:enabler`, colour `5319e7`: Work no user sees that keeps the product on
+  its target architecture
+- `type:bug`, colour `d73a4a`: It does not do what was specified
+- `type:idea`, colour `fbca04`: A thought, not yet analysed; invisible to the
+  roadmap until promoted
+
+The label is applied by the issue form the issue was filed through — bootstrap
+ships one form per type under `.github/ISSUE_TEMPLATE/`, each applying exactly
+its own label and nothing else — and bootstrap's Step 4b.5 creates the labels
+with `development/skills/bootstrap/scripts/ensure-type-labels.zsh`, which only
+ever creates: an existing label, GitHub's default `bug` and `enhancement`
+included, is never recoloured, renamed or deleted. An issue with no type label
+is untyped, not an error. `epic` stays a container for any type, and the issues
+the pipeline files itself (`test-case`, `review-residue`) take no type label.
+Readers that key on a type match these label names exactly.
+
+*Rationale:* GitHub's native issue types are not used. Labels and forms work
+identically on personal and organisation accounts. Native types do not: this
+repo's account offers only Task, Bug and Feature, with no Enabler or Idea, and
+whether a personal account can add types of its own is unverified. A label is
+also what `gh issue list --label` and a project board's filters already read.
+
 ## Issue-dependency model (#583)
 
 **GitHub-native `blockedBy` relationships are the single source of truth for
