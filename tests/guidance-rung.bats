@@ -184,6 +184,7 @@ rung_of() {
   contains "$arch" 'A **reopen** is a round with one or more blockers directly after a round with none; a **non-falling step** is a round whose blocking count is at or above the previous round'"'"'s, when the previous round'"'"'s was above zero.'
   contains "$arch" 'Rung 1 is reached on the first reopen, rung 2 on the second reopen or the first non-falling step, and rung 0 is neither.'
   contains "$arch" 'A rung, once reached, holds for the rest of the run, and so does every rung below it, so `rung_1_round` is never later than `rung_2_round`.'
+  contains "$arch" '`rung` is the rung in force after the last round, `rung_1_round` and `rung_2_round` the round each was reached in (`null` when it was not), and `by_round` is `[{round, rung}]`, the rung in force per round, joining the findings on `round`.'
   contains "$arch" 'A run with fewer than two rounds is rung 0, and one with no round has an empty `by_round`.'
   howto="$(cat "$REPO_ROOT/docs/how-to/read-pipeline-telemetry.md")"
   contains "$howto" '| `guidance_rung` | object | `rung`, `rung_1_round`, `rung_2_round`, `by_round`; the guidance rung computed from the blocker series (rung 1 on the first reopen, rung 2 on the second reopen or the first non-falling step, 0 otherwise, never falling)'
