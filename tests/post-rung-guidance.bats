@@ -126,6 +126,7 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   [ "$(jq -c '[.rung, .comment]' <<<"$output")" = '[1,"failed"]' ]
   [ "$(jq -r '.guidance' <<<"$output")" = "$RULE" ]
   contains "$stderr" 'gh issue comment failed'
+  contains "$stderr" 'gh: boom'
   [ ! -e "$WD/guidance-rung-1.json" ]
   post
   [ "$(jq -r '.comment' <<<"$output")" = posted ]
@@ -208,8 +209,8 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   local d
   d="$(flat "$REPO_ROOT/docs/explanation/review-loop.md")"
   contains "$d" '### The guidance ladder: its first rung'
-  contains "$d" 'Rung 1 is reached on the run'"'"'s first reopen: a round with blockers right after a round with none.'
-  contains "$d" 'The fix pass, from the round after the rung is reached on.'
+  contains "$d" 'Rung 1 is reached on the run'"'"'s first reopen: a round with blockers right after a round with none. It is also reached together with rung 2, when a round'"'"'s blocker count fails to fall before any reopen. Once reached, it holds for the rest of the run.'
+  contains "$d" 'The fix pass, from the round after the rung is reached on. The reviewers are not told anything new, and the run does not stop: a run with rounds left simply goes on.'
   contains "$d" 'Fix by deleting or narrowing. Add no new arm, flag, option or normative paragraph.'
-  contains "$d" 'The run posts that guidance once on the issue, tagged as automatic'
+  contains "$d" 'The run posts that guidance once on the issue, tagged as automatic and naming the round series that reached the rung, so the thread shows why later fixes look the way they do. A resumed run finds the post recorded and does not repeat it. The unattended run'"'"'s self-guided retry (a stuck run'"'"'s one automatic guidance) is unchanged and posts its own, separate comment.'
 }

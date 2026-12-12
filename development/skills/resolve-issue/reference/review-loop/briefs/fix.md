@@ -105,7 +105,8 @@ still win.
 
 On either trigger, apply `grant.severity_bar` when a grant is set, the human's
 `guidance`, rule 2's collapse as **mandatory** when `rule2_mandatory` is `true`
-(advisory otherwise, *The third histogram state* in
+(advisory otherwise, unless `guidance` carries a `Guidance rung 1:` line;
+*The third histogram state* in
 `<skill-base-dir>/reference/review-loop/carry.md`), and the profile's *Fix-pass
 rules* when the prompt carries them. A `guidance` line of the form
 `Decision: <question> — the human chose: <answer>` is the human's answer to that
