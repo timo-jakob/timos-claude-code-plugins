@@ -106,8 +106,8 @@ On a **red gate** (the boundary's step 6), dispatch the fix subagent with
 
 The gate-red handoff the conductor writes, and the launch input's `fix` object
 the round workflow builds the awaiting-fix handoff from, both carry the round's
-`grant` (or `null`) and its `guidance` (the human's granted-round guidance, or
-`null`), and `profile_fix_rules` — the loaded profile's *Fix-pass rules*
+`grant` (or `null`) and its `guidance` (composed as `round-handoff.md` says of
+`fix.guidance`), and `profile_fix_rules` — the loaded profile's *Fix-pass rules*
 reference, or `null` when that heading begins with `none` (§1b's test). The
 gate-red handoff also carries `rule2_mandatory` (step 3's histogram trigger);
 the round workflow reads it from the loop. When `profile_fix_rules` is non-null,

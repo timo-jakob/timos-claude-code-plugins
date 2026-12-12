@@ -26,6 +26,7 @@ setup() {
     'printf "%s\n" "$*" >> "$GH_LOG"' \
     'while [ $# -gt 0 ]; do if [ "$1" = --body-file ]; then cp "$2" "$GH_LOG.body.$(wc -l < "$GH_LOG" | tr -d " ")"; fi; shift; done' \
     '[ "${GH_FAIL:-0}" = 1 ] && { echo "gh: boom" >&2; exit 1; }' \
+    'echo https://github.com/own/name/issues/42#issuecomment-1' \
     'exit 0' > "$BATS_TEST_TMPDIR/bin/gh"
   chmod +x "$BATS_TEST_TMPDIR/bin/gh"
   export PATH="$BATS_TEST_TMPDIR/bin:$PATH"
@@ -76,6 +77,7 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   post --repo own/name
   [ "$status" -eq 0 ]
   [ "$(gh_calls)" = 1 ]
+  [ "$(jq -s length <<<"$output")" -eq 1 ]
   [ "$(cat "$GH_LOG")" = "issue comment 42 --body-file $WD/guidance-rung-1.md --repo own/name" ]
   local body
   body="$(cat "$GH_LOG.body.1")"
@@ -194,6 +196,8 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   contains "$(flat "$f")" 'On both launch paths, in every session mode, the party that writes round R'"'"'s launch input first runs `<skill-base-dir>/scripts/post-rung-guidance.zsh --status <status_file> --work-dir <work_dir> --issue <N>` on the loop status round R-1 left.'
   contains "$(flat "$f")" 'Its `guidance`, when not null, is the first line of the launch input'"'"'s `fix.guidance`, so from the round after rung 1 is reached every fix pass carries the rung-1 rule.'
   contains "$(flat "$f")" 'It never stops the run: a run with budget left goes on to round R.'
+  contains "$(flat "$f")" 'The script posts that guidance on the issue once, recorded in the work-dir; on a `comment` of `failed`, relay its stderr line once.'
+  contains "$(flat "$f")" 'Its exit 2 is your own call: fix it. On its exit 1, relay its stderr line and pass no rung line on.'
   local h="$REPO_ROOT/development/skills/resolve-issue/reference/chain-steps/round-handoff.md"
   contains "$(flat "$h")" 'is one string: the guidance rung'"'"'s line (`workflow-round.md`, #3614), any granted-round guidance'
   local b="$REPO_ROOT/development/skills/resolve-issue/reference/review-loop/briefs/fix.md"
