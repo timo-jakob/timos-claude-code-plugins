@@ -19,7 +19,8 @@
 # project dir (default: the repo's main checkout, never a worktree). A plugin is
 # behind only when installed < merged by numeric X.Y.Z comparison; an equal or
 # newer install is current, and a marketplace plugin with no installed entry is
-# ignored, as is an installed plugin the marketplace no longer lists.
+# ignored, as is an installed plugin the marketplace no longer lists or lists
+# with a source that is not a path in this repo.
 #
 # Usage:
 #   plugin-sync-check.zsh check  --repo-dir DIR [--project-dir DIR]
@@ -127,7 +128,9 @@ _check() {
   # plugin <TAB> source <TAB> scope <TAB> installed version <TAB> projectPath.
   local rows
   rows="$(jq -r --arg m "$mkt" --argjson mk "$mkt_json" '
-    ($mk.plugins // [] | map({key: .name, value: (.source | sub("^\\./"; ""))}) | from_entries) as $src
+    ($mk.plugins // []
+      | map(select((.name | type) == "string" and (.source | type) == "string"))
+      | map({key: .name, value: (.source | sub("^\\./"; ""))}) | from_entries) as $src
     | .plugins | to_entries[]
     | select(.key | endswith("@" + $m))
     | (.key | sub("@[^@]*$"; "")) as $name

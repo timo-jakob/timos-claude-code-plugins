@@ -8,7 +8,7 @@
 #
 # Each case builds a throwaway origin (marketplace.json + plugin.json per
 # plugin), a clone of it, a CLAUDE_CONFIG_DIR holding installed_plugins.json,
-# and a stub `gh` that prints the issue's labels.
+# and a stub `gh` that answers the issue's label query.
 
 bats_require_minimum_version 1.5.0
 load assertions
@@ -29,7 +29,8 @@ setup() {
 {"name":"acme-plugins","plugins":[
  {"name":"alpha","source":"./alpha"},
  {"name":"beta","source":"./beta"},
- {"name":"gamma","source":"./gamma"}]}
+ {"name":"gamma","source":"./gamma"},
+ {"name":"ext","source":{"source":"github","repo":"acme/ext"}}]}
 EOF
   set_merged alpha 1.3.0
   set_merged beta 1.10.0
@@ -47,11 +48,17 @@ EOF
   STUB="$BATS_TEST_TMPDIR/bin"
   mkdir -p "$STUB"
   export LABELS_FILE="$BATS_TEST_TMPDIR/labels.json"
-  printf '[]\n' > "$LABELS_FILE"
+  printf '{"labels":[]}\n' > "$LABELS_FILE"
+  export GH_ARGV="$BATS_TEST_TMPDIR/gh-argv"
+  # Records its argv and answers with the raw `--json labels` shape, filtered
+  # by the caller's own -q expression as gh would.
   cat > "$STUB/gh" <<'EOF'
 #!/usr/bin/env bash
+printf '%s\n' "$*" > "$GH_ARGV"
 [ "$1 $2" = "issue view" ] || exit 9
-cat "$LABELS_FILE"
+q=.
+while [ $# -gt 0 ]; do [ "$1" = "-q" ] && q="$2"; shift; done
+jq -c "$q" "$LABELS_FILE"
 EOF
   chmod +x "$STUB/gh"
   export PATH="$STUB:$PATH"
@@ -108,8 +115,16 @@ psc() { zsh "$PSC" "$@"; }
   run -0 psc check --repo-dir "$R"
   [ "$(jq -c '.compared' <<<"$output")" = "[]" ]
   installed "{\"alpha@acme-plugins\":$(entry 1.0.0 project "\"$R\"")}"
-  run -10 psc check --repo-dir "$R" --project-dir "$R"
+  run -10 psc check --repo-dir "$R"
   [ "$(jq -r '.behind[0].scope' <<<"$output")" = "project" ]
+  # From a worktree the project dir is still the main checkout.
+  WT="$BATS_TEST_TMPDIR/wt"
+  git -C "$R" worktree add -q "$WT" -b wt
+  run -10 psc check --repo-dir "$WT"
+  [ "$(jq -r '.behind[0].scope' <<<"$output")" = "project" ]
+  installed "{\"alpha@acme-plugins\":$(entry 1.0.0 project "\"$WT\"")}"
+  run -0 psc check --repo-dir "$WT"
+  [ "$(jq -c '.compared' <<<"$output")" = "[]" ]
 }
 
 @test "check: an unreadable installed_plugins.json or a non-X.Y.Z version is exit 1, never a verdict" {
@@ -128,20 +143,21 @@ psc() { zsh "$PSC" "$@"; }
 }
 
 @test "gate: with no needs-plugin-sync label no check runs, even with nothing readable to check" {
-  printf '["enhancement"]\n' > "$LABELS_FILE"
+  printf '{"labels":[{"name":"enhancement"}]}\n' > "$LABELS_FILE"
   run -0 psc gate --repo acme/widget --issue 12 --repo-dir "$R" --invocation '/development:resolve-issue 10'
   [ "$output" = '{"labelled":false,"checked":false,"behind":[],"reason":null}' ]
 }
 
 @test "gate: labelled and every plugin current or newer goes on" {
-  printf '["needs-plugin-sync"]\n' > "$LABELS_FILE"
+  printf '{"labels":[{"name":"needs-plugin-sync"}]}\n' > "$LABELS_FILE"
   installed "{\"alpha@acme-plugins\":$(entry 1.3.0 user),\"gamma@acme-plugins\":$(entry 2.5.0 user)}"
   run -0 psc gate --repo acme/widget --issue 12 --repo-dir "$R" --invocation '/development:resolve-issue 10'
   [ "$output" = '{"labelled":true,"checked":true,"behind":[],"reason":null}' ]
+  starts_with "$(cat "$GH_ARGV")" 'issue view 12 --repo acme/widget --json labels '
 }
 
 @test "gate/render: the stop text lists installed → merged, then the four update steps in order, scope and invocation verbatim" {
-  printf '["needs-plugin-sync"]\n' > "$LABELS_FILE"
+  printf '{"labels":[{"name":"needs-plugin-sync"}]}\n' > "$LABELS_FILE"
   installed "{\"alpha@acme-plugins\":$(entry 1.2.3 user),\"beta@acme-plugins\":$(entry 1.9.0 local "\"$R\"")}"
   run -10 psc gate --repo acme/widget --issue 12 --repo-dir "$R" --project-dir "$R" \
     --invocation '/development:resolve-issue 10 --no-review'
@@ -169,7 +185,7 @@ Update the installed plugins, then re-run:
 }
 
 @test "in a chain the stop renders 'chain stopped: #N (paused, not failed) — plugin sync needed', keeps the queue, and next returns the stopped entry" {
-  printf '["needs-plugin-sync"]\n' > "$LABELS_FILE"
+  printf '{"labels":[{"name":"needs-plugin-sync"}]}\n' > "$LABELS_FILE"
   installed "{\"alpha@acme-plugins\":$(entry 1.2.3 user)}"
   zsh "$Q" add --repo-dir "$R" --issue 10 --entry 10 --kind named >/dev/null
   run -10 psc gate --repo acme/widget --issue 10 --repo-dir "$R" --invocation '/development:resolve-issue 10'
@@ -195,6 +211,18 @@ Update the installed plugins, then re-run:
   run -2 psc gate --repo acme/widget --issue 12 --repo-dir "$R"
   run -2 psc render --check x --invocation y --repo-dir "$R"
   run -2 psc gate --repo acme/widget --issue 0 --repo-dir "$R" --invocation x
+  run -2 psc check --bogus
+  contains "$output" "unknown flag: --bogus"
+  run -2 psc check extra
+  contains "$output" "unexpected argument: extra"
+  run -2 psc render --check f
+  contains "$output" "render needs --check and --invocation"
+  run -2 psc gate --repo acme/widget --issue abc --repo-dir "$R" --invocation x
+  contains "$output" "--issue must be an issue number (got: abc)"
+  run -2 psc check --repo-dir "$BATS_TEST_TMPDIR/absent"
+  contains "$output" "--repo-dir is not a directory"
+  run -2 psc check --repo-dir
+  contains "$output" "--repo-dir needs a value"
 }
 
 @test "the Epic flow names both declared points and points at the procedure" {
@@ -205,7 +233,10 @@ Update the installed plugins, then re-run:
   ref="$(tr -s '\n ' '  ' < "$REPO_ROOT/development/skills/resolve-issue/reference/plugin-sync.md")"
   contains "$ref" 'before its §0a precheck'
   contains "$ref" 'just before E4'
-  contains "$ref" '--reason "<reason>" --pause'
+  contains "$ref" '--reason "$REASON" --pause'
+  contains "$ref" 'never paste it into a command line'
+  contains "$ref" 'REASON="$(jq -r .reason <scratch>/plugin-sync-gate.json)"'
+  contains "$ref" 'gh issue comment <epic> --body "$REASON"'
   contains "$ref" 'never `--resume`'
   contains "$skill" 'An unlabelled leaf is never checked'
   contains "$ref" "The JSON's \`reason\` is the stop text, starting \`plugin sync needed:\`."
@@ -214,6 +245,19 @@ Update the installed plugins, then re-run:
   contains "$ref" 'On an exit 1 leave out `--pause`.'
   contains "$ref" "post the \`reason\` itself on the"
   contains "$ref" 'the epic record ends `parked`'
+  contains "$ref" '`failure_cause` is `error`, so the record ends `failed`'
+  contains "$ref" 'just before E4, the target'"'"'s own E4 only.'
+  contains "$ref" 'builds every unmarked leaf it can and stops at the first marked leaf or at E4.'
+  contains "$ref" 'A run whose first leaf is marked stops before that leaf.'
+  contains "$ref" 'fix it and re-run once.'
+  contains "$ref" 'Check every labelled leaf of a parallel batch before dispatching any leaf of that batch'
+  contains "$ref" 'every leaf from it on is left queued, an independent one included.'
+  contains "$ref" 'It applies no label and adds no telemetry outcome'
+  contains "$ref" 'it behaves the same in every session mode'
+  contains "$ref" 'the stop adds exactly one comment of its own.'
+  contains "$ref" "E3's summary comment is posted as at any ending"
+  contains "$ref" 'A stop before E4 leaves `e4.ran` false.'
+  contains "$ref" '`clean-stop.zsh` and `checkpoint.zsh` keep nothing for this stop'
 }
 
 @test "gate: unreadable labels, or a labelled issue whose check cannot run, is exit 1, never a go-on" {
