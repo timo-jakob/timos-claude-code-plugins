@@ -98,7 +98,10 @@ is how #2588 reads, by machine, which story and which finding the follow-up
 came from.
 
 A `guidance` line that begins `Guidance rung 1:` is the review loop's own
-guidance rung (#3614): follow its rule in every fix you make this round.
+guidance rung (#3614): it makes step 3's *A fix pass subtracts* binding this
+round as that rule is written, rule 1's overrides and rule 2's two-site case
+included, so a surface an acceptance criterion names and a `Decision:` line
+still win.
 
 On either trigger, apply `grant.severity_bar` when a grant is set, the human's
 `guidance`, rule 2's collapse as **mandatory** when `rule2_mandatory` is `true`

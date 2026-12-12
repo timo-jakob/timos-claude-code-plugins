@@ -104,7 +104,7 @@ local body="$work_dir/guidance-rung-1.md"
   print -r -- "<!-- review-loop-guidance-rung: 1 -->"
   print -r -- "## Automatic guidance — rung 1"
   print -r --
-  print -r -- "_Posted by the pipeline, not by a human._ The review loop reached guidance rung 1 at round ${reached}, on its first reopen: blockers by round ${series}. From the next round on, every fix pass of this run is given this rule:"
+  print -r -- "_Posted by the pipeline, not by a human._ The review loop reached guidance rung 1 at round ${reached}: blockers by round ${series}. From the next round on, every fix pass of this run is given this rule:"
   print -r --
   print -r -- "> ${rule#Guidance rung 1: }"
 } > "$body" || { print -u2 -- "post-rung-guidance: could not write $body"; exit 1 }

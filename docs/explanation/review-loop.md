@@ -273,9 +273,10 @@ notice. At every round boundary, attended or unattended, the run reads its
 *guidance rung* from the blocker counts of the rounds so far.
 
 - **Trigger.** Rung 1 is reached on the run's first reopen: a round with
-  blockers right after a round with none. Once reached, it holds for the rest of
-  the run.
-- **Who is guided.** The fix pass, from the round after the reopen on. The
+  blockers right after a round with none. It is also reached together with
+  rung 2, when a round's blocker count fails to fall before any reopen. Once
+  reached, it holds for the rest of the run.
+- **Who is guided.** The fix pass, from the round after the rung is reached on. The
   reviewers are not told anything new, and the run does not stop: a run with
   rounds left simply goes on.
 - **What the guidance says.** Fix by deleting or narrowing. Add no new arm,

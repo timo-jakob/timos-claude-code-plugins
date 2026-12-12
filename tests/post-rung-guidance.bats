@@ -83,7 +83,7 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   [ "$(sed -n 2p <<<"$body")" = '<!-- review-loop-guidance-source: automatic -->' ]
   [ "$(sed -n 3p <<<"$body")" = '<!-- review-loop-guidance-rung: 1 -->' ]
   echo "$body" | grep -qxF '## Automatic guidance — rung 1'
-  contains "$body" 'reached guidance rung 1 at round 3, on its first reopen: blockers by round 2 → 0 → 1.'
+  contains "$body" 'reached guidance rung 1 at round 3: blockers by round 2 → 0 → 1.'
   echo "$body" | grep -qxF '> fix by deleting or narrowing. Add no new arm, flag, option or normative paragraph. Where a rule is restated in several places, keep one and point to it from the others.'
   [ "$(jq -c . "$WD/guidance-rung-1.json")" = '{"rung":1,"round":3,"series":"2 → 0 → 1"}' ]
 }
@@ -114,6 +114,7 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   [ "$(jq -c '[.rung, .comment]' <<<"$output")" = '[2,"posted"]' ]
   [ "$(jq -r '.guidance' <<<"$output")" = "$RULE" ]
   [ "$(jq -r '.series' "$WD/guidance-rung-1.json")" = '3 → 2 → 2' ]
+  contains "$(cat "$GH_LOG.body.1")" 'The review loop reached guidance rung 1 at round 3: blockers by round 3 → 2 → 2.'
 }
 
 @test "a failed post records nothing, still passes the rule on, and the next boundary posts it" {
@@ -190,13 +191,13 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
 @test "the round-boundary shard states where the rung is read and what is passed on" {
   local f="$REPO_ROOT/development/skills/resolve-issue/reference/review-loop/workflow-round.md"
   contains "$(cat "$f")" '**The guidance rung is read at every round boundary after round 1 (#3614).**'
-  contains "$(flat "$f")" 'first runs `<skill-base-dir>/scripts/post-rung-guidance.zsh --status <status_file> --work-dir <work_dir> --issue <N>` on the loop status round R-1 left.'
+  contains "$(flat "$f")" 'On both launch paths, in every session mode, the party that writes round R'"'"'s launch input first runs `<skill-base-dir>/scripts/post-rung-guidance.zsh --status <status_file> --work-dir <work_dir> --issue <N>` on the loop status round R-1 left.'
   contains "$(flat "$f")" 'Its `guidance`, when not null, is the first line of the launch input'"'"'s `fix.guidance`, so from the round after rung 1 is reached every fix pass carries the rung-1 rule.'
   contains "$(flat "$f")" 'It never stops the run: a run with budget left goes on to round R.'
   local h="$REPO_ROOT/development/skills/resolve-issue/reference/chain-steps/round-handoff.md"
   contains "$(flat "$h")" 'is one string: the guidance rung'"'"'s line (`workflow-round.md`, #3614), any granted-round guidance'
   local b="$REPO_ROOT/development/skills/resolve-issue/reference/review-loop/briefs/fix.md"
-  contains "$(flat "$b")" 'A `guidance` line that begins `Guidance rung 1:` is the review loop'"'"'s own guidance rung (#3614): follow its rule in every fix you make this round.'
+  contains "$(flat "$b")" 'A `guidance` line that begins `Guidance rung 1:` is the review loop'"'"'s own guidance rung (#3614): it makes step 3'"'"'s *A fix pass subtracts* binding this round as that rule is written, rule 1'"'"'s overrides and rule 2'"'"'s two-site case included, so a surface an acceptance criterion names and a `Decision:` line still win.'
 }
 
 @test "the review-loop explanation describes the first rung: its trigger, who is guided and what it says" {
@@ -204,7 +205,7 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   d="$(flat "$REPO_ROOT/docs/explanation/review-loop.md")"
   contains "$d" '### The guidance ladder: its first rung'
   contains "$d" 'Rung 1 is reached on the run'"'"'s first reopen: a round with blockers right after a round with none.'
-  contains "$d" 'The fix pass, from the round after the reopen on.'
+  contains "$d" 'The fix pass, from the round after the rung is reached on.'
   contains "$d" 'Fix by deleting or narrowing. Add no new arm, flag, option or normative paragraph.'
   contains "$d" 'The run posts that guidance once on the issue, tagged as automatic'
 }
