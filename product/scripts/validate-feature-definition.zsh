@@ -156,7 +156,9 @@ if (( block_ok )); then
   judged="$(print -r -- "$block" | jq -r '
     def str: type == "string" and test("\\S");
     def show: if type == "string" then . else tojson end;
-    def v($rule; $detail): "\($rule)\t\($detail)";
+    # one violation per output line: a CR, newline or tab inside a value is a
+    # space here, before the zsh loop below splits the output on newlines
+    def v($rule; $detail): "\($rule)\t\($detail | gsub("[\\r\\n\\t]"; " "))";
     # need($obj; $path; $key; $kind): the field $path is present and of $kind
     # ("string", "array", "nonempty", "object", "integer"); else one violation
     def need($o; $path; $k; $kind):
@@ -324,7 +326,8 @@ if (( block_ok )); then
   # personas: every id is a persona of the registry
   local -a personas=()
   personas=( "${(@f)$(print -r -- "$block" | jq -r '
-      .personas | if type == "array" then .[] else empty end | select(type == "string" and test("\\S"))')}" )
+      .personas | if type == "array" then .[] else empty end | select(type == "string" and test("\\S"))
+      | gsub("[\\r\\n\\t]"; " ")')}" )
   personas=( ${personas:#} )
   if (( ${#personas} > 0 )); then
     lookup_ids docs/personas.md personas \

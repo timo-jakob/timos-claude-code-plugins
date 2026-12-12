@@ -490,6 +490,29 @@ valid() {
   contains "$stderr" 'feature-definition: unknown-persona: '
 }
 
+@test "a newline or tab inside a reported value keeps its violation on one line" {
+  edit_block '.schema = "x\ny"'
+  run --separate-stderr zsh "$S" "$D"
+  only_rule schema
+  contains "$stderr" 'schema is x y, expected'
+  edit_block '.schema = "feature-definition/v1" | .personas += ["omar\tground\nkeeper"]'
+  run --separate-stderr zsh "$S" "$D"
+  only_rule unknown-persona
+  contains "$stderr" 'omar ground keeper is not a persona id in the registry'
+}
+
+@test "a failing prose-hash.zsh exits 2, never stale-prose" {
+  local copy="$BATS_TEST_TMPDIR/scripts"
+  mkdir -p "$copy"
+  cp "$S" "$REPO_ROOT/product/scripts/resolve-product-doc.zsh" "$copy/"
+  printf '#!/usr/bin/env zsh\nexit 3\n' > "$copy/prose-hash.zsh"
+  run --separate-stderr zsh "$copy/validate-feature-definition.zsh" "$D"
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  contains "$stderr" 'prose-hash.zsh failed'
+  lacks "$stderr" 'stale-prose'
+}
+
 @test "CRLF prose hashes the same as LF: a CRLF copy of the valid definition is valid" {
   derive_crlf
   run grep -c $'\r$' "$D"
