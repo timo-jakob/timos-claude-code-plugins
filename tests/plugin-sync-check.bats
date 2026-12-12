@@ -95,7 +95,8 @@ psc() { zsh "$PSC" "$@"; }
 }
 
 @test "check: a marketplace plugin with no installed entry is ignored, and so is another marketplace's" {
-  installed "{\"alpha@other-market\":$(entry 0.0.1 user),\"gamma@acme-plugins\":$(entry 2.0.0 user)}"
+  # ext is listed with a source that is no repo path; zeta is not listed at all.
+  installed "{\"alpha@other-market\":$(entry 0.0.1 user),\"ext@acme-plugins\":$(entry 0.0.1 user),\"zeta@acme-plugins\":$(entry 0.0.1 user),\"gamma@acme-plugins\":$(entry 2.0.0 user)}"
   run -0 psc check --repo-dir "$R"
   [ "$(jq -c '[.compared[].plugin]' <<<"$output")" = '["gamma"]' ]
   [ "$(jq -c '.behind' <<<"$output")" = "[]" ]
@@ -125,6 +126,13 @@ psc() { zsh "$PSC" "$@"; }
   installed "{\"alpha@acme-plugins\":$(entry 1.0.0 project "\"$WT\"")}"
   run -0 psc check --repo-dir "$WT"
   [ "$(jq -c '.compared' <<<"$output")" = "[]" ]
+  # --project-dir replaces the main checkout as the project dir.
+  mkdir -p "$BATS_TEST_TMPDIR/proj"
+  installed "{\"alpha@acme-plugins\":$(entry 1.0.0 project "\"$BATS_TEST_TMPDIR/proj\"")}"
+  run -0 psc check --repo-dir "$R"
+  [ "$(jq -c '.compared' <<<"$output")" = "[]" ]
+  run -10 psc check --repo-dir "$R" --project-dir "$BATS_TEST_TMPDIR/proj"
+  [ "$(jq -r '.behind[0].scope' <<<"$output")" = "project" ]
 }
 
 @test "check: an unreadable installed_plugins.json or a non-X.Y.Z version is exit 1, never a verdict" {
@@ -133,6 +141,29 @@ psc() { zsh "$PSC" "$@"; }
   installed "{\"alpha@acme-plugins\":$(entry 1.2 user)}"
   run -1 psc check --repo-dir "$R"
   contains "$output" "not X.Y.Z"
+  printf '{"plugins":[]}\n' > "$INST"
+  run -1 psc check --repo-dir "$R"
+  contains "$output" "has no plugins object"
+}
+
+@test "check: a manifest on origin/main that is unreadable, nameless or not X.Y.Z is exit 1" {
+  installed "{\"gamma@acme-plugins\":$(entry 2.0.0 user)}"
+  set_merged gamma 2.0
+  git -C "$SRC" commit -qam short
+  run -1 psc check --repo-dir "$R"
+  contains "$output" "merged version on origin/main is not X.Y.Z"
+  git -C "$SRC" rm -q gamma/.claude-plugin/plugin.json
+  git -C "$SRC" commit -qm gone
+  run -1 psc check --repo-dir "$R"
+  contains "$output" "cannot read gamma/.claude-plugin/plugin.json"
+  printf '{"plugins":[]}\n' > "$SRC/.claude-plugin/marketplace.json"
+  git -C "$SRC" commit -qam nameless
+  run -1 psc check --repo-dir "$R"
+  contains "$output" "has no name"
+  git -C "$SRC" rm -q .claude-plugin/marketplace.json
+  git -C "$SRC" commit -qm nomarket
+  run -1 psc check --repo-dir "$R"
+  contains "$output" "cannot read .claude-plugin/marketplace.json"
 }
 
 @test "check: a failed fetch is exit 1" {
@@ -234,7 +265,8 @@ Update the installed plugins, then re-run:
   contains "$ref" 'before its §0a precheck'
   contains "$ref" 'just before E4'
   contains "$ref" '--reason "$REASON" --pause'
-  contains "$ref" 'never paste it into a command line'
+  contains "$ref" 'never paste it, or a report body that holds it, into a command line'
+  contains "$ref" 'gh issue comment <named> --body-file <scratch>/plugin-sync-stop.md'
   contains "$ref" 'REASON="$(jq -r .reason <scratch>/plugin-sync-gate.json)"'
   contains "$ref" 'gh issue comment <epic> --body "$REASON"'
   contains "$ref" 'never `--resume`'
@@ -258,6 +290,20 @@ Update the installed plugins, then re-run:
   contains "$ref" "E3's summary comment is posted as at any ending"
   contains "$ref" 'A stop before E4 leaves `e4.ran` false.'
   contains "$ref" '`clean-stop.zsh` and `checkpoint.zsh` keep nothing for this stop'
+  contains "$ref" '2> <scratch>/plugin-sync-gate.err'
+  contains "$ref" 'a stop dispatches none of it, so no step, round, gate or review loop of a leaf is in flight'
+  contains "$ref" 'the leaves ordered before it are built'
+  contains "$ref" 'The epic stays open.'
+  contains "$ref" 'listing the stopped leaf and every later leaf as queued'
+  contains "$ref" 'REASON="plugin sync check failed: $(< <scratch>/plugin-sync-gate.err)"'
+  contains "$ref" "and print it in the run's report"
+  contains "$ref" 'The leaf that stopped the walk and every leaf after it are counted `queued`.'
+  contains "$ref" 'Emit the epic record at this ending as at any other.'
+  contains "$ref" "the check is never derived from a leaf's diff"
+  contains "$ref" 'in a human-started run, before the root dispatches its step (#2940); in a tree, before the ancestor prechecks E3 runs on its path'
+  contains "$ref" 'The queue file is kept, as every chain stop keeps it.'
+  contains "$ref" 'resumes with `next`'
+  contains "$ref" 'skips the leaves that merged, and reaches the same declared point'
 }
 
 @test "gate: unreadable labels, or a labelled issue whose check cannot run, is exit 1, never a go-on" {

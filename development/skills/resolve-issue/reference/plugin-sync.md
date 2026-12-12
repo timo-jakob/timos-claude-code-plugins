@@ -63,15 +63,23 @@ ending, listing the stopped leaf and every later leaf as queued, and the stop
 adds exactly one comment of its own.
 
 The `reason` holds backtick-wrapped commands, and a shell would run them, so
-never paste it into a command line. Read it into a variable and pass the
-variable: `REASON="$(jq -r .reason <scratch>/plugin-sync-gate.json)"`, or on an
-exit 1 `REASON="plugin sync check failed: $(< <scratch>/plugin-sync-gate.err)"`.
+never paste it, or a report body that holds it, into a command line. Read it
+into a variable, in the same Bash call as the command that takes it, and pass
+the variable: `REASON="$(jq -r .reason <scratch>/plugin-sync-gate.json)"`, or on
+an exit 1 `REASON="plugin sync check failed: $(< <scratch>/plugin-sync-gate.err)"`.
 
-- **In a chain** (a human-started run's root, #2942): post on the named issue
-  the body of
-  `chain-queue.zsh report --stopped <the leaf, or the epic> --reason "$REASON" --pause`,
-  which begins `chain stopped: #<I> (paused, not failed) — plugin sync needed:`,
-  and print the same text in the run's report. On an exit 1 leave out
+- **In a chain** (a human-started run's root, #2942): write the body of
+  `chain-queue.zsh report` to a file and post that file on the named issue:
+
+  ```bash
+  "<skill-base-dir>/scripts/chain-queue.zsh" report --repo-dir . \
+    --issue <named> --stopped <the leaf, or the epic> --reason "$REASON" --pause \
+    > <scratch>/plugin-sync-stop.md
+  gh issue comment <named> --body-file <scratch>/plugin-sync-stop.md
+  ```
+
+  The body begins `chain stopped: #<I> (paused, not failed) — plugin sync needed:`.
+  Print the same text in the run's report. On an exit 1 leave out
   `--pause`. The queue file is kept, as every chain stop keeps it.
 - **Outside a chain** (a pipeline-started run): post the `reason` itself on the
   epic, with `gh issue comment <epic> --body "$REASON"`, and print it in the
