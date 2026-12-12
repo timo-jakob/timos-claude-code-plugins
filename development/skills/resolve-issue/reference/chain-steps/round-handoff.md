@@ -248,7 +248,7 @@ entry's `recommendation`. The step writes
 `open_decisions` entry carries neither. Last, it adds each answer that differs
 from its entry's `recommendation` to `<work_dir>/pending-answers.json`.
 The next launch input's `fix.guidance` is one string: the guidance rung's
-line (`workflow-round.md`, #3614), any granted-round guidance, then one line per
+lines (`workflow-round.md`, #3614), any granted-round guidance, then one line per
 pending answer, `Decision: <question> — the human
 chose: <answer>`, and `null` only when all are empty. When the run ends with
 any verdict but `round-requested` and answers are still pending, CONVERGED, a
