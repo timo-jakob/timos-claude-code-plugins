@@ -174,6 +174,20 @@ EOF
   run "$S" --repo "$R"
   [ "$status" -eq 2 ]
   contains "$output" "add -A, then re-run: tests/new.bats"
+  # a tracked suite deleted but not staged is still counted by every pin:
+  # refused until the deletion is staged, with no stray grep error
+  git -C "$R" add -A
+  suite tests/gone.bats pin 'a pin' 'true'
+  commit gone
+  rm "$R/tests/gone.bats"
+  run --separate-stderr "$S" --repo "$R"
+  [ "$status" -eq 2 ]
+  contains "$stderr" "unstaged deletions, which every pin still counts; run git -C"
+  contains "$stderr" "add -A, then re-run: tests/gone.bats"
+  lacks "$stderr" "No such file"
+  git -C "$R" add -A
+  run --separate-stderr "$S" --repo "$R"
+  [ "$status" -eq 0 ] || { printf '%s\n%s\n' "$output" "$stderr" >&2; return 1; }
 }
 
 @test "#3546 #3447 round 1 reproduced: an added suite and reference mention red the moved pins until both move" {
@@ -232,9 +246,11 @@ tag_above() {
   contains "$profile" 'Unlike the self-check it is **blocking**. Fix each pin it names in the same pass, then run it again: where the repo carries `scripts/recount-pins.zsh`, `<worktree_root>/scripts/recount-pins.zsh --repo <worktree_root> --write` moves a derived figure, and each suite the summary'"'"'s `home_isolation` names gets `export HOME="$BATS_TEST_TMPDIR/home"` from you, never from a script.'
   contains "$profile" 'A pin still red after that re-run means the gate is not started: the run ends as a red gate it could not fix.'
   contains "$profile" 'On an exit 2, your own malformed call or a file you left unstaged, fix it and re-run once; an exit 3, or a second 2, is a runtime failure that also starts no gate.'
-  contains "$profile" '## Fix-pass rules **Run the pin check as each fix pass'"'"'s last step (#3546).** After its last edit, the fix pass stages its files with `git -C <worktree_root> add -A` and runs `<this skill'"'"'s base dir>/scripts/check-pins.zsh --repo <worktree_root> --base <base>`, `<base>` being the round'"'"'s panel handoff `base`. It fixes every pin the check names in the same pass and runs it again: where the repo carries `scripts/recount-pins.zsh`, `<worktree_root>/scripts/recount-pins.zsh --repo <worktree_root> --write` moves a derived figure, and each suite the summary'"'"'s `home_isolation` names gets `export HOME="$BATS_TEST_TMPDIR/home"` from the fix pass, never from a script.'
-  contains "$profile" 'A pin still red after that re-run makes the fix verdict `failed` / `cannot-fix`, written as that verdict always is, with `fix_applied: false`, `files_changed: 0`, `parked: []` and `base_checks: []`: the fix pass leaves its edits in the tree, reverts nothing, and names each red pin in a notice of its outcome document. On an exit 2, its own malformed call or a file it left unstaged, the fix pass fixes that and re-runs once; an exit 3, or a second 2, is a runtime failure that makes the same verdict, with the reason in the notice.'
-  contains "$profile" 'Whoever carries this body into a fix prompt writes `<this skill'"'"'s base dir>` as that directory'"'"'s absolute path, since the fix subagent cannot load this skill.'
+  contains "$profile" '## Fix-pass rules **Run the pin check as each fix pass'"'"'s last step (#3546).** After its last edit, the fix pass stages its files with `git -C <worktree_root> add -A` and runs `<this skill'"'"'s base dir>/scripts/check-pins.zsh --repo <worktree_root> --base <base>`, `<base>` being the run'"'"'s recorded base, the loop'"'"'s `--base`. It fixes every pin the check names in the same pass and runs it again: where the repo carries `scripts/recount-pins.zsh`, `<worktree_root>/scripts/recount-pins.zsh --repo <worktree_root> --write` moves a derived figure, and each suite the summary'"'"'s `home_isolation` names gets `export HOME="$BATS_TEST_TMPDIR/home"` from the fix pass, never from a script.'
+  contains "$profile" 'A pin still red after that re-run makes the fix verdict `failed` / `cannot-fix`, written as that verdict always is, with `fix_applied: false`, `files_changed: 0`, `parked: []` and `base_checks: []`: the fix pass leaves its edits in the tree and reverts nothing. On an exit 2, its own malformed call or a file it left unstaged, the fix pass fixes that and re-runs once; an exit 3, or a second 2, is a runtime failure that makes the same verdict.'
+  contains "$profile" 'Whoever carries this body into a fix prompt writes `<this skill'"'"'s base dir>` as that directory'"'"'s absolute path, since the fix subagent cannot load this skill, and `<base>` as the run'"'"'s recorded base, read from the launch input'"'"'s `loop_argv` or the story state: the fix handoff carries no base, and a gate-red pass at a serial boundary runs before the round'"'"'s panel handoff exists.'
+  # the fix brief keeps `notices` empty, so the profile names no notice
+  lacks "$profile" "in a notice"
   contains "$arch" 'The writer of a change, on the initial implementation and on every fix pass, runs `check-pins.zsh` over the pin-tagged tests its diff can move before the round gate starts. It fixes what the check reports in the same pass and runs it again. A pin still red after that stops the round: on a fix pass the fix verdict is not ok, and on the initial implementation the gate is not started. Unlike `untested-surface.zsh`, this check is blocking.'
   contains "$arch" '`development-claude-plugin/skills/resolve-profile/scripts/check-pins.zsh --repo PATH [--base REF]` runs `bats --filter-tags pin` over the bats files `select-tests.zsh --base` selects for the story diff that hold a test tagged `# bats test_tags=pin`, or over every such file when the selection is `full`. It prints one JSON summary, `{ok, not_ok, failed, wall_s, selection, files, home_isolation}`, and exits with bats'"'"' real exit status. The profile'"'"'s **Gate** runs it next to the self-check, and its **Fix-pass rules** run it as each fix pass'"'"'s last step.'
   contains "$arch" 'A **pin** is a test whose figure a change moves mechanically. In this repository there are four: the `SWEPT_FILES` test in `tests/early-exit-reader-guard.bats`, the two `MAINTAINING.md` row-figure tripwires in `tests/reference-pointer-sweeps.bats` (*Work-dir artifact names* and *resolve-issue reference pointers*) and the #1972 HOME-isolation check in `tests/telemetry-emit.bats`.'

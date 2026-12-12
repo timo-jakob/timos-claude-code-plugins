@@ -203,8 +203,8 @@ pointer; neither half is restated here, severity included.
 edit, the fix pass stages its files with `git -C <worktree_root> add -A` and
 runs
 `<this skill's base dir>/scripts/check-pins.zsh --repo <worktree_root> --base <base>`,
-`<base>` being the round's panel handoff `base`. It fixes every pin the check
-names in the same pass and runs it again: where the repo carries
+`<base>` being the run's recorded base, the loop's `--base`. It fixes every
+pin the check names in the same pass and runs it again: where the repo carries
 `scripts/recount-pins.zsh`,
 `<worktree_root>/scripts/recount-pins.zsh --repo <worktree_root> --write`
 moves a derived figure, and each suite the summary's `home_isolation` names
@@ -212,13 +212,15 @@ gets `export HOME="$BATS_TEST_TMPDIR/home"` from the fix pass, never from a
 script. A pin still red after that re-run makes the fix verdict `failed` /
 `cannot-fix`, written as that verdict always is, with `fix_applied: false`,
 `files_changed: 0`, `parked: []` and `base_checks: []`: the fix pass leaves
-its edits in the tree, reverts nothing, and names each red pin in a notice of
-its outcome document. On an exit 2, its own malformed call or a file it left
-unstaged, the fix pass fixes that and re-runs once; an exit 3, or a second 2,
-is a runtime failure that makes the same verdict, with the reason in the
-notice. Whoever carries this body into a fix prompt writes
+its edits in the tree and reverts nothing. On an exit 2, its own malformed
+call or a file it left unstaged, the fix pass fixes that and re-runs once; an
+exit 3, or a second 2, is a runtime failure that makes the same verdict.
+Whoever carries this body into a fix prompt writes
 `<this skill's base dir>` as that directory's absolute path, since the fix
-subagent cannot load this skill.
+subagent cannot load this skill, and `<base>` as the run's recorded base, read
+from the launch input's `loop_argv` or the story state: the fix handoff
+carries no base, and a gate-red pass at a serial boundary runs before the
+round's panel handoff exists.
 
 The other claude-plugin fix-pass rules still live inside
 `development/skills/resolve-issue/reference/*.md` byte-frozen
