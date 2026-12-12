@@ -1,0 +1,80 @@
+# resolve-issue — the planned stop for a plugin update (#3548)
+
+On-demand reference for `development/skills/resolve-issue/SKILL.md` — read it
+when the Epic flow reaches a leaf or an E4 labelled `needs-plugin-sync`, never
+up front. An epic whose acceptance depends on the plugin's own behaviour cannot
+be accepted while the installed plugin is older than the merged code, and a
+session cannot update its own plugins mid-run, so the walk stops at a declared
+point, between leaves, and a plain re-run resumes it after the update.
+
+## The declared points
+
+The label `needs-plugin-sync` declares a point, and nothing else does: the
+check is never derived from a leaf's diff, and without the label no check runs
+and the run never stops for a plugin update.
+
+- **A labelled leaf:** just before that leaf starts, before its §0a precheck —
+  in a human-started run, before the root dispatches its step (#2940); in a
+  tree, before the ancestor prechecks E3 runs on its path.
+- **A labelled epic:** just before E4, the target's own E4 only.
+
+An unlabelled leaf is built whatever the installed versions are, so a run that
+starts behind builds every unmarked leaf it can and stops at the first marked
+leaf or at E4. A run whose first leaf is marked stops before that leaf.
+
+## The check
+
+At each point run, from the repo root:
+
+```bash
+"<skill-base-dir>/scripts/plugin-sync-check.zsh" gate --repo "$REPO" \
+  --issue <the leaf, or the epic before E4> --repo-dir . \
+  --invocation '<the run's own invocation, verbatim>'
+```
+
+`--invocation` is the command the human, or the pipeline, ran: for example
+`/development:resolve-issue 3441 --no-review`, flags included. The script reads
+the issue's labels, and only on `needs-plugin-sync` fetches origin main and
+compares every installed entry of this repo's marketplace against the merged
+`plugin.json` versions. Its header states the comparison rules; they are not
+restated here.
+
+- **Exit 0** → go on: the issue is unlabelled, or nothing installed is behind.
+- **Exit 10** → a plugin is behind: stop as below. The JSON's `reason` is the
+  stop text, starting `plugin sync needed:`.
+- **Exit 1** → the check could not run (a failed fetch, an unreadable
+  `installed_plugins.json` or manifest, a version that is not X.Y.Z). It is no
+  verdict: stop as below, but with the reason `plugin sync check failed: <the
+  stderr line>` and never as a pause.
+- **Exit 2** → your own malformed call: fix it and re-run once.
+
+## The stop
+
+The stop happens only between leaves: no step, round, gate or review loop of a
+leaf is in flight, because the check runs before the leaf starts. The run never
+updates a plugin itself. It applies no label and adds no telemetry outcome, and
+it behaves the same in every session mode, attended, unattended or
+pipeline-started. The epic stays open, and exactly one comment is posted:
+
+- **In a chain** (a human-started run's root, #2942): post on the named issue
+  the body of
+  `chain-queue.zsh report --stopped <the leaf, or the epic> --reason "<reason>" --pause`,
+  which begins `chain stopped: #<I> (paused, not failed) — plugin sync needed:`,
+  and print the same text in the run's report. On an exit 1 leave out
+  `--pause`. The queue file is kept, as every chain stop keeps it.
+- **Outside a chain** (a pipeline-started run): post the `reason` itself on the
+  epic, and print it in the run's report.
+
+The leaf that stopped the walk and every leaf after it are counted `queued`, so
+the epic record ends `parked` (`reference/epic-telemetry.md`); a stop before E4
+leaves `e4.ran` false. Emit the epic record at this ending as at any other.
+
+## Resume
+
+The resume is a plain re-run of the same invocation, never `--resume`:
+`clean-stop.zsh` and `checkpoint.zsh` keep nothing for this stop. In a chain the
+re-run finds the kept `chain-queue.json`, outside the plugin cache, and resumes
+with `next` (`reference/checkpoint.md`, *The chain queue*, step 7); outside a
+chain the Epic flow is resumable by re-run. Either way the walk reads the tree
+again, skips the leaves that merged, and reaches the same declared point, whose
+check now passes.
