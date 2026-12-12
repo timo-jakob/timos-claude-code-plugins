@@ -324,6 +324,16 @@ valid() {
   contains "$stderr" 'V-9 is not a value or scope id in the charter'
 }
 
+@test "a serves id that names a retired charter entry resolves" {
+  local c="$R/docs/product/charter.md"
+  sed 's/"id": "V-1", "status": "active"/"id": "V-1", "status": "retired"/' "$c" > "$c.new"
+  run cmp -s "$c" "$c.new"
+  [ "$status" -ne 0 ]
+  mv "$c.new" "$c"
+  run --separate-stderr zsh "$S" "$D"
+  valid
+}
+
 @test "unresolved-serves: no charter anywhere" {
   rm "$R/docs/product/charter.md"
   run --separate-stderr zsh "$S" "$D"
