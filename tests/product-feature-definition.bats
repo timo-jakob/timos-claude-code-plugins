@@ -183,6 +183,16 @@ valid() {
   run --separate-stderr zsh "$S" "$D"
   only_rule schema
   contains "$stderr" 'gate.sha256 is not 64 lowercase hex digits'
+  cp "$FIX/definition.md" "$D"
+  edit_block '.gate.charter_version = 5'
+  run --separate-stderr zsh "$S" "$D"
+  only_rule schema
+  contains "$stderr" 'gate.charter_version is not a non-empty string'
+  cp "$FIX/definition.md" "$D"
+  edit_block '.gate.judged_at = 5'
+  run --separate-stderr zsh "$S" "$D"
+  only_rule schema
+  contains "$stderr" 'gate.judged_at is not a non-empty string'
   edit_block '.gate = "defined"'
   run --separate-stderr zsh "$S" "$D"
   only_rule schema
@@ -206,6 +216,16 @@ valid() {
   run --separate-stderr zsh "$S" "$D"
   only_rule missing-field
   contains "$stderr" 'use_case.goal is missing'
+  cp "$FIX/definition.md" "$D"
+  edit_block 'del(.gate.charter_version)'
+  run --separate-stderr zsh "$S" "$D"
+  only_rule missing-field
+  contains "$stderr" 'gate.charter_version is missing'
+  cp "$FIX/definition.md" "$D"
+  edit_block 'del(.gate.judged_at)'
+  run --separate-stderr zsh "$S" "$D"
+  only_rule missing-field
+  contains "$stderr" 'gate.judged_at is missing'
 }
 
 @test "missing-field: every top-level field, the gate included, is required" {
