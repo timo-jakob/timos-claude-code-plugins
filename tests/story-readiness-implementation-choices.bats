@@ -61,7 +61,7 @@ rule_block() {
 }
 
 @test "an implementation-pinning story is an advisory, never a failure (#2902, #3597)" {
-  contains "$FLAT" '**A story that pins an implementation detail gets an advisory, never a failure.** When the story, anywhere in its prose or its block, fixes a detail that no architecture position, requirement or external interface requires (a list of the files it will touch, a test name, exact wording to write, a specific CIDR, an exact-set check on internal config), add an `implementation-pinned` advisory naming where it sits (below), and judge the checks as if the story stated the observable behaviour. Such a story is still testable, so it does not fail check 1.'
+  contains "$FLAT" '**A story that pins an implementation detail gets an advisory, never a failure.** When the story, anywhere in its prose or its block, fixes a detail that no architecture position, requirement or external interface requires (a list of the files it will touch, a test name, exact wording to write, a specific CIDR, an exact-set check on internal config), add an `implementation-pinned` advisory naming where it sits (below). The pin itself fails no check: judge every check on what the story states apart from it, so a pinned detail never fails check 1 and never satisfies it either.'
 }
 
 @test "the superseded criterion-only advisory rule is gone (#3597)" {
