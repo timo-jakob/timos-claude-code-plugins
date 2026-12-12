@@ -77,7 +77,7 @@ the week's slots sees it free at once.
   "gate": {
     "verdict": "defined",
     "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
-    "charter_version": "2026-12-01T09:00:00Z",
+    "charter_version": "2026-12-01",
     "judged_at": "2026-12-02T10:05:00Z"
   }
 }

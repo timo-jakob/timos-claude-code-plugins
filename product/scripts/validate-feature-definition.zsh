@@ -195,7 +195,7 @@ if (( block_ok )); then
          need(.provenance; "provenance.generated_by"; "generated_by"; "string"),
          need(.provenance; "provenance.generated_at"; "generated_at"; "string"),
          (if .provenance.prose_sha256 == null then v("missing-field"; "provenance.prose_sha256 is missing")
-          elif (.provenance.prose_sha256 | type == "string" and test("^[0-9a-f]{64}$")) | not
+          elif (.provenance.prose_sha256 | type == "string" and test("^[0-9a-f]{64}\\z")) | not
           then v("schema"; "provenance.prose_sha256 is not 64 lowercase hex digits") else empty end)
        else empty end),
       need($d; "issue"; "issue"; "integer"),
@@ -222,7 +222,7 @@ if (( block_ok )); then
        else
          (if (.gate.verdict | IN("defined", "needs-work")) | not
           then v("schema"; "gate.verdict is \(.gate.verdict | show), expected defined or needs-work") else empty end),
-         (if (.gate.sha256 | type == "string" and test("^[0-9a-f]{64}$")) | not
+         (if (.gate.sha256 | type == "string" and test("^[0-9a-f]{64}\\z")) | not
           then v("schema"; "gate.sha256 is not 64 lowercase hex digits") else empty end),
          (["charter_version", "judged_at"][] as $k
           | if .gate[$k] == null then v("missing-field"; "gate.\($k) is missing")
@@ -234,20 +234,20 @@ if (( block_ok )); then
       (objs("acceptance_criteria") | to_entries[] as {key: $i, value: $e}
        | ($e.id | if type == "string" then . else "acceptance_criteria[\($i)]" end) as $name
        | (if $e.id == null then v("missing-field"; "acceptance_criteria[\($i)].id is missing")
-          elif ($e.id | type == "string" and test("^AC-[1-9][0-9]*$")) | not
+          elif ($e.id | type == "string" and test("^AC-[1-9][0-9]*\\z")) | not
           then v("bad-id-shape"; "\($e.id | show) in acceptance_criteria does not match AC-<n>") else empty end),
          need($e; "\($name).text"; "text"; "string")),
       (objs("non_functional") | to_entries[] as {key: $i, value: $e}
        | ($e.id | if type == "string" then . else "non_functional[\($i)]" end) as $name
        | (if $e.id == null then v("missing-field"; "non_functional[\($i)].id is missing")
-          elif ($e.id | type == "string" and test("^NF-[1-9][0-9]*$")) | not
+          elif ($e.id | type == "string" and test("^NF-[1-9][0-9]*\\z")) | not
           then v("bad-id-shape"; "\($e.id | show) in non_functional does not match NF-<n>") else empty end),
          (["target", "measure", "reason"][] as $k | need($e; "\($name).\($k)"; $k; "string"))),
 
       # problem.serves: charter ids of a value or a scope item
       ((.problem | if type == "object" then .serves else null end)
        | if type == "array" then .[] | select(type == "string" and test("\\S")) else empty end
-       | select(test("^[VS]-[1-9][0-9]*$") | not)
+       | select(test("^[VS]-[1-9][0-9]*\\z") | not)
        | v("bad-id-shape"; "\(.) in problem.serves does not match V-<n> or S-<n>")),
 
       # ids: unique across the criteria and the targets
@@ -305,7 +305,7 @@ if (( block_ok )); then
   serves=( "${(@f)$(print -r -- "$block" | jq -r '
       (.problem | if type == "object" then .serves else null end)
       | if type == "array" then .[] else empty end
-      | select(type == "string" and test("^[VS]-[1-9][0-9]*$"))')}" )
+      | select(type == "string" and test("^[VS]-[1-9][0-9]*\\z"))')}" )
   serves=( ${serves:#} )
   local s
   if (( ${#serves} > 0 )); then
@@ -343,7 +343,7 @@ if (( block_ok )); then
   local issue dir="${file:h:t}"
   issue="$(print -r -- "$block" | jq -r '.issue | select(type == "number" and . >= 1 and . == floor)')"
   if [[ -n "$issue" ]]; then
-    if [[ "$dir" != [1-9]*([0-9]) ]]; then
+    if [[ "$dir" != [1-9][0-9]# ]]; then
       flag issue-mismatch "the definition's directory $dir is not an issue number, and the block says issue $issue"
     elif [[ "$dir" != "$issue" ]]; then
       flag issue-mismatch "the block says issue $issue, its directory is $dir"
@@ -357,7 +357,7 @@ if (( layout_ok && block_ok )); then
   # a digest of the wrong shape is already a schema violation, so it is not
   # compared as well
   stored="$(print -r -- "$block" \
-    | jq -r '.provenance.prose_sha256? // empty | select(type == "string" and test("^[0-9a-f]{64}$"))' 2>/dev/null)"
+    | jq -r '.provenance.prose_sha256? // empty | select(type == "string" and test("^[0-9a-f]{64}\\z"))' 2>/dev/null)"
   if [[ -n "$stored" ]]; then
     actual="$(print -rl -- "${(@)lines[start+1,end-1]}" | zsh "$hasher")" \
       || { print -r -- "$me: prose-hash.zsh failed" >&2; exit 2; }

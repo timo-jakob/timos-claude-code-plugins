@@ -9896,8 +9896,11 @@ is a change to this contract.
 "judged_at" }`: `verdict` is `defined` or `needs-work`, `sha256` is the
 `prose-hash.zsh` digest of the prose and the block with `gate` set to `null`,
 `charter_version` names the charter version the gate judged against, and
-`judged_at` is when it judged. The validator checks only that shape. Whether
-`sha256` matches the content is the Defined check's question.
+`judged_at` is when it judged. The validator checks only that shape. The gate
+stamp is the one writer of `sha256` and `charter_version` and the Defined check
+their one reader (#3599): how the digest is computed and what names a charter
+version are fixed there, and whether `sha256` matches the content is the
+Defined check's question.
 
 ### The validator (`validate-feature-definition.zsh`)
 
@@ -9917,7 +9920,7 @@ definition. The rules:
 | `missing-field` | a required field that is absent, `null` (but `gate`) or empty, or an empty `personas`, `problem.serves` or `acceptance_criteria` |
 | `bad-id-shape` | a criterion id that is not `AC-<n>`, a target id that is not `NF-<n>`, or a `problem.serves` id that is not `V-<n>` or `S-<n>` |
 | `duplicate-id` | an id used more than once among the criteria and the targets |
-| `unresolved-serves` | a `problem.serves` id that is not a value or scope item of the charter, or any of them when no charter is found |
+| `unresolved-serves` | a `problem.serves` id that is not a value or scope item of the charter, active or retired, or any of them when no charter is found; whether a retired entry may still be served is the product gate's to judge (#3599) |
 | `unknown-persona` | a `personas` id the persona registry does not have, or any of them when no registry is found |
 | `issue-mismatch` | a block `issue` that is not the name of the file's directory, or a directory name that is not an issue number |
 

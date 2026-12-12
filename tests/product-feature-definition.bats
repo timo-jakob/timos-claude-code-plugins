@@ -129,6 +129,10 @@ valid() {
   run --separate-stderr zsh "$S" "$D"
   only_rule schema
   contains "$stderr" 'not inside a <details> element'
+  grep -v '^</details>$' "$BATS_TEST_TMPDIR/valid.md" > "$D"
+  run --separate-stderr zsh "$S" "$D"
+  only_rule schema
+  contains "$stderr" 'not inside a <details> element'
 }
 
 @test "schema: a json block that is not one valid JSON object" {
@@ -160,6 +164,11 @@ valid() {
 
 @test "schema: provenance whose prose_sha256 is not a hex digest" {
   edit_block '.provenance.prose_sha256 = "ABC"'
+  run --separate-stderr zsh "$S" "$D"
+  only_rule schema
+  contains "$stderr" 'provenance.prose_sha256 is not 64 lowercase hex digits'
+  cp "$FIX/definition.md" "$D"
+  edit_block '.provenance.prose_sha256 += "\n"'
   run --separate-stderr zsh "$S" "$D"
   only_rule schema
   contains "$stderr" 'provenance.prose_sha256 is not 64 lowercase hex digits'
@@ -230,6 +239,38 @@ valid() {
   run --separate-stderr zsh "$S" "$D"
   only_rule missing-field
   contains "$stderr" 'personas is empty'
+  cp "$FIX/definition.md" "$D"
+  edit_block '.out_of_scope = ["  "]'
+  run --separate-stderr zsh "$S" "$D"
+  only_rule missing-field
+  contains "$stderr" 'out_of_scope holds an empty string'
+}
+
+@test "missing-field: the prose hash, the problem statement, and each use_case and target field" {
+  local k
+  edit_block 'del(.provenance.prose_sha256)'
+  run --separate-stderr zsh "$S" "$D"
+  only_rule missing-field
+  contains "$stderr" 'provenance.prose_sha256 is missing'
+  cp "$FIX/definition.md" "$D"
+  edit_block 'del(.problem.statement)'
+  run --separate-stderr zsh "$S" "$D"
+  only_rule missing-field
+  contains "$stderr" 'problem.statement is missing'
+  for k in actor goal scenario; do
+    cp "$FIX/definition.md" "$D"
+    edit_block "del(.use_case.$k)"
+    run --separate-stderr zsh "$S" "$D"
+    only_rule missing-field
+    contains "$stderr" "use_case.$k is missing"
+  done
+  for k in target measure reason; do
+    cp "$FIX/definition.md" "$D"
+    edit_block ".non_functional[0] |= del(.$k)"
+    run --separate-stderr zsh "$S" "$D"
+    only_rule missing-field
+    contains "$stderr" "NF-1.$k is missing"
+  done
 }
 
 @test "missing-field: a criterion with no text, and a target with no measure" {
@@ -292,6 +333,33 @@ valid() {
   contains "$stderr" 'feature-definition: unresolved-serves: S-1: no charter'
 }
 
+@test "unresolved-serves: a charter with no readable block" {
+  printf '# Charter\n\nNo block here.\n' > "$R/docs/product/charter.md"
+  run --separate-stderr zsh "$S" "$D"
+  [ "$status" -eq 1 ]
+  [ "${#stderr_lines[@]}" -eq 2 ]
+  contains "$stderr" 'feature-definition: unresolved-serves: V-1: the charter '
+  contains "$stderr" 'has no readable block with ids'
+}
+
+@test "a charter path under a submodule's mount that no submodule holds is unresolved-serves and unknown-persona" {
+  mkdir -p "$R/docs/product/features/12"
+  rm "$R/docs/product/charter.md" "$R/docs/personas.md"
+  printf '[submodule "docs"]\n\tpath = docs\n\turl = https://example.invalid/d.git\n' > "$R/.gitmodules"
+  run --separate-stderr zsh "$S" "$D"
+  [ "$status" -eq 1 ]
+  contains "$stderr" 'unresolved-serves: V-1: no charter (docs/product/charter.md) was found'
+  contains "$stderr" 'unknown-persona: ines-club-player: no persona registry'
+}
+
+@test "a lookup that fails internally exits 2, not unresolved-serves" {
+  printf '[submodule\n' > "$R/.gitmodules"
+  run --separate-stderr zsh "$S" "$D"
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  contains "$stderr" 'the charter lookup failed (exit 1)'
+}
+
 @test "a charter in a linked submodule resolves serves" {
   mkdir -p "$R/product-docs/docs/product"
   mv "$R/docs/product/charter.md" "$R/product-docs/docs/product/charter.md"
@@ -325,6 +393,14 @@ valid() {
   contains "$stderr" 'ines-club-player: no persona registry (docs/personas.md) was found'
 }
 
+@test "unknown-persona: a persona registry with no readable block" {
+  printf '# Personas\n\nNo block here.\n' > "$R/docs/personas.md"
+  run --separate-stderr zsh "$S" "$D"
+  only_rule unknown-persona
+  contains "$stderr" 'ines-club-player: the persona registry '
+  contains "$stderr" 'has no readable block with ids'
+}
+
 @test "an uninitialised submodule before the persona registry exits 2, not unknown-persona" {
   rm "$R/docs/personas.md"
   mkdir -p "$R/product-docs"
@@ -348,6 +424,15 @@ valid() {
   run --separate-stderr zsh "$S" "$R/docs/product/features/free-a-court/definition.md"
   only_rule issue-mismatch
   contains "$stderr" 'directory free-a-court is not an issue number'
+}
+
+@test "a definition under a single-digit issue directory is valid" {
+  local seven="$BATS_TEST_TMPDIR/seven"
+  build_repo "$seven" 7
+  D="$seven/docs/product/features/7/definition.md"
+  edit_block '.issue = 7'
+  run --separate-stderr zsh "$S" "$D"
+  valid
 }
 
 @test "keys under extensions are accepted and never checked" {
@@ -399,6 +484,34 @@ valid() {
   derive_unresolved_serves
   run --separate-stderr zsh "$S" "$D"
   only_rule unresolved-serves
+}
+
+@test "outside git the repo is the current directory" {
+  local plain="$BATS_TEST_TMPDIR/plain" elsewhere="$BATS_TEST_TMPDIR/elsewhere"
+  mkdir -p "$plain/docs/product/features/12" "$elsewhere"
+  cp "$FIX/charter.md" "$plain/docs/product/charter.md"
+  cp "$FIX/personas.md" "$plain/docs/personas.md"
+  cp "$FIX/definition.md" "$plain/docs/product/features/12/definition.md"
+  export GIT_CEILING_DIRECTORIES="$BATS_TEST_TMPDIR"
+  cd "$plain"
+  run --separate-stderr zsh "$S" "$plain/docs/product/features/12/definition.md"
+  valid
+  cd "$elsewhere"
+  run --separate-stderr zsh "$S" "$plain/docs/product/features/12/definition.md"
+  [ "$status" -eq 1 ]
+  contains "$stderr" 'unresolved-serves: V-1: no charter (docs/product/charter.md) was found'
+}
+
+@test "jq failing on the block exits 2, never valid" {
+  local bin="$BATS_TEST_TMPDIR/bin" real
+  real="$(command -v jq)"
+  mkdir -p "$bin"
+  printf '#!/bin/sh\ncase "$*" in *"def need("*) exit 5 ;; esac\nexec "%s" "$@"\n' "$real" > "$bin/jq"
+  chmod +x "$bin/jq"
+  run --separate-stderr env PATH="$bin:$PATH" zsh "$S" "$D"
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  contains "$stderr" 'jq failed reading the block'
 }
 
 @test "usage errors and an unreadable file exit 2" {
