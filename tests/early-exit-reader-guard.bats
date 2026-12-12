@@ -77,7 +77,7 @@ setup() {
 
 # The pinned size of the sweep: every tracked tests/*.bats + tests/*.bash.
 # scripts/recount-pins.zsh derives it (#3546), and its --write moves this line.
-SWEPT_FILES=363
+SWEPT_FILES=364
 
 exceptions() {
   cat <<'EOF'
