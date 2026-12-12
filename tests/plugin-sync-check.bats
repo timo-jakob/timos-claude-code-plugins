@@ -92,6 +92,16 @@ psc() { zsh "$PSC" "$@"; }
   installed "{\"beta@acme-plugins\":$(entry 1.10.0 user)}"
   run -0 psc check --repo-dir "$R"
   [ "$(jq -c '.behind' <<<"$output")" = "[]" ]
+  # A newer minor outranks an older patch, and the major part is compared.
+  set_merged beta 1.9.5
+  git -C "$SRC" commit -qam patch
+  run -0 psc check --repo-dir "$R"
+  [ "$(jq -c '.behind' <<<"$output")" = "[]" ]
+  set_merged beta 2.0.0
+  git -C "$SRC" commit -qam major
+  installed "{\"beta@acme-plugins\":$(entry 1.5.0 user)}"
+  run -10 psc check --repo-dir "$R"
+  [ "$(jq -r '.behind[0].plugin' <<<"$output")" = "beta" ]
 }
 
 @test "check: a marketplace plugin with no installed entry is ignored, and so is another marketplace's" {
@@ -304,6 +314,30 @@ Update the installed plugins, then re-run:
   contains "$ref" 'The queue file is kept, as every chain stop keeps it.'
   contains "$ref" 'resumes with `next`'
   contains "$ref" 'skips the leaves that merged, and reaches the same declared point'
+  contains "$ref" 'read it when the Epic flow reaches a leaf or an E4 labelled `needs-plugin-sync`, never up front'
+  contains "$ref" 'without the label no check runs and the run never stops for a plugin update'
+  contains "$ref" 'An unlabelled leaf is built whatever the installed versions are'
+  contains "$ref" 'At each point run, from the repo root:'
+  contains "$ref" 'gate --repo "$REPO"'
+  contains "$ref" '--issue <the leaf, or the epic before E4> --repo-dir .'
+  contains "$ref" "--invocation '<the run's own invocation, verbatim>'"
+  contains "$ref" '> <scratch>/plugin-sync-gate.json'
+  contains "$ref" '`--invocation` is the command the human, or the pipeline, ran'
+  contains "$ref" '**Exit 0** → go on: the issue is unlabelled, or nothing installed is behind.'
+  contains "$ref" '**Exit 10** → a plugin is behind: stop as below.'
+  contains "$ref" 'The stop happens only between leaves.'
+  contains "$ref" 'The walk never goes past the stopped leaf'
+  contains "$ref" 'Read it into a variable, in the same Bash call as the command that takes it, and pass the variable'
+  contains "$ref" "(a human-started run's root, #2942)"
+  contains "$ref" 'write the body of `chain-queue.zsh report` to a file and post that file on the named issue'
+  contains "$ref" '--stopped <the leaf, or the epic>'
+  contains "$ref" '> <scratch>/plugin-sync-stop.md'
+  contains "$ref" 'The body begins `chain stopped: #<I> (paused, not failed) — plugin sync needed:`.'
+  contains "$ref" "Print the same text in the run's report."
+  contains "$ref" '**Outside a chain** (a pipeline-started run)'
+  contains "$ref" 'On an exit 10 `failure_cause` stays `null`'
+  contains "$ref" 'In a chain the re-run finds the kept `chain-queue.json`, outside the plugin cache'
+  contains "$ref" 'outside a chain the Epic flow is resumable by re-run'
 }
 
 @test "gate: unreadable labels, or a labelled issue whose check cannot run, is exit 1, never a go-on" {
