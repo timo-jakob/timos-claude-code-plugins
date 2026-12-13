@@ -5401,10 +5401,11 @@ are tracked.
 rungs, and the delta-round promotion of the closing sweep that existed only so
 that exit 14 would speak for the whole diff. A residue-shaped round now ends the
 way it did before #1435: `ESCALATE_NO_CONVERGENCE` (12) at a non-converging
-rung, `BUDGET_EXHAUSTED` (13) at the ceiling. Unattended, the automatic grant
-(#2576) buys rounds under the raised bar (#2577), and the clean stop (#2579)
-ends a run that still cannot converge; attended, the interactive extension
-offers rounds, guidance or a stop. Neither opens a PR.
+rung, `BUDGET_EXHAUSTED` (13) at the ceiling. Attended or unattended, the
+automatic grant (#2576) and the rung-bought grant (#3541) buy rounds under the
+raised bar (#2577) up to the critical line; then the clean stop (#2579) ends an
+unattended run that still cannot converge, and the interactive extension offers
+an attended one guidance or a stop. Neither opens a PR.
 
 **What stays.** The zero-blocker promotion of the closing sweep (#1434), so
 `CONVERGED` is still only ever declared on a full sweep. Exit code 14 is
@@ -5544,7 +5545,7 @@ mode's non-terminal
 11 conflict; 12 no-convergence; 13 budget; 2 usage; 1 operational — e.g. a red
 gate after a fix, which emits status `ERROR`) alongside a machine-readable
 status JSON (`{status, rounds, max_rounds, effective_max_rounds,
-max_rounds_source, grants, auto_guided_retry,
+max_rounds_source, grants, grant_log, auto_guided_retry,
 closing_sweep_granted, possible_false_trip_auto_continues, carry_unconfirmed, repo_type,
 review_skill, topic_review_skills, escalation_reasons, residue_replaced_reasons, history,
 round_changelists, final_changelist, next_ref}`), where `next_ref` (#2055) is
@@ -5568,7 +5569,15 @@ closing sweep. On a run with no grant the two agree, so every existing
 **always-present** `{human, automatic}` pair of counts, read from the
 `<work-dir>/grants.jsonl` ledger `record-grant.zsh` appends one line to per
 grant (`--source human`, the default, or `automatic`), cleared with the
-sidecar on a fresh run and `{0, 0}` on a run with no grant; an automatic grant
+sidecar on a fresh run and `{0, 0}` on a run with no grant. Each ledger line is
+`{source, add, ceiling, original_max_rounds, round}`, `round` (#3541) being the
+status JSON's `rounds` when the grant was recorded, plus `"guided": true` on
+the self-guided retry and `"rung": 1|2` on a grant the guidance rung in force
+bought (`record-grant.zsh --rung`, which exits 5 and writes nothing when the
+ledger already names that rung). `grant_log` (#3541) is an **always-present**
+array of one `{source, round, rung}` per ledger line, in ledger order, `round`
+and `rung` `null` where the line names none, and `[]` with no ledger. An
+automatic grant, a rung-bought one included,
 never takes the ceiling past 2 × the run's original `--max-rounds`, and is cut
 to the remaining headroom or, with none, not made (exit 3). The cap bounds the
 grants only: the one closing-sweep round the loop grants beyond its ceiling
@@ -6800,7 +6809,10 @@ later; so a `null` here means "not an escalation", **not** "succeeded", and the
 `escalation` breakdown's null bucket silently contains failed `ERROR` runs —
 read `outcome` when you want success/failure), `rounds`, `max_rounds`,
 `grants` (#2576: `{human, automatic}` counts copied from the status JSON, so
-automatic grants are told apart from human ones), `auto_guided_retry` (#3076:
+automatic grants are told apart from human ones), `grant_log` (#3541: one
+`{source, round, rung}` per grant, copied from the status JSON, so each grant's
+source and the round it was recorded in are counted, and a rung-bought grant
+names its rung; `[]` when the status has none), `auto_guided_retry` (#3076:
 copied from the status JSON, `false` when it has none; `true` on every record
 emitted after the run's self-guided retry, so that record's `outcome` is the
 retry's outcome), `possible_false_trip_auto_continues`, `findings_by_round`,
@@ -7046,9 +7058,24 @@ checkpoint instead, and `checkpoint.zsh read` refuses in mode `unattended`
 (exit 4), with no checkpoint either (exit 3), and when the remote branch head is
 not the checkpoint's SHA (exit 5).
 
+**The automatic grants, attended or not (#2576, #3541).** On `BUDGET_EXHAUSTED`
+or `ESCALATE_NO_CONVERGENCE`, an attended run takes the automatic grant exactly
+as an unattended one does, before the interactive extension and with no
+question asked: a passing convergence verdict buys `record-grant.zsh --add 3
+--source automatic`. A failing one whose `rung_grant.eligible` is `true` (it
+fails only on `trend`, `stuck` or both, no Critical is open or carried, the
+guidance rung in force is 1 or 2 and no ledger line names it, and the critical
+line, 2 × the original `--max-rounds`, is not reached) buys `record-grant.zsh
+--add 3 --source automatic --rung <rung>`, in either mode. The verdict also
+carries `critical_line: {line, ceiling, reached}`. An attended run reaches the
+interactive extension only when neither grant is taken; at the critical line
+its summary says the line is reached and recommends stopping, and a chain
+step's escalation payload recommends `stop`.
+
 **The clean stop (#2579).** An unattended run that exits `BUDGET_EXHAUSTED` or
 `ESCALATE_NO_CONVERGENCE` and is not granted rounds automatically (#2576: the
-convergence verdict fails, or the 2 × cap leaves no headroom) opens no PR. One
+convergence verdict fails with no unspent rung in force, a Critical is open or
+carried, or the 2 × cap leaves no headroom) opens no PR. One
 failing verdict is still granted (#3076): when `stuck` is its only failure, the
 trend is falling, no Critical is open or carried and every carried blocker has a
 `suggested_fix`, the verdict's `self_guided.eligible` is `true`, and the run
@@ -8420,8 +8447,8 @@ path. A refinement step never ends round-requested. An issue-run step's verdict
 also carries what an attended run would have put to a human, since a step never
 asks (#3077): escalation, on a stopped verdict with cause clean-stop and on no
 other, is the clean stop's payload — status, trigger (the marker's
-convergence_failures), trend, carried_blockers, proposal ({recommend: grant or
-guidance, add, guidance: a draft or `null`}), work_dir and status_file — and
+convergence_failures), trend, carried_blockers, proposal ({recommend: grant, guidance or stop,
+add, guidance: a draft or `null`}), work_dir and status_file — and
 deferred, on any verdict but round-requested of a run whose review loop ran, holds
 suggested_follow_ups ({title, body} each) and no other key: a suggestion the
 run waived stays waived and is not handed back. A refinement step's verdict

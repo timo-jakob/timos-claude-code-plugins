@@ -345,9 +345,9 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
 @test "#2579 AC2 escalation.md: only an unattended BUDGET_EXHAUSTED / NO_CONVERGENCE stops cleanly; everything else keeps the terminal" {
   local esc
   esc="$(flat "$REPO_ROOT/development/skills/resolve-issue/reference/escalation.md")"
-  contains "$esc" '**An unattended run that cannot converge stops cleanly (#2579).** When that automatic grant is not taken — the verdict fails with no self-guided retry left to take, or `record-grant.zsh` exits 3 — a `BUDGET_EXHAUSTED` or `ESCALATE_NO_CONVERGENCE` exit in mode `unattended` takes this clean stop instead of the terminal below.'
-  contains "$esc" '`ESCALATE_CONFLICT` and `ESCALATE_AMBIGUOUS` on an unattended run, and every escalation on an attended run, take the terminal below unchanged; their records carry `clean_stop: false`.'
-  contains "$esc" 'Pass `--cap-reached` exactly when `record-grant.zsh` exited 3.'
+  contains "$esc" '**An unattended run that cannot converge stops cleanly (#2579).** When none of the automatic grants is taken — the verdict fails with no unspent rung in force and no self-guided retry left to take, a Critical is open or carried, or `record-grant.zsh` exits 3 — a `BUDGET_EXHAUSTED` or `ESCALATE_NO_CONVERGENCE` exit in mode `unattended` takes this clean stop instead of the terminal below.'
+  contains "$esc" '`ESCALATE_CONFLICT` and `ESCALATE_AMBIGUOUS` on an unattended run, and every escalation on an attended run that the automatic grants and the interactive extension did not converge, take the terminal below unchanged; their records carry `clean_stop: false`.'
+  contains "$esc" 'Pass `--cap-reached` exactly when `record-grant.zsh` exited 3, or the verdict'"'"'s `critical_line.reached` is `true` (#3541).'
   contains "$esc" 'Emit the run'"'"'s record with `clean_stop: true` and the marker'"'"'s `convergence_failures`'
   # the frozen terminal still follows, unchanged in place
   grep -qxF '<!-- moved: escalation-terminal -->' "$REPO_ROOT/development/skills/resolve-issue/reference/escalation.md"
@@ -400,7 +400,7 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   contains "$skill" 'check the kept clean stop before anything else: `"<skill-base-dir>/scripts/clean-stop.zsh" read --repo-dir <worktree> --issue <N> --mode <mode>`.'
   contains "$skill" '`clean-stop.zsh dir --repo-dir <worktree> --issue <N>` prints `work_dir` and `status_file` under `$HOME/.claude/resolve-issue/<repo-slug>/<N>/`, outside every checkout'
   contains "$skill" 'can find. Create the work-dir before round 1, and pass `--checkpoint <mode>` on every blocking-loop invocation.'
-  contains "$esc" 'An unattended `BUDGET_EXHAUSTED` / `ESCALATE_NO_CONVERGENCE` that the automatic grant does not converge takes the clean stop below instead of the terminal.'
+  contains "$esc" 'An unattended `BUDGET_EXHAUSTED` / `ESCALATE_NO_CONVERGENCE` that the automatic grants do not converge takes the clean stop below instead of the terminal.'
   contains "$esc" '1. Push the branch as the bot and create no PR object, exactly as the terminal'"'"'s step 1.'
   grep -qxF '   "<skill-base-dir>/scripts/clean-stop.zsh" write --repo-dir <worktree> \' "$escf"
   grep -qxF '     --issue <N> --branch <branch> --run-id <this run'"'"'s run_id> [--cap-reached]' "$escf"

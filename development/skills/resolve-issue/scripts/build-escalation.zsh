@@ -25,7 +25,8 @@
 #                    minus the options list, branch note and marker. Both render
 #                    the #1435 blocker-class histogram. `verdict` (#2576) prints
 #                    ONLY the machine-readable convergence verdict, one JSON
-#                    object (see below), for the unattended automatic grant.
+#                    object (see below), for the automatic grants (#3541:
+#                    attended and unattended runs alike).
 #                    `clean-stop` (#2579) is the comment an unattended run posts
 #                    when it stops without converging: the failing convergence
 #                    conditions (or the automatic-grant cap), the remaining
@@ -37,22 +38,27 @@
 #                    self-guided retry (below): the carried blockers' own
 #                    suggested_fix and evidence, tagged as automatic. It needs
 #                    --work-dir and refuses (exit 2) unless the retry is eligible.
-#     --cap-reached  clean-stop only: the automatic grant was refused for want
-#                    of headroom (record-grant.zsh exit 3) — names `cap`
+#     --cap-reached  clean-stop and summary: the automatic grant was refused
+#                    for want of headroom (record-grant.zsh exit 3). clean-stop
+#                    names `cap`; summary (#3541) says the critical line is
+#                    reached and recommends stopping, as it does whenever the
+#                    verdict's `critical_line.reached` is true
 #     --work-dir     the loop's work-dir. clean-stop: the kept durable work-dir,
 #                    named in the comment so the human can find it. A path under
 #                    $HOME is printed as `~/…`: the comment is posted to an
 #                    issue, often on a public repo, and the expanded home
-#                    directory names the local account. verdict and guidance
-#                    (#3076): read for its grant ledger (grants.jsonl), which
-#                    says whether this run already took its self-guided retry,
-#                    and for its progress.md `- parked:` notes
+#                    directory names the local account. verdict, guidance and
+#                    summary (#3076, #3541): read for its grant ledger
+#                    (grants.jsonl), which says whether this run already took
+#                    its self-guided retry, which rungs already bought a grant
+#                    and the run's original --max-rounds, and for its
+#                    progress.md `- parked:` notes
 #     --grants       interactive-extension grants already consumed (optional;
 #                    rendered against the soft cap so the human sees the
 #                    context at the grant prompt, #969)
 #
 # The convergence verdict (#2576) is the one judgement both the attended grant
-# prompt (`summary`) and the unattended automatic grant (`verdict`) read:
+# prompt (`summary`) and the automatic grant (`verdict`) read:
 #   {"converging": bool, "failures": [...], "series": [N, ...],
 #    "trend": "improving"|"flat"|"regressing"|null, "carried": N|null,
 #    "false_trips": N, "critical": N}
@@ -81,6 +87,32 @@
 # The carried blockers are the ones `stuck` counts: non_converging, not flagged
 # possible_false_trip. `used` counts the ledger's guided grants (null without
 # --work-dir).
+#
+# The critical line (#3541): the verdict also carries
+#   "critical_line": {"line": N, "ceiling": N, "reached": bool}
+# `line` is 2 x the run's original --max-rounds (the ledger's first line's
+# `original_max_rounds`, else the status JSON's `max_rounds`), `ceiling` the one
+# in force (`effective_max_rounds`, else `max_rounds`, floored by the work-dir's
+# .max-rounds), and `reached` is ceiling >= line: no automatic grant crosses it.
+#
+# The rung-bought grant (#3541): the verdict also carries
+#   "rung_grant": {"eligible": bool, "rung": 0|1|2|null, "refusals": [...],
+#                  "spent": [N, ...]|null}
+# `rung` is the guidance rung in force after the last round (guidance-rung.zsh,
+# null when it cannot be read), `spent` the rungs the grant ledger already names
+# (null without --work-dir). The rung in force buys one grant at a failing
+# boundary that fails only on `trend`, only on `stuck`, or on both. It is
+# eligible (`refusals: []`) only when all of these hold, each failing one named
+# in `refusals`, in this order:
+#   passing        the verdict passes — the automatic grant applies instead
+#   critical       the last round has a Critical, or a carried blocker is one
+#   other-failure  a failure other than trend, stuck or critical (too-few-rounds)
+#   no-rung        no rung is in force (rung 0), or the rung cannot be read
+#   spent          the ledger already names the rung in force: a rung buys once,
+#                  and only the rung in force buys, so rung 1 buys nothing once
+#                  rung 2 is in force
+#   critical-line  the critical line is reached: there is no headroom to buy
+#   no-work-dir    no --work-dir, so the ledger cannot say what is spent
 #
 # Settled parks (#3560): a park a human settled is not a carried blocker. The
 # consolidator lists an exact re-raise of one below Critical under the last
@@ -132,10 +164,10 @@ done
 [[ -n "$status_file" ]] || { print -u2 -- "usage: build-escalation.zsh --status FILE [--issue N] [--branch NAME] [--compare-url URL] [--format comment|summary|verdict|clean-stop|guidance] [--grants N] [--cap-reached] [--work-dir DIR]"; exit 2 }
 [[ "$fmt" == "comment" || "$fmt" == "summary" || "$fmt" == "verdict" || "$fmt" == "clean-stop" || "$fmt" == "guidance" ]] || {
   print -u2 -- "build-escalation: --format must be 'comment', 'summary', 'verdict', 'clean-stop' or 'guidance'"; exit 2 }
-[[ "$fmt" == "clean-stop" || $cap -eq 0 ]] || {
-  print -u2 -- "build-escalation: --cap-reached is for --format clean-stop only"; exit 2 }
-[[ "$fmt" == "clean-stop" || "$fmt" == "verdict" || "$fmt" == "guidance" || -z "$kept_wd" ]] || {
-  print -u2 -- "build-escalation: --work-dir is for --format clean-stop, verdict or guidance only"; exit 2 }
+[[ "$fmt" == "clean-stop" || "$fmt" == "summary" || $cap -eq 0 ]] || {
+  print -u2 -- "build-escalation: --cap-reached is for --format clean-stop or summary only"; exit 2 }
+[[ "$fmt" == "clean-stop" || "$fmt" == "verdict" || "$fmt" == "guidance" || "$fmt" == "summary" || -z "$kept_wd" ]] || {
+  print -u2 -- "build-escalation: --work-dir is for --format clean-stop, verdict, guidance or summary only"; exit 2 }
 [[ "$fmt" != "guidance" || -n "$kept_wd" ]] || {
   print -u2 -- "build-escalation: --format guidance needs --work-dir (its grant ledger proves the retry is the run's first)"; exit 2 }
 [[ -z "$grants" || "$grants" == <-> ]] || {
@@ -434,13 +466,27 @@ assessment=$(jq -r --arg st "$st" '
 # unreadable ledger line counts as nothing, the fail-quiet direction
 # record-grant.zsh and the loop take with the same file; with no --work-dir the
 # count is null and the retry refuses as `no-work-dir`.
-local guided_used="null" parked_json="{}"
+local guided_used="null" parked_json="{}" spent_rungs="null" ledger_orig="null" sidecar_ceil="null"
 if [[ -n "$kept_wd" ]]; then
   guided_used=0
+  spent_rungs="[]"
   if [[ -s "$kept_wd/grants.jsonl" ]]; then
     guided_used=$(jq -R 'fromjson? | select(type == "object" and .guided == true)' \
       "$kept_wd/grants.jsonl" 2>/dev/null | jq -s 'length' 2>/dev/null) || guided_used=0
     [[ "$guided_used" == <-> ]] || guided_used=0
+    # the rungs that already bought a grant (#3541), read as the guided count is
+    spent_rungs=$(jq -R 'fromjson? | select(type == "object" and (.rung == 1 or .rung == 2)) | .rung' \
+      "$kept_wd/grants.jsonl" 2>/dev/null | jq -sc 'unique' 2>/dev/null) || spent_rungs="[]"
+    [[ "$spent_rungs" == \[* ]] || spent_rungs="[]"
+    ledger_orig=$(head -n 1 -- "$kept_wd/grants.jsonl" | jq -r '.original_max_rounds // empty' 2>/dev/null) || ledger_orig=""
+    [[ "$ledger_orig" == <-> ]] && (( ${#ledger_orig} <= 18 )) || ledger_orig="null"
+  fi
+  if [[ -s "$kept_wd/.max-rounds" ]]; then
+    sidecar_ceil=$(<"$kept_wd/.max-rounds")
+    # strip only the ENDS, as record-grant.zsh and the loop read this same file
+    sidecar_ceil="${sidecar_ceil#"${sidecar_ceil%%[![:space:]]*}"}"
+    sidecar_ceil="${sidecar_ceil%"${sidecar_ceil##*[![:space:]]}"}"
+    [[ "$sidecar_ceil" == <-> ]] && (( ${#sidecar_ceil} <= 18 )) || sidecar_ceil="null"
   fi
   if [[ -s "$kept_wd/progress.md" ]]; then
     parked_json=$(jq -R -s '
@@ -451,8 +497,15 @@ if [[ -n "$kept_wd" ]]; then
   fi
 fi
 
+# The rung in force (#3541) is guidance-rung.zsh's, never recomputed here; when
+# it cannot be read the rung-bought grant refuses as `no-rung`.
+local rung_in_force="null"
+rung_in_force=$("${0:A:h}/guidance-rung.zsh" --status "$status_file" 2>/dev/null | jq -r '.rung // empty' 2>/dev/null) || rung_in_force=""
+[[ "$rung_in_force" == [012] ]] || rung_in_force="null"
+
 local verdict=""
-verdict=$(jq -c --argjson used "$guided_used" '
+verdict=$(jq -c --argjson used "$guided_used" --argjson rung "$rung_in_force" --argjson spent "$spent_rungs" \
+  --argjson lorig "$ledger_orig" --argjson sidecar "$sidecar_ceil" --argjson wd "$([[ -n "$kept_wd" ]] && print true || print false)" '
   (.round_changelists // []) as $rs
   | ([ $rs[] | ((.blocking // []) | length) ]) as $series
   | (if ($rs | length) == 0 then [] else ($rs[-1].blocking // []) end) as $lastblk
@@ -482,9 +535,27 @@ verdict=$(jq -c --argjson used "$guided_used" '
        then "no-suggested-fix" else empty end),
       (if ($used != null) and ($used > 0) then "already-retried" else empty end),
       (if $used == null then "no-work-dir" else empty end) ] as $refusals
+  # the critical line (#3541): 2 x the run original --max-rounds
+  | (($lorig // .max_rounds // 0) * 2) as $line
+  | ([ (.effective_max_rounds // .max_rounds // 0), ($sidecar // 0) ] | max) as $ceil
+  | ($ceil >= $line) as $at_line
+  # the rung-bought grant (#3541): the rung in force, unspent, at a boundary
+  # failing only on trend, stuck or both
+  | ((($crit > 0) or ([ $stuckblk[] | select(((.severity // .priority // "") | ascii_upcase) == "CRITICAL") ] | length > 0))) as $anycrit
+  | [ (if ($f | length) == 0 then "passing" else empty end),
+      (if $anycrit then "critical" else empty end),
+      (if [ $f[] | select(. != "trend" and . != "stuck" and . != "critical") ] | length > 0
+       then "other-failure" else empty end),
+      (if ($rung == null) or ($rung == 0) then "no-rung" else empty end),
+      (if ($spent != null) and ($rung != null) and ($rung > 0) and (($spent | index($rung)) != null)
+       then "spent" else empty end),
+      (if $at_line then "critical-line" else empty end),
+      (if $wd | not then "no-work-dir" else empty end) ] as $rrefusals
   | {converging: ($f | length == 0), failures: $f, series: $series, trend: $trend,
      carried: $carried, false_trips: $ftrips, critical: $crit,
-     self_guided: {eligible: ($refusals | length == 0), refusals: $refusals, used: $used}}' "$status_file") || {
+     self_guided: {eligible: ($refusals | length == 0), refusals: $refusals, used: $used},
+     critical_line: {line: $line, ceiling: $ceil, reached: $at_line},
+     rung_grant: {eligible: ($rrefusals | length == 0), rung: $rung, refusals: $rrefusals, spent: $spent}}' "$status_file") || {
   print -u2 -- "build-escalation: could not build the convergence verdict from $status_file"; exit 1 }
 
 if [[ "$fmt" == "verdict" ]]; then
@@ -632,7 +703,11 @@ if [[ "$fmt" == "clean-stop" ]]; then
 fi
 
 local verdict_line=""
-if [[ "$(jq -r '.converging' <<< "$verdict")" == "true" ]]; then
+if (( cap )) || [[ "$(jq -r '.critical_line.reached' <<< "$verdict")" == "true" ]]; then
+  # the critical line (#3541): no grant the run can take itself crosses it, so
+  # the one question left is put once, recommending a stop
+  verdict_line="the **critical line is reached** — the ceiling in force ($(jq -r '.critical_line.ceiling' <<< "$verdict")) is at 2 × the original \`--max-rounds\` ($(jq -r '.critical_line.line' <<< "$verdict")), with the blocker series $(jq -r '.series | map(tostring) | join(" → ")' <<< "$verdict"). **Stop** is the recommended option; more rounds are not."
+elif [[ "$(jq -r '.converging' <<< "$verdict")" == "true" ]]; then
   verdict_line="passes (falling, nothing stuck, no CRITICAL) — **+3 rounds** is the recommended option."
 else
   verdict_line="fails ($(jq -r '.failures | join(", ")' <<< "$verdict")) — more rounds alone are not recommended; give guidance, waive or stop."
