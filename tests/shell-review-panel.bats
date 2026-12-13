@@ -409,3 +409,14 @@ panel_rows() {
   contains "$s" 'That profile is planned (epic #3626) and not yet shipped, so today no gate runs it.'
   contains "$s" 'never leave out a defect you can read in the script because a linter would also flag it'
 }
+
+@test "a launched agent that fails twice fails the round, with no findings file (#3628)" {
+  local s
+  s="$(section_of "$SKILL" 'Step 2')"
+  [ -n "$s" ]
+  contains "$s" '**An agent that fails is not an agent that found nothing.**'
+  contains "$s" 're-launch it once'
+  contains "$s" '**Do not write the findings file at all.** Report the round as **failed** to the caller'
+  # the gate covers a launched agent only: a dimension that was never run is no failure
+  contains "$s" 'a dimension with no in-scope file and no carried entry is not run and produces nothing, which is not a failure'
+}
