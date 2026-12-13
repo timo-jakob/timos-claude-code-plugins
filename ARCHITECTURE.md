@@ -212,7 +212,7 @@ except where the repo type's approve skill ships the policy itself
 (claude-plugin today), where it counts as present.
 `development/scripts/approval/approver-can-judge.zsh` is the one place a flow asks
 (#3660). It reads neither `CLAUDE_PLUGIN_APPROVER` nor a recorded `approval:`
-value; an `approval:` line only makes it say that the line has no effect. A
+value; an `approval:` line only makes it say that its answer ignores the line. A
 missing approve skill, policy or App is a decision, never an error, while a
 broken setup is reported with its diagnostic and still means a human.
 No flow asks the helper yet: until the later slices of #3048 move them over,

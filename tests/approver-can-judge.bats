@@ -90,7 +90,7 @@ judge_with_stub_probes() {
   printf 'approval: human\n' > .maintenance.yml
   mkdir sub && cd sub
   judge
-  assert_decision $'judge=approver\nnotice=the approval: line in .maintenance.yml has no effect'
+  assert_decision $'judge=approver\nnotice=this answer ignores the approval: line in .maintenance.yml'
 }
 
 @test "the installation is looked up without minting a token" {
@@ -239,7 +239,7 @@ judge_with_stub_probes() {
 }
 
 @test "an approval: line of either value leaves every kind of answer unchanged and adds the notice" {
-  local value notice='notice=the approval: line in .maintenance.yml has no effect'
+  local value notice='notice=this answer ignores the approval: line in .maintenance.yml'
   plugin_repo
   for value in human approver; do
     printf 'primary: claude-plugin\napproval: %s   # who approves\n' "$value" > .maintenance.yml

@@ -60,7 +60,7 @@ answer() {
   print -r -- "judge=$1"
   [[ -z "${2:-}" ]] || print -r -- "reason=$2"
   if [[ -n "$root" ]] && grep -q '^approval[[:space:]]*:' "$root/.maintenance.yml" 2>/dev/null; then
-    print -r -- "notice=the approval: line in .maintenance.yml has no effect"
+    print -r -- "notice=this answer ignores the approval: line in .maintenance.yml"
   fi
   exit "${3:-0}"
 }
