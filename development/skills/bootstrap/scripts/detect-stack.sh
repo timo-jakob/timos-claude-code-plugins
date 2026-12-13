@@ -106,6 +106,16 @@
 #                                  user's request — but its Step 1 GUARDS on
 #                                  it: `true` on a run not asked to be a
 #                                  composition run stops before Q4 and §3l.
+#   is_shell              bool     the repo holds at least one shell script
+#                                  (#3627): a file named *.sh, *.zsh, *.bash or
+#                                  *.bats, or an executable file of any other
+#                                  name whose shebang names sh, zsh or bash.
+#                                  Inside a git work tree only the files git
+#                                  would commit count (tracked, or untracked and
+#                                  not ignored), so a git-ignored script never
+#                                  does. A listing that did not complete with no
+#                                  hit exits 2 rather than report false, the
+#                                  rule is_kubernetes follows.
 #   is_react              bool|null repo carries the react TOPIC marker — `react`
 #                                  in the RUNTIME dependencies of any
 #                                  package.json outside the prune set (#959).
@@ -282,14 +292,15 @@
 # Exit codes (#1177 — this script HAS an error contract now; it did not before):
 #   0  the JSON above is on stdout.
 #   2  detection could not complete, and NOTHING is on stdout. Every such path is
-#      a TOPIC MARKER failing to reach a verdict — today the kubernetes one or
-#      the opentofu one (the react marker reports `is_react: null` instead, and
-#      aborts only on the unreachable `cannot enter` path below), and the stderr
-#      message names which — in one of two
+#      a MARKER failing to reach a verdict — today the kubernetes one, the
+#      opentofu one or the shell one (#3627; the react marker reports
+#      `is_react: null` instead, and aborts only on the unreachable `cannot
+#      enter` path below), and the stderr message names which — in one of two
 #      shapes: the repo became unenterable (`cannot enter <cwd> …`, nothing ran),
 #      or the search came up empty with at least one half unfinished
 #      (`… did not complete …`). Either way `is_kubernetes: false` /
-#      `is_opentofu: false` would be a claim about a search that never ran, and
+#      `is_opentofu: false` / `is_shell: false` would be a claim about a search
+#      that never ran, and
 #      the JSON has no third state to say so — so the script names the reason on
 #      stderr and emits nothing. Read the message rather than assuming a marker:
 #      a repo with an unreadable subtree and no `.tf` aborts on the OPENTOFU
@@ -1765,6 +1776,67 @@ fi
 is_composition="false"
 if test -f "$cwd/.claude-workspace.yaml"; then is_composition="true"; fi
 # is-composition-marker:end
+# shell marker (#3627) — does the repo hold at least one shell script? A shell
+# repo has no supported language, so without this key it detects exactly like a
+# repo detection knows nothing about. A script is a file named *.sh, *.zsh,
+# *.bash or *.bats, or an executable file of any other name whose shebang names
+# sh, zsh or bash (`bin/tool`, `init`: many shell repos keep commands
+# extension-less).
+#
+# The candidate files are the ones git would commit. Inside a work tree that is
+# `git ls-files --cached --others --exclude-standard`: tracked files plus
+# untracked ones that are not ignored, the same rule `languages` follows (#3029),
+# so a git-ignored script never counts. Outside a work tree, or in a $cwd an
+# enclosing repository ignores (in_work_tree above), every file under $cwd
+# counts, less the .git and node_modules trees.
+#
+# The search follows is_kubernetes's failure rule: a hit stands whatever else
+# failed, but an EMPTY result from a listing that did not complete refuses to
+# answer, on stderr with exit 2, rather than emit `is_shell: false` for files it
+# never saw. The listing goes to a temporary file, never a pipe, so its status
+# is read on its own and a NUL-separated path survives intact.
+is_shell="false"
+shell_list="$(mktemp "${TMPDIR:-/tmp}/detect-stack-shell.XXXXXX")" || {
+	printf 'detect-stack: the shell marker search did not complete (no temporary file) — refusing to report is_shell false\n' >&2
+	exit 2
+}
+if [[ "$in_work_tree" == "true" ]]; then
+	git -C "$cwd" ls-files -z --cached --others --exclude-standard >"$shell_list" 2>/dev/null &&
+		shell_list_rc=0 || shell_list_rc=$?
+else
+	(
+		cd "$cwd" 2>/dev/null || exit 125
+		find . -path '*/.git' -prune -o -path '*/node_modules' -prune -o \
+			! -type d -print0 2>/dev/null
+	) >"$shell_list" && shell_list_rc=0 || shell_list_rc=$?
+fi
+# is_shell_script PATH — PATH (relative to $cwd) is a shell script by name, or
+# an executable file whose first line is a shebang naming sh, zsh or bash, by
+# path (`#!/bin/sh`) or through env (`#!/usr/bin/env -S bash -e`).
+shell_shebang_re='^#![[:space:]]*([^[:space:]]*/)?(env([[:space:]]+-[^[:space:]]*)*[[:space:]]+)?(sh|zsh|bash)([[:space:]]|$)'
+is_shell_script() {
+	local p="$1" first=""
+	case "$p" in
+	*.sh | *.zsh | *.bash | *.bats) return 0 ;;
+	esac
+	[[ -f "$cwd/$p" && -x "$cwd/$p" ]] || return 1
+	# at most 256 bytes: an executable binary may hold no newline at all
+	IFS= read -r -n 256 first <"$cwd/$p" 2>/dev/null || [[ -n "$first" ]] || return 1
+	[[ "$first" =~ $shell_shebang_re ]]
+}
+while IFS= read -r -d '' shell_path; do
+	shell_path="${shell_path#./}"
+	if is_shell_script "$shell_path"; then
+		is_shell="true"
+		break
+	fi
+done <"$shell_list"
+rm -f "$shell_list"
+if [[ "$is_shell" != "true" && "$shell_list_rc" -ne 0 ]]; then
+	printf 'detect-stack: the shell marker search did not complete (listing exit %s) — refusing to report is_shell false\n' \
+		"$shell_list_rc" >&2
+	exit 2
+fi
 # The `is-react-marker:begin`/`:end` sentinels are load-bearing too (#959):
 # tests/react-topic-marker.bats derives the search from this block and from
 # SKILL.md's `react-marker` recipe — the prune set, the `-mindepth 1` start, the
@@ -2349,6 +2421,7 @@ cat <<EOF
   "is_kubernetes": $(json_bool "$is_kubernetes"),
   "is_opentofu": $(json_bool "$is_opentofu"),
   "is_composition": $(json_bool "$is_composition"),
+  "is_shell": $(json_bool "$is_shell"),
   "is_react": $([[ "$is_react" == "null" ]] && printf 'null' || json_bool "$is_react"),
   "existing_artifacts": $artifacts_json,
   "missing_artifacts": $missing_json,

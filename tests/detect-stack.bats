@@ -2185,11 +2185,15 @@ k8s_detect() { bash "$DETECT" 2>/dev/null | jq -r .is_kubernetes; }
   # same locked directory with no hit to stand on; one `*.tf` settles its
   # verdict whatever else failed. So this test proves the KUBERNETES half never
   # enters the tree — it says nothing about the opentofu twin, which is that
-  # marker's own change.
+  # marker's own change. A readable build.sh at the root for the same reason:
+  # the SHELL marker (#3627) follows is_kubernetes's failure rule but walks
+  # every tree except .git and node_modules, so with no hit it refuses on a
+  # locked vendor or templates; one `*.sh` settles its verdict.
   if [ "$(id -u)" -eq 0 ]; then
     skip "root reads every directory, so the guard cannot be exercised"
   fi
   printf 'provider "aws" {}\n' > main.tf
+  printf 'echo build\n' > build.sh
   local dir
   for dir in node_modules .git vendor templates; do
     rm -rf "$dir"; mkdir -p "$dir/pkg"
@@ -3002,4 +3006,165 @@ detect_field() {
   mkdir -p member/App.xcodeproj
   printf 'member/\n' > .gitignore
   [ "$(detect_field '.language_meta.swift.build_system')" = '"swiftpm"' ]
+}
+
+# --- is_shell (#3627) ---------------------------------------------------------
+# One boolean: the repo holds a shell script, by name or by an executable's
+# shebang. Inside a work tree only the files git would commit count.
+
+# failing_ls_files_git DIR MODE — a `git` under DIR that fails only `ls-files`:
+# MODE `empty` prints nothing and exits 128; MODE `partial` prints the real
+# listing first, the shape of a listing that died after printing. Every other
+# git call delegates to the real one. The failing branch touches DIR/fired, so
+# a stub that stopped matching cannot pass for free.
+failing_ls_files_git() {
+  local dir="$1" mode="$2" real
+  real="$(type -P git)"
+  mkdir -p "$dir"
+  rm -f "$dir/fired"
+  if [ "$mode" = partial ]; then
+    printf '#!/usr/bin/env bash\ncase "$*" in *ls-files*) %q "$@"; : > %q; exit 1 ;; esac\nexec %q "$@"\n' \
+      "$real" "$dir/fired" "$real" > "$dir/git"
+  else
+    printf '#!/usr/bin/env bash\ncase "$*" in *ls-files*) : > %q; exit 128 ;; esac\nexec %q "$@"\n' \
+      "$dir/fired" "$real" > "$dir/git"
+  fi
+  chmod +x "$dir/git"
+}
+
+@test "detect-stack #3627: a tracked scripts/build.sh -> is_shell true" {
+  mkdir -p scripts
+  printf 'echo build\n' > scripts/build.sh
+  git add scripts/build.sh
+  run --separate-stderr bash "$DETECT"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.is_shell' <<<"$output")" = "true" ]
+}
+
+@test "detect-stack #3627: an executable extension-less bin/tool with a zsh shebang -> true" {
+  mkdir -p bin
+  printf '#!/usr/bin/env zsh\necho tool\n' > bin/tool
+  chmod +x bin/tool
+  run --separate-stderr bash "$DETECT"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.is_shell' <<<"$output")" = "true" ]
+}
+
+@test "detect-stack #3627: shebangs by path and through env with flags each count" {
+  local line
+  for line in '#!/bin/sh' '#!/bin/bash -e' '#! /usr/local/bin/zsh' '#!/usr/bin/env -S bash -eu'; do
+    rm -rf bin && mkdir -p bin
+    printf '%s\necho tool\n' "$line" > bin/tool
+    chmod +x bin/tool
+    run --separate-stderr bash "$DETECT"
+    [ "$status" -eq 0 ]
+    [ "$(jq -r '.is_shell' <<<"$output")" = "true" ] || { echo "shebang: $line"; false; }
+  done
+}
+
+@test "detect-stack #3627: an executable with another interpreter, or a shell shebang without +x -> false" {
+  mkdir -p bin
+  printf '#!/usr/bin/env python3\nprint(1)\n' > bin/py
+  chmod +x bin/py
+  printf '#!/usr/bin/env dash\necho\n' > bin/dashy
+  chmod +x bin/dashy
+  printf '#!/usr/bin/env bash\necho\n' > bin/notexec
+  chmod -x bin/notexec
+  run --separate-stderr bash "$DETECT"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.is_shell' <<<"$output")" = "false" ]
+}
+
+@test "detect-stack #3627: a repo whose only shell content is tests/x.bats -> true" {
+  mkdir -p tests
+  printf '@test "x" { true; }\n' > tests/x.bats
+  run --separate-stderr bash "$DETECT"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.is_shell' <<<"$output")" = "true" ]
+}
+
+@test "detect-stack #3627: *.zsh and *.bash names count too" {
+  printf 'echo\n' > a.zsh
+  run --separate-stderr bash "$DETECT"
+  [ "$(jq -r '.is_shell' <<<"$output")" = "true" ]
+  rm a.zsh
+  printf 'echo\n' > a.bash
+  run --separate-stderr bash "$DETECT"
+  [ "$(jq -r '.is_shell' <<<"$output")" = "true" ]
+}
+
+@test "detect-stack #3627: a repo with no shell script -> false" {
+  printf '# readme\n' > README.md
+  run --separate-stderr bash "$DETECT"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.is_shell' <<<"$output")" = "false" ]
+}
+
+@test "detect-stack #3627: a repo whose only *.sh file is git-ignored -> false" {
+  printf 'local/\n' > .gitignore
+  mkdir -p local
+  printf 'echo\n' > local/run.sh
+  # an ignored executable with a shell shebang never counts either
+  printf '#!/bin/sh\necho\n' > local/tool
+  chmod +x local/tool
+  run --separate-stderr bash "$DETECT"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.is_shell' <<<"$output")" = "false" ]
+}
+
+@test "detect-stack #3627: a failed listing with no script exits 2 and emits no is_shell false" {
+  printf '# readme\n' > README.md
+  failing_ls_files_git "$BATS_TEST_TMPDIR/gitstub" empty
+  PATH="$BATS_TEST_TMPDIR/gitstub:$PATH" run --separate-stderr bash "$DETECT"
+  [ -f "$BATS_TEST_TMPDIR/gitstub/fired" ]
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  echo "$stderr" | grep -q 'the shell marker search did not complete'
+  echo "$stderr" | grep -q 'refusing to report is_shell false'
+}
+
+@test "detect-stack #3627: a failed listing that already reached a script keeps is_shell true" {
+  printf 'echo\n' > run.sh
+  failing_ls_files_git "$BATS_TEST_TMPDIR/gitstub" partial
+  PATH="$BATS_TEST_TMPDIR/gitstub:$PATH" run --separate-stderr bash "$DETECT"
+  [ -f "$BATS_TEST_TMPDIR/gitstub/fired" ]
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.is_shell' <<<"$output")" = "true" ]
+}
+
+@test "detect-stack #3627: outside a work tree every file counts, less node_modules" {
+  rm -rf .git
+  mkdir -p node_modules/pkg
+  printf 'echo\n' > node_modules/pkg/install.sh
+  run --separate-stderr bash "$DETECT"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.is_shell' <<<"$output")" = "false" ]
+  printf 'echo\n' > run.sh
+  run --separate-stderr bash "$DETECT"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.is_shell' <<<"$output")" = "true" ]
+}
+
+@test "detect-stack #3627: outside a work tree an unreadable subtree with no script exits 2" {
+  if [ "$(id -u)" -eq 0 ]; then
+    skip "root reads every directory, so the guard cannot be exercised"
+  fi
+  rm -rf .git
+  # a readable chart and *.tf settle the two earlier markers, so the shell
+  # listing is the only search left that could refuse
+  mkdir -p charts/app infra locked
+  printf 'apiVersion: v2\nname: app\nversion: 0.1.0\n' > charts/app/Chart.yaml
+  printf 'terraform {}\n' > infra/main.tf
+  chmod 000 locked
+  run --separate-stderr bash "$DETECT"
+  chmod 755 locked
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  echo "$stderr" | grep -q 'the shell marker search did not complete'
+}
+
+@test "detect-stack #3627: the document's keys are the previous set plus is_shell" {
+  run --separate-stderr bash "$DETECT"
+  [ "$status" -eq 0 ]
+  [ "$(jq -c 'keys_unsorted' <<<"$output")" = '["git_initialized","has_github_remote","github_repo","default_branch","visibility","languages","has_dockerfile","has_ko","containers","detection_confidence","contracts","live_majors","interfaces","language_meta","is_claude_plugin","is_kubernetes","is_opentofu","is_composition","is_shell","is_react","existing_artifacts","missing_artifacts","github_state"]' ]
 }

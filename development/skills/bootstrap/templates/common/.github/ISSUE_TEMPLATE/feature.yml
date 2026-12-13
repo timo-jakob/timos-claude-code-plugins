@@ -1,30 +1,32 @@
-name: Feature request
-description: Suggest a new feature or improvement
-labels: ["enhancement"]
+name: Feature
+description: Something a user can see or do
+labels: ["type:feature"]
 body:
+  - type: textarea
+    id: who
+    attributes:
+      label: Who is it for?
+      description: The user or persona who will see or use it.
+    validations:
+      required: true
   - type: textarea
     id: problem
     attributes:
-      label: What problem are you trying to solve?
-      description: Describe the underlying need, not the proposed solution.
+      label: What problem does it solve for them?
+      description: Describe the underlying need, not a solution.
     validations:
       required: true
   - type: textarea
-    id: proposal
+    id: outcome
     attributes:
-      label: Proposed solution
-      description: How would you like this to work?
+      label: What can they see or do when it is done?
+      description: The observable result, from that user's side.
     validations:
       required: true
   - type: textarea
-    id: alternatives
+    id: out-of-scope
     attributes:
-      label: Alternatives considered
-    validations:
-      required: false
-  - type: textarea
-    id: context
-    attributes:
-      label: Additional context
+      label: Out of scope
+      description: What this feature deliberately does not cover.
     validations:
       required: false

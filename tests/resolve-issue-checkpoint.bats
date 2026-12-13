@@ -417,7 +417,9 @@ resume_point() {
   fix_files awaiting-fix 2
   echo '{"changes":["kept"]}' > "$WD/changelist-1.json"
   echo half > "$WD/stray-1.json"
+  echo '{"rung":1}' > "$WD/guidance-rung-1.json"
   cp_read
+  [ "$(cat "$WD/guidance-rung-1.json")" = '{"rung":1}' ]
   [ "$(jq -r '.trigger' "$WD/handoff-1-fix.json")" = awaiting-fix ]
   [ "$(jq -r '.files_changed' "$WD/verdict-1-fix.json")" = 2 ]
   [ "$(jq -r '.status' "$WD/outcome-1-fix.json")" = verdict_written ]
