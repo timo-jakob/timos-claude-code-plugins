@@ -623,7 +623,11 @@ _filing_path_mentions() {
   [ "$status" -eq 1 ]
   t="$(flat "$REPO_ROOT/docs/explanation/workflow-resolve-issue.md")"
   grep -qF '**This is the only ending that opens a PR.**' <<< "$t"
-  grep -qF 'takes an automatic extension (#2576) and, if blockers survive it, stops cleanly (#2579)' <<< "$t"
+  # #3648: the run first grants itself rounds, attended or not, up to the
+  # critical line, and only then hands over or stops cleanly.
+  grep -qF 'attended or not, the run first grants itself three more rounds, asking nobody' <<< "$t"
+  grep -qF 'No grant it takes itself crosses the critical line, twice the original budget.' <<< "$t"
+  grep -qF 'Unattended, it stops cleanly (#2579): no PR, and its state is kept for a later run.' <<< "$t"
   run grep -qF 'labelled `review-residue`' <<< "$t"
   [ "$status" -eq 1 ]
 }

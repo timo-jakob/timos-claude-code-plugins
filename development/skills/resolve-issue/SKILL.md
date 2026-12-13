@@ -13,13 +13,14 @@ description: >
   holistic end-to-end test over the merged epic and explicitly close the epic
   issue (nothing auto-closes it). Repo-type-agnostic (Swift / Python / Java /
   Go / JavaScript / Claude-plugin / Composition / Kubernetes). Composes
-  git-branch-naming, commit, and open-pr; never pushes to the default branch. When a human is driving, a `BUDGET_EXHAUSTED` /
-  non-converging review-loop exit becomes an interactive extension (offer more
-  rounds, give guidance, ask questions). CONVERGED is the only review-loop
-  ending that opens a PR: the residue terminal (exit 14) is retired, so a run
-  with non-critical blockers left takes the automatic grant and then the clean
-  stop when unattended, or the extension when a human drives — see [The local
-  review
+  git-branch-naming, commit, and open-pr; never pushes to the default branch. A `BUDGET_EXHAUSTED` /
+  non-converging review-loop exit first takes the run's own grants, attended or
+  not: the automatic grant and one grant per guidance rung, up to the critical
+  line (twice the original round budget). Only when neither is taken does it
+  become an interactive extension when a human is driving (offer more rounds,
+  give guidance, ask questions), or the clean stop when unattended. CONVERGED is
+  the only review-loop ending that opens a PR: the residue terminal (exit 14) is
+  retired — see [The local review
   loop](https://timo-jakob.github.io/timos-claude-code-plugins/explanation/review-loop/).
 disable-model-invocation: false
 ---
