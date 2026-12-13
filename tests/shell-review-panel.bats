@@ -224,6 +224,13 @@ panel_rows() {
   contains "$s" '**A scope with no shell script, bats file or container file is NOT APPLICABLE, never clean.**'
   contains "$s" 'write **nothing** to the findings path'
   contains "$s" 'a change that touches only prose must not converge as reviewed'
+  contains "$s" "**On either kind of round, a carry holding an entry of one of this panel's dimensions means you launch that dimension's agent**"
+}
+
+@test "the review skill writes no findings file for an empty story diff on a full round (#3628)" {
+  local s
+  s="$(tr -s '[:space:]' ' ' < "$SKILL")"
+  contains "$s" "Do **not** write \`[]\` there — zero blockers on a full round is the loop's CONVERGED condition"
 }
 
 @test "the review skill routes changed container files to the security agent (#3628)" {
@@ -239,6 +246,7 @@ panel_rows() {
   local s
   s="$(section_of "$SKILL" 'Step 1')"
   [ -n "$s" ]
+  contains "$s" 'or whose dimension the split-carry map holds'
   contains "$s" '`subagent_type: development-shell:shell-script-reviewer`'
   s="$(tr -s '[:space:]' ' ' < "$SKILL")"
   contains "$s" '**This plugin owns all three agents.**'
