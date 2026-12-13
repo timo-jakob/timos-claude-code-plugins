@@ -167,6 +167,17 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   [ "$(gh_calls)" = 0 ]
 }
 
+@test "#3633 a comment body that cannot be written is exit 1, with nothing posted and nothing recorded" {
+  series '[2,0,1]'
+  # a directory where the rung-1 comment body goes makes its write fail
+  mkdir "$WD/guidance-rung-1.md"
+  post
+  [ "$status" -eq 1 ]
+  contains "$stderr" "post-rung-guidance: could not write $WD/guidance-rung-1.md"
+  [ "$(gh_calls)" = 0 ]
+  [ ! -e "$WD/guidance-rung-1.json" ]
+}
+
 @test "#3076 the self-guided retry keeps its own comment and its already-retried refusal beside a posted rung" {
   local E="$SCRIPTS/build-escalation.zsh"
   # rung 1 at round 3, falling after it, one carried blocker with a suggested fix
