@@ -43,7 +43,7 @@ case "$1 $2" in
       prev="$a"
     done
     if [ -f "$d/epic-$num.json" ]; then cat "$d/epic-$num.json"
-    else printf '{"data":{"repository":{"issue":{"number":%s,"subIssuesSummary":{"total":0,"completed":0},"subIssues":{"nodes":[]}}}}}\n' "$num"; fi ;;
+    else printf '{"data":{"repository":{"issue":{"number":%s,"state":"OPEN","body":"","labels":{"nodes":[]},"subIssuesSummary":{"total":0,"completed":0},"subIssues":{"nodes":[]}}}}}\n' "$num"; fi ;;
   "issue view")
     [ -f "$d/issue-$3.json" ] || { echo "issue $3 not found" >&2; exit 1; }
     cat "$d/issue-$3.json" ;;
@@ -85,9 +85,10 @@ cs_entry() {
 }
 
 # cs_epic N CHILDREN_JSON — native sub-issues of N, as [[num, "OPEN"|"CLOSED"], …].
+# A child that has its own cs_epic is an inner node of the tree, read in turn.
 cs_epic() {
   jq -n --argjson num "$1" --argjson kids "$2" \
-    '{data:{repository:{issue:{number:$num,
+    '{data:{repository:{issue:{number:$num, state:"OPEN", body:"", labels:{nodes:[]},
        subIssuesSummary:{total:($kids|length), completed:([$kids[]|select(.[1]=="CLOSED")]|length)},
        subIssues:{nodes:($kids|map({number:.[0], state:.[1], repository:{nameWithOwner:"acme/widget"}}))}}}}}' \
     > "$CS_STUB/epic-$1.json"

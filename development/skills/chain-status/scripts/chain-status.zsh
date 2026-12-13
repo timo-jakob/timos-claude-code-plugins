@@ -52,7 +52,12 @@
 #   reports verdict_written and the gate directory has no gate.done), otherwise
 #   panel.
 #
-# An epic entry's children (read-sub-issues.zsh --epic, plus gh issue view):
+# An epic entry's tree (read-sub-issues.zsh --tree, plus gh issue view): every
+# same-repo node below the entry, at any depth (#3641). A child that is itself
+# an epic prints as `#M (an epic)`, indented one level deeper per depth, with
+# its own children below it; a closed one reads `closed` and is not descended.
+# A node whose read failed reads `state unavailable (it could not be read)`.
+# Every other node is a child, one of:
 #   merged       the child's queue entry is done, or it is closed as completed
 #   skipped      closed as not planned or duplicate
 #   in progress  open, with a durable base holding a work-dir, or labelled
@@ -64,10 +69,17 @@
 # CLAUDE.md's green rule (merge-pr-cycle.zsh _await_settle): pending while any
 # check is pending, otherwise green when no check is in the fail bucket; a check
 # in the cancel bucket is neutral. A failing gh read never stops the report: the
-# PR section says `PR state unavailable: <reason>`.
+# PR section says `PR state unavailable: <reason>`, and the last line names it.
 #
 # The last line is always `Waiting on you: <item>; <item>.` or exactly
-# `Waiting on you: nothing.`, drawn from a closed set: open decisions (an
+# `Waiting on you: nothing.`, unless a GitHub read failed (#3642): an epic's
+# tree, a child's state, the PR list or a PR's checks. Then nothing it prints
+# is affirmative: the last line reads
+# `Waiting on you: <item>; <item> (could not check: <what>).`, or
+# `Waiting on you: nothing that could be checked (could not check: <what>).`,
+# and an empty In progress section, when an epic's children could not all be
+# read, reads `nothing that could be checked is being built (could not check:
+# <what>)`. The items are drawn from a closed set: open decisions (an
 # open_decisions entry of the leaf's latest round result whose question no
 # decisions-asked.json or decisions-taken.json entry names), clean stops (a
 # clean-stop.json in any of the run's bases) and approvals (an open run PR whose
@@ -196,14 +208,14 @@ fi
 # ---- the run's issues -------------------------------------------------------
 local -a run_issues leaves rec_prs
 local -A child_state child_epic entry_done
-local -a waits
+local -a waits unread_kids unread_prs
 
 if [[ -n "$queue" ]]; then
   local entries first_open
   entries="$(jq -c '.entries // [] | .[]' <<<"$queue")"
   first_open="$(jq -r '[.entries[]? | select(.state != "done") | .issue][0] // empty' <<<"$queue")"
   rec_prs=( ${(f)"$(jq -r '.entries[]? | (.pr // empty), (.child_prs // [] | .[])' <<<"$queue")"} )
-  local e i kind state pr filed word total kids k kv kstate labels st sr
+  local e i kind state pr filed word total kids k kv kstate labels st sr nk ind
   lines+=( "" "Queue:" )
   for e in ${(f)entries}; do
     i="$(jq -r '.issue' <<<"$e")"; kind="$(jq -r '.kind // ""' <<<"$e")"
@@ -220,15 +232,17 @@ if [[ -n "$queue" ]]; then
     if [[ "$state" == done ]]; then st="done${pr:+, PR #$pr}"
     elif [[ "$i" == "$first_open" ]]; then st="in progress"
     else st="queued"; fi
-    # Is the entry an epic? Its children are read only when it is.
+    # Is the entry an epic? Its tree is read only when it is: every same-repo
+    # node below it, at any depth (#3641), so a nested epic's leaf counts too.
     sub_rc=0
-    sub="$("$ri/read-sub-issues.zsh" --repo "$repo" --epic "$i" 2>/dev/null)" || sub_rc=$?
-    if (( sub_rc != 0 )) || [[ -z "$sub" ]]; then
+    sub="$("$ri/read-sub-issues.zsh" --repo "$repo" --tree "$i" 2>/dev/null)" || sub_rc=$?
+    if (( sub_rc != 0 && sub_rc != 5 )) || ! jq -e '(.nodes | type) == "array"' <<<"$sub" >/dev/null 2>&1; then
       lines+=( "  #$i, $word: $st (its children could not be read)" )
+      unread_kids+=( "the children of #$i" )
       [[ "$state" == done ]] || leaves+=( "$i" )
       continue
     fi
-    total="$(jq -r '.summary.total // 0' <<<"$sub")"
+    total="$(jq -r '.nodes[0].total // 0' <<<"$sub")"
     if (( total == 0 )); then
       lines+=( "  #$i, $word: $st" )
       [[ "$state" == done ]] || leaves+=( "$i" )
@@ -236,10 +250,25 @@ if [[ -n "$queue" ]]; then
     fi
     child_epic[$i]=1
     lines+=( "  #$i, $word (an epic): $st" )
-    kids="$(jq -c --arg r "$repo" '.children[]? | select((.repo // "" | ascii_downcase) == ($r | ascii_downcase))' <<<"$sub")"
+    (( sub_rc == 5 )) && unread_kids+=( "the children below #$(jq -r '.over_limit.path[-2] // .over_limit.path[0]' <<<"$sub")" )
+    kids="$(jq -c '.nodes[1:][] | select(.kind != "foreign")' <<<"$sub")"
     for k in ${(f)kids}; do
-      kv="$(jq -r '.number' <<<"$k")"
+      kv="$(jq -r '.number' <<<"$k")"; nk="$(jq -r '.kind' <<<"$k")"
+      ind=""; repeat $(( 2 + 2 * $(jq -r '.depth' <<<"$k") )) ind+=" "
       run_issues+=( "$kv" )
+      if [[ "$nk" == inner ]]; then
+        [[ "$(jq -r '.state' <<<"$k")" == CLOSED ]] && lines+=( "$ind#$kv (an epic): closed" ) \
+                                                    || lines+=( "$ind#$kv (an epic)" )
+        continue
+      fi
+      if [[ "$nk" == read_failed ]]; then
+        child_state[$kv]="state unavailable"
+        lines+=( "$ind#$kv: state unavailable (it could not be read)" )
+        unread_kids+=( "the state of #$kv" )
+        base="$(_base "$kv")" || exit $?
+        [[ -d "$base/work-dir" ]] && leaves+=( "$kv" )
+        continue
+      fi
       if (( ${+entry_done[$kv]} )) || jq -e --argjson n "$kv" 'any(.entries[]?; .issue == $n and .state == "done")' <<<"$queue" >/dev/null 2>&1; then
         kstate="merged"
       else
@@ -248,6 +277,7 @@ if [[ -n "$queue" ]]; then
         view="$("$gh" issue view "$kv" --repo "$repo" --json state,stateReason,labels 2>&1)" || vrc=$?
         if (( vrc != 0 )) || ! jq -e 'type == "object"' <<<"$view" >/dev/null 2>&1; then
           kstate="state unavailable: $(_redact "$view")"
+          unread_kids+=( "the state of #$kv" )
           [[ -d "$base/work-dir" ]] && leaves+=( "$kv" )
         else
           sr="$(jq -r '.stateReason // "" | ascii_upcase' <<<"$view")"
@@ -265,7 +295,7 @@ if [[ -n "$queue" ]]; then
         fi
       fi
       child_state[$kv]="$kstate"
-      lines+=( "    #$kv: $kstate" )
+      lines+=( "$ind#$kv: $kstate" )
     done
   done
 else
@@ -349,7 +379,13 @@ for leaf in "${leaves[@]}"; do
   if (( rmax > 0 )); then lines+=( "  #$leaf round $rmax: ${(j:, :)parts}" )
   else lines+=( "  #$leaf: ${(j:, :)parts}" ); fi
 done
-(( any_leaf )) || lines+=( "  nothing is being built right now" )
+if (( ! any_leaf )); then
+  if (( ${#unread_kids} )); then
+    lines+=( "  nothing that could be checked is being built (could not check: ${(j:; :)${(@u)unread_kids}})" )
+  else
+    lines+=( "  nothing is being built right now" )
+  fi
+fi
 
 # ---- waits: open decisions and clean stops, over every base of the run ------
 
@@ -385,6 +421,7 @@ prl="$("$gh" pr list --repo "$repo" --state open --limit 200 \
   --json number,closingIssuesReferences,reviewDecision 2>&1)" || prl_rc=$?
 if (( prl_rc != 0 )) || ! jq -e 'type == "array"' <<<"$prl" >/dev/null 2>&1; then
   lines+=( "  PR state unavailable: $(_redact "$prl")" )
+  unread_prs+=( "the run's PRs" )
 else
   local issues_json prs_json p pn rd checks crc verdict summary
   issues_json="$(print -rl -- "${(@u)run_issues}" | jq -sc 'map(tonumber? // empty)')"
@@ -404,7 +441,8 @@ else
     if ! jq -e 'type == "array"' <<<"$checks" >/dev/null 2>&1; then
       if [[ "$checks" == *"no checks reported"* ]]; then checks="[]"
       else
-        lines+=( "  PR #$pn${fixes:+ for $fixes}: PR state unavailable: $(_redact "$checks")" ); continue
+        lines+=( "  PR #$pn${fixes:+ for $fixes}: PR state unavailable: $(_redact "$checks")" )
+        unread_prs+=( "the checks of PR #$pn" ); continue
       fi
     fi
     summary="$(jq -r '
@@ -437,7 +475,13 @@ fi
 
 # ---- the last line ----------------------------------------------------------
 lines+=( "" )
-if (( ${#waits} )); then lines+=( "Waiting on you: ${(j:; :)waits}." )
+local -a unread
+unread=( "${(@u)unread_kids}" "${(@u)unread_prs}" )
+if (( ${#unread} )); then
+  # A failed read never ends in an affirmative `nothing.` (#3642).
+  if (( ${#waits} )); then lines+=( "Waiting on you: ${(j:; :)waits} (could not check: ${(j:; :)unread})." )
+  else lines+=( "Waiting on you: nothing that could be checked (could not check: ${(j:; :)unread})." ); fi
+elif (( ${#waits} )); then lines+=( "Waiting on you: ${(j:; :)waits}." )
 else lines+=( "Waiting on you: nothing." ); fi
 print -rl -- "${lines[@]}"
 exit 0

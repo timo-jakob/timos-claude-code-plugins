@@ -70,6 +70,10 @@ Waiting on you: approval of PR #3581.
 | in progress | It is open, and its run has started. A child sent back for refinement also reads in progress (being refined): the chain refines it by itself. |
 | queued | It is open, and nothing has started on it yet. |
 
+A child that is itself an epic reads `(an epic)`, and its own children are
+listed below it, one level further in, however deep the epic goes. A closed
+one reads `closed`, and its children are not listed.
+
 **In progress** names the round and the phase of each child being built:
 
 | Phase | What it means |
@@ -94,15 +98,19 @@ last finished round's.
 check is still running, otherwise green when no check failed. A cancelled check
 is shown as neutral, never as a failure. If GitHub cannot be read, the section
 says `PR state unavailable:` and why, and the rest of the report still prints.
-The last line then counts only what could be read: after `PR state
-unavailable`, or an epic whose children `could not be read`, a
-`Waiting on you: nothing.` is not confirmed.
+When any GitHub read fails (an epic's children, a child's state, the PR list
+or a PR's checks), the report never says plainly that nothing is happening.
+The last line ends `(could not check: …)`, naming what it could not read, and
+reads `Waiting on you: nothing that could be checked (could not check: …).` in
+place of `Waiting on you: nothing.` An empty **In progress** section likewise
+reads `nothing that could be checked is being built` when an epic's children
+could not all be read.
 
 **The last line** always starts `Waiting on you:`. It names only three kinds of
 thing: an open decision a review round raised that nobody has answered yet, a
 clean stop that waits for your `--resume`, and a PR whose checks are green and
-which waits for your approval. With none of them it reads
-`Waiting on you: nothing.`
+which waits for your approval. With none of them, and every read
+successful, it reads `Waiting on you: nothing.`
 
 ## When there is nothing to report
 

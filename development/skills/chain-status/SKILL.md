@@ -48,7 +48,8 @@ written in plain words:
 
 - **Queue** — each queue entry; for an epic, each child as merged, in progress,
   queued or skipped. A child carrying `needs-refinement` reads in progress,
-  because the chain refines it by itself.
+  because the chain refines it by itself. A child that is itself an epic reads
+  `(an epic)`, with its own children indented below it, at any depth.
 - **In progress** — each leaf being built: its round and phase (building,
   panel, gate, decide, risk, consolidate, fix, between rounds, converged or
   stopped), the gate's tests done out of the total with the age of its
@@ -60,10 +61,11 @@ written in plain words:
   reason, and the rest of the report still prints.
 - **The last line** — `Waiting on you:` followed by the open decisions, clean
   stops and approvals that need the user, or `nothing.` It counts only what
-  could be read. When the report says `PR state unavailable`, `could not be
-  read` or `state unavailable`, tell the user below the code block that
-  approvals, or that epic's children, could not be checked, so `nothing.` is
-  not confirmed.
+  could be read. When a GitHub read failed, the script says so itself: the
+  line ends `(could not check: …)`, naming what it could not read, and reads
+  `nothing that could be checked` in place of `nothing.` Relay it as it is,
+  and tell the user below the code block that what it names was not checked,
+  so the list may be incomplete.
 
 Add nothing to the waiting line: it is a closed set, and anything else the user
 asks about is a question for the run itself.

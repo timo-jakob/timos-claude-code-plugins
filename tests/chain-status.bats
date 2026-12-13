@@ -182,7 +182,55 @@ leaf_line() { printf '%s\n' "$output" | grep '^  #3549 round\|^  #3549:'; }
   cs_run
   [ "$status" -eq 0 ]
   contains "$output" "#3550, the named issue: in progress (its children could not be read)"
-  [ "$(printf '%s\n' "$output" | tail -n 1)" = "Waiting on you: nothing." ]
+  # #3642: a failed read never ends in the affirmative lines
+  lacks "$output" "nothing is being built right now"
+  contains "$output" $'\nIn progress:\n  nothing that could be checked is being built (could not check: the children of #3550)\n'
+  [ "$(printf '%s\n' "$output" | tail -n 1)" = "Waiting on you: nothing that could be checked (could not check: the children of #3550)." ]
+}
+
+@test "a nested epic is descended: its leaf in progress, its clean stop and its PR are all reported (#3641)" {
+  cs_queue 3550 "[$(cs_entry 3550 named queued)]"
+  cs_epic 3550 '[[3546,"CLOSED"],[3560,"OPEN"]]'
+  cs_epic 3560 '[[3561,"OPEN"],[3562,"OPEN"]]'
+  cs_issue 3546 CLOSED COMPLETED
+  cs_issue 3561 OPEN ""
+  cs_issue 3562 OPEN ""
+  cs_gate_round "$(cs_base 3561)" 1 5 10 20 >/dev/null
+  echo '{"schema":"clean-stop/v1"}' > "$(cs_base 3562)/clean-stop.json"
+  echo '[{"number":3590,"closingIssuesReferences":[{"number":3561}],"reviewDecision":"REVIEW_REQUIRED"}]' > "$CS_STUB/pr-list.json"
+  echo '[{"name":"bats","state":"SUCCESS","bucket":"pass"}]' > "$CS_STUB/checks-3590.json"
+  cs_run
+  [ "$status" -eq 0 ]
+  contains "$output" $'  #3550, the named issue (an epic): in progress\n    #3546: merged\n    #3560 (an epic)\n      #3561: in progress\n      #3562: in progress\n'
+  contains "$output" $'\n  #3561 round 1: gate 5/10, heartbeat '
+  contains "$output" "  PR #3590 for #3561: checks green — 1 pass; review required"
+  [ "$(printf '%s\n' "$output" | tail -n 1)" = "Waiting on you: a clean stop on #3562; approval of PR #3590." ]
+}
+
+@test "a nested epic that is closed is not descended, and a node whose read fails is named as unread" {
+  cs_queue 3550 "[$(cs_entry 3550 named queued)]"
+  cs_epic 3550 '[[3560,"CLOSED"],[3570,"OPEN"]]'
+  cs_epic 3560 '[[3561,"CLOSED"]]'
+  jq '.data.repository.issue.state = "CLOSED"' "$CS_STUB/epic-3560.json" > "$CS_STUB/x" && mv "$CS_STUB/x" "$CS_STUB/epic-3560.json"
+  echo 'not json' > "$CS_STUB/epic-3570.json"
+  cs_run
+  [ "$status" -eq 0 ]
+  contains "$output" "    #3560 (an epic): closed"
+  lacks "$output" "#3561"
+  contains "$output" "    #3570: state unavailable (it could not be read)"
+  contains "$output" "  nothing that could be checked is being built (could not check: the state of #3570)"
+  [ "$(printf '%s\n' "$output" | tail -n 1)" = "Waiting on you: nothing that could be checked (could not check: the state of #3570)." ]
+}
+
+@test "a tree deeper than the depth limit names the unread levels" {
+  cs_queue 3550 "[$(cs_entry 3550 named queued)]"
+  cs_epic 3550 '[[3560,"OPEN"]]'
+  cs_epic 3560 '[[3561,"OPEN"]]'
+  RESOLVE_ISSUE_MAX_EPIC_DEPTH=1 cs_run
+  [ "$status" -eq 0 ]
+  contains "$output" "    #3560 (an epic)"
+  lacks "$output" "#3561"
+  [ "$(printf '%s\n' "$output" | tail -n 1)" = "Waiting on you: nothing that could be checked (could not check: the children below #3560)." ]
 }
 
 @test "a child whose issue read fails says its state is unavailable" {
@@ -287,6 +335,10 @@ leaf_line() { printf '%s\n' "$output" | grep '^  #3549 round\|^  #3549:'; }
   cs_run
   [ "$status" -eq 0 ]
   contains "$output" "  PR #3581 for #3549: PR state unavailable: HTTP 502"
+  [ "$(printf '%s\n' "$output" | tail -n 1)" = "Waiting on you: nothing that could be checked (could not check: the checks of PR #3581)." ]
+  echo '{"schema":"clean-stop/v1"}' > "$LEAF/clean-stop.json"
+  cs_run
+  [ "$(printf '%s\n' "$output" | tail -n 1)" = "Waiting on you: a clean stop on #3549 (could not check: the checks of PR #3581)." ]
 }
 
 @test "a failing pr list prints PR state unavailable, redacted, and the report still ends with the waiting line" {
@@ -298,7 +350,7 @@ leaf_line() { printf '%s\n' "$output" | grep '^  #3549 round\|^  #3549:'; }
   local prefix
   for prefix in ghp_ gho_ ghu_ ghs_ ghr_ github_pat_; do lacks "$output$stderr" "$prefix"; done
   lacks "$output$stderr" "second line"
-  starts_with "$(printf '%s\n' "$output" | tail -n 1)" "Waiting on you:"
+  [ "$(printf '%s\n' "$output" | tail -n 1)" = "Waiting on you: nothing that could be checked (could not check: the run's PRs)." ]
   : > "$CS_STUB/pr-list.fail"
   cs_run
   contains "$output" "  PR state unavailable: no reason given"
@@ -464,9 +516,13 @@ leaf_line() { printf '%s\n' "$output" | grep '^  #3549 round\|^  #3549:'; }
   contains "$skill" "A cancelled check is neutral, never a failure."
   contains "$skill" 'the section says `PR state unavailable:` with the'
   contains "$skill" 'stops and approvals that need the user, or `nothing.` It counts only what'
-  contains "$skill" 'could be read. When the report says `PR state unavailable`, `could not be'
-  contains "$skill" 'read` or `state unavailable`, tell the user below the code block that'
-  contains "$skill" "approvals, or that epic's children, could not be checked, so \`nothing.\` is"
+  contains "$skill" 'could be read. When a GitHub read failed, the script says so itself: the'
+  contains "$skill" 'line ends `(could not check: …)`, naming what it could not read, and reads'
+  contains "$skill" '`nothing that could be checked` in place of `nothing.` Relay it as it is,'
+  contains "$skill" 'and tell the user below the code block that what it names was not checked,'
+  contains "$skill" 'so the list may be incomplete.'
+  contains "$skill" 'A child that is itself an epic reads'
+  contains "$skill" '`(an epic)`, with its own children indented below it, at any depth.'
   contains "$skill" '`No chain run in progress for'
   contains "$skill" '`No run recorded for #N.`'
   contains "$skill" "**2** — the argument was not one issue number."
