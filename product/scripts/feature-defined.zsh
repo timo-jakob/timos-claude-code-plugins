@@ -14,8 +14,8 @@
 # a scratch tree and `validate-feature-definition.zsh` (beside this script)
 # judges them there. A product document a linked submodule carries is read at
 # the commit <ref> pins that submodule to, from the submodule's local checkout;
-# a submodule with no local checkout cannot be read, and the check cannot
-# complete (exit 3).
+# a submodule that may hold one and has no local checkout cannot be read, and
+# the check cannot complete (exit 3).
 #
 # The reasons, in the order they are checked — the first that holds is given:
 #   missing     no definition at <ref>
@@ -107,15 +107,20 @@ put() {
 }
 
 put "$commit" "$rel" "$tree/$rel"
+# need: the product documents the repo itself does not carry at <ref>
 local doc
-for doc in docs/product/charter.md docs/personas.md .gitmodules; do
-  [[ "$(blob_type "$commit" "$doc")" == blob ]] && put "$commit" "$doc" "$tree/$doc"
+local -a need=()
+for doc in docs/product/charter.md docs/personas.md; do
+  if [[ "$(blob_type "$commit" "$doc")" == blob ]]; then put "$commit" "$doc" "$tree/$doc"; else need+=( "$doc" ); fi
 done
+[[ "$(blob_type "$commit" .gitmodules)" == blob ]] && put "$commit" .gitmodules "$tree/.gitmodules"
 
-# Every submodule <ref> declares: its product documents at the commit <ref>
-# pins it to, read from its local checkout. A placeholder file keeps the
-# directory non-empty, so the lookup takes it for initialised and walks on when
-# it holds neither document.
+# Every submodule <ref> declares, in file order, while a document is still
+# needed: that document at the commit <ref> pins the submodule to, read from its
+# local checkout. The repo's own file and an earlier submodule's win, as in the
+# lookup, so a submodule no needed document can come from is never read. A
+# placeholder file keeps every declared directory non-empty, so the lookup takes
+# it for initialised and walks on when it holds neither document.
 if [[ -f "$tree/.gitmodules" ]]; then
   local -a subs=()
   subs=( "${(@f)$(git config -f "$tree/.gitmodules" --get-regexp '^submodule\..*\.path$' 2>/dev/null \
@@ -125,17 +130,19 @@ if [[ -f "$tree/.gitmodules" ]]; then
     [[ "$sub" != /* && "/$sub/" != */../* ]] || fail "the submodule path $sub in .gitmodules leaves the repo"
     mkdir -p -- "$tree/$sub" || fail "cannot create $tree/$sub"
     : > "$tree/$sub/.feature-defined"
+    (( ${#need} > 0 )) || continue
     # a path .gitmodules declares with no submodule at <ref> holds nothing
     pin="$(git -C "$repo" ls-tree "$commit" -- "$sub" 2>/dev/null | awk '$2 == "commit" { print $3 }')"
     [[ -n "$pin" ]] || continue
     # an empty mount has no .git, and git -C would read the superproject instead
     [[ -e "$repo/$sub/.git" ]] && git -C "$repo/$sub" cat-file -e "$pin^{commit}" 2>/dev/null \
       || fail "the submodule $sub has no local checkout holding $pin (run git submodule update --init)"
-    for doc in docs/product/charter.md docs/personas.md; do
+    for doc in $need; do
       if [[ "$(git -C "$repo/$sub" cat-file -t "$pin:$doc" 2>/dev/null)" == blob ]]; then
         mkdir -p -- "$tree/$sub/${doc:h}" || fail "cannot create $tree/$sub/${doc:h}"
         git -C "$repo/$sub" cat-file blob "$pin:$doc" > "$tree/$sub/$doc" 2>/dev/null \
           || fail "git cannot read $doc in the submodule $sub at $pin"
+        need=( ${need:#$doc} )
       fi
     done
   done

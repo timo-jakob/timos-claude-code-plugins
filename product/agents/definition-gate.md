@@ -34,8 +34,9 @@ Read, from the repo that holds the definition:
 
 - **the definition**: its prose between the `feature-definition` sentinels and
   its json block. The prose is the human-authoritative text; the block mirrors
-  it. Judge both, and treat a block field that says something the prose does
-  not as a finding of check `specific`.
+  it. Judge both, and treat a block field that disagrees with the prose as a
+  finding of check `specific`; a field the prose merely does not word (an id,
+  the title, a goal) is no finding.
 - **the charter**, `docs/product/charter.md`, and **the persona registry**,
   `docs/personas.md`. Each is the repo's own file, or else the file at the same
   relative path in the first submodule `.gitmodules` declares that carries it,

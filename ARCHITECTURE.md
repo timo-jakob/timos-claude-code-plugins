@@ -10084,7 +10084,8 @@ the first of these that holds:
 A stale gate is reported before its verdict, because a verdict judged on other
 content says nothing about this content. It exits 2 on a usage error and 3 on a
 git failure or a check that cannot complete: a ref that does not resolve, a
-directory that is no git repository, or a submodule with no local checkout.
+directory that is no git repository, or a submodule that may hold the charter
+or the registry and has no local checkout.
 
 **`charter_version` is recorded, not compared.** The Defined check does not
 re-judge a Feature when the charter changes; a later check that does reads it

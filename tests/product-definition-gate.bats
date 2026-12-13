@@ -104,6 +104,32 @@ charter_digest() {
   [ "$(block "$D" | jq -r '.gate.verdict')" = "defined" ]
 }
 
+@test "outside git the stamp finds the charter from the current directory" {
+  rm -rf "$R/.git"
+  cd "$R"
+  run --separate-stderr env GIT_CEILING_DIRECTORIES="$BATS_TEST_TMPDIR" \
+    zsh "$STAMP" --file "$D" --verdict-file "$DEFINED"
+  [ "$status" -eq 0 ]
+  [ "$(block "$D" | jq -r '.gate.charter_version')" = "$(charter_digest)" ]
+}
+
+@test "a stamped copy that does not validate exits 2 and is never written" {
+  local bin="$BATS_TEST_TMPDIR/bin"
+  mkdir -p "$bin"
+  cp "$STAMP" "$DIGEST" "$P/prose-hash.zsh" "$P/resolve-product-doc.zsh" "$bin/"
+  printf '%s\n' '#!/usr/bin/env zsh' \
+    'case "$1" in *.stamp.*) exit 1 ;; esac' \
+    'exec zsh "$REAL_VALIDATOR" "$@"' > "$bin/validate-feature-definition.zsh"
+  cp "$D" "$BATS_TEST_TMPDIR/before.md"
+  run --separate-stderr env REAL_VALIDATOR="$VALIDATE" \
+    zsh "$bin/stamp-definition-gate.zsh" --file "$D" --verdict-file "$DEFINED"
+  [ "$status" -eq 2 ]
+  contains "$stderr" 'the stamped definition does not validate'
+  cmp "$BATS_TEST_TMPDIR/before.md" "$D"
+  run ls -A "${D%/*}"
+  [ "$output" = "definition.md" ]
+}
+
 @test "stamping an invalid definition exits 3 and leaves it byte-identical" {
   edit_block '.personas += ["omar-groundskeeper"]'
   cp "$D" "$BATS_TEST_TMPDIR/before.md"
@@ -120,7 +146,8 @@ charter_digest() {
 @test "a verdict file that is not a gate verdict exits 2 and writes nothing" {
   cp "$D" "$BATS_TEST_TMPDIR/before.md"
   local bad="$BATS_TEST_TMPDIR/bad.json" v
-  for v in '{"verdict":"maybe"}' '{"findings":[]}' '["defined"]' 'not json'; do
+  for v in '{"verdict":"maybe"}' '{"findings":[]}' '["defined"]' 'not json' \
+           '{"verdict":"defined","findings":[{"check":"behaviour","detail":"AC-2"}],"summary":"x"}'; do
     printf '%s\n' "$v" > "$bad"
     run --separate-stderr zsh "$STAMP" --file "$D" --verdict-file "$bad"
     [ "$status" -eq 2 ]
@@ -164,6 +191,9 @@ charter_digest() {
 @test "the digest ignores the block's layout, key order and gate, and moves with the prose and the block" {
   local base
   base="$(zsh "$DIGEST" "$D")"
+  # the documented recipe, computed here without the script
+  [ "$base" = "$({ awk '/^<!-- feature-definition:prose:end -->$/ { exit } f { print } /^<!-- feature-definition:prose:start -->$/ { f = 1 }' "$D"
+                   block "$D" | jq -cS '.gate = null'; } | zsh "$P/prose-hash.zsh")" ]
   edit_block '.gate = null'
   [ "$(zsh "$DIGEST" "$D")" = "$base" ]
   edit_block '. as $d | {issue: $d.issue} + $d'

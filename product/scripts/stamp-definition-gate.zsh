@@ -24,7 +24,7 @@
 # Exit codes:
 #   0 stamped        (stdout: `definition-gate: stamped <verdict> <sha256>`)
 #   2 usage error, an unreadable file or verdict, a verdict that is not
-#     `defined` or `needs-work`, or a check that cannot complete (jq or a
+#     `defined` or `needs-work` or whose `findings` contradict it, or a check that cannot complete (jq or a
 #     sibling script missing, a validator that cannot complete, a charter with
 #     no readable prose digest) — nothing written
 #   3 the definition fails `validate-feature-definition.zsh` (its violations
@@ -67,10 +67,12 @@ local lookup="$here/resolve-product-doc.zsh"
   || { print -r -- "$me: a sibling script is missing in $here" >&2; exit 2; }
 
 local verdict
-verdict="$(jq -r 'if type == "object" and (.verdict | IN("defined", "needs-work")) then .verdict else empty end' \
-  "$verdict_file" 2>/dev/null)"
+verdict="$(jq -r '
+  if type == "object" and (.verdict | IN("defined", "needs-work")) and (.findings | type == "array")
+     and ((.verdict == "defined") == (.findings | length == 0))
+  then .verdict else empty end' "$verdict_file" 2>/dev/null)"
 [[ -n "$verdict" ]] \
-  || { print -r -- "$me: $verdict_file is not a gate verdict: .verdict must be defined or needs-work" >&2; exit 2; }
+  || { print -r -- "$me: $verdict_file is not a gate verdict: .verdict must be defined or needs-work, and .findings an array that is empty exactly when it is defined" >&2; exit 2; }
 
 file="${file:A}"
 

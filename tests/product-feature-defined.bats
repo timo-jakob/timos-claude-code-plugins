@@ -125,9 +125,12 @@ not_defined() {
   edit_block '.gate = null'
   run --separate-stderr zsh "$S" --repo-dir "$R" --issue 12
   [ "$status" -eq 0 ]
-  rm -f "$D"
+  local sha
+  sha="$(git -C "$R" show "HEAD:$REL" | block /dev/stdin | jq -r '.gate.sha256')"
+  rm -f "$D" "$R/docs/product/charter.md" "$R/docs/personas.md"
   run --separate-stderr zsh "$S" --repo-dir "$R" --issue 12
   [ "$status" -eq 0 ]
+  [ "$output" = "{\"defined\":true,\"path\":\"$REL\",\"sha256\":\"$sha\"}" ]
 }
 
 @test "an invalid definition is invalid, with the validator's violations on stderr" {
@@ -222,6 +225,20 @@ not_defined() {
   [ "$status" -eq 3 ]
   [ -z "$output" ]
   contains "$stderr" 'the submodule product-docs has no local checkout'
+}
+
+@test "a submodule with no local checkout is not read when the repo carries both documents itself" {
+  local sub="$BATS_TEST_TMPDIR/code-src"
+  mkdir -p "$sub"
+  git -C "$sub" init -q -b main
+  git -C "$sub" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m code
+  git -C "$R" -c protocol.file.allow=always submodule add -q "$sub" vendor-code
+  stamp defined
+  land
+  git -C "$R" submodule deinit -q -f vendor-code
+  run --separate-stderr zsh "$S" --repo-dir "$R" --issue 12
+  [ "$status" -eq 0 ]
+  [ -z "$stderr" ]
 }
 
 @test "a ref that does not resolve, or a repo-dir that is no git repository, exits 3" {
