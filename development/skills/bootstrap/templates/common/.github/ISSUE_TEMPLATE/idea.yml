@@ -1,0 +1,11 @@
+name: Idea
+description: A thought, not yet analysed; invisible to the roadmap until promoted
+labels: ["type:idea"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What is the idea?
+      description: A sentence or two is enough. It is analysed later, when it is promoted.
+    validations:
+      required: true
