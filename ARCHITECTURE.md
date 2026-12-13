@@ -7942,6 +7942,14 @@ is untyped, not an error. `epic` stays a container for any type, and the issues
 the pipeline files itself (`test-case`, `review-residue`) take no type label.
 Readers that key on a type match these label names exactly.
 
+An Idea can also be filed without the form: `/product:capture-idea` (#3620)
+files a sentence or two as one issue labelled `type:idea` and nothing else,
+with no interview and no readiness gate. When the repo lacks the label, it
+creates it with the colour and description above, from its own copy in
+`product/skills/capture-idea/scripts/capture-idea.zsh`, since `product` never
+reaches into `development`; `tests/product-capture-idea.bats` keeps that copy
+equal to `ensure-type-labels.zsh`'s.
+
 *Rationale:* GitHub's native issue types are not used. Labels and forms work
 identically on personal and organisation accounts. Native types do not: this
 repo's account offers only Task, Bug and Feature, with no Enabler or Idea, and
