@@ -147,7 +147,9 @@ jq -c --argjson guidance_rung "$guidance_rung" '
             | unique_by([.file, .dimension, .mp.line, .mp.title]) | length)
            else null end) as $carried_priors
         | {
-        round: $r.round,
+        # numbered as guidance-rung.zsh numbers by_round (#3625): the
+        # own round of the changelist, else its 1-based position, so they join
+        round: ($r.round // ($i + 1)),
         by_severity: {
           Critical:   ([ $blk[] | select(.priority=="Critical") ] | length),
           Warning:    ([ $blk[] | select(.priority=="High") ] | length),

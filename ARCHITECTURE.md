@@ -6869,7 +6869,8 @@ since #3132, and a status JSON that still holds `promotion_phase` builds the
 same payload as one without it. A record emitted before #3132 may carry both
 keys, and no recipe below reads them. Each `findings_by_round` entry
 (#969) carries the `round` number it describes (the key every per-round join
-uses), plus `by_severity` in the **user-facing vocabulary** —
+uses), numbered as `guidance_rung` numbers a round: its changelist's `round`,
+else its position (#3625), so the two join on every round, plus `by_severity` in the **user-facing vocabulary** —
 `Critical` / `Warning` / `Suggestion`, the same words the human reads in
 `progress.md` and the escalation (internally `Warning` = priority High,
 `Suggestion` = the Low bucket, which since #3169 holds only the `decides:` and

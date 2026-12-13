@@ -801,3 +801,56 @@ EOF
   [ "$status" -eq 1 ]
   contains "$output" "build-telemetry-record:"
 }
+
+@test "#3625 changelists with no round: findings_by_round and guidance_rung.by_round both number by position" {
+  printf '%s\n' '{"status":"BUDGET_EXHAUSTED","rounds":3,"max_rounds":5,"round_changelists":[
+    {"blocking":[{"priority":"High","dimension":"bugs","file":"a","line":1,"title":"x"}],"suggestions":[]},
+    {"blocking":[],"suggestions":[]},
+    {"blocking":[{"priority":"High","dimension":"bugs","file":"a","line":2,"title":"y"}],"suggestions":[]}]}' > "$ST"
+  run zsh "$S" --status "$ST"
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -c '[.findings_by_round[].round]')" = '[1,2,3]' ]
+  [ "$(echo "$output" | jq -c '[.guidance_rung.by_round[].round]')" = '[1,2,3]' ]
+  [ "$(echo "$output" | jq -c '.guidance_rung.rung_1_round')" = '3' ]
+  [ "$(echo "$output" | jq -c '.guidance_rung.rung_2_round')" = 'null' ]
+}
+
+@test "#3625 changelists numbered from 4 report 4, 5, 6 in both arrays, never the position" {
+  printf '%s\n' '{"status":"BUDGET_EXHAUSTED","rounds":6,"max_rounds":8,"round_changelists":[
+    {"round":4,"blocking":[{"priority":"High","dimension":"bugs","file":"a","line":1,"title":"x"}],"suggestions":[]},
+    {"round":5,"blocking":[],"suggestions":[]},
+    {"round":6,"blocking":[{"priority":"High","dimension":"bugs","file":"a","line":2,"title":"y"}],"suggestions":[]}]}' > "$ST"
+  run zsh "$S" --status "$ST"
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -c '[.findings_by_round[].round]')" = '[4,5,6]' ]
+  [ "$(echo "$output" | jq -c '[.guidance_rung.by_round[].round]')" = '[4,5,6]' ]
+  [ "$(echo "$output" | jq -c '.guidance_rung.rung_1_round')" = '6' ]
+}
+
+@test "#3625 a mix of changelists with and without round numbers each entry on its own, the arrays agreeing" {
+  printf '%s\n' '{"status":"BUDGET_EXHAUSTED","rounds":3,"max_rounds":5,"round_changelists":[
+    {"round":7,"blocking":[],"suggestions":[]},
+    {"blocking":[{"priority":"High","dimension":"bugs","file":"a","line":1,"title":"x"}],"suggestions":[]},
+    {"round":9,"blocking":[],"suggestions":[]}]}' > "$ST"
+  run zsh "$S" --status "$ST"
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -c '[.findings_by_round[].round]')" = '[7,2,9]' ]
+  [ "$(echo "$output" | jq -c '[.findings_by_round[].round] == [.guidance_rung.by_round[].round]')" = 'true' ]
+  [ "$(echo "$output" | jq -c '.guidance_rung.rung_1_round')" = '2' ]
+}
+
+@test "#3625 rounds 1..n with and without their round key build a byte-identical payload" {
+  run zsh "$S" --status "$ST"
+  [ "$status" -eq 0 ]
+  with_round="$output"
+  jq -c 'del(.round_changelists[].round)' "$ST" > "$BATS_TEST_TMPDIR/no-round.json"
+  run zsh "$S" --status "$BATS_TEST_TMPDIR/no-round.json"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$with_round" ]
+  [ "$(echo "$with_round" | jq -c '[.findings_by_round[].round]')" = '[1,2]' ]
+}
+
+@test "#3625 ARCHITECTURE.md numbers a findings_by_round round as guidance_rung numbers it" {
+  arch="$(tr '\n' ' ' < "$REPO_ROOT/ARCHITECTURE.md")"
+  contains "$arch" 'numbered as `guidance_rung` numbers a round: its changelist'"'"'s `round`, else its position (#3625), so the two join on every round'
+}
