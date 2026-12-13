@@ -241,7 +241,8 @@ chmod +x <skill-base-dir>/scripts/detect-stack.sh
 reason is on stderr — a **topic marker** search that could not finish (an
 unreadable subtree, or a `find`/`grep` that failed), where reporting
 `is_kubernetes: false` or `is_opentofu: false` would be a claim about a search
-that never ran. The message names which marker; read it rather than assuming,
+that never ran. The shell marker (`is_shell`, #3627) refuses the same way when
+its file listing did not complete and found no script. The message names which marker; read it rather than assuming,
 since a repo with an unreadable subtree and no `.tf` aborts on the opentofu
 half. **Halt
 and show that stderr**; do not proceed with an empty document, which would read
@@ -308,6 +309,12 @@ On a zero exit the script reports:
   on it: `true` on a run the user did not ask to be a composition run stops
   before Q4 and §3l. The maintenance orchestrator re-derives the topic from its
   own marker recipe
+- `is_shell` — whether the repo holds at least one **shell script** (#3627): a
+  file named `*.sh`, `*.zsh`, `*.bash` or `*.bats`, or an executable file of any
+  other name whose shebang names `sh`, `zsh` or `bash`. Inside a git work tree
+  only the files git would commit count, so a git-ignored script never does.
+  Bootstrap does not act on it yet: it tells a shell repo, which detects
+  `languages: []`, from a repo detection knows nothing about
 - `interfaces` — the runtime interface(s) a deployed build is exercised through,
   each with its detection evidence: `[{"interface": "...", "evidence": "..."}]`,
   `interface ∈ {cli, rest, web-ui, library}` (issue #242). This is the signal that
