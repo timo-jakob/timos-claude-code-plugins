@@ -5125,7 +5125,13 @@ human settled, a finding below Critical with a settled park's exact identity
 (file, dimension, normalised title) is listed in a `parked[]` array, carrying
 the park's `issue` and `settled_by`, and counted in `summary.parked`, never in
 `blocking[]`; a Critical match stays in `blocking[]`, stamped `parked_issue`
-and `settled_by`. Without the flag neither key appears.
+and `settled_by`. Without the flag neither key appears. With
+`--closing-sweep-lines` (#3616), the closing sweep's changed lines at guidance
+rung 2, a `WARNING` finding on a line outside them moves to `suggestions[]`
+as a `SUGGESTION` stamped `closing_sweep_follow_up: {full_review_round}`, its
+description gaining a `follow-up:` line, and is counted in
+`summary.sweep_follow_ups`; a Critical, a tool red and a finding with no
+numeric line stay in `blocking[]`. Without the flag neither key appears.
 
 ## Review-loop state machine (#562)
 
