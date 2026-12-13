@@ -11018,8 +11018,10 @@ detection cannot complete — when a **topic marker's** search did not finish an
 reporting `is_kubernetes: false` or `is_opentofu: false` would be a claim about a
 tree it could not read. Both markers can reach that state independently, so a
 repo with an unreadable subtree and no `.tf` aborts on the opentofu half even
-with readable charts. The react marker (#959) is deliberately **not** a third
-abort path: its one consumer is `review-dispatch.zsh`, so on a repo where
+with readable charts. The shell marker (`is_shell`, #3627) is a third: a file
+listing that did not complete with no shell script found exits non-zero rather
+than report `is_shell: false`. The react marker (#959) is deliberately **not**
+an abort path: its one consumer is `review-dispatch.zsh`, so on a repo where
 `javascript` was detected it reports `is_react: null` for a search it could not
 finish or a missing `jq` (and `false` on any other repo) and lets the run
 complete, and `review-dispatch.zsh plan` refuses the null. Callers must branch on **non-zero**, never on a specific code
