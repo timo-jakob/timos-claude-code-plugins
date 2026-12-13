@@ -193,10 +193,14 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
 
 @test "#3635 a missing jq is exit 1 naming it, with no JSON printed and nothing posted" {
   series '[2,0,1]'
-  # a PATH of the gh stub alone hides every jq, the runner's /usr/bin copy included
+  # a PATH of one gh stub alone hides every jq, the runner's /usr/bin copy included;
+  # that stub has an absolute interpreter and logs with a builtin, so it runs under this PATH
   local zsh_bin
   zsh_bin="$(command -v zsh)"
-  run --separate-stderr env PATH="$BATS_TEST_TMPDIR/bin" "$zsh_bin" "$S" \
+  mkdir "$BATS_TEST_TMPDIR/nojq"
+  printf '%s\n' '#!/bin/sh' 'printf "%s\n" "$*" >> "$GH_LOG"' > "$BATS_TEST_TMPDIR/nojq/gh"
+  chmod +x "$BATS_TEST_TMPDIR/nojq/gh"
+  run --separate-stderr env PATH="$BATS_TEST_TMPDIR/nojq" "$zsh_bin" "$S" \
     --status "$ST" --work-dir "$WD" --issue 42
   [ "$status" -eq 1 ]
   contains "$stderr" 'post-rung-guidance: jq not found on PATH'
