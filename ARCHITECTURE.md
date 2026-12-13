@@ -202,6 +202,22 @@ is a supported setup, never an error:
 not installing the Approver App is the supported way to forbid AI approvals,
 and every flow then takes the human path without an error or a warning.
 
+**One rule will replace that model (#3571, #3048).**
+The Approver can judge a repo's PRs when its repo type ships an approve skill,
+the repo has its Approver policy, and the Approver App is registered for the
+repo's owner and installed on the repo.
+Otherwise every PR needs a human, and one reason says why.
+A repo has its Approver policy when its `.claude/approver-policy.md` exists,
+except where the repo type's approve skill ships the policy itself
+(claude-plugin today), where it counts as present.
+`development/scripts/approval/approver-can-judge.zsh` is the one place a flow asks
+(#3660). It reads neither `CLAUDE_PLUGIN_APPROVER` nor a recorded `approval:`
+value; an `approval:` line only makes it say that the line has no effect. A
+missing approve skill, policy or App is a decision, never an error, while a
+broken setup is reported with its diagnostic and still means a human.
+No flow asks the helper yet: until the later slices of #3048 move them over,
+the flows behave as the paragraph above says.
+
 **A repo may also declare scheduled maintenance (#3216).** The optional
 `schedule:` key — `true`, or a mapping of `days`, `concerns`, `caps` and
 `open_queue_cap`, never a time — is never written by bootstrap; its contract is
