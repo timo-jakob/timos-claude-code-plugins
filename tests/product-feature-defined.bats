@@ -209,6 +209,31 @@ not_defined() {
   [ "$status" -eq 0 ]
 }
 
+@test "a submodule declared first that holds neither document is walked past to the one that holds both" {
+  local code="$BATS_TEST_TMPDIR/code-src" docs="$BATS_TEST_TMPDIR/docs-src"
+  mkdir -p "$code" "$docs/docs/product"
+  git -C "$code" init -q -b main
+  printf 'code\n' > "$code/README"
+  git -C "$code" add -A
+  git -C "$code" -c user.name=t -c user.email=t@example.invalid commit -q -m code
+  git -C "$docs" init -q -b main
+  mv "$R/docs/product/charter.md" "$docs/docs/product/charter.md"
+  mv "$R/docs/personas.md" "$docs/docs/personas.md"
+  git -C "$docs" add -A
+  git -C "$docs" -c user.name=t -c user.email=t@example.invalid commit -q -m docs
+  git -C "$R" -c protocol.file.allow=always submodule add -q "$code" vendor-code
+  git -C "$R" -c protocol.file.allow=always submodule add -q "$docs" product-docs
+  [ "$(git config -f "$R/.gitmodules" --get-regexp '^submodule\..*\.path$' | sed 's/^[^ ]* //' | head -1)" = vendor-code ]
+  stamp defined
+  land
+  local sha
+  sha="$(block "$D" | jq -r '.gate.sha256')"
+  run --separate-stderr zsh "$S" --repo-dir "$R" --issue 12
+  [ "$status" -eq 0 ]
+  [ -z "$stderr" ]
+  [ "$output" = "{\"defined\":true,\"path\":\"$REL\",\"sha256\":\"$sha\"}" ]
+}
+
 @test "a submodule with no local checkout exits 3" {
   local sub="$BATS_TEST_TMPDIR/docs-src"
   mkdir -p "$sub/docs/product"

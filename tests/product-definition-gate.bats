@@ -147,6 +147,7 @@ charter_digest() {
   cp "$D" "$BATS_TEST_TMPDIR/before.md"
   local bad="$BATS_TEST_TMPDIR/bad.json" v
   for v in '{"verdict":"maybe"}' '{"findings":[]}' '["defined"]' 'not json' \
+           '{"verdict":"cannot-judge","findings":[],"summary":"No charter at docs/product/charter.md"}' \
            '{"verdict":"defined","findings":[{"check":"behaviour","detail":"AC-2"}],"summary":"x"}'; do
     printf '%s\n' "$v" > "$bad"
     run --separate-stderr zsh "$STAMP" --file "$D" --verdict-file "$bad"
@@ -259,6 +260,18 @@ charter_digest() {
   contains "$body" 'does what an `active` charter non-goal says the product deliberately does not do'
   contains "$body" 'that is not a persona id in the registry'
   contains "$body" 'whose `measure` does not say how it is measured'
+}
+
+@test "the definition-gate agent returns cannot-judge, never a verdict, on an input it cannot read" {
+  local body
+  body="$(tr -s '[:space:]' ' ' < "$AGENT")"
+  contains "$body" 'The repo root is the work tree that holds `definition_path`'
+  contains "$body" '## When an input cannot be read'
+  contains "$body" '{ "verdict": "cannot-judge", "findings": [],'
+  contains "$body" 'A check counts only once you have applied it to what you read.'
+  # the cannot-judge branch comes before the verdict rules it guards
+  [ "$(grep -n '^## When an input cannot be read$' "$AGENT" | cut -d: -f1)" -lt \
+    "$(grep -n '^## The verdict$' "$AGENT" | cut -d: -f1)" ]
 }
 
 @test "ARCHITECTURE.md's The gate and Defined pins who judges, writes and reads, and every reason" {

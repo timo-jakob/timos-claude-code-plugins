@@ -30,7 +30,9 @@ caller has already checked its shape with `validate-feature-definition.zsh`:
 the fields are present, the ids are well formed, and every charter id and
 persona id resolves. You judge what that validator cannot.
 
-Read, from the repo that holds the definition:
+The repo root is the work tree that holds `definition_path`: the path with
+`docs/product/features/<issue>/definition.md` removed. `repo` names the repo;
+it is never where you read. Read, from that root:
 
 - **the definition**: its prose between the `feature-definition` sentinels and
   its json block. The prose is the human-authoritative text; the block mirrors
@@ -67,7 +69,24 @@ Keys under `extensions` are not judged here. Each epic that adds a key to
 `extensions` adds its own check to this gate when it ships; until then, an
 `extensions` key is neither a reason to pass nor to fail.
 
+## When an input cannot be read
+
+If the definition, the charter or the persona registry cannot be found where
+the section above says to look, or the json block of any of them cannot be
+read, you cannot apply every check. Return no verdict, and no finding against
+the definition, which may be sound:
+
+```json
+{ "verdict": "cannot-judge", "findings": [], "summary": "No charter at docs/product/charter.md under /abs/repo, nor in any submodule .gitmodules declares." }
+```
+
+`summary` names each file that could not be read and where it was looked for.
+The stamp refuses this object and writes nothing, so the Feature stays not
+Defined until the gate runs where it can read its inputs.
+
 ## The verdict
+
+A check counts only once you have applied it to what you read.
 
 - **`defined`** when no check has a finding.
 - **`needs-work`** when any check has one. Every finding is reported, not only
@@ -88,9 +107,11 @@ Return exactly one JSON object and nothing else:
 }
 ```
 
-- `verdict` is `defined` or `needs-work`.
+- `verdict` is `defined` or `needs-work`, or `cannot-judge` as the section
+  *When an input cannot be read* says.
 - `findings` is an array of `{ "check", "detail" }`, `check` being one of the
-  seven names above. It is `[]` exactly when the verdict is `defined`.
+  seven names above. It is `[]` exactly when the verdict is `defined` or
+  `cannot-judge`.
 - `detail` names the field or id it is about (`AC-2`, `NF-1`,
   `problem.serves`, `use_case.actor`) and says, in the user's terms, what would
   resolve it. It never proposes an implementation.
