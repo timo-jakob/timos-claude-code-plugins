@@ -62,7 +62,7 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   series '[3,1,0]'
   post
   [ "$status" -eq 0 ]
-  [ "$output" = '{"rung":0,"guidance":null,"reviewer_guidance":null,"comment":null}' ]
+  [ "$output" = '{"rung":0,"guidance":null,"reviewer_guidance":null,"closing_sweep_lines":null,"comment":null}' ]
   [ "$(gh_calls)" = 0 ]
   [ ! -e "$WD/guidance-rung-1.json" ]
 }

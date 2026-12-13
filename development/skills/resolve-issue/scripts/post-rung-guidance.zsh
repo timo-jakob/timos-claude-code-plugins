@@ -19,6 +19,21 @@
 # reviewer's prompt with; a later boundary reuses it and reads the issue body no
 # more.
 #
+# Given --repo-dir, a rung-2 boundary whose next round is the closing full
+# sweep (#3616) also lists the lines changed since the last full review: the
+# round is the one `<work-dir>/.closing-sweep` names, not yet consolidated (no
+# `scope-mode-<R>.txt`), and the last full review is the latest earlier round
+# whose `scope-mode-<r>.txt` reads `full`. The lines are the new-side lines of a
+# zero-context diff between that round's tree (`tree-<r>.txt`) and the working
+# tree now, and a pure deletion marks the lines on either side of it. They are
+# written to `<work-dir>/closing-sweep-lines-<R>.json` as
+# {full_review_round, from, to, changed: {path: [[start, end], ...]}}, which the
+# loop hands the consolidator for that round, and listed at the end of the
+# rung-2 lines, replacing any earlier sweep's list. Below rung 2, outside a
+# closing sweep or without --repo-dir nothing is written. A list that cannot be
+# computed is not written either, and says so on stderr: the sweep's findings
+# then block as they always did.
+#
 # On reaching a rung the script posts its guidance on the issue with
 # `gh issue comment --body-file`, tagged
 # `<!-- review-loop-guidance-source: automatic -->`, naming the rung and the
@@ -29,12 +44,15 @@
 #
 # Usage:
 #   post-rung-guidance.zsh --status FILE --work-dir DIR --issue N [--repo OWNER/NAME]
+#                          [--repo-dir DIR]
 #
 # Prints one JSON object on stdout:
 #   {"rung": 0|1|2,
 #    "guidance": "<the fix pass's guidance lines>" | null,   null at rung 0
 #    "reviewer_guidance": "<abs path of guidance-rung-2-reviewers.md>" | null,
 #                                                            null below rung 2
+#    "closing_sweep_lines": "<abs path of closing-sweep-lines-<R>.json>" | null,
+#                                                            null unless written now
 #    "comment": "posted" | "recorded" | "failed" | null}
 #      posted    a comment was posted now and recorded
 #      recorded  the work-dir already records every reached rung's post
@@ -49,7 +67,7 @@
 emulate -L zsh
 setopt nounset pipefail
 
-local usage="usage: post-rung-guidance.zsh --status FILE --work-dir DIR --issue N [--repo OWNER/NAME]"
+local usage="usage: post-rung-guidance.zsh --status FILE --work-dir DIR --issue N [--repo OWNER/NAME] [--repo-dir DIR]"
 local here="${0:A:h}"
 
 # Each rung's rule, stated once: the fix pass is given these lines, the
@@ -64,13 +82,14 @@ _need_val() {  # $1 = flag, $2 = remaining arg count, $3 = candidate value
     print -u2 -- "post-rung-guidance: $1 requires a non-empty value"; exit 2 }
 }
 
-local status_file="" work_dir="" issue="" repo=""
+local status_file="" work_dir="" issue="" repo="" repo_dir=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
   --status) _need_val "$1" $# "${2:-}"; status_file="$2"; shift 2 ;;
   --work-dir) _need_val "$1" $# "${2:-}"; work_dir="$2"; shift 2 ;;
   --issue) _need_val "$1" $# "${2:-}"; issue="$2"; shift 2 ;;
   --repo) _need_val "$1" $# "${2:-}"; repo="$2"; shift 2 ;;
+  --repo-dir) _need_val "$1" $# "${2:-}"; repo_dir="$2"; shift 2 ;;
   -h|--help) print -r -- "$usage"; exit 0 ;;
   -*) print -u2 -- "post-rung-guidance: unknown flag: $1"; exit 2 ;;
   *) print -u2 -- "post-rung-guidance: unexpected argument: $1"; exit 2 ;;
@@ -80,6 +99,7 @@ done
 [[ "$issue" == <1-> ]] || { print -u2 -- "post-rung-guidance: --issue must be a positive integer: $issue"; exit 2 }
 [[ -d "$work_dir" ]] || { print -u2 -- "post-rung-guidance: --work-dir is not a directory: $work_dir"; exit 2 }
 work_dir="${work_dir:a}"
+[[ -z "$repo_dir" || -d "$repo_dir" ]] || { print -u2 -- "post-rung-guidance: --repo-dir is not a directory: $repo_dir"; exit 2 }
 
 command -v jq >/dev/null 2>&1 || { print -u2 -- "post-rung-guidance: jq not found on PATH"; exit 1 }
 
@@ -91,7 +111,7 @@ local rung=""
 rung="$(jq -r '.rung' <<<"$rung_doc")" || { print -u2 -- "post-rung-guidance: unreadable rung"; exit 1 }
 
 if [[ "$rung" == 0 ]]; then
-  jq -cn '{rung: 0, guidance: null, reviewer_guidance: null, comment: null}'
+  jq -cn '{rung: 0, guidance: null, reviewer_guidance: null, closing_sweep_lines: null, comment: null}'
   exit 0
 fi
 
@@ -132,6 +152,66 @@ if [[ "$rung" == 2 ]]; then
     } > "$reviewers" || { print -u2 -- "post-rung-guidance: could not write $reviewers"; exit 1 }
   fi
   reviewer_guidance="$reviewers"
+fi
+
+# The closing-sweep limit (#3616): the rung-2 lines without any earlier sweep's
+# list, then this sweep's list when this boundary opens one.
+local sweep_head="Guidance rung 2, closing-sweep limit:" sweep_row="Changed since round "
+local base_lines="" sweep_out=""
+if [[ "$rung" == 2 ]]; then
+  base_lines="$(grep -v -e "^$sweep_head" -e "^$sweep_row" -- "$reviewers")"
+  local sweep_round="" full_round="" from_tree="" to_tree="" ranges="" r
+  [[ -z "$repo_dir" || ! -s "$work_dir/.closing-sweep" ]] || sweep_round="${$(<"$work_dir/.closing-sweep")//[[:space:]]/}"
+  if [[ "$sweep_round" == <1-> && ! -e "$work_dir/scope-mode-$sweep_round.txt" ]]; then
+    for (( r = sweep_round - 1; r >= 1; r-- )); do
+      [[ -s "$work_dir/scope-mode-$r.txt" && "${$(<"$work_dir/scope-mode-$r.txt")//[[:space:]]/}" == full ]] || continue
+      full_round=$r; break
+    done
+    [[ -z "$full_round" || ! -s "$work_dir/tree-$full_round.txt" ]] || from_tree="${$(<"$work_dir/tree-$full_round.txt")//[[:space:]]/}"
+    if [[ -z "$from_tree" ]]; then
+      print -u2 -- "post-rung-guidance: no tree of a full review before round $sweep_round in $work_dir; the closing sweep's findings block as before"
+    elif ! to_tree="$(zsh "$here/git-tree-id.zsh" "$repo_dir")" || [[ -z "$to_tree" ]]; then
+      print -u2 -- "post-rung-guidance: could not compute the working-tree identity of $repo_dir; the closing sweep's findings block as before"
+    elif ! ranges="$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git -C "$repo_dir" -c core.quotePath=false diff-tree -r -p -U0 "$from_tree" "$to_tree" | awk '
+        /^diff --git / { path = ""; inhunk = 0; next }
+        !inhunk && /^\+\+\+ / {
+          p = substr($0, 5); sub(/\t$/, "", p)
+          if (p == "/dev/null") path = ""
+          else if (substr(p, 1, 3) == "\"b/") { path = substr(p, 4); sub(/"$/, "", path) }
+          else if (substr(p, 1, 2) == "b/") path = substr(p, 3)
+          else path = p
+          next
+        }
+        /^@@ / {
+          inhunk = 1
+          if (path == "" || !match($0, /\+[0-9]+(,[0-9]+)? @@/)) next
+          h = substr($0, RSTART + 1, RLENGTH - 4)
+          n = split(h, a, ","); c = a[1] + 0; d = (n > 1) ? a[2] + 0 : 1
+          if (d > 0) print path "\t" c "\t" (c + d - 1)
+          else print path "\t" ((c > 1) ? c : 1) "\t" (c + 1)
+        }')"; then
+      print -u2 -- "post-rung-guidance: could not diff the round $full_round tree against the working tree; the closing sweep's findings block as before"
+    else
+      sweep_out="$work_dir/closing-sweep-lines-$sweep_round.json"
+      print -r -- "$ranges" | jq -R -s -c --argjson fr "$full_round" --arg from "$from_tree" --arg to "$to_tree" '
+          [ split("\n")[] | select(length > 0) | split("\t") | {p: .[0], s: (.[1] | tonumber), e: (.[2] | tonumber)} ]
+          | {full_review_round: $fr, from: $from, to: $to,
+             changed: (group_by(.p) | map({key: .[0].p, value: map([.s, .e])}) | from_entries)}' \
+        > "$sweep_out" || { print -u2 -- "post-rung-guidance: could not write $sweep_out"; exit 1 }
+    fi
+  fi
+  {
+    print -r -- "$base_lines"
+    if [[ -n "$sweep_out" ]]; then
+      print -r -- "$sweep_head round $sweep_round is the closing full sweep. A finding on a line that no round changed since the full review of round $full_round is filed as a follow-up and does not block, unless it is a Critical or a tool-confirmed red. The lines changed since that review:"
+      jq -r --arg row "$sweep_row$full_round: " '
+          if (.changed | length) == 0 then $row + "none"
+          else .changed | to_entries[] | $row + .key + " lines "
+            + (.value | map(if .[0] == .[1] then (.[0] | tostring) else "\(.[0])-\(.[1])" end) | join(", "))
+          end' -- "$sweep_out"
+    fi
+  } > "$reviewers.tmp" && mv -f -- "$reviewers.tmp" "$reviewers" || {
+    print -u2 -- "post-rung-guidance: could not write $reviewers"; exit 1 }
 fi
 
 local guidance="$rule1"
@@ -182,9 +262,10 @@ local comment=recorded
 _post_rung 1 "every fix pass of this run is given this rule:" "${rule1#Guidance rung 1: }"
 [[ "$state" == recorded ]] || comment="$state"
 if [[ "$rung" == 2 ]]; then
-  _post_rung 2 "every fix pass and every reviewer of this run is given these rules:" "${(@f)$(<"$reviewers")}"
+  _post_rung 2 "every fix pass and every reviewer of this run is given these rules:" "${(@f)base_lines}"
   [[ "$state" == recorded || "$comment" == failed ]] || comment="$state"
 fi
 
-jq -cn --argjson r "$rung" --arg g "$guidance" --arg rv "$reviewer_guidance" --arg c "$comment" \
-  '{rung: $r, guidance: $g, reviewer_guidance: (if $rv == "" then null else $rv end), comment: $c}'
+jq -cn --argjson r "$rung" --arg g "$guidance" --arg rv "$reviewer_guidance" --arg sw "$sweep_out" --arg c "$comment" \
+  '{rung: $r, guidance: $g, reviewer_guidance: (if $rv == "" then null else $rv end),
+    closing_sweep_lines: (if $sw == "" then null else $sw end), comment: $c}'
