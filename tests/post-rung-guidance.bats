@@ -191,6 +191,20 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   [ ! -f "$WD/guidance-rung-1.json" ]
 }
 
+@test "#3635 a missing jq is exit 1 naming it, with no JSON printed and nothing posted" {
+  series '[2,0,1]'
+  # a PATH of the gh stub alone hides every jq, the runner's /usr/bin copy included
+  local zsh_bin
+  zsh_bin="$(command -v zsh)"
+  run --separate-stderr env PATH="$BATS_TEST_TMPDIR/bin" "$zsh_bin" "$S" \
+    --status "$ST" --work-dir "$WD" --issue 42
+  [ "$status" -eq 1 ]
+  contains "$stderr" 'post-rung-guidance: jq not found on PATH'
+  [ -z "$output" ]
+  [ "$(gh_calls)" = 0 ]
+  [ ! -e "$WD/guidance-rung-1.json" ]
+}
+
 @test "#3076 the self-guided retry keeps its own comment and its already-retried refusal beside a posted rung" {
   local E="$SCRIPTS/build-escalation.zsh"
   # rung 1 at round 3, falling after it, one carried blocker with a suggested fix
