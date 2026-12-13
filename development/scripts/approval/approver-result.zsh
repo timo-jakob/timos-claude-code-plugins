@@ -1,11 +1,13 @@
 #!/usr/bin/env zsh
 # approver-result.zsh — states an Approver's result for a script to read (#3668).
 # There are two: approved, or needs a human with the reason (ARCHITECTURE.md,
-# *Changes that always need a human*). Every approve skill ends with this form.
+# *Changes that always need a human*). No approve skill ends with this form yet:
+# the later slices of #3651 move them over.
 #
 # Usage: approver-result.zsh --verdict <verdict> [--check <file>] [--reason <text>]
 #   --verdict  the verdict the Approver posted, or `none` when the run posted nothing
-#   --check    the document always-human/check.zsh printed for this PR
+#   --check    the document always-human/check.zsh printed for this PR. The caller
+#              passes it only when its "head" is the head the verdict was posted on
 #   --reason   why the verdict is not APPROVE, or why the run posted nothing
 #
 # Approved is APPROVE on a PR the check found clear. Everything else needs a human:
@@ -53,7 +55,8 @@ esac
 if [[ -n "$check" ]]; then
   found=$(jq -ers 'if length == 1 then .[0] else error("one document") end
     | if .schema != "always-human-check/v1" then error("schema")
-      elif .result == "clear" and .hits == [] and .reasons == [] then "clear"
+      elif .result == "clear" and .hits == [] and .reasons == []
+        and (.head | type == "string" and test("^[0-9a-f]{40,64}$")) then "clear"
       elif .result == "hit" and (.hits | length > 0) then
         "the PR touches changes that always need a human: " + ([.hits[].entry] | unique | join(", "))
       elif .result == "cannot-judge" and (.reasons | length > 0) then

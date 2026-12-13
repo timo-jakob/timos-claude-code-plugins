@@ -208,6 +208,9 @@ answering() {
   BODY=$'text\n<!-- review-dossier: {"dimensions":{"bugs":{"open":0}}} -->\n<!-- review-dossier: {"dimensions":{"bugs":{"open":0},"tests":{"open":2}}} -->'
   judge
   assert_hits "shared open-blockers null"
+  BODY=$'<!-- review-dossier: {"dimensions":{"tests":{"open":2}}} -->\n<!-- review-dossier: {"dimensions":{"bugs":{"open":0}}} -->'
+  judge
+  assert_hits "shared open-blockers null"
 }
 
 @test "a dossier with no open blocker, and one with no open count, are clear" {
@@ -295,6 +298,8 @@ a/b/.github/workflows/w.yml@v4.1.0|a/b/.github/workflows/w.yml@v4.2.0
 docker://a/b:4.1.0|docker://a/b:4.2.0
 CASES
   [ "$RAISES" -eq 14 ]
+  raise a/b/.github/workflows/w.yaml@v4.1.0 a/b/.github/workflows/w.yaml@v4.2.0
+  assert_hits "shared workflow .github/workflows/ci.yml"
 }
 
 @test "the same raise by any other author, or one GitHub does not report, hits" {
@@ -328,6 +333,10 @@ CASES
   put .github/workflows/other.yml "on: pull_request"
   judge
   assert_hits "shared workflow .github/workflows/other.yml"
+  git reset -q --hard "$BASE"
+  put .github/workflows/ci.yml "  uses: a/b@v4.2.0" "- run: make"
+  judge
+  assert_hits "shared workflow .github/workflows/ci.yml"
 }
 
 @test "a raise that also changes the file's mode, name or an invalid byte hits" {
@@ -370,6 +379,18 @@ MAINTENANCE_HIT="shared approval-machinery .maintenance.yml"
   judge
   assert_hits "$MAINTENANCE_HIT"
   put .maintenance.yml "primary: go" "approval: human" "approval: approver"
+  judge
+  assert_hits "$MAINTENANCE_HIT"
+  mkdir sub
+  cd sub
+  check
+  assert_hits "$MAINTENANCE_HIT"
+}
+
+@test "a different approval value behind an anchor and a merge key hits" {
+  put .maintenance.yml "d: &d {approval: human}" "<<: *d"
+  base
+  put .maintenance.yml "d: &d {approval: approver}" "<<: *d"
   judge
   assert_hits "$MAINTENANCE_HIT"
 }
@@ -479,6 +500,36 @@ MAINTENANCE_HIT="shared approval-machinery .maintenance.yml"
   assert_cannot_judge "the PR's base and head are not both in this repo"
 }
 
+@test "a changed file whose content is not in the repo is cannot-judge" {
+  local blob
+  put src/app.py "one"
+  base
+  put src/app.py "two"
+  head_commit
+  pr_json
+  blob=$(git rev-parse "$HEAD_OID:src/app.py")
+  rm -f ".git/objects/${blob:0:2}/${blob:2}"
+  check
+  assert_cannot_judge "a changed file's content cannot be read"
+}
+
+@test "git variables a hook exports, and a replaced head commit, change nothing" {
+  base
+  put .github/workflows/ci.yml "on: push"
+  head_commit
+  pr_json
+  git init -q "$BATS_TEST_TMPDIR/elsewhere"
+  GIT_DIR="$BATS_TEST_TMPDIR/elsewhere/.git" GIT_WORK_TREE="$BATS_TEST_TMPDIR/elsewhere" check
+  assert_hits "shared workflow .github/workflows/ci.yml"
+  git checkout -q -b harmless "$BASE"
+  put src/app.py "x"
+  git add -A
+  git commit -q -m harmless
+  git replace "$HEAD_OID" "$(git rev-parse HEAD)"
+  check
+  assert_hits "shared workflow .github/workflows/ci.yml"
+}
+
 @test "an unreadable shared list is cannot-judge" {
   mkdir -p "$BATS_TEST_TMPDIR/copy/always-human"
   cp "$CHECK" "$BATS_TEST_TMPDIR/copy/always-human/"
@@ -551,6 +602,14 @@ DECLARED='{"schema":"always-human-additions/v1","matcher":false,"entries":[
   put 'a "b" \c é.yml' "kind: Role"
   judge
   assert_hits 'additions rbac a "b" \c é.yml'
+  git reset -q --hard "$BASE"
+  git mv a.yml a.txt
+  judge
+  assert_hits "additions rbac a.yml"
+  git reset -q --hard "$BASE"
+  printf 'kind: Role\r\n' > c.yml
+  judge
+  assert_hits "additions rbac c.yml"
 }
 
 @test "a declared story risk hits for that risk only" {
@@ -664,7 +723,8 @@ DECLARED='{"schema":"always-human-additions/v1","matcher":false,"entries":[
   pr_json
   for answer in '' 'clear' '{}' '{"answer":"ok"}' '{"answer":"hits"}' '{"answer":"hits","hits":[]}' \
     '{"answer":"hits","hits":[{"path":"a"}]}' '{"answer":"hits","hits":[{"entry":" "}]}' \
-    '{"answer":"clear","hits":[]}' '{"answer":"cannot-judge"}' '{"answer":"clear"}{"answer":"clear"}'; do
+    '{"answer":"clear","hits":[]}' '{"answer":"cannot-judge"}' '{"answer":"clear"}{"answer":"clear"}' \
+    '{"answer":"cannot-judge","reason":""}' '{"answer":"cannot-judge","reason":" "}'; do
     answering "$answer"
     check
     assert_cannot_judge "the matcher's answer is not readable" || { echo "accepted: $answer" && return 1; }

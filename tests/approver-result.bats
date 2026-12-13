@@ -16,7 +16,7 @@ setup() {
 
 # check_doc <result> <hits> <reasons>: what always-human/check.zsh printed.
 check_doc() {
-  printf '{"schema":"always-human-check/v1","result":"%s","head":"x","hits":%s,"reasons":%s}\n' "$@" > "$CHECK"
+  printf '{"schema":"always-human-check/v1","result":"%s","head":"1111111111111111111111111111111111111111","hits":%s,"reasons":%s}\n' "$@" > "$CHECK"
 }
 state() { run --separate-stderr zsh "$RESULT" "$@"; }
 # assert_result <result> <reason as JSON>
@@ -69,6 +69,8 @@ assert_result() {
   for doc in '' 'clear' '{}' '{"schema":"v2","result":"clear","hits":[],"reasons":[]}' \
     '{"schema":"always-human-check/v1","result":"clear","hits":[{"entry":"x"}],"reasons":[]}' \
     '{"schema":"always-human-check/v1","result":"clear","hits":[],"reasons":["x"]}' \
+    '{"schema":"always-human-check/v1","result":"clear","head":null,"hits":[],"reasons":[]}' \
+    '{"schema":"always-human-check/v1","result":"clear","head":"x","hits":[],"reasons":[]}' \
     '{"schema":"always-human-check/v1","result":"hit","hits":[],"reasons":[]}' \
     '{"schema":"always-human-check/v1","result":"cannot-judge","hits":[],"reasons":[]}'; do
     printf '%s' "$doc" > "$CHECK"

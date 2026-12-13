@@ -3972,8 +3972,10 @@ over `hit` and is never read as clear.
 **An Approver has two results**, stated in one form a script reads, which
 `development/scripts/approval/approver-result.zsh` prints: **approved**, or
 **needs a human** with the reason. `APPROVE` on a PR the script found clear is
-approved. Any other verdict, a hit on the list, a check that cannot judge and a
-run that posts nothing are needs a human.
+approved. The check names the head it judged, and the approve skill passes the
+form only a check whose head is the head the verdict was posted on. Any other
+verdict, a hit on the list, a check that cannot judge and a run that posts
+nothing are needs a human.
 
 No Approver uses the list or the result form yet: the later slices of #3651 move
 them over, and until then the claude-plugin Approver keeps its own bar.
