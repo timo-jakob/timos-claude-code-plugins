@@ -114,6 +114,10 @@ jq -c --argjson guidance_rung "$guidance_rung" '
       # `automatic` from a passing convergence verdict on an unattended run.
       # An older status JSON with no `grants` key reads as none of either.
       grants: {human: ($s.grants.human // 0), automatic: ($s.grants.automatic // 0)},
+      # each grant (#3541): its source, the round it was recorded in and the
+      # guidance rung that bought it, copied from the status JSON grant_log. An
+      # older status JSON with no such key reads as no grant listed.
+      grant_log: [ ($s.grant_log // [])[] | {source: (.source // null), round: (.round // null), rung: (.rung // null)} ],
       # the self-guided retry (#3076): true on every record the loop emitted
       # after the run took it, so the record outcome is the retry outcome. An
       # older status JSON with no such key reads false.

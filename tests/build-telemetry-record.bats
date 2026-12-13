@@ -82,7 +82,7 @@ EOF
   done
   # ...and exactly the payload keys it does own
   [ "$(echo "$output" | jq -c 'keys_unsorted | sort')" = \
-    '["auto_guided_retry","convergence_assessment","escalation","findings_by_round","fixed","gate_by_round","grants","guidance_rung","max_rounds","possible_false_trip_auto_continues","rounds","skipped_dimensions_by_round","status","step_wall_s_by_round","waived"]' ]
+    '["auto_guided_retry","convergence_assessment","escalation","findings_by_round","fixed","gate_by_round","grant_log","grants","guidance_rung","max_rounds","possible_false_trip_auto_continues","rounds","skipped_dimensions_by_round","status","step_wall_s_by_round","waived"]' ]
 }
 
 @test "#2197 step_wall_s_by_round is read from history[]: a timed round, and a pre-key line reads null" {
@@ -747,6 +747,17 @@ EOF
   run zsh "$S" --status "$ST"
   [ "$status" -eq 0 ]
   [ "$(echo "$output" | jq -c '.grants')" = '{"human":0,"automatic":0}' ]
+}
+
+@test "#3541 grant_log is copied per grant with its source, round and rung, and an older status reads []" {
+  printf '%s\n' '{"status":"CONVERGED","rounds":9,"max_rounds":5,"grant_log":[{"source":"automatic","round":5,"rung":null},{"source":"automatic","round":8,"rung":2},{"source":"human","round":9}]}' > "$ST"
+  run zsh "$S" --status "$ST"
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -c '.grant_log')" = '[{"source":"automatic","round":5,"rung":null},{"source":"automatic","round":8,"rung":2},{"source":"human","round":9,"rung":null}]' ]
+  printf '%s\n' '{"status":"CONVERGED","rounds":2,"max_rounds":5}' > "$ST"
+  run zsh "$S" --status "$ST"
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -c '.grant_log')" = '[]' ]
 }
 
 @test "#3076 auto_guided_retry is copied from the status JSON, and an older status with no such key reads false" {

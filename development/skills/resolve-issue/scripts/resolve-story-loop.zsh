@@ -48,7 +48,8 @@
 #     compacts. Like its siblings it is per-RUN and cleared on a fresh start.
 #     `<work-dir>/grants.jsonl` is its ledger (#2576): one line per grant,
 #     human or automatic, appended by the same writer, counted into the status
-#     JSON's always-present `grants` and cleared with it.
+#     JSON's always-present `grants`, listed per grant in its always-present
+#     `grant_log` (#3541) and cleared with it.
 # A fifth per-run work-dir file, `<work-dir>/.possible-false-trip-continued`
 # (#1498), records the identities this run has already spent its one automatic
 # all-ambiguous continuation on. One line per identity, tab-separated:
@@ -932,6 +933,18 @@ emit_and_exit() {
       "$work_dir/grants.jsonl" 2>/dev/null | jq -s 'length > 0' 2>/dev/null) || auto_guided="false"
     [[ "$auto_guided" == true ]] || auto_guided="false"
   fi
+  # grant_log (#3541) is ALWAYS present: one {source, round, rung} entry per
+  # ledger line, in ledger order — the round the grant was recorded in and the
+  # guidance rung that bought it, each null when its line names none (a human
+  # grant, or a line written before #3541). An unreadable line is skipped, and
+  # an absent or unreadable ledger reads [].
+  local grant_log="[]"
+  if [[ -s "$work_dir/grants.jsonl" ]]; then
+    grant_log=$(jq -R 'fromjson? | select(type == "object")
+        | {source: (.source // null), round: (.round // null), rung: (.rung // null)}' \
+      "$work_dir/grants.jsonl" 2>/dev/null | jq -sc '.' 2>/dev/null) || grant_log="[]"
+    [[ "$grant_log" == \[* ]] || grant_log="[]"
+  fi
   local next_ref=""
   case "$st" in
     AWAITING_FIX)           next_ref="reference/review-loop/exit-20-awaiting-fix.md" ;;
@@ -948,10 +961,10 @@ emit_and_exit() {
     --argjson granted "$granted_json" --argjson residue_replaced "$residue_replaced" \
     --argjson pftc "$pft_continues" --argjson cu "$carry_unconfirmed_json" \
     --argjson topics "$topic_review_skills" --argjson grants "$grants_json" \
-    --argjson guided "$auto_guided" \
+    --argjson guided "$auto_guided" --argjson grant_log "$grant_log" \
     '{status:$status, rounds:$rounds, max_rounds:$max,
       effective_max_rounds:$effmax, max_rounds_source:$maxsrc, grants:$grants,
-      auto_guided_retry:$guided,
+      grant_log:$grant_log, auto_guided_retry:$guided,
       closing_sweep_granted:$granted,
       possible_false_trip_auto_continues:$pftc,
       carry_unconfirmed:$cu,

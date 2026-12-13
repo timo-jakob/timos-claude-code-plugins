@@ -111,7 +111,7 @@ jq -e -s --argjson n <N> --arg kind <issue|refinement> 'length == 1 and (.[0] | 
     and (.status | IN("BUDGET_EXHAUSTED", "ESCALATE_NO_CONVERGENCE")) and (.trigger | type == "array" and length > 0 and all(type == "string"))
     and (.trend | . == null or IN("improving", "flat", "regressing"))
     and (.carried_blockers | type == "array" and all(type == "object" and (.title | type == "string")))
-    and (.proposal | type == "object" and (.recommend | IN("grant", "guidance")) and (.add | type == "number" and . >= 1 and . == floor) and (.guidance | type == "string" or . == null))
+    and (.proposal | type == "object" and (.recommend | IN("grant", "guidance", "stop")) and (.add | type == "number" and . >= 1 and . == floor) and (.guidance | type == "string" or . == null))
     and ([.work_dir, .status_file] | all(type == "string" and startswith("/")))) else (has("escalation") | not) end)
   and (if .verdict == "done" then (.pr | type == "number" and . >= 1 and . == floor)
        elif .verdict == "needs-refinement" then (.reason | IN("gate", "size"))

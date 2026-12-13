@@ -5,10 +5,11 @@ step that points here is reached, never up front.
 
 It carries the escalation terminal — the typed comment taken directly on an
 `ESCALATE_CONFLICT` / `ESCALATE_AMBIGUOUS` exit, and on a `BUDGET_EXHAUSTED` /
-`ESCALATE_NO_CONVERGENCE` of an attended run only once the interactive
-extension, pointed at below, has not converged it. An unattended
-`BUDGET_EXHAUSTED` / `ESCALATE_NO_CONVERGENCE` that the automatic grant does
-not converge takes the clean stop below instead of the terminal.
+`ESCALATE_NO_CONVERGENCE` of an attended run only once the automatic grants
+below and then the interactive extension, pointed at below, have not converged
+it. An unattended `BUDGET_EXHAUSTED` / `ESCALATE_NO_CONVERGENCE` that the
+automatic grants do not converge takes the clean stop below instead of the
+terminal.
 
 Every `<!-- moved: … -->` block below is byte-identical to the text it was
 carved out of; `scripts/verify-reference-move.zsh` proves that against the
@@ -22,26 +23,52 @@ Whether a human is present is §0a's determination, read from
 `scripts/resolve-session.zsh`: `attended` takes the interactive arm, `unattended`
 takes the autonomous arm and never prompts.
 
-**An unattended run first tries an automatic grant (#2576).** On a
-`BUDGET_EXHAUSTED` or `ESCALATE_NO_CONVERGENCE` exit in mode `unattended`, run
-`build-escalation.zsh --status <status.json> --format verdict --work-dir
-<work-dir>` before any comment. On `"converging": true`, run `record-grant.zsh --work-dir <work-dir>
+**Every run first tries an automatic grant (#2576, #3541).** On a
+`BUDGET_EXHAUSTED` or `ESCALATE_NO_CONVERGENCE` exit, in mode `attended` as in
+mode `unattended`, run `build-escalation.zsh --status <status.json> --format
+verdict --work-dir <work-dir>` before any comment and before any question. On
+`"converging": true`, run `record-grant.zsh --work-dir <work-dir>
 --status <status.json> --add 3 --source automatic`. Then, exactly as a human
 grant does (step 5 in `reference/interactive/extension-grant.md`, with its
 amendments in `reference/interactive/extension-ceiling.md`: the run's
 `loop_args` and `--carry-accounting`), apply one fix pass and take the next
 round's boundary, resuming with `--max-rounds` set to the ceiling
-`record-grant.zsh` echoed, and never prompt. Another `BUDGET_EXHAUSTED` or
+`record-grant.zsh` echoed, and never prompt: no question is asked for a round the
+run grants itself. Another `BUDGET_EXHAUSTED` or
 `ESCALATE_NO_CONVERGENCE` comes back to this paragraph, never to the extension's
-steps 1–2. A failing verdict, and `record-grant.zsh`'s exit 3 (no headroom under
-its cap of 2 × the original `--max-rounds`), both take the clean stop below,
-unless the failing verdict buys the self-guided retry in the next paragraph. An
-attended run never takes this branch; it gets the interactive extension.
+steps 1–2. A failing verdict first tries the rung-bought grant in the next
+paragraph. `record-grant.zsh`'s exit 3 (no headroom under its cap of 2 × the
+original `--max-rounds`, the critical line) takes the clean stop below on an
+unattended run, and the interactive extension at the critical line on an
+attended one.
+
+**The rung in force buys one grant (#3541).** When the verdict fails, read its
+`rung_grant`. It is eligible only when the verdict fails on `trend`, on
+`stuck` or on both, no Critical is open or carried, the guidance rung in force
+(#3540) is 1 or 2, no line of the grant ledger already names that rung, and the
+critical line is not reached. A rung reached at an earlier round buys exactly
+as one reached at this boundary does, and only the rung in force buys: once
+rung 2 is in force, rung 1 buys nothing. On `"eligible": true`, run
+`record-grant.zsh --work-dir <work-dir> --status <status.json> --add 3 --source
+automatic --rung <rung_grant.rung>`, in either mode, and on its exit 0 run
+`post-rung-guidance.zsh --status <status.json> --work-dir <work-dir> --issue
+<N>` on this escalating status before the fix pass: a rung first reached at
+this boundary has no comment yet, and a rung already posted is not posted
+again. Hand its `guidance`, when not null, to the fix pass as the leading
+`fix.guidance` lines, then resume exactly as the automatic grant above does.
+`record-grant.zsh`'s exit 5 (the rung already bought its grant) is
+read as a refusal, and its exit 3 as the critical line, as above. A refused
+rung-bought grant leaves the failing verdict to the paragraphs below: the
+self-guided retry or the clean stop on an unattended run, and on an attended
+run the interactive extension, which recommends guidance or stop. Below the
+critical line those two cases, no unspent rung in force and an open or carried
+Critical, are the only ones in which an attended human is asked for rounds.
 
 **A stuck run with a falling trend gets one self-guided retry (#3076).** When
-the verdict fails and its `self_guided.eligible` is `true`, the run does not
-stop. That holds only when `stuck` is the one failure, the trend is falling, no
-Critical is open or carried, and every carried blocker has a `suggested_fix`.
+an unattended run's verdict fails, the rung-bought grant above is refused and
+its `self_guided.eligible` is `true`, the run does not stop. That holds only
+when `stuck` is the one failure, the trend is falling, no Critical is open or
+carried, and every carried blocker has a `suggested_fix`.
 Instead:
 
 1. Build the automatic guidance into a file, before the grant's ledger line
@@ -66,11 +93,13 @@ the ledger and is refused as `already-retried`, so the run takes the clean stop
 below as it always did. Every review-loop record the run emits after the retry
 carries `auto_guided_retry: true`, and its `outcome` is the retry's outcome.
 
-**An unattended run that cannot converge stops cleanly (#2579).** When that
-automatic grant is not taken — the verdict fails with no self-guided retry left
-to take, or `record-grant.zsh` exits 3 — a `BUDGET_EXHAUSTED` or `ESCALATE_NO_CONVERGENCE` exit in mode `unattended`
-takes this clean stop instead of the terminal below. It ships nothing and keeps
-the run resumable:
+**An unattended run that cannot converge stops cleanly (#2579).** When none of
+the automatic grants is taken — the verdict fails with no unspent rung in force
+and no self-guided retry left to take, a Critical is open or carried, or the
+critical line is reached (the verdict's `critical_line.reached`, or
+`record-grant.zsh` exits 3) — a `BUDGET_EXHAUSTED` or `ESCALATE_NO_CONVERGENCE`
+exit in mode `unattended` takes this clean stop instead of the terminal below.
+It ships nothing and keeps the run resumable:
 
 1. Push the branch as the bot and create no PR object, exactly as the
    terminal's step 1.
@@ -82,7 +111,8 @@ the run resumable:
      --issue <N> --branch <branch> --run-id <this run's run_id> [--cap-reached]
    ```
 
-   Pass `--cap-reached` exactly when `record-grant.zsh` exited 3. The marker's
+   Pass `--cap-reached` exactly when `record-grant.zsh` exited 3, or the
+   verdict's `critical_line.reached` is `true` (#3541). The marker's
    `convergence_failures` are the failing conditions, plus `cap`. An exit 2 is
    your own call: a passing verdict without `--cap-reached` was a grant, not a
    stop.
@@ -103,7 +133,11 @@ the run resumable:
    `convergence_failures` (`reference/telemetry.md` step 4), then stop.
 
 **A chain step's clean stop goes up to its root (#3077).** In a human-started
-run the step takes the same clean stop, and its `stopped` verdict also carries
+run the step takes the automatic and rung-bought grants itself, exactly as
+above, and sends a stop up to its root only when neither is taken: a failing
+boundary with no unspent rung in force and no self-guided retry left, an open
+or carried Critical, or the critical line (#3541). It then takes the same clean
+stop, and its `stopped` verdict also carries
 the `escalation` payload (ARCHITECTURE.md, *Step verdict contract*). The step
 itself never asks: its root does, when the root is attended.
 
@@ -122,7 +156,8 @@ itself never asks: its root does, when the root is attended.
         | {title, file, line, dimension, severity: (.severity // .priority), suggested_fix,
            parked_issue: (.parked_issue // null)} ],
       work_dir: $m[0].work_dir, status_file: $m[0].status_file}
-    | .proposal = {recommend: (if .status == "BUDGET_EXHAUSTED" and $c[0].converging
+    | .proposal = {recommend: (if (.trigger | index("cap")) != null or $c[0].critical_line.reached == true
+        then "stop" elif .status == "BUDGET_EXHAUSTED" and $c[0].converging
         then "grant" else "guidance" end), add: 3,
         guidance: ([ .carried_blockers[] | select(.parked_issue == null)
           | select((.suggested_fix // "") | tostring | test("\\S"))
@@ -131,8 +166,9 @@ itself never asks: its root does, when the root is attended.
   ```
 
   `trigger` is the marker's `convergence_failures`. `proposal.recommend` is the
-  option a direct attended run recommends: `grant` only on `BUDGET_EXHAUSTED`
-  when the convergence verdict passes (the automatic grant hit its cap),
+  option a direct attended run recommends: `stop` at the critical line (the
+  trigger names `cap`, or the verdict's `critical_line.reached`, #3541),
+  `grant` only on `BUDGET_EXHAUSTED` when the convergence verdict passes,
   `guidance` otherwise.
   `proposal.guidance` drafts guidance from the carried blockers' suggested
   fixes, `null` when none has one. A carried blocker with a `parked_issue` is
@@ -145,8 +181,10 @@ itself never asks: its root does, when the root is attended.
   (`reference/interactive/extension.md`) on the step's kept state, with the
   same options and recommendation as a direct attended run:
   1. Show `build-escalation.zsh --status <escalation.status_file> --format
-     summary --grants <grants>`, where `grants` counts this issue's grants in
-     this run, starting at 0.
+     summary --grants <grants> --work-dir <escalation.work_dir>`, plus
+     `--cap-reached` when the trigger names `cap`, where `grants` counts this
+     issue's grants in this run, starting at 0. At the critical line it says
+     so, shows the blocker series and recommends stopping (#3541).
   2. Ask the extension's step 2 question with AskUserQuestion, marking
      `proposal.recommend`'s option recommended. A non-null `proposal.guidance`
      is offered as the draft guidance. A question the human asks is answered
@@ -170,7 +208,8 @@ itself never asks: its root does, when the root is attended.
      same way. Only on its exit 0 dispatch a fresh issue step. Its verdict is
      read as any other, so a second clean stop comes back here.
   4. Only **Stop** ends the step: the root then takes the `stopped` arm, as an
-     unattended root does.
+     unattended root does. A `proposal.recommend` of `stop` marks **Stop**
+     recommended; a human grant given there still works under today's rules.
 - **The re-dispatched step resumes the kept clean stop** in place of a fresh
   run, as §0a's `--resume` arm does. It runs `clean-stop.zsh read --repo-dir
   <worktree> --issue <N> --mode attended`, since the root's human made the
@@ -186,11 +225,12 @@ itself never asks: its root does, when the root is attended.
   reads the issue's comments, the next round's boundary, and the loop's
   `--resume` with the marker's `work_dir` and `status_file` and `--max-rounds`
   set to the ceiling in `<work_dir>/.max-rounds`. Its mode stays `unattended`
-  for everything after, so a second failure takes the automatic grant or the
-  clean stop again.
+  for everything after, so a second failure takes the automatic or rung-bought
+  grant or the clean stop again.
 
 `ESCALATE_CONFLICT` and `ESCALATE_AMBIGUOUS` on an unattended run, and every
-escalation on an attended run, take the terminal below unchanged; their records
+escalation on an attended run that the automatic grants and the interactive
+extension did not converge, take the terminal below unchanged; their records
 carry `clean_stop: false`.
 
 **The automatic guidance treats a blocker by its park (#3560).** A parked
@@ -222,11 +262,13 @@ tell the human the opposite of what happened.
 **The residue terminal is retired (#2580).** The block above still sends a
 `CONVERGED_WITH_RESIDUE` exit to the residue branch; that can no longer happen.
 The loop never emits it, and a residue-shaped round ends `ESCALATE_NO_CONVERGENCE`
-or `BUDGET_EXHAUSTED`, which this terminal handles after the automatic grant and
-the clean stop above (unattended) or the interactive extension (attended).
+or `BUDGET_EXHAUSTED`, which this terminal handles after the automatic grants
+above and then the clean stop (unattended) or the interactive extension
+(attended).
 
-Read the extension first when the run is interactive and the loop exited
-`BUDGET_EXHAUSTED` or `ESCALATE_NO_CONVERGENCE`:
+Read the extension when the run is interactive, the loop exited
+`BUDGET_EXHAUSTED` or `ESCALATE_NO_CONVERGENCE`, and the automatic grants above
+were not taken:
 see `reference/interactive/extension.md` § Interactive extension (#562-resume)
 
 If the interactive extension ended in `CONVERGED`, skip the terminal below

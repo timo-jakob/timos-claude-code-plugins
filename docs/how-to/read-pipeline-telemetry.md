@@ -137,6 +137,7 @@ sections of `ARCHITECTURE.md` named under each table.
 | `rounds` | integer | review rounds the loop ran — the key the rollup's `mean_rounds` reads |
 | `max_rounds` | integer | the round budget the loop ran under |
 | `grants` | object | `human` and `automatic`: how many round grants the run took from each source |
+| `grant_log` | array | one `{source, round, rung}` per grant, in order: who granted it, the round it was recorded in, and the guidance rung that bought it (`null` for none) |
 | `auto_guided_retry` | boolean | `true` when the record was emitted after the run's one self-guided retry, so its `outcome` is that retry's |
 | `possible_false_trip_auto_continues` | integer | how often the loop auto-continued past a probable false trip |
 | `findings_by_round` | array of objects | per round: `round`, `by_severity` (`Critical` / `Warning` / `Suggestion`; since #3169 `Suggestion` counts only the `decides:` and `follow-up:` lanes plus risk-demoted items, and is `0` for a round with none; on a record written before #3169 it counts every reviewer-emitted Low, so cut before/after comparisons on the record's `ts`), `by_dimension`, `by_class`, `new`, `carried`, `fixed_from_prev`, `false_trips` |

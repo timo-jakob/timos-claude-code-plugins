@@ -21,6 +21,15 @@ Whether a human is present is §0a's determination, read from
 `scripts/resolve-session.zsh`: `attended` takes the interactive arm, `unattended`
 takes the autonomous arm and never prompts.
 
+**An attended run takes the automatic grants first (#3541).** Before step 1,
+an attended run takes the automatic grant and the rung-bought grant exactly as
+`reference/escalation.md` says for every run, and asks no question for a round
+either buys. It comes here only when neither is taken: a failing
+boundary with no unspent rung in force, an open or carried Critical, or the
+critical line (2 × the original `--max-rounds`). The intro below predates
+this; where it says the extension is offered first, read it as first after
+those grants.
+
 **Entered from `--resume` (#2579).** An attended `/development:resolve-issue
 <N> --resume` comes here directly, with the stopped run's status: the marker
 `clean-stop.zsh read` printed (§0a) names its `status_file` and `work_dir`. Start
@@ -57,8 +66,10 @@ detours. Pass that count to `--grants`:
 
    ```bash
    "<skill-base-dir>/scripts/build-escalation.zsh" --status <status.json> \
-     --format summary --grants <grants>
+     --format summary --grants <grants> --work-dir <work-dir> [--cap-reached]
    ```
+
+   Pass `--cap-reached` when `record-grant.zsh` exited 3 (#3541).
 
    It prints the typed status, the remaining blockers (severity + dimension,
    with any **possible false trip** flagged), the round history, the
@@ -126,6 +137,13 @@ automatic grant reads (`build-escalation.zsh --format verdict`). In step 2, mark
 reads *passes*. When it fails, recommend no bare-rounds option, and name the
 failing conditions the line lists. A human grant is recorded with
 `record-grant.zsh --source human`, the default.
+
+**At the critical line the human is asked once, and stopping is recommended
+(#3541).** When the verdict's critical line is reached, or `record-grant.zsh`
+exited 3, the summary's verdict line says the critical line is reached, shows
+the blocker series and recommends **Stop**. In step 2, mark **Stop**
+recommended and no rounds option. A human grant given there still works under
+today's rules: human grants are not capped.
 
 **Read on, in this order.** Steps 5–7 continue in
 `reference/interactive/extension-grant.md`, and the amendments to step 5 in
