@@ -1777,6 +1777,15 @@ ledger_rung() {   # ledger_rung <rung> -> a ledger line a rung-bought grant wrot
   [ "$RG" = '{"eligible":false,"rung":2,"refusals":["spent"],"spent":[1,2]}' ]
 }
 
+@test "#3541 an unreadable ledger line counts as nothing, and the rung a readable line names is still spent" {
+  setup_wd
+  printf 'not json at all\n' > "$WD/grants.jsonl"
+  ledger_rung 1
+  vstat BUDGET_EXHAUSTED '[2,0,3,2,1]' "$(carried_last 1)"
+  rg
+  [ "$RG" = '{"eligible":false,"rung":1,"refusals":["spent"],"spent":[1]}' ]
+}
+
 @test "#3541 only the rung in force buys: with rung 2 in force and rung 1 unspent, rung 2 buys and rung 1 never does" {
   setup_wd
   vstat BUDGET_EXHAUSTED '[3,2,2]'
@@ -1854,6 +1863,19 @@ ledger_rung() {   # ledger_rung <rung> -> a ledger line a rung-bought grant wrot
   rg
   [ "$(jq -c '.critical_line' <<<"$output")" = '{"line":10,"ceiling":13,"reached":true}' ]
   [ "$(jq -c '.refusals | index("critical-line") != null' <<<"$RG")" = 'true' ]
+}
+
+@test "#3541 a ledger first line with no usable original_max_rounds leaves the line at 2 x the status's max_rounds" {
+  setup_wd
+  vstat BUDGET_EXHAUSTED '[2,0,3]'
+  jq '.max_rounds = 4 | .effective_max_rounds = 4' "$ST" > "$ST.tmp" && mv "$ST.tmp" "$ST"
+  # only the FIRST line is read: a later line's original_max_rounds never stands in
+  printf '{"source":"human","add":3,"ceiling":8}\n{"source":"automatic","add":3,"ceiling":11,"original_max_rounds":5}\n' > "$WD/grants.jsonl"
+  rg
+  [ "$(jq -c '.critical_line' <<<"$output")" = '{"line":8,"ceiling":4,"reached":false}' ]
+  printf 'garbage\n{"source":"automatic","add":3,"ceiling":11,"original_max_rounds":5}\n' > "$WD/grants.jsonl"
+  rg
+  [ "$(jq -c '.critical_line' <<<"$output")" = '{"line":8,"ceiling":4,"reached":false}' ]
 }
 
 @test "#3541 below the critical line the verdict says so" {
