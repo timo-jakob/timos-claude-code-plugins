@@ -284,6 +284,12 @@ pinned_body() {
   [ "$(jq -r '.comment' <<<"$output")" = failed ]
   [ ! -e "$WD/guidance-rung-1.json" ]
   [ -s "$WD/guidance-rung-2.json" ]
+  # rung 1's post goes through while rung 2's fails at the same boundary
+  rm "$WD/guidance-rung-2.json"
+  GH_FAIL_ON=guidance-rung-2.md post
+  [ "$(jq -c '[.rung, .comment]' <<<"$output")" = '[2,"failed"]' ]
+  [ -s "$WD/guidance-rung-1.json" ]
+  [ ! -e "$WD/guidance-rung-2.json" ]
 }
 
 @test "#3615 a body that cannot be read at rung 2 is exit 1, with nothing posted" {
