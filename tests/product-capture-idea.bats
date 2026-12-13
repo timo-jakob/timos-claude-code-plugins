@@ -96,6 +96,8 @@ issue_count() {
 @test "the label is created with --repo, colour and description and never --force (#3620)" {
   run "$SCRIPT" --repo acme/widgets --text 'An idea.'
   [ "$status" -eq 0 ]
+  run call_of label list
+  [ "$output" = "$(printf '%s\n' label list --repo acme/widgets --limit 1000 --json name --jq '.[].name')" ]
   run call_of label create
   [ "$output" = "$(printf '%s\n' label create type:idea --repo acme/widgets --color fbca04 --description 'A thought, not yet analysed; invisible to the roadmap until promoted')" ]
   # no code line passes --force or edits a label; the header comment may name them
@@ -239,6 +241,8 @@ issue_count() {
   run call_of issue create
   contains "$output" "$(printf '%s\n' --repo acme/here)"
   [ "$(head -1 "$GH_DIR/log")" = 'repo view' ]
+  run call_of repo view
+  [ "$output" = "$(printf '%s\n' repo view --json nameWithOwner --jq .nameWithOwner)" ]
 }
 
 @test "without --repo, a gh repo view failure exits 3 and files nothing (#3620)" {
