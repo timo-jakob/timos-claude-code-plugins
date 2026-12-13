@@ -303,12 +303,12 @@ When the first rung is not enough, the run climbs one more.
   remedy or a test is not pinned firmly enough is a Suggestion, unless it
   names a concrete change in shipped behaviour, something a session or a
   script would do differently. And a scope limit: a finding that reopens a
-  decision the issue pins under a `Decision (pinned)` heading is a follow-up,
-  not a blocker. The guidance lists those pinned decisions by title; an issue
-  with none gets no list.
+  decision the issue pins under a `Decision (pinned)` heading is a Suggestion
+  too. The guidance lists those pinned decisions by title; an issue with none
+  gets no list.
 
-The bar never lowers a Critical, and it leaves a tool's verdict alone, so a
-finding a tool confirms red still blocks. A human's severity bar from a
+The guidance never lowers a Critical, and it leaves a tool's verdict alone,
+so a finding a tool confirms red still blocks. A human's severity bar from a
 granted round still applies; the ladder's bar is added to it. The run posts
 the second rung's guidance once on the issue, as it does the first's.
 

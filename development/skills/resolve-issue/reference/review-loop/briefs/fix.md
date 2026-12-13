@@ -102,10 +102,9 @@ guidance rung (#3614): follow it as guidance within step 3's *A fix pass
 subtracts* as that rule is written. It changes none of that rule's bindings, so
 a surface an acceptance criterion names and a `Decision:` line still win.
 Lines that begin `Guidance rung 2,` and `Pinned decision:` (#3615) are the bar
-and the scope limit the reviewers were given: a blocker that either one makes
-a Suggestion or a follow-up is one that rule 1 may park. A Critical and a
-`decided: red` item are fixed under them as before, and `grant.severity_bar`
-still applies beside them.
+and the scope limit the reviewers were given. They change none of step 3's
+rules either: every blocker in the changelist is fixed, and only rule 1 parks
+one. `grant.severity_bar` still applies beside them.
 
 On either trigger, apply `grant.severity_bar` when a grant is set, the human's
 `guidance`, rule 2's collapse as **mandatory** when `rule2_mandatory` is `true`

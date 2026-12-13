@@ -30,6 +30,7 @@ setup() {
   printf '%s\n' '#!/usr/bin/env bash' \
     'if [ "$1 $2" = "issue view" ]; then printf "%s\n" "$*" >> "$GH_LOG.view"; [ "${GH_VIEW_FAIL:-0}" = 1 ] && { echo "gh: no view" >&2; exit 1; }; cat "$GH_BODY"; exit 0; fi' \
     'printf "%s\n" "$*" >> "$GH_LOG"' \
+    'case "$*" in *"${GH_FAIL_ON:-<no such argument>}"*) echo "gh: boom" >&2; exit 1 ;; esac' \
     'while [ $# -gt 0 ]; do if [ "$1" = --body-file ]; then cp "$2" "$GH_LOG.body.$(wc -l < "$GH_LOG" | tr -d " ")"; fi; shift; done' \
     '[ "${GH_FAIL:-0}" = 1 ] && { echo "gh: boom" >&2; exit 1; }' \
     'echo https://github.com/own/name/issues/42#issuecomment-1' \
@@ -37,8 +38,8 @@ setup() {
   chmod +x "$BATS_TEST_TMPDIR/bin/gh"
   export PATH="$BATS_TEST_TMPDIR/bin:$PATH"
   RULE='Guidance rung 1: fix by deleting or narrowing. Add no new arm, flag, option or normative paragraph. Where a rule is restated in several places, keep one and point to it from the others.'
-  BAR='Guidance rung 2, severity bar: a finding that says a rule, a remedy or a test is not pinned firmly enough is a Suggestion, unless it names a concrete change in shipped behaviour: something a session or a script would do differently. A Critical is never lowered by the bar, and the bar never changes a finding'"'"'s decides: or proposed-severity: line, so a tool-confirmed red still blocks.'
-  LIMIT='Guidance rung 2, scope limit: a finding that reopens a decision the issue body pins under a heading named Decision (pinned) is a follow-up, not a blocker.'
+  BAR='Guidance rung 2, severity bar: a finding that says a rule, a remedy or a test is not pinned firmly enough is a Suggestion, unless it names a concrete change in shipped behaviour: something a session or a script would do differently. A Critical is never lowered by rung 2'"'"'s guidance, and that guidance never changes a finding'"'"'s decides: or proposed-severity: line, so a tool-confirmed red still blocks.'
+  LIMIT='Guidance rung 2, scope limit: a finding that reopens a decision the issue body pins under a heading named Decision (pinned) is a Suggestion.'
 }
 
 # A status JSON whose rounds carry the blocking counts given as a JSON array.
@@ -263,6 +264,28 @@ pinned_body() {
   [ "$(wc -l < "$GH_LOG.view" | tr -d ' ')" = 1 ]
 }
 
+@test "#3615 a failed rung-2 post records nothing and is tried again; a failed rung-1 post is reported beside a posted rung 2" {
+  series '[2,0,1]'
+  post
+  series '[2,0,1,1]'
+  GH_FAIL=1 post
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '[.rung, .comment]' <<<"$output")" = '[2,"failed"]' ]
+  [ "$(jq -r '.reviewer_guidance' <<<"$output")" = "$WD/guidance-rung-2-reviewers.md" ]
+  [ ! -e "$WD/guidance-rung-2.json" ]
+  post
+  [ "$(jq -r '.comment' <<<"$output")" = posted ]
+  [ -s "$WD/guidance-rung-2.json" ]
+  [ "$(wc -l < "$GH_LOG.view" | tr -d ' ')" = 1 ]
+  # rung 1's post fails while rung 2's goes through
+  rm "$WD/guidance-rung-1.json" "$WD/guidance-rung-2.json"
+  GH_FAIL_ON=guidance-rung-1.md post
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.comment' <<<"$output")" = failed ]
+  [ ! -e "$WD/guidance-rung-1.json" ]
+  [ -s "$WD/guidance-rung-2.json" ]
+}
+
 @test "#3615 a body that cannot be read at rung 2 is exit 1, with nothing posted" {
   series '[3,2,2]'
   GH_VIEW_FAIL=1 post
@@ -291,7 +314,7 @@ pinned_body() {
 @test "#3615 a Critical and a tool-confirmed red still block under rung 2" {
   series '[3,2,2]'
   post
-  contains "$(cat "$WD/guidance-rung-2-reviewers.md")" 'A Critical is never lowered by the bar'
+  contains "$(cat "$WD/guidance-rung-2-reviewers.md")" 'A Critical is never lowered by rung 2'"'"'s guidance'
   contains "$(cat "$WD/guidance-rung-2-reviewers.md")" 'so a tool-confirmed red still blocks.'
   # consolidation reads no rung: the Critical and the decided red both block
   local F="$BATS_TEST_TMPDIR/findings.json"
@@ -334,10 +357,9 @@ pinned_body() {
 
 @test "#3615 the panel and fix briefs state what rung 2 passes on" {
   local p="$REPO_ROOT/development/skills/resolve-issue/reference/review-loop/briefs/panel.md"
-  contains "$(flat "$p")" 'When `<work_dir>/guidance-rung-2-reviewers.md` exists, the guidance ladder'"'"'s rung 2 is in force (#3615): end every agent reviewer'"'"'s prompt with the line `Review guidance (guidance rung 2):` and, below it, that file'"'"'s whole text, verbatim: the severity bar, the scope limit and one `Pinned decision:` line per decision the issue pins.'
+  contains "$(flat "$p")" 'From round 2 on, when `<work_dir>/guidance-rung-2-reviewers.md` exists, the guidance ladder'"'"'s rung 2 is in force (#3615): end every agent reviewer'"'"'s prompt with the line `Review guidance (guidance rung 2), for findings raised new:`, the line `A carried entry is still accounted for and re-raised at its original severity.` and, below them, that file'"'"'s whole text, verbatim: the severity bar, the scope limit and one `Pinned decision:` line per decision the issue pins.'
   local b="$REPO_ROOT/development/skills/resolve-issue/reference/review-loop/briefs/fix.md"
-  contains "$(flat "$b")" 'Lines that begin `Guidance rung 2,` and `Pinned decision:` (#3615) are the bar and the scope limit the reviewers were given: a blocker that either one makes a Suggestion or a follow-up is one that rule 1 may park.'
-  contains "$(flat "$b")" 'A Critical and a `decided: red` item are fixed under them as before, and `grant.severity_bar` still applies beside them.'
+  contains "$(flat "$b")" 'Lines that begin `Guidance rung 2,` and `Pinned decision:` (#3615) are the bar and the scope limit the reviewers were given. They change none of step 3'"'"'s rules either: every blocker in the changelist is fixed, and only rule 1 parks one. `grant.severity_bar` still applies beside them.'
 }
 
 @test "#3615 the review-loop explanation describes the second rung: its triggers, who is guided and what it says" {
@@ -347,6 +369,6 @@ pinned_body() {
   contains "$d" 'Rung 2 is reached on the run'"'"'s second reopen, or on the first round whose blocker count fails to fall: as many blockers as the round before, or more, when the round before had any.'
   contains "$d" 'The fix pass and every reviewer, from the round after the rung is reached on. The fix pass keeps the first rung'"'"'s rule.'
   contains "$d" 'A severity bar: a finding that says a rule, a remedy or a test is not pinned firmly enough is a Suggestion, unless it names a concrete change in shipped behaviour, something a session or a script would do differently.'
-  contains "$d" 'a finding that reopens a decision the issue pins under a `Decision (pinned)` heading is a follow-up, not a blocker. The guidance lists those pinned decisions by title; an issue with none gets no list.'
-  contains "$d" 'The bar never lowers a Critical, and it leaves a tool'"'"'s verdict alone, so a finding a tool confirms red still blocks. A human'"'"'s severity bar from a granted round still applies; the ladder'"'"'s bar is added to it.'
+  contains "$d" 'a finding that reopens a decision the issue pins under a `Decision (pinned)` heading is a Suggestion too. The guidance lists those pinned decisions by title; an issue with none gets no list.'
+  contains "$d" 'The guidance never lowers a Critical, and it leaves a tool'"'"'s verdict alone, so a finding a tool confirms red still blocks. A human'"'"'s severity bar from a granted round still applies; the ladder'"'"'s bar is added to it.'
 }

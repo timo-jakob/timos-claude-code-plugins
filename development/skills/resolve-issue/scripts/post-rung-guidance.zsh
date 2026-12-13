@@ -55,8 +55,8 @@ local here="${0:A:h}"
 # Each rung's rule, stated once: the fix pass is given these lines, the
 # reviewers the rung-2 ones, and each posted comment quotes its rung's.
 local rule1="Guidance rung 1: fix by deleting or narrowing. Add no new arm, flag, option or normative paragraph. Where a rule is restated in several places, keep one and point to it from the others."
-local bar="Guidance rung 2, severity bar: a finding that says a rule, a remedy or a test is not pinned firmly enough is a Suggestion, unless it names a concrete change in shipped behaviour: something a session or a script would do differently. A Critical is never lowered by the bar, and the bar never changes a finding's decides: or proposed-severity: line, so a tool-confirmed red still blocks."
-local limit="Guidance rung 2, scope limit: a finding that reopens a decision the issue body pins under a heading named Decision (pinned) is a follow-up, not a blocker."
+local bar="Guidance rung 2, severity bar: a finding that says a rule, a remedy or a test is not pinned firmly enough is a Suggestion, unless it names a concrete change in shipped behaviour: something a session or a script would do differently. A Critical is never lowered by rung 2's guidance, and that guidance never changes a finding's decides: or proposed-severity: line, so a tool-confirmed red still blocks."
+local limit="Guidance rung 2, scope limit: a finding that reopens a decision the issue body pins under a heading named Decision (pinned) is a Suggestion."
 
 _need_val() {  # $1 = flag, $2 = remaining arg count, $3 = candidate value
   [[ $2 -ge 2 ]] || { print -u2 -- "post-rung-guidance: $1 requires a value"; exit 2 }
