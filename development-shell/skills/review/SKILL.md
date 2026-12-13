@@ -15,8 +15,10 @@ bash is not wanted, because its versions differ too much between systems; bats f
 bash by necessity and are exempt. No secret is ever written into a script. `shell-script-reviewer` states the
 policy for scripts and `shell-security-reviewer` the rule for secrets; this skill only routes files to them.
 
-**Mechanical lint is not reviewed here.** shellcheck, `zsh -n` and hadolint are the gate's job, run by the
-shell repo type's resolve profile, so a reviewer that restates a lint rule duplicates a check that runs anyway.
+**Mechanical lint is not reviewed here.** shellcheck, `zsh -n` and hadolint are the job of the gate the shell
+repo type's resolve profile will run. That profile is planned (epic #3626) and not yet shipped, so today no gate
+runs them. A reviewer does not restate a lint rule, and it still reports a defect it can read in a file when a
+linter would also flag it.
 
 **Scope:** $ARGUMENTS
 
@@ -107,18 +109,19 @@ write no findings file.
 
 | Agent | Model | Dimension | In-scope files |
 | --------------------- | ----- | -------------- | -------------- |
-| shell-script-reviewer | fable | script_quality | shell scripts: `*.sh`, `*.zsh`, `*.bash`, `*.ksh`, and extensionless files whose shebang names sh, dash, ash, ksh, bash or zsh |
+| shell-script-reviewer | fable | script_quality | shell scripts: `*.sh`, `*.zsh`, `*.bash`, and extensionless files whose shebang names sh, dash, ash, bash or zsh |
 | shell-security-reviewer | opus | security | every shell script and `*.bats` file in scope, and every container file: `Dockerfile`, `Containerfile`, `*.dockerfile`, `*.containerfile`, `Dockerfile.*` and `Containerfile.*` |
 | shell-tests-reviewer | opus | tests | `*.bats` |
 
 The test reviewer's `Review scope:` line also lists the round's in-scope shell scripts as coverage context, so it
 can judge whether a changed script has bats coverage, and it is dispatched whenever the round has an in-scope
 shell script or `*.bats` file. A bats helper (a `*.bash` file a bats suite loads) is a shell script, so the script
-reviewer reads its logic, and the script reviewer's shell policy exempts it from the bash rule.
+reviewer reads its logic, and the script reviewer's shell policy exempts it from the bash rule. A file with none
+of those extensions and no such shebang is not a shell script for this panel, even when a script sources it.
 
 **The security agent reads the container files a change touches.** A `Dockerfile` or `Containerfile` is where a
 secret gets baked into an image layer, through an `ARG`, an `ENV` or a copied file, so every changed container
-file goes to `shell-security-reviewer`, and to no other reviewer. Its lint is hadolint's, the gate's.
+file goes to `shell-security-reviewer`, and to no other reviewer. Its lint is hadolint's, the same planned gate's.
 
 **This plugin owns all three agents.** It depends on no agent or skill of another plugin, so it reviews a shell
 repo with only `development` and this plugin installed. Launch each by its qualified name,
@@ -156,11 +159,16 @@ added only when the map holds that dimension (#2010).
 The `Fix-pass hunks (delta round):` line is added only when the plan's
 `scope_mode` is `"delta"`, never because `delta_hunks` is non-null (#2011):
 `shell-tests-reviewer`'s delta-round rule reads it.
+The `New files:` line goes to `shell-script-reviewer` only, whose bash rule reads it. It lists the files of that
+reviewer's scope that the change adds, which are those absent at the plan's `base` (`git cat-file -e
+<base>:<path>` fails), or `none`. A standalone run reviews no change, so its line is `none`. A hook-mode round
+has no descriptor and so no `base`: leave the line out.
 
 ```text
 Review scope: {the review scope}
 Fix verification (round >= 2): {own_fix_verification_path} — the previous round's blockers. Confirm each one actually landed BEFORE looking for anything new. For each carried entry report ONE of confirmed / re-raised / unconfirmed, as one line keyed by the carry's own spelling — carried entry "<title>" (<file>, <dimension>): confirmed at <file:line> | re-raised (see finding) | unconfirmed — re-raising ONLY what you observed still present, at its ORIGINAL severity, citing the carried entry and the file:line plus the unchanged text or passing mutation in the findings file, even when its file is outside this round's scope; never re-raise on the absence of a fix. A re-raise is a finding whose file, dimension and title are the carried entry's own spelling (title verbatim) and whose line is the carried line or null, with what you observed in its description — under a different title it is not matched to the carry and the round is refused. Every entry in that file is of your own dimension ("{DIMENSION}", which the identity includes) and is yours alone to account for: no other reviewer is shown it. End your report with the triple: carried: confirmed N / re-raised M / unconfirmed K of TOTAL, where TOTAL is the number of entries in that file.
 Fix-pass hunks (delta round): {delta_hunks} — the previous fix pass's new-side line ranges, each {file, kind, start, end}: kind "added" is a pure addition, "changed" rewrote or removed lines that existed at the prior tree. Apply them as your agent definition's delta-round rule says; a definition that states no such rule ignores this line.
+New files: {new_files} — the files of your scope that the change adds, or none. A file of your scope that this line does not list existed before the change.
 
 Analyze all shell content in scope following your instructions. Report every finding using the prose reporting format defined in your agent definition.
 

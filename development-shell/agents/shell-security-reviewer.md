@@ -54,12 +54,13 @@ layer, and an image layer is published with the image:
 - a `RUN` that writes a secret into the filesystem, or passes one on its command line.
 
 The safe forms are a build secret mounted for one step (`RUN --mount=type=secret,…`) and a secret injected at
-run time. Their lint is hadolint's, the gate's: report only the security defects above, never a lint rule.
+run time. Their lint is hadolint's, the job of a gate that is planned (epic #3626) and not yet shipped: report
+only the security defects above, never a lint rule.
 
 ## What NOT to report
 
 Script logic and the shell policy are the `script_quality` dimension's, and test coverage is the `tests`
-dimension's. Mechanical lint (shellcheck, hadolint) is the gate's. Do not report them here.
+dimension's. Mechanical lint (shellcheck, hadolint) is that planned gate's. Do not report them here.
 
 ## The evidence rule (a tool's verdict needs the tool run)
 

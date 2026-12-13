@@ -263,10 +263,14 @@ panel_rows() {
   s="$(section_of "$f" 'Judge each script against the shell it names')"
   [ -n "$s" ]
   contains "$s" 'Never against the shell its extension suggests'
-  contains "$s" 'and against POSIX sh when it has none'
+  contains "$s" '**A dash or ash shebang (`#!/bin/dash`, `#!/bin/ash`) names an sh script**'
+  contains "$s" 'A script whose shebang names any other shell (ksh, for one) is outside the shell policy'
+  contains "$s" 'when no script in the repo sources it, judge it against the shell its extension names.'
   s="$(section_of "$f" 'The shell policy')"
   [ -n "$s" ]
   contains "$s" 'never report either for being bash, or for a bash feature it uses'
+  contains "$s" '**a file of your scope that the line does not list is an existing script the change touches**'
+  contains "$s" 'When your prompt carries no `New files:` line'
   contains "$s" 'treat it as new (fail closed), so the bash rule is never waived on a guess'
 }
 
@@ -287,4 +291,118 @@ panel_rows() {
   s="$(tr -s '[:space:]' ' ' < "$SKILL")"
   contains "$s" 'If the scope is empty, review all shell content in the current project: every shell script, every `*.bats` file and every container file.'
   contains "$s" '**Mechanical lint is not reviewed here.**'
+}
+
+# --- the family severity rules each agent carries ----------------------------
+
+@test "the script agent keeps both scope-bounding carve-outs (#3628)" {
+  local s
+  s="$(section_of "$AGENTS/shell-script-reviewer.md" 'Reviewing thoroughness')"
+  [ -n "$s" ]
+  contains "$s" 'Two carve-outs keep this from muzzling real blockers.'
+  contains "$s" '**(1) A defect the change under review *introduces* is always in-scope**'
+  contains "$s" 'treat it as introduced and keep full severity (fail closed)'
+  contains "$s" "**(2) When the issue's stated scope is not provided in your prompt**"
+  contains "$s" 'never demote on a scope you inferred from the diff or branch name'
+}
+
+@test "the security agent's severity guide names every CRITICAL case and the WARNING floor (#3628)" {
+  local s
+  s="$(section_of "$AGENTS/shell-security-reviewer.md" 'Reporting Format')"
+  [ -n "$s" ]
+  contains "$s" 'a secret baked into an image layer'
+  contains "$s" 'command injection reachable from input an attacker controls, or downloaded code executed unverified'
+  contains "$s" '**WARNING** — a real defect with a bounded blast radius'
+  contains "$s" 'Every item in *What to look for* and *Container files* is at least a `WARNING` when it holds; the cases the `CRITICAL` bullet names are `CRITICAL`.'
+}
+
+@test "the security agent keeps both scope-bounding carve-outs beside the secret one (#3628)" {
+  local s
+  s="$(section_of "$AGENTS/shell-security-reviewer.md" 'Reviewing thoroughness')"
+  [ -n "$s" ]
+  contains "$s" 'Two more carve-outs keep this from muzzling real blockers'
+  contains "$s" '**(1) A defect the change under review *introduces* is always in-scope**'
+  contains "$s" "**(2) When the issue's stated scope is not provided in your prompt**"
+}
+
+@test "the tests agent states the mutation bar and its coverage-gap clearance (#3628)" {
+  local s
+  s="$(section_of "$AGENTS/shell-tests-reviewer.md" 'Severity is bounded by a named mutation')"
+  [ -n "$s" ]
+  contains "$s" 'the finding is not reported, no matter how weak the assertion looks'
+  contains "$s" 'no mutation of the script under test is caught at all'
+  contains "$s" 'a test that passes on **every** mutation'
+  contains "$s" 'exit code, failure branch, flag/subcommand, output content, promised side effect, or any other behaviour its contract documents'
+  contains "$s" 'A coverage gap clears this bar trivially'
+  contains "$s" '`CRITICAL` for a changed script with no tests at all, `WARNING` for an individual untested branch'
+  contains "$s" 'the *Scope-bounded severity* rule below still applies'
+  contains "$s" 'treat it as touched and keep full severity'
+  contains "$s" 'A finding this bar demotes below `WARNING` is not reported unless it falls in one of the two `SUGGESTION` lanes of ARCHITECTURE.md *Terminating severity bars*: a tool-verdict claim capped by the evidence rule below, or a scope-bounded follow-up under *Scope-bounded severity*.'
+}
+
+@test "the tests agent keeps its #982 scope-bounding carve-outs (#3628)" {
+  local s
+  s="$(section_of "$AGENTS/shell-tests-reviewer.md" 'Reviewing thoroughness')"
+  [ -n "$s" ]
+  contains "$s" '**(1) Tests and coverage for the change under review are always in-scope**'
+  contains "$s" '**(2) A defect the change under review *introduces* is'
+  contains "$s" "**(3) When the issue's stated scope is not provided in your prompt**"
+  contains "$s" 'only coverage gaps confined to code the change never touched are demotable'
+}
+
+@test "the tests agent's mutation bar states the delta-round rule (#2011)" {
+  local s
+  s="$(section_of "$AGENTS/shell-tests-reviewer.md" 'Severity is bounded by a named mutation')"
+  [ -n "$s" ]
+  contains "$s" '**The delta-round rule (#2011).** On a delta round, an untested branch or an unpinned sentence that lies inside an `added` range of the Fix-pass hunks is not reported'
+  contains "$s" 'A delta round is one whose prompt carries a `Fix-pass hunks (delta round):` line.'
+  contains "$s" 'A sentence is fix-introduced when any of its lines falls inside an `added` range and none inside a `changed` range, in any file in scope.'
+  contains "$s" 'the *Scope-bounded severity* carve-outs (1) and (2) below do not restore the severity this rule removes.'
+  contains "$s" '**Hunk shape is its only exception.** A branch or sentence with any line inside a `changed` range keeps full severity'
+  contains "$s" 'even when those prior-tree lines came from an earlier round of the same story.'
+  contains "$s" '**When your prompt carries no Fix-pass hunks line, the rule does not apply.**'
+  contains "$s" '**When you cannot tell whether those source lines fall inside an `added` range, keep full severity.**'
+}
+
+# --- the review skill's routing and its delta-round prompt line --------------
+
+@test "the review skill's routing table states each reviewer's in-scope files (#3628)" {
+  grep -qFx -- '| shell-script-reviewer | fable | script_quality | shell scripts: `*.sh`, `*.zsh`, `*.bash`, and extensionless files whose shebang names sh, dash, ash, bash or zsh |' "$SKILL"
+  grep -qFx -- '| shell-security-reviewer | opus | security | every shell script and `*.bats` file in scope, and every container file: `Dockerfile`, `Containerfile`, `*.dockerfile`, `*.containerfile`, `Dockerfile.*` and `Containerfile.*` |' "$SKILL"
+  grep -qFx -- '| shell-tests-reviewer | opus | tests | `*.bats` |' "$SKILL"
+  local s
+  s="$(tr -s '[:space:]' ' ' < "$SKILL")"
+  contains "$s" 'also lists the round'"'"'s in-scope shell scripts as coverage context'
+  contains "$s" 'and it is dispatched whenever the round has an in-scope shell script or `*.bats` file'
+  contains "$s" 'so the script reviewer reads its logic, and the script reviewer'"'"'s shell policy exempts it from the bash rule'
+  contains "$s" 'A file with none of those extensions and no such shebang is not a shell script for this panel, even when a script sources it.'
+  contains "$s" 'goes to `shell-security-reviewer`, and to no other reviewer'
+}
+
+@test "the review skill attaches the Fix-pass hunks line on delta rounds only (#2011)" {
+  local s
+  s="$(section_of "$SKILL" 'Step 1')"
+  [ -n "$s" ]
+  contains "$s" 'Fix-pass hunks (delta round): {delta_hunks} — the previous fix pass'"'"'s new-side line ranges'
+  contains "$s" 'kind "added" is a pure addition, "changed" rewrote or removed lines that existed at the prior tree.'
+  contains "$s" 'a definition that states no such rule ignores this line.'
+  contains "$s" 'is added only when the plan'"'"'s `scope_mode` is `"delta"`, never because `delta_hunks` is non-null (#2011)'
+}
+
+@test "the review skill tells the script reviewer which files the change adds (#3628)" {
+  local s
+  s="$(section_of "$SKILL" 'Step 1')"
+  [ -n "$s" ]
+  contains "$s" 'The `New files:` line goes to `shell-script-reviewer` only'
+  contains "$s" 'A standalone run reviews no change, so its line is `none`.'
+  contains "$s" 'New files: {new_files} — the files of your scope that the change adds, or none.'
+}
+
+@test "lint belongs to the planned gate, and no reviewer skips a readable defect for it (#3628)" {
+  local s
+  s="$(tr -s '[:space:]' ' ' < "$SKILL")"
+  contains "$s" 'That profile is planned (epic #3626) and not yet shipped, so today no gate runs them.'
+  s="$(tr -s '[:space:]' ' ' < "$AGENTS/shell-script-reviewer.md")"
+  contains "$s" 'That profile is planned (epic #3626) and not yet shipped, so today no gate runs it.'
+  contains "$s" 'never leave out a defect you can read in the script because a linter would also flag it'
 }
