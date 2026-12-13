@@ -95,8 +95,9 @@ carries `auto_guided_retry: true`, and its `outcome` is the retry's outcome.
 
 **An unattended run that cannot converge stops cleanly (#2579).** When none of
 the automatic grants is taken — the verdict fails with no unspent rung in force
-and no self-guided retry left to take, a Critical is open or carried, or
-`record-grant.zsh` exits 3 — a `BUDGET_EXHAUSTED` or `ESCALATE_NO_CONVERGENCE`
+and no self-guided retry left to take, a Critical is open or carried, or the
+critical line is reached (the verdict's `critical_line.reached`, or
+`record-grant.zsh` exits 3) — a `BUDGET_EXHAUSTED` or `ESCALATE_NO_CONVERGENCE`
 exit in mode `unattended` takes this clean stop instead of the terminal below.
 It ships nothing and keeps the run resumable:
 
