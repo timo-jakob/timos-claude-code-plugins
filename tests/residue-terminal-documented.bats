@@ -188,6 +188,9 @@ _invariant_in_awaiting_fix_branch() {
   for g in "$REPO_ROOT/development/skills/resolve-issue/SKILL.md" "$REPO_ROOT/docs/reference/commands.md"; do
     grep -q 'CONVERGED is the only review-loop ending that opens a PR: the residue terminal (exit 14) is retired' <<< "$(flat "$g")" || {
       echo "$g does not state the rule in the frontmatter wording"; return 1; }
+    # #3648: the run's own grants come first, attended or not
+    grep -qF "first takes the run's own grants, attended or not: the automatic grant and one grant per guidance rung, up to the critical line (twice the original round budget)." <<< "$(flat "$g")"
+    grep -qF 'Only when neither is taken does it become an interactive extension when a human is driving' <<< "$(flat "$g")"
   done
   grep -q 'The residue terminal is retired (#2580), so nothing reaches this branch.' <<< "$(flat "$RI_REF/residue.md")"
 }

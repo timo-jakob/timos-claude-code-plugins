@@ -928,7 +928,9 @@ with a status JSON + code:
   grants (#2576, #3541), in every session mode, and only then, on an
   interactive run (mode `attended`, §0a's `resolve-session.zsh`), enter the
   **interactive extension** before any comment;
-  the others go straight to the typed comment.
+  on an unattended run they take the clean stop (#2579) instead of the
+  terminal. `ESCALATE_CONFLICT` and `ESCALATE_AMBIGUOUS` go straight to the
+  typed comment.
   On an unattended root in session whose round's result carries an open
   decision, the plain stop in `reference/review-loop/workflow-round.md` wins
   over the automatic grant, and posting the typed comment is its one escalation

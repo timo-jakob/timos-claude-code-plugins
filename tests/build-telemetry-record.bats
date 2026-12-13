@@ -358,6 +358,14 @@ EOF
   [ "$(echo "$output" | jq -r '.convergence_assessment.trend')" = "flat" ]
 }
 
+@test "a blocker risk-demoted on a later round counts as waived, never as fixed" {
+  printf '%s\n' '{"status":"CONVERGED","rounds":2,"max_rounds":3,"round_changelists":[{"round":1,"blocking":[{"priority":"High","dimension":"tests","file":"a.py","line":1,"title":"B"}],"suggestions":[]},{"round":2,"blocking":[],"suggestions":[{"priority":"Low","demoted":true,"dimension":"tests","file":"a.py","line":1,"title":"B"}]}],"final_changelist":{"blocking":[]}}' > "$ST"
+  run zsh "$S" --status "$ST"
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq '.fixed')" -eq 0 ]
+  [ "$(echo "$output" | jq '.waived')" -eq 1 ]
+}
+
 @test "convergence_assessment.trend reads 'regressing' when blocking rises (#969)" {
   cat > "$ST" <<'EOF'
 {"status":"BUDGET_EXHAUSTED","rounds":2,"max_rounds":2,"repo_type":"python",

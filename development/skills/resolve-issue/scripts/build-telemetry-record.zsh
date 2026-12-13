@@ -93,10 +93,11 @@ guidance_rung="$(zsh "${0:A:h}/guidance-rung.zsh" --status "$status_file")" || {
 jq -c --argjson guidance_rung "$guidance_rung" '
   . as $s
   | [ $s.round_changelists[]? ] as $rounds
-  # distinct findings across all rounds, keyed by identity
+  # distinct findings across all rounds, keyed by identity, each at the
+  # priority of its latest occurrence
   | ( [ $rounds[] | (.blocking[]?, .suggestions[]?)
         | {file, line, dimension, title, priority:(.priority // "Low")} ]
-      | unique_by([.file, .line, .dimension, .title]) ) as $seen
+      | group_by([.file, .line, .dimension, .title]) | map(.[-1]) ) as $seen
   | ( [ ($s.final_changelist.blocking // [])[]
         | "\(.file)|\(.line)|\(.dimension)|\(.title)" ] | unique ) as $final_keys
   | {
