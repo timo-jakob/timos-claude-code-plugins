@@ -542,6 +542,31 @@ EOF
   done
 }
 
+@test "#3615 the fix handoff carries the rung-2 bar and limit the round after rung 2 is reached, and not the round before" {
+  local wd="$BATS_TEST_TMPDIR/rung2-wd" st="$BATS_TEST_TMPDIR/rung2-status.json" g
+  mkdir -p "$wd" "$BATS_TEST_TMPDIR/bin"
+  printf '%s\n' '#!/usr/bin/env bash' 'exit 0' > "$BATS_TEST_TMPDIR/bin/gh"
+  chmod +x "$BATS_TEST_TMPDIR/bin/gh"
+  # the guidance holds an apostrophe, so read the shell-quoted handoff command whole
+  fixc() { jq -r '.calls[] | select(.label == "fix-handoff") | .cmd' <<<"$OUT"; }
+  for counts in '[2,0,1]' '[2,0,1,1]'; do
+    jq -n --argjson s "$counts" '{round_changelists: [ $s | to_entries[] | {round: (.key + 1), blocking: [range(.value) | {title: "B"}]} ]}' > "$st"
+    g="$(PATH="$BATS_TEST_TMPDIR/bin:$PATH" zsh "$SCRIPTS/post-rung-guidance.zsh" --status "$st" --work-dir "$wd" --issue 7 | jq -c '.guidance')"
+    scenario '.stubs.loop = [.library.loop_awaiting_fix]
+              | .stubs["fix-handoff"] = [.library.fix_handoff]
+              | .stubs.fix = [.library.fix] | .stubs["fix-result"] = [.library.fix_result]
+              | .args.fix.guidance = '"$g"
+    round
+    if [ "$counts" = '[2,0,1]' ]; then
+      [ -n "$(fixc)" ]
+      [ "$(fixc | grep -c 'Guidance rung 2')" -eq 0 ]
+    else
+      contains "$(fixc)" '\nGuidance rung 2, severity bar: a finding that says a rule'
+      contains "$(fixc)" '\nGuidance rung 2, scope limit: a finding that reopens a decision'
+    fi
+  done
+}
+
 # --- the resume point (#3452), stubbed -------------------------------------------
 
 # the fields an uninterrupted round and a resumed one must agree on

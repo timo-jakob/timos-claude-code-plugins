@@ -923,10 +923,10 @@ with a status JSON + code:
 - **`ESCALATE_CONFLICT` / `ESCALATE_NO_CONVERGENCE` / `ESCALATE_AMBIGUOUS`
   (10–12) / `BUDGET_EXHAUSTED` (13)** → do **not** commit or open a PR — go to
   *Escalation* below. Opening a PR here would spend CI on unconverged work.
-  On an interactive run (mode `attended`, §0a's `resolve-session.zsh`),
-  `BUDGET_EXHAUSTED` and `ESCALATE_NO_CONVERGENCE` first
-  enter the **interactive extension** (offer more rounds / guidance) before any
-  comment, and on an unattended run they first try the automatic grant (#2576);
+  `BUDGET_EXHAUSTED` and `ESCALATE_NO_CONVERGENCE` first try the automatic
+  grants (#2576, #3541), in every session mode, and only then, on an
+  interactive run (mode `attended`, §0a's `resolve-session.zsh`), enter the
+  **interactive extension** before any comment;
   the others go straight to the typed comment.
   On an unattended root in session whose round's result carries an open
   decision, the plain stop in `reference/review-loop/workflow-round.md` wins

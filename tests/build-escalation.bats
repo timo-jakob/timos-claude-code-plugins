@@ -1282,11 +1282,10 @@ verdict() {
   contains "$ext" '**The convergence verdict decides the recommendation (#2576).** Step 1'"'"'s summary ends'
   contains "$ext" 'In step 2, mark **Grant +3 rounds** on `BUDGET_EXHAUSTED` as recommended only when that line reads *passes*. When it fails, recommend no bare-rounds option, and name the failing conditions the line lists.'
   contains "$ext" 'A human grant is recorded with `record-grant.zsh --source human`, the default.'
-  contains "$esc" '**An unattended run first tries an automatic grant (#2576).** On a `BUDGET_EXHAUSTED` or `ESCALATE_NO_CONVERGENCE` exit in mode `unattended`, run `build-escalation.zsh --status <status.json> --format verdict --work-dir <work-dir>` before any comment. On `"converging": true`, run `record-grant.zsh --work-dir <work-dir> --status <status.json> --add 3 --source automatic`.'
-  contains "$esc" 'Then, exactly as a human grant does (step 5 in `reference/interactive/extension-grant.md`, with its amendments in `reference/interactive/extension-ceiling.md`: the run'"'"'s `loop_args` and `--carry-accounting`), apply one fix pass and take the next round'"'"'s boundary, resuming with `--max-rounds` set to the ceiling `record-grant.zsh` echoed, and never prompt. Another `BUDGET_EXHAUSTED` or `ESCALATE_NO_CONVERGENCE` comes back to this paragraph, never to the extension'"'"'s steps 1–2.'
-  contains "$esc" 'A failing verdict, and `record-grant.zsh`'"'"'s exit 3 (no headroom under its cap of 2 × the original `--max-rounds`), both take the clean stop below, unless the failing verdict buys the self-guided retry in the next paragraph.'
-  contains "$esc" 'An attended run never takes this branch; it gets the interactive extension.'
-  contains "$(tr '\n' ' ' < "$REPO_ROOT/development/skills/resolve-issue/SKILL.md" | tr -s ' ')" 'comment, and on an unattended run they first try the automatic grant (#2576); the others go straight to the typed comment.'
+  contains "$esc" '**Every run first tries an automatic grant (#2576, #3541).** On a `BUDGET_EXHAUSTED` or `ESCALATE_NO_CONVERGENCE` exit, in mode `attended` as in mode `unattended`, run `build-escalation.zsh --status <status.json> --format verdict --work-dir <work-dir>` before any comment and before any question. On `"converging": true`, run `record-grant.zsh --work-dir <work-dir> --status <status.json> --add 3 --source automatic`.'
+  contains "$esc" 'Then, exactly as a human grant does (step 5 in `reference/interactive/extension-grant.md`, with its amendments in `reference/interactive/extension-ceiling.md`: the run'"'"'s `loop_args` and `--carry-accounting`), apply one fix pass and take the next round'"'"'s boundary, resuming with `--max-rounds` set to the ceiling `record-grant.zsh` echoed, and never prompt: no question is asked for a round the run grants itself. Another `BUDGET_EXHAUSTED` or `ESCALATE_NO_CONVERGENCE` comes back to this paragraph, never to the extension'"'"'s steps 1–2.'
+  contains "$esc" 'A failing verdict first tries the rung-bought grant in the next paragraph. `record-grant.zsh`'"'"'s exit 3 (no headroom under its cap of 2 × the original `--max-rounds`, the critical line) takes the clean stop below on an unattended run, and the interactive extension at the critical line on an attended one.'
+  contains "$(tr '\n' ' ' < "$REPO_ROOT/development/skills/resolve-issue/SKILL.md" | tr -s ' ')" '`BUDGET_EXHAUSTED` and `ESCALATE_NO_CONVERGENCE` first try the automatic grants (#2576, #3541), in every session mode, and only then, on an interactive run (mode `attended`, §0a'"'"'s `resolve-session.zsh`), enter the **interactive extension** before any comment;'
 }
 
 # --- #2579: the clean-stop comment --------------------------------------------
@@ -1377,16 +1376,14 @@ verdict() {
   vstat BUDGET_EXHAUSTED '[2,4]'
   run --separate-stderr zsh "$S" --status "$ST" --cap-reached
   [ "$status" -eq 2 ]
-  contains "$stderr" "--cap-reached is for --format clean-stop only"
+  contains "$stderr" "--cap-reached is for --format clean-stop or summary only"
   run --separate-stderr zsh "$S" --status "$ST" --format verdict --cap-reached
   [ "$status" -eq 2 ]
-  contains "$stderr" "--cap-reached is for --format clean-stop only"
-  run --separate-stderr zsh "$S" --status "$ST" --format summary --work-dir /tmp/x
-  [ "$status" -eq 2 ]
-  contains "$stderr" "--work-dir is for --format clean-stop, verdict or guidance only"
+  contains "$stderr" "--cap-reached is for --format clean-stop or summary only"
+  # summary takes --work-dir since #3541 (the critical line reads its ledger)
   run --separate-stderr zsh "$S" --status "$ST" --work-dir /tmp/x
   [ "$status" -eq 2 ]
-  contains "$stderr" "--work-dir is for --format clean-stop, verdict or guidance only"
+  contains "$stderr" "--work-dir is for --format clean-stop, verdict, guidance or summary only"
 }
 
 @test "#2579 clean-stop never posts the expanded home directory: a path under HOME is printed as ~/" {
@@ -1552,12 +1549,12 @@ setup_wd() { WD="$BATS_TEST_TMPDIR/wd"; mkdir -p "$WD"; }
 @test "#3076 the escalation shard grants the self-guided retry once, and a second stuck clean-stops" {
   local esc
   esc="$(tr '\n' ' ' < "$REPO_ROOT/development/skills/resolve-issue/reference/escalation.md" | tr -s ' ')"
-  contains "$esc" '**A stuck run with a falling trend gets one self-guided retry (#3076).** When the verdict fails and its `self_guided.eligible` is `true`, the run does not stop.'
+  contains "$esc" '**A stuck run with a falling trend gets one self-guided retry (#3076).** When an unattended run'"'"'s verdict fails, the rung-bought grant above is refused and its `self_guided.eligible` is `true`, the run does not stop.'
   contains "$esc" 'build-escalation.zsh --status <status.json> --format guidance --work-dir <work-dir>'
   contains "$esc" 'record-grant.zsh --work-dir <work-dir> --status <status.json> --add 3 --source automatic --guided'
   contains "$esc" 'A second `stuck` after it finds the guided line in the ledger and is refused as `already-retried`, so the run takes the clean stop below as it always did.'
-  contains "$esc" 'run `build-escalation.zsh --status <status.json> --format verdict --work-dir <work-dir>` before any comment.'
-  contains "$esc" 'When the verdict fails and its `self_guided.eligible` is `true`, the run does not stop.'
+  contains "$esc" 'run `build-escalation.zsh --status <status.json> --format verdict --work-dir <work-dir>` before any comment and before any question.'
+  contains "$esc" 'the rung-bought grant above is refused and its `self_guided.eligible` is `true`, the run does not stop.'
   contains "$esc" 'That holds only when `stuck` is the one failure, the trend is falling, no Critical is open or carried, and every carried blocker has a `suggested_fix`.'
   contains "$esc" 'Its exit 3 takes the clean stop with `--cap-reached`, and its exit 4 (the ledger already holds a guided grant) takes the clean stop.'
   contains "$esc" 'Every review-loop record the run emits after the retry carries `auto_guided_retry: true`, and its `outcome` is the retry'"'"'s outcome.'
@@ -1688,4 +1685,290 @@ settled_status() {
   contains "$esc" '**The automatic guidance treats a blocker by its park (#3560).** A parked blocker that a human answer in `<work-dir>/decisions-asked.json` settles is not a carried blocker: the guidance leaves it out and never proposes to fix it, and the escalation and clean-stop comments list it as parked, linked to its follow-up.'
   contains "$esc" 'A parked blocker no human answer settles is carried, and the guidance asks the fix pass to re-judge the park against the story'"'"'s acceptance criteria and its base behaviour, as before.'
   contains "$esc" 'A parked Critical that a human answer settles stays in the blocking set: every render names its follow-up, and none proposes to fix it.'
+}
+
+# --- #3541: the rung-bought grant and the critical line -----------------------
+#
+# At a failing boundary that fails only on trend, only on stuck, or on both, the
+# guidance rung in force (guidance-rung.zsh) buys one grant when the ledger names
+# it nowhere. vstat's series decides the rung; carried_last makes the last round
+# carry one blocker, so the verdict fails on stuck too.
+
+carried_last() {   # carried_last <count> -> <count> last-round blockers, one carried
+  jq -nc --argjson n "$1" '[range($n) as $i | {priority:"High", dimension:"tests", file:"b.zsh", line:$i,
+    title:"c\($i)", suggested_fix:"fix it", non_converging:($i == 0)}]'
+}
+
+rg() {   # rg -> the verdict's rung_grant, against the work-dir $WD
+  sg
+  RG="$(jq -c '.rung_grant' <<<"$output")"
+}
+
+ledger_rung() {   # ledger_rung <rung> -> a ledger line a rung-bought grant wrote
+  printf '{"source":"automatic","add":3,"ceiling":8,"original_max_rounds":5,"round":5,"rung":%s}\n' "$1" >> "$WD/grants.jsonl"
+}
+
+@test "#3541 trend, rung 1 reached at the boundary's own round: the grant names rung 1" {
+  setup_wd
+  vstat BUDGET_EXHAUSTED '[2,0,3]'
+  rg
+  [ "$(jq -c '.failures' <<<"$output")" = '["trend"]' ]
+  [ "$RG" = '{"eligible":true,"rung":1,"refusals":[],"spent":[]}' ]
+}
+
+@test "#3541 trend, rung 2 reached at the boundary's own round: the grant names rung 2" {
+  setup_wd
+  vstat BUDGET_EXHAUSTED '[3,2,2]'
+  rg
+  [ "$(jq -c '.failures' <<<"$output")" = '["trend"]' ]
+  [ "$RG" = '{"eligible":true,"rung":2,"refusals":[],"spent":[]}' ]
+}
+
+@test "#3541 trend and stuck both, for rung 1 and for rung 2, at the boundary's own round" {
+  setup_wd
+  vstat ESCALATE_NO_CONVERGENCE '[2,0,3]' "$(carried_last 3)"
+  rg
+  [ "$(jq -c '.failures' <<<"$output")" = '["trend","stuck"]' ]
+  [ "$RG" = '{"eligible":true,"rung":1,"refusals":[],"spent":[]}' ]
+  vstat ESCALATE_NO_CONVERGENCE '[3,2,2]' "$(carried_last 2)"
+  rg
+  [ "$(jq -c '.failures' <<<"$output")" = '["trend","stuck"]' ]
+  [ "$RG" = '{"eligible":true,"rung":2,"refusals":[],"spent":[]}' ]
+}
+
+@test "#3541 stuck, rung 1 reached at an earlier round (round 3), boundary at round 5: the grant names rung 1" {
+  setup_wd
+  vstat BUDGET_EXHAUSTED '[2,0,3,2,1]' "$(carried_last 1)"
+  rg
+  [ "$(jq -c '.failures' <<<"$output")" = '["stuck"]' ]
+  [ "$RG" = '{"eligible":true,"rung":1,"refusals":[],"spent":[]}' ]
+  [ "$(zsh "$REPO_ROOT/development/skills/resolve-issue/scripts/guidance-rung.zsh" --status "$ST" | jq -c '[.rung_1_round, .rung_2_round]')" = '[3,null]' ]
+}
+
+@test "#3541 stuck, rung 2 reached at an earlier round: the grant names rung 2" {
+  setup_wd
+  vstat ESCALATE_NO_CONVERGENCE '[3,3,2]' "$(carried_last 2)"
+  rg
+  [ "$(jq -c '.failures' <<<"$output")" = '["stuck"]' ]
+  [ "$RG" = '{"eligible":true,"rung":2,"refusals":[],"spent":[]}' ]
+}
+
+@test "#3541 rung 1 reached at round 3, a trend failure at round 5 is itself rung 2's step, so rung 2 is in force" {
+  # A trend failure after a rung-1 reopen is either a non-falling step or a
+  # second reopen, both rung 2 (guidance-rung.zsh). So the rung in force at
+  # that boundary is rung 2, and the grant names it.
+  setup_wd
+  vstat BUDGET_EXHAUSTED '[2,0,3,2,2]'
+  rg
+  [ "$(jq -c '.failures' <<<"$output")" = '["trend"]' ]
+  [ "$RG" = '{"eligible":true,"rung":2,"refusals":[],"spent":[]}' ]
+  [ "$(zsh "$REPO_ROOT/development/skills/resolve-issue/scripts/guidance-rung.zsh" --status "$ST" | jq -c '[.rung_1_round, .rung_2_round]')" = '[3,5]' ]
+}
+
+@test "#3541 a second failing boundary under the same rung takes no grant" {
+  setup_wd
+  ledger_rung 1
+  vstat BUDGET_EXHAUSTED '[2,0,3,2,1]' "$(carried_last 1)"
+  rg
+  [ "$RG" = '{"eligible":false,"rung":1,"refusals":["spent"],"spent":[1]}' ]
+  ledger_rung 2
+  vstat BUDGET_EXHAUSTED '[3,2,2]'
+  rg
+  [ "$RG" = '{"eligible":false,"rung":2,"refusals":["spent"],"spent":[1,2]}' ]
+}
+
+@test "#3541 an unreadable ledger line counts as nothing, and the rung a readable line names is still spent" {
+  setup_wd
+  printf 'not json at all\n' > "$WD/grants.jsonl"
+  ledger_rung 1
+  vstat BUDGET_EXHAUSTED '[2,0,3,2,1]' "$(carried_last 1)"
+  rg
+  [ "$RG" = '{"eligible":false,"rung":1,"refusals":["spent"],"spent":[1]}' ]
+}
+
+@test "#3541 only the rung in force buys: with rung 2 in force and rung 1 unspent, rung 2 buys and rung 1 never does" {
+  setup_wd
+  vstat BUDGET_EXHAUSTED '[3,2,2]'
+  rg
+  [ "$RG" = '{"eligible":true,"rung":2,"refusals":[],"spent":[]}' ]
+  # rung 2 bought its grant: a later failing boundary takes none, though rung 1 is unspent
+  ledger_rung 2
+  vstat BUDGET_EXHAUSTED '[3,2,2,1,1]'
+  rg
+  [ "$RG" = '{"eligible":false,"rung":2,"refusals":["spent"],"spent":[2]}' ]
+}
+
+@test "#3541 a rung-1 grant recorded before rung 2 was reached leaves rung 2 a grant of its own" {
+  setup_wd
+  ledger_rung 1
+  vstat BUDGET_EXHAUSTED '[2,0,3,2,2]'
+  rg
+  [ "$RG" = '{"eligible":true,"rung":2,"refusals":[],"spent":[1]}' ]
+}
+
+@test "#3541 an open or a carried Critical never takes a rung-bought grant" {
+  setup_wd
+  vstat BUDGET_EXHAUSTED '[2,0,3]' '[{"priority":"Critical","dimension":"bugs","file":"c.py","line":9,"title":"c","non_converging":false},{"priority":"High","dimension":"bugs","file":"d.py","line":1,"title":"d","non_converging":false},{"priority":"High","dimension":"bugs","file":"e.py","line":1,"title":"e","non_converging":false}]'
+  rg
+  [ "$(jq -c '.refusals' <<<"$RG")" = '["critical"]' ]
+  [ "$(jq -c '.eligible' <<<"$RG")" = 'false' ]
+  # a carried Critical the summary does not count still refuses
+  vstat BUDGET_EXHAUSTED '[3,2,2]' '[{"severity":"CRITICAL","priority":"High","dimension":"bugs","file":"c.py","line":9,"title":"c","non_converging":true},{"priority":"High","dimension":"bugs","file":"d.py","line":1,"title":"d","non_converging":false}]'
+  # the summary counts none, so only the carried-Critical arm of $anycrit can refuse
+  jq '.round_changelists[-1].summary = {critical: 0}' "$ST" > "$ST.tmp" || return 1
+  mv "$ST.tmp" "$ST"
+  rg
+  [ "$(jq -c '.refusals' <<<"$RG")" = '["critical"]' ]
+  # the consolidator's own spelling, priority with no severity key, refuses the same way
+  vstat BUDGET_EXHAUSTED '[3,2,2]' '[{"priority":"Critical","dimension":"bugs","file":"c.py","line":9,"title":"c","non_converging":true},{"priority":"High","dimension":"bugs","file":"d.py","line":1,"title":"d","non_converging":false}]'
+  jq '.round_changelists[-1].summary = {critical: 0}' "$ST" > "$ST.tmp" || return 1
+  mv "$ST.tmp" "$ST"
+  rg
+  [ "$(jq -c '.refusals' <<<"$RG")" = '["critical"]' ]
+}
+
+@test "#3541 the rung-bought grant refuses a passing verdict, too-few-rounds, rung 0 and the missing work-dir" {
+  setup_wd
+  vstat BUDGET_EXHAUSTED '[4,2]'
+  rg
+  [ "$(jq -c '.refusals' <<<"$RG")" = '["passing","no-rung"]' ]
+  vstat ESCALATE_NO_CONVERGENCE '[2]'
+  rg
+  [ "$(jq -c '.refusals' <<<"$RG")" = '["other-failure","no-rung"]' ]
+  # stuck on a falling series with no reopen: no rung is in force
+  vstat ESCALATE_NO_CONVERGENCE '[3,2]' "$(carried_last 2)"
+  rg
+  [ "$RG" = '{"eligible":false,"rung":0,"refusals":["no-rung"],"spent":[]}' ]
+  vstat BUDGET_EXHAUSTED '[2,0,3]'
+  run --separate-stderr zsh "$S" --status "$ST" --format verdict
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '.rung_grant' <<<"$output")" = '{"eligible":false,"rung":1,"refusals":["no-work-dir"],"spent":null}' ]
+}
+
+@test "#3541 at the critical line no rung buys, and the verdict says the line is reached" {
+  setup_wd
+  vstat BUDGET_EXHAUSTED '[2,0,3]'
+  jq '.effective_max_rounds = 10' "$ST" > "$ST.tmp" && mv "$ST.tmp" "$ST"
+  rg
+  [ "$(jq -c '.critical_line' <<<"$output")" = '{"line":10,"ceiling":10,"reached":true}' ]
+  [ "$(jq -c '.refusals' <<<"$RG")" = '["critical-line"]' ]
+  # the line is 2 x the ORIGINAL --max-rounds the ledger's first line records,
+  # and the work-dir's .max-rounds floors the ceiling in force
+  jq '.effective_max_rounds = 5 | .max_rounds = 8' "$ST" > "$ST.tmp" && mv "$ST.tmp" "$ST"
+  printf '{"source":"automatic","add":3,"ceiling":8,"original_max_rounds":5,"round":5}\n' > "$WD/grants.jsonl"
+  printf '10\n' > "$WD/.max-rounds"
+  rg
+  [ "$(jq -c '.critical_line' <<<"$output")" = '{"line":10,"ceiling":10,"reached":true}' ]
+  # a .max-rounds the loop and record-grant.zsh refuse leaves the status's ceiling
+  printf '8\n3\n' > "$WD/.max-rounds"
+  rg
+  [ "$(jq -c '.critical_line' <<<"$output")" = '{"line":10,"ceiling":5,"reached":false}' ]
+  printf 'eight\n' > "$WD/.max-rounds"
+  rg
+  [ "$(jq -c '.critical_line' <<<"$output")" = '{"line":10,"ceiling":5,"reached":false}' ]
+  # a ceiling past the line, as an uncapped human grant leaves it, is still reached
+  rm -f "$WD/.max-rounds"
+  jq '.effective_max_rounds = 13' "$ST" > "$ST.tmp" && mv "$ST.tmp" "$ST"
+  rg
+  [ "$(jq -c '.critical_line' <<<"$output")" = '{"line":10,"ceiling":13,"reached":true}' ]
+  [ "$(jq -c '.refusals | index("critical-line") != null' <<<"$RG")" = 'true' ]
+}
+
+@test "#3541 a ledger first line with no usable original_max_rounds leaves the line at 2 x the status's max_rounds" {
+  setup_wd
+  vstat BUDGET_EXHAUSTED '[2,0,3]'
+  jq '.max_rounds = 4 | .effective_max_rounds = 4' "$ST" > "$ST.tmp" && mv "$ST.tmp" "$ST"
+  # only the FIRST line is read: a later line's original_max_rounds never stands in
+  printf '{"source":"human","add":3,"ceiling":8}\n{"source":"automatic","add":3,"ceiling":11,"original_max_rounds":5}\n' > "$WD/grants.jsonl"
+  rg
+  [ "$(jq -c '.critical_line' <<<"$output")" = '{"line":8,"ceiling":4,"reached":false}' ]
+  printf 'garbage\n{"source":"automatic","add":3,"ceiling":11,"original_max_rounds":5}\n' > "$WD/grants.jsonl"
+  rg
+  [ "$(jq -c '.critical_line' <<<"$output")" = '{"line":8,"ceiling":4,"reached":false}' ]
+}
+
+@test "#3541 below the critical line the verdict says so" {
+  setup_wd
+  vstat BUDGET_EXHAUSTED '[4,2]'
+  rg
+  [ "$(jq -c '.critical_line' <<<"$output")" = '{"line":10,"ceiling":5,"reached":false}' ]
+}
+
+@test "#3541 the attended summary at the critical line says so, shows the blocker series and recommends stopping" {
+  setup_wd
+  vstat BUDGET_EXHAUSTED '[4,3,2]'
+  jq '.effective_max_rounds = 10' "$ST" > "$ST.tmp" && mv "$ST.tmp" "$ST"
+  run --separate-stderr zsh "$S" --status "$ST" --format summary --work-dir "$WD"
+  [ "$status" -eq 0 ]
+  contains "$output" '**Convergence verdict:** the **critical line is reached** — the ceiling in force (10) is at 2 × the original `--max-rounds` (10), with the blocker series 4 → 3 → 2. **Stop** is the recommended option; more rounds are not.'
+  run grep -cF '+3 rounds** is the recommended option' <<<"$output"
+  [ "$status" -eq 1 ]
+  # --cap-reached says the same when record-grant.zsh refused the grant for want of headroom
+  vstat BUDGET_EXHAUSTED '[4,3,2]'
+  run --separate-stderr zsh "$S" --status "$ST" --format summary --cap-reached
+  [ "$status" -eq 0 ]
+  contains "$output" '**critical line is reached**'
+  contains "$output" '**Stop** is the recommended option; more rounds are not.'
+}
+
+@test "#3541 --cap-reached and --work-dir are still refused for the comment format" {
+  vstat BUDGET_EXHAUSTED '[4,2]'
+  run --separate-stderr zsh "$S" --status "$ST" --cap-reached
+  [ "$status" -eq 2 ]
+  contains "$stderr" "--cap-reached is for --format clean-stop or summary only"
+  run --separate-stderr zsh "$S" --status "$ST" --work-dir "$BATS_TEST_TMPDIR"
+  [ "$status" -eq 2 ]
+  contains "$stderr" "--work-dir is for --format clean-stop, verdict, guidance or summary only"
+}
+
+@test "#3541 an attended run with a passing verdict and headroom records an automatic grant and asks nothing" {
+  # the scripts: a passing verdict below the critical line buys an automatic grant
+  setup_wd
+  vstat BUDGET_EXHAUSTED '[4,2]'
+  sg
+  [ "$(jq -c '{converging, critical_line}' <<<"$output")" = '{"converging":true,"critical_line":{"line":10,"ceiling":5,"reached":false}}' ]
+  run --separate-stderr zsh "$REPO_ROOT/development/skills/resolve-issue/scripts/record-grant.zsh" \
+    --work-dir "$WD" --status "$ST" --add 3 --source automatic
+  [ "$status" -eq 0 ]
+  [ "$output" = "8" ]
+  [ "$(jq -c '[.source, .round]' "$WD/grants.jsonl")" = '["automatic",2]' ]
+  # the procedure: attended runs take it before the extension, with no question
+  local esc ext
+  esc="$(tr '\n' ' ' < "$REPO_ROOT/development/skills/resolve-issue/reference/escalation.md" | tr -s ' ')"
+  ext="$(tr '\n' ' ' < "$REPO_ROOT/development/skills/resolve-issue/reference/interactive/extension.md" | tr -s ' ')"
+  contains "$esc" 'in mode `attended` as in mode `unattended`, run `build-escalation.zsh --status <status.json> --format verdict --work-dir <work-dir>` before any comment and before any question.'
+  contains "$esc" 'and never prompt: no question is asked for a round the run grants itself.'
+  contains "$ext" '**An attended run takes the automatic grants first (#3541).** Before step 1, an attended run takes the automatic grant and the rung-bought grant exactly as `reference/escalation.md` says for every run, and asks no question for a round either buys.'
+  contains "$ext" 'It comes here only when neither is taken: a failing boundary with no unspent rung in force, an open or carried Critical, or the critical line (2 × the original `--max-rounds`).'
+}
+
+@test "#3541 the rung-bought grant, the two asked cases and the critical line are stated in the shards, the docs and ARCHITECTURE.md" {
+  local esc ext doc arch
+  esc="$(tr '\n' ' ' < "$REPO_ROOT/development/skills/resolve-issue/reference/escalation.md" | tr -s ' ')"
+  ext="$(tr '\n' ' ' < "$REPO_ROOT/development/skills/resolve-issue/reference/interactive/extension.md" | tr -s ' ')"
+  doc="$(tr '\n' ' ' < "$REPO_ROOT/docs/explanation/review-loop.md" | tr -s ' ')"
+  arch="$(tr '\n' ' ' < "$REPO_ROOT/ARCHITECTURE.md" | tr -s ' ')"
+  contains "$esc" '**The rung in force buys one grant (#3541).** When the verdict fails, read its `rung_grant`.'
+  contains "$esc" 'A rung reached at an earlier round buys exactly as one reached at this boundary does, and only the rung in force buys: once rung 2 is in force, rung 1 buys nothing.'
+  contains "$esc" 'run `record-grant.zsh --work-dir <work-dir> --status <status.json> --add 3 --source automatic --rung <rung_grant.rung>`, in either mode,'
+  contains "$esc" 'and on its exit 0 run `post-rung-guidance.zsh --status <status.json> --work-dir <work-dir> --issue <N>` on this escalating status before the fix pass: a rung first reached at this boundary has no comment yet, and a rung already posted is not posted again.'
+  contains "$esc" 'Hand its `guidance`, when not null, to the fix pass as the leading `fix.guidance` lines, then resume exactly as the automatic grant above does.'
+  contains "$esc" '`record-grant.zsh`'"'"'s exit 5 (the rung already bought its grant) is read as a refusal, and its exit 3 as the critical line, as above.'
+  contains "$esc" 'A refused rung-bought grant leaves the failing verdict to the paragraphs below: the self-guided retry or the clean stop on an unattended run, and on an attended run the interactive extension, which recommends guidance or stop.'
+  contains "$esc" 'Below the critical line those two cases, no unspent rung in force and an open or carried Critical, are the only ones in which an attended human is asked for rounds.'
+  contains "$esc" 'In a human-started run the step takes the automatic and rung-bought grants itself, exactly as above, and sends a stop up to its root only when neither is taken: a failing boundary with no unspent rung in force and no self-guided retry left, an open or carried Critical, or the critical line (#3541).'
+  contains "$ext" '**At the critical line the human is asked once, and stopping is recommended (#3541).**'
+  contains "$ext" 'In step 2, mark **Stop** recommended and no rounds option. A human grant given there still works under today'"'"'s rules: human grants are not capped.'
+  contains "$doc" '| up to 5 | normal | nothing beyond the budget | | 6 to 7 | acceptable | grants itself rounds | | 8 to 9 | warning | continues under its automatic guidance | | 10 | critical line | stops: no round is granted past twice the budget |'
+  contains "$doc" 'the run grants itself three more rounds, attended or not, and asks nobody for them:'
+  contains "$doc" 'Below the line, an attended human is asked for rounds in two cases only: a failing round with no unspent rung left to buy a grant, and an open or carried Critical.'
+  contains "$esc" 'It is eligible only when the verdict fails on `trend`, on `stuck` or on both, no Critical is open or carried, the guidance rung in force (#3540) is 1 or 2, no line of the grant ledger already names that rung, and the critical line is not reached.'
+  contains "$esc" 'When the verdict fails, read its `rung_grant`. It is eligible only when the verdict fails on `trend`, on `stuck` or on both, no Critical is open or carried, the guidance rung in force (#3540) is 1 or 2, no line of the grant ledger already names that rung, and the critical line is not reached.'
+  contains "$esc" 'Pass `--cap-reached` exactly when `record-grant.zsh` exited 3, or the verdict'"'"'s `critical_line.reached` is `true` (#3541).'
+  contains "$esc" 'A `proposal.recommend` of `stop` marks **Stop** recommended; a human grant given there still works under today'"'"'s rules.'
+  contains "$ext" 'Pass `--cap-reached` when `record-grant.zsh` exited 3 (#3541).'
+  contains "$ext" 'When the verdict'"'"'s critical line is reached, or `record-grant.zsh` exited 3, the summary'"'"'s verdict line says the critical line is reached, shows the blocker series and recommends **Stop**.'
+  contains "$arch" '`grant_log` (#3541) is an **always-present** array of one `{source, round, rung}` per ledger line, in ledger order,'
+  contains "$arch" '`"rung": 1|2` on a grant the guidance rung in force bought (`record-grant.zsh --rung`, which exits 5 and writes nothing when the ledger already names that rung).'
+  contains "$arch" '**The automatic grants, attended or not (#2576, #3541).** On `BUDGET_EXHAUSTED` or `ESCALATE_NO_CONVERGENCE`, an attended run takes the automatic grant exactly as an unattended one does, before the interactive extension and with no question asked:'
 }

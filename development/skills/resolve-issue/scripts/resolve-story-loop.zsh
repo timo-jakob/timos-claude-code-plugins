@@ -48,7 +48,8 @@
 #     compacts. Like its siblings it is per-RUN and cleared on a fresh start.
 #     `<work-dir>/grants.jsonl` is its ledger (#2576): one line per grant,
 #     human or automatic, appended by the same writer, counted into the status
-#     JSON's always-present `grants` and cleared with it.
+#     JSON's always-present `grants`, listed per grant in its always-present
+#     `grant_log` (#3541) and cleared with it.
 # A fifth per-run work-dir file, `<work-dir>/.possible-false-trip-continued`
 # (#1498), records the identities this run has already spent its one automatic
 # all-ambiguous continuation on. One line per identity, tab-separated:
@@ -932,6 +933,18 @@ emit_and_exit() {
       "$work_dir/grants.jsonl" 2>/dev/null | jq -s 'length > 0' 2>/dev/null) || auto_guided="false"
     [[ "$auto_guided" == true ]] || auto_guided="false"
   fi
+  # grant_log (#3541) is ALWAYS present: one {source, round, rung} entry per
+  # ledger line, in ledger order — the round the grant was recorded in and the
+  # guidance rung that bought it, each null when its line names none (a human
+  # grant, or a line written before #3541). An unreadable line is skipped, and
+  # an absent or unreadable ledger reads [].
+  local grant_log="[]"
+  if [[ -s "$work_dir/grants.jsonl" ]]; then
+    grant_log=$(jq -R 'fromjson? | select(type == "object")
+        | {source: (.source // null), round: (.round // null), rung: (.rung // null)}' \
+      "$work_dir/grants.jsonl" 2>/dev/null | jq -sc '.' 2>/dev/null) || grant_log="[]"
+    [[ "$grant_log" == \[* ]] || grant_log="[]"
+  fi
   local next_ref=""
   case "$st" in
     AWAITING_FIX)           next_ref="reference/review-loop/exit-20-awaiting-fix.md" ;;
@@ -948,10 +961,10 @@ emit_and_exit() {
     --argjson granted "$granted_json" --argjson residue_replaced "$residue_replaced" \
     --argjson pftc "$pft_continues" --argjson cu "$carry_unconfirmed_json" \
     --argjson topics "$topic_review_skills" --argjson grants "$grants_json" \
-    --argjson guided "$auto_guided" \
+    --argjson guided "$auto_guided" --argjson grant_log "$grant_log" \
     '{status:$status, rounds:$rounds, max_rounds:$max,
       effective_max_rounds:$effmax, max_rounds_source:$maxsrc, grants:$grants,
-      auto_guided_retry:$guided,
+      grant_log:$grant_log, auto_guided_retry:$guided,
       closing_sweep_granted:$granted,
       possible_false_trip_auto_continues:$pftc,
       carry_unconfirmed:$cu,
@@ -2379,7 +2392,7 @@ else
     "$pft_marker" "$max_rounds_file" "$work_dir"/.max-rounds.tmp.*(N) "$work_dir"/fix-touched-*.txt(N) "$work_dir"/fix-base-*.txt(N) \
     "$work_dir"/gate-[0-9]*.json(N) "$work_dir/.selected-attest" "$work_dir/grants.jsonl" \
     "$work_dir"/scope-mode-*.txt(N) "$work_dir/settled-parks.json" \
-    "$work_dir"/guidance-rung-*.json(N) "$work_dir"/guidance-rung-*.md(N) 2>&1) || \
+    "$work_dir"/guidance-rung-*.json(N) "$work_dir"/guidance-rung-*.md(N) "$work_dir"/closing-sweep-lines-*.json(N) 2>&1) || \
     print -ru2 -- "resolve-story-loop: could not clear the previous run's iteration state in $work_dir (${rm_state_err}) — a foreign fix-verification carry, closing-sweep marker, possible-false-trip marker, max-rounds sidecar (.max-rounds, .max-rounds.tmp.*), grant ledger, fix-touched set or gate record may be adopted (#1434, #1435, #1498, #1576, #1973, #2576)"
   # (the telemetry run-id sidecar is cleared far earlier — see the #995 note
   # above the --no-review fast path, which must run before every exit that can
@@ -3556,6 +3569,18 @@ while (( round <= effective_max )); do
   fi
   [[ -s "$work_dir/settled-parks.json" ]] && [[ "$(jq 'length' -- "$work_dir/settled-parks.json" 2>/dev/null)" != 0 ]] && \
     consolidate_args+=( --settled-parks "$work_dir/settled-parks.json" )
+  # the closing-sweep limit (#3616): the closing full sweep only, and only with
+  # the changed lines post-rung-guidance.zsh wrote for it at rung 2, computed
+  # against the tree this round reviewed. Any other round, or a list computed
+  # for another tree, passes nothing, so every finding blocks as before.
+  local sweep_lines="$work_dir/closing-sweep-lines-$round.json"
+  if (( is_closing_sweep )) && [[ -s "$sweep_lines" ]]; then
+    if [[ "$(jq -r '.to // empty' -- "$sweep_lines" 2>/dev/null)" == "$cur_tree" ]]; then
+      consolidate_args+=( --closing-sweep-lines "$sweep_lines" )
+    else
+      print -u2 -- "resolve-story-loop: $sweep_lines lists the lines changed up to another tree than round $round's; its findings block as before (#3616)"
+    fi
+  fi
   # --- the cadence guard fires HERE (#1435 §10) -----------------------------
   # Last moment before the findings become a changelist. Compare the tree this
   # round's plan was built against with the tree as it stands now: if they

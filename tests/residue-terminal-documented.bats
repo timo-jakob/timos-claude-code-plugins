@@ -615,7 +615,7 @@ _filing_path_mentions() {
   # revert cannot satisfy however it is phrased. #2599 rewrote both pages.
   local t; t="$(flat "$REPO_ROOT/docs/explanation/review-loop.md")"
   grep -qF '**`CONVERGED` is the only ending that opens a PR**' <<< "$t"
-  grep -qF 'run takes the automatic extension (#2576) instead, and if blockers survive it, the clean stop (#2579)' <<< "$t"
+  grep -qF 'and an unattended run takes the clean stop (#2579): the run records why it stopped' <<< "$t"
   grep -qF '### Why the residue ending was retired' <<< "$t"
   grep -qF 'still in the tracker under the `review-residue` label, as history.' <<< "$t"
   # the residue section and its conditions are gone, not merely joined

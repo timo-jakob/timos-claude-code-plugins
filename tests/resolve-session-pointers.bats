@@ -117,7 +117,7 @@ flat() {
   contains "$(flat "$REF/interactive/extension.md")" "$POINTER"
   contains "$(flat "$REF/interactive/extension-grant.md")" "$POINTER"
   contains "$(flat "$REF/interactive.md")" "$POINTER"
-  contains "$(flat "$RI/SKILL.md")" 'On an interactive run (mode `attended`, §0a'"'"'s `resolve-session.zsh`), `BUDGET_EXHAUSTED` and `ESCALATE_NO_CONVERGENCE` first'
+  contains "$(flat "$RI/SKILL.md")" 'only then, on an interactive run (mode `attended`, §0a'"'"'s `resolve-session.zsh`), enter the **interactive extension**'
 }
 
 @test "#2583 the NOT APPLICABLE options point at the helper" {

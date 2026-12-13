@@ -27,6 +27,7 @@ what you want to achieve.
 - [See where a chain run stands and what waits on you](see-where-a-chain-run-stands.md)
 - [Let refine-issue answer the questions it is sure about](let-refine-issue-answer-confident-questions.md)
 - [Write and send your product charter (PDF + ePub)](write-and-send-your-product-charter.md)
+- [Capture an idea in one line (`/product:capture-idea`)](capture-an-idea.md)
 - [Test the protection-assessor before a product release](test-the-protection-assessor.md)
 - [Maintain this repo (quarterly template refresh)](maintain-this-repo.md)
 - [Contribute (signed commits, branch protection)](contributing.md)

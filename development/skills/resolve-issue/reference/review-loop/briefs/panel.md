@@ -53,7 +53,14 @@ modes* names.
    prompt as step 1 and *Build each reviewer's scope block* say, carry included
    — each reviewer's Fix verification line names only the path the map gives
    its own dimension, and a reviewer whose dimension the map does not hold gets
-   no such line (*Carry accounting*). Write each agent reviewer's prompt, and
+   no such line (*Carry accounting*). From round 2 on, when
+   `<work_dir>/guidance-rung-2-reviewers.md` exists, the guidance ladder's rung
+   2 is in force (#3615): end every agent reviewer's prompt with the line
+   `Review guidance (guidance rung 2), for findings raised new:`, the line
+   `A carried entry is still accounted for and re-raised at its original severity.`
+   and, below them, that file's whole text, verbatim: the severity bar, the
+   scope limit and one `Pinned decision:` line per decision the issue pins. Write
+   each agent reviewer's prompt, and
    list it, as *The dispatch request* says; the workflow dispatches them all
    at once. Run a script reviewer, such as the claude-plugin panel's
    `check-manifests.zsh`, yourself with Bash, as its skill's Step 1 says, and
