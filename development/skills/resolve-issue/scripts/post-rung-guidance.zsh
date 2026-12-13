@@ -203,7 +203,7 @@ if [[ "$rung" == 2 ]]; then
   {
     print -r -- "$base_lines"
     if [[ -n "$sweep_out" ]]; then
-      print -r -- "$sweep_head round $sweep_round is the closing full sweep. A finding on a line that no round changed since the full review of round $full_round is filed as a follow-up and does not block, unless it is a Critical or a tool-confirmed red. The lines changed since that review:"
+      print -r -- "$sweep_head round $sweep_round is the closing full sweep. Report every finding at the severity you would give it anyway: the loop, not the reviewer, files a Warning on a line outside the list below as a follow-up. The lines changed since the full review of round $full_round:"
       jq -r --arg row "$sweep_row$full_round: " '
           if (.changed | length) == 0 then $row + "none"
           else .changed | to_entries[] | $row + .key + " lines "

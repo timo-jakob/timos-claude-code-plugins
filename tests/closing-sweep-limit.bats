@@ -120,6 +120,15 @@ post() { run --separate-stderr zsh "$P" --status "$ST" --work-dir "$GWD" --issue
   [ "$(jq -c '[.summary.blocking, .blocking[0].decided, .summary.sweep_follow_ups]' <<<"$output")" = '[1,"red",0]' ]
 }
 
+@test "a red anywhere in a finding's group keeps it blocking, also when the representative carries none" {
+  jq -cn '[{severity: "WARNING", dimension: "bugs", file: "a.zsh", line: 2, title: "the loop drops the last row", description: "the longer description, so this one represents the group", reviewer: "r"},
+           {severity: "WARNING", dimension: "bugs", file: "a.zsh", line: 2, title: "missing pipefail on the download", description: "d", reviewer: "s", decided: "red"}]' > "$BATS_TEST_TMPDIR/f.json"
+  printf '%s' '{"full_review_round":3,"changed":{}}' > "$LINES"
+  con --closing-sweep-lines "$LINES"
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '[.summary.blocking, .blocking[0].decided, .summary.sweep_follow_ups]' <<<"$output")" = '[1,null,0]' ]
+}
+
 @test "a finding with no line number blocks, since its place cannot be decided" {
   jq -cn '[{severity: "WARNING", dimension: "bugs", file: "a.zsh", line: null, title: "no line", description: "d", reviewer: "r"}]' > "$BATS_TEST_TMPDIR/f.json"
   printf '%s' '{"full_review_round":3,"changed":{}}' > "$LINES"
@@ -162,7 +171,7 @@ post() { run --separate-stderr zsh "$P" --status "$ST" --work-dir "$GWD" --issue
   [ "$(jq -r '.from' "$GWD/closing-sweep-lines-5.json")" = "$(cat "$GWD/tree-3.txt")" ]
   [ "$(jq -r '.to' "$GWD/closing-sweep-lines-5.json")" = "$(zsh "$TID" "$G")" ]
   # the reviewers and the fix pass are given the limit and the list
-  contains "$(cat "$GWD/guidance-rung-2-reviewers.md")" 'Guidance rung 2, closing-sweep limit: round 5 is the closing full sweep. A finding on a line that no round changed since the full review of round 3 is filed as a follow-up and does not block, unless it is a Critical or a tool-confirmed red.'
+  contains "$(cat "$GWD/guidance-rung-2-reviewers.md")" 'Guidance rung 2, closing-sweep limit: round 5 is the closing full sweep. Report every finding at the severity you would give it anyway: the loop, not the reviewer, files a Warning on a line outside the list below as a follow-up. The lines changed since the full review of round 3:'
   contains "$(cat "$GWD/guidance-rung-2-reviewers.md")" 'Changed since round 3: a.zsh lines 4-5, 7-8, 10'
   contains "$(cat "$GWD/guidance-rung-2-reviewers.md")" 'Changed since round 3: c.zsh lines 1-2'
   contains "$(jq -r '.guidance' <<<"$output")" 'Changed since round 3: a.zsh lines 4-5, 7-8, 10'
@@ -231,6 +240,20 @@ post() { run --separate-stderr zsh "$P" --status "$ST" --work-dir "$GWD" --issue
   [ "$status" -eq 0 ]
   [ "$(jq -c '.closing_sweep_lines' <<<"$output")" = null ]
   contains "$stderr" 'no tree of a full review before round 5'
+  # a tree the repo does not hold cannot be diffed
+  echo ffffffffffffffffffffffffffffffffffffffff > "$GWD/tree-3.txt"
+  post --repo-dir "$G"
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '.closing_sweep_lines' <<<"$output")" = null ]
+  [ ! -e "$GWD/closing-sweep-lines-5.json" ]
+  contains "$stderr" 'could not diff the round 3 tree'
+  # a directory that is no repository has no working-tree identity
+  mkdir -p "$BATS_TEST_TMPDIR/plain"
+  post --repo-dir "$BATS_TEST_TMPDIR/plain"
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '.closing_sweep_lines' <<<"$output")" = null ]
+  [ ! -e "$GWD/closing-sweep-lines-5.json" ]
+  contains "$stderr" 'could not compute the working-tree identity'
   post --repo-dir "$BATS_TEST_TMPDIR/absent"
   [ "$status" -eq 2 ]
 }
@@ -277,10 +300,15 @@ sweep_loop() {
   d="$(tr '\n' ' ' < "$REPO_ROOT/docs/explanation/review-loop.md" | tr -s ' ')"
   contains "$d" '### The guidance ladder: the closing-sweep limit'
   contains "$d" 'By the diff between the tree the last full review read and the tree the sweep reads, never by a reviewer'"'"'s judgment.'
-  contains "$d" 'A sweep finding on an unchanged line is a follow-up'
+  contains "$d" 'Before such a sweep, the run lists the lines changed since that review and passes the list to the reviewers and the fix pass with the rest of the second rung'"'"'s guidance.'
+  contains "$d" 'A line the diff adds or rewrites is changed, and so are the lines on either side of a deletion.'
+  contains "$d" 'A file the diff does not touch is unchanged in every line.'
+  contains "$d" 'A sweep finding on an unchanged line is a follow-up: it is logged as a suggestion with a `follow-up:` line, listed under the PR'"'"'s suggested follow-ups, and does not block convergence.'
+  contains "$d" 'A finding on a changed line still blocks.'
+  contains "$d" 'A finding with no line number blocks, since its place cannot be decided.'
   contains "$d" 'A Critical, and a finding a tool confirms red, block on any line.'
   contains "$d" 'Below the second rung, and in every delta round, nothing changes'
   local w
   w="$(tr '\n' ' ' < "$REPO_ROOT/development/skills/resolve-issue/reference/review-loop/workflow-round.md" | tr -s ' ')"
-  contains "$w" 'Pass it `--repo-dir <worktree_root>` too'
+  contains "$w" 'Pass it `--repo-dir <worktree_root>` too: at a rung-2 boundary that opens the closing full sweep it also writes the lines changed since the last full review to `<work_dir>/closing-sweep-lines-<R>.json` and lists them at the end of the reviewers'"'"' file, and the loop files a sweep finding on any other line as a follow-up (#3616)'
 }
