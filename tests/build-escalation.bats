@@ -1814,6 +1814,8 @@ ledger_rung() {   # ledger_rung <rung> -> a ledger line a rung-bought grant wrot
   [ "$(jq -c '.eligible' <<<"$RG")" = 'false' ]
   # a carried Critical the summary does not count still refuses
   vstat BUDGET_EXHAUSTED '[3,2,2]' '[{"severity":"CRITICAL","priority":"High","dimension":"bugs","file":"c.py","line":9,"title":"c","non_converging":true},{"priority":"High","dimension":"bugs","file":"d.py","line":1,"title":"d","non_converging":false}]'
+  # the summary counts none, so only the carried-Critical arm of $anycrit can refuse
+  jq '.round_changelists[-1].summary = {critical: 0}' "$ST" > "$ST.tmp" && mv "$ST.tmp" "$ST"
   rg
   [ "$(jq -c '.refusals' <<<"$RG")" = '["critical"]' ]
 }
