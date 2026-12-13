@@ -222,6 +222,7 @@ panel_rows() {
   local s
   s="$(tr -s '[:space:]' ' ' < "$SKILL")"
   contains "$s" '**A scope with no shell script, bats file or container file is NOT APPLICABLE, never clean.**'
+  contains "$s" "on a **full** round whose carry holds none of this panel's dimensions"
   contains "$s" 'write **nothing** to the findings path'
   contains "$s" 'a change that touches only prose must not converge as reviewed'
   contains "$s" "**On either kind of round, a carry holding an entry of one of this panel's dimensions means you launch that dimension's agent**"
