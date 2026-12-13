@@ -1122,7 +1122,13 @@ the repo itself or in the first linked submodule that carries it. And
 story-spec prose-hash script that a test keeps equal. The Feature definition —
 `product/scripts/validate-feature-definition.zsh`, which checks one
 `docs/product/features/<issue>/definition.md` against the
-`feature-definition/v1` contract. How to write a charter
+`feature-definition/v1` contract. The product gate and the Defined check — the
+`definition-gate` agent, which judges a definition from the product side and
+writes nothing; `product/scripts/stamp-definition-gate.zsh`, which stamps its
+verdict into the file's `gate` section bound to the content digest
+`product/scripts/definition-digest.zsh` computes; and
+`product/scripts/feature-defined.zsh`, which answers whether a Feature is
+Defined, reading the default branch and never the working tree. How to write a charter
 and send it:
 [Write and send your product charter](../how-to/write-and-send-your-product-charter.md).
 Idea capture — the `/product:capture-idea` skill and its script,
