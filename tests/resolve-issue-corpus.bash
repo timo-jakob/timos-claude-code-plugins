@@ -61,7 +61,8 @@ resolve_issue_files() {
   # (#1226), which every ending reaches last, then the
   # epic tree walk's procedure (#2857), which only an epic run reads, then the
   # readiness-verdict cache (#2955), which step 0b and E1b read, then the chain
-  # steps (#2940), then a bug fix's fail-first procedure (#3213). This
+  # steps (#2940), then a bug fix's fail-first procedure (#3213), then the
+  # planned stop for a plugin update (#3548), which only an epic run reads. This
   # same array is both what the tripwire compares against AND what is emitted, so
   # there is no second transcription for a maintainer to update in isolation.
   # (An earlier cut had a separate `expected` list: satisfying the tripwire by
@@ -71,7 +72,7 @@ resolve_issue_files() {
   # later.)
   local -a ordered
   ordered=(review-loop.md residue.md escalation.md interactive.md checkpoint.md ask-branches.md sequential.md telemetry.md epic-telemetry.md epic-tree.md
-    readiness-cache.md chain-steps.md fail-first.md)
+    readiness-cache.md chain-steps.md fail-first.md plugin-sync.md)
 
   # #2055 split review-loop.md into shards under reference/review-loop/ and left
   # the old path as an INDEX. The shards are members too — a sweep over the

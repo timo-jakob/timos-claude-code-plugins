@@ -164,10 +164,25 @@
 #     the flag neither `parked` nor `summary.parked` appears, so the output is
 #     byte-identical to a run without it.
 #
+#   - Closing-sweep limit (#3616, rung 2 of the guidance ladder): with
+#     --closing-sweep-lines, the round is a closing full sweep at rung 2 and the
+#     file lists the lines changed since the last full review. A WARNING finding
+#     on a line outside that list leaves `blocking[]` for `suggestions[]`: it
+#     becomes a SUGGESTION, stamped `closing_sweep_follow_up: {full_review_round}`,
+#     and its description gains a `follow-up:` line, so it rides the follow-up
+#     lane (the dossier's Suggested follow-ups, a chain step's deferred list).
+#     `summary.sweep_follow_ups` counts them. NEVER moved: a Critical, a
+#     tool-confirmed red (`decided: "red"`, or a red anywhere in its group), and a
+#     finding with no numeric line, whose place cannot be decided. A file the list
+#     does not name is unchanged in every line. Placed after the risk demotion and
+#     before the Low filter, so a moved item can never seed a conflict pair or a
+#     carried-blocker match. Without the flag no item is stamped and no summary key
+#     appears, so the output is byte-identical to a run without it.
+#
 # Usage:
 #   consolidate-findings.zsh --findings FILE [--round N] [--prev FILE]
 #                            [--fix-touched FILE] [--risk FILE] [--extension]
-#                            [--settled-parks FILE]
+#                            [--settled-parks FILE] [--closing-sweep-lines FILE]
 #     --findings  aggregate findings JSON for THIS round (required)
 #     --round     round number (default 1)
 #     --prev      previous round's changelist JSON (this script's own output);
@@ -188,6 +203,12 @@
 #                 dimension, title, issue, settled_by} objects, as
 #                 resolve-story-loop.zsh writes to <work-dir>/settled-parks.json.
 #                 A file that is not such an array is exit 2.
+#     --closing-sweep-lines  the closing sweep's changed lines (#3616), as
+#                 post-rung-guidance.zsh writes to
+#                 <work-dir>/closing-sweep-lines-<R>.json: an object with a
+#                 positive-integer `full_review_round` and a `changed` object
+#                 mapping each repo-relative path to an array of [start, end]
+#                 line ranges. A file of any other shape is exit 2.
 #
 # Exit codes: 0 ok · 2 usage error (including a malformed --risk while the
 #             threshold is on, and any unknown option — the #994 overlay's
@@ -198,7 +219,7 @@
 emulate -L zsh
 setopt nounset pipefail
 
-local usage="usage: consolidate-findings.zsh --findings FILE [--round N] [--prev FILE] [--fix-touched FILE] [--risk FILE] [--extension] [--settled-parks FILE]"
+local usage="usage: consolidate-findings.zsh --findings FILE [--round N] [--prev FILE] [--fix-touched FILE] [--risk FILE] [--extension] [--settled-parks FILE] [--closing-sweep-lines FILE]"
 
 # A value flag with no value, or one whose value is the NEXT FLAG, is a caller
 # mistake that this script used to turn into the wrong failure. Under `nounset`
@@ -223,7 +244,7 @@ _need_val() {  # $1 = flag, $2 = remaining arg count, $3 = candidate value
     print -u2 -- "consolidate-findings: $1 requires a non-empty value"; exit 2 }
 }
 
-local findings="" round=1 prev="" fix_touched="" risk_file="" extension=0 settled_file=""
+local findings="" round=1 prev="" fix_touched="" risk_file="" extension=0 settled_file="" sweep_file=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
   --findings) _need_val "$1" $# "${2:-}"; findings="$2"; shift 2 ;;
@@ -236,6 +257,7 @@ while [[ $# -gt 0 ]]; do
   --risk) _need_val "$1" $# "${2:-}"; risk_file="$2"; shift 2 ;;
   --extension) extension=1; shift ;;
   --settled-parks) _need_val "$1" $# "${2:-}"; settled_file="$2"; shift 2 ;;
+  --closing-sweep-lines) _need_val "$1" $# "${2:-}"; sweep_file="$2"; shift 2 ;;
   -h|--help) print -r -- "$usage"; exit 0 ;;
   -*) print -u2 -- "unknown flag: $1"; exit 2 ;;
   *) print -u2 -- "unexpected argument: $1"; exit 2 ;;
@@ -302,6 +324,22 @@ if [[ -n "$settled_file" ]]; then
     then . else error("shape") end' -- "$settled_file" 2>/dev/null) || {
     print -u2 -- "consolidate-findings: --settled-parks is not an array of {file, dimension, title, issue, settled_by}: $settled_file"; exit 2 }
   has_settled='true'
+fi
+
+# The closing sweep's changed lines (#3616). `has_sweep` gates the limit, as
+# `has_settled` gates `parked`.
+local sweep_json='{}' has_sweep='false'
+if [[ -n "$sweep_file" ]]; then
+  [[ -f "$sweep_file" && -r "$sweep_file" ]] || {
+    print -u2 -- "consolidate-findings: --closing-sweep-lines is not a readable file: $sweep_file"; exit 2 }
+  sweep_json=$(jq -ce 'if type == "object"
+      and (.full_review_round | type == "number" and . >= 1 and . == floor)
+      and (.changed | type == "object")
+      and all(.changed[]; type == "array" and all(.[]; type == "array" and length == 2
+            and all(.[]; type == "number" and . >= 0 and . == floor)))
+    then . else error("shape") end' -- "$sweep_file" 2>/dev/null) || {
+    print -u2 -- "consolidate-findings: --closing-sweep-lines is not an object of {full_review_round, changed: {path: [[start, end], ...]}}: $sweep_file"; exit 2 }
+  has_sweep='true'
 fi
 
 # The risk demotion (#1921). The threshold is parsed by the SAME parser the
@@ -575,6 +613,29 @@ def nearest($c): sort_by(
 # this map is the identity and the output is unchanged.
 | ( $items | map(riskstamp) ) as $items
 
+# CLOSING-SWEEP LIMIT (#3616) — at rung 2, in a closing sweep, a WARNING on a
+# line no round changed since the last full review is a follow-up, not a
+# blocker. The changed lines are the diff between that review tree and the
+# sweep tree, never a reviewer judgement. A Critical, a tool red and a finding
+# with no numeric line are never moved. A path the list does not name changed
+# in no line. `group_red` is still present here, as for the risk demotion.
+# NB: no apostrophes in this block — the jq program is single-quoted.
+| ( if $has_sweep then
+      $sweep.full_review_round as $fr
+      | [ $items[] | . as $it
+          | if (.severity == "WARNING") and (.decided != "red") and (.group_red != true)
+               and ((.line | type) == "number")
+               and ([ ($sweep.changed[$it.file] // [])[]
+                      | select(.[0] <= $it.line and $it.line <= .[1]) ] | length) == 0
+            then . + { severity: "SUGGESTION", priority: prio("SUGGESTION"),
+                       blocking: blocks("SUGGESTION"),
+                       closing_sweep_follow_up: { full_review_round: $fr },
+                       description: (.description + "\nfollow-up: " + .title
+                         + " (closing sweep at guidance rung 2: this line is unchanged since the full review of round "
+                         + ($fr | tostring) + ")") }
+            else . end ]
+    else $items end ) as $items
+
 # LOW FILTER (#3169) — a reviewer-emitted Low with neither a `decides:` nor a
 # `follow-up:` line is discarded here. Placed HERE deliberately: after the risk
 # demotion, so a `demoted: true` item can be exempted, and before conflicts /
@@ -600,7 +661,8 @@ def nearest($c): sort_by(
 # order.
 | ( [ $items[]
       | select((.severity != "SUGGESTION") or (.demoted == true) or (._lane == true)
-               or (.decided != null) or (.group_red == true))
+               or (.decided != null) or (.group_red == true)
+               or has("closing_sweep_follow_up"))
       | del(.group_red, ._lane) ] ) as $items
 
 # conflicts: co-located, opposite-direction dimensions (performance vs code_quality)
@@ -738,7 +800,9 @@ def nearest($c): sort_by(
       false_trips: ($ftrips | length)
     } + ( if $riskon then { risk_demoted: ([ $items[] | select(.demoted == true) ] | length) }
           else {} end )
-      + ( if $has_settled then { parked: ($parked | length) } else {} end )),
+      + ( if $has_settled then { parked: ($parked | length) } else {} end )
+      + ( if $has_sweep then { sweep_follow_ups: ([ $low[] | select(has("closing_sweep_follow_up")) ] | length) }
+          else {} end )),
     blocking: $blocking,
     suggestions: $low,
     conflicts: $conflicts,
@@ -756,6 +820,7 @@ jq -c --argjson round "$round" --argjson prev "$prev_json" \
   --argjson riskon "$riskon" --argjson risk "$risk_json" \
   --arg thr_raw "$thr_raw" --argjson thr_milli "$thr_milli" --argjson extbar "$extbar" \
   --argjson settled "$settled_json" --argjson has_settled "$has_settled" \
+  --argjson sweep "$sweep_json" --argjson has_sweep "$has_sweep" \
   "$PROG" -- "$findings" || {
   print -u2 -- "consolidate-findings: invalid findings JSON: $findings"; exit 1
 }

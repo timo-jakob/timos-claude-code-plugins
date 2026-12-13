@@ -736,12 +736,14 @@ _digest_arm_refuses() {
   step --resume
   [ "$status" -eq 20 ]
   [ -s "$WD/.findings-empty-2" ]
+  echo '{}' > "$WD/closing-sweep-lines-3.json"   # a previous run's sweep list (#3616)
   # ...now a FRESH run in the same work-dir
   printf '%s' "$CRIT" > "$F"
   step
   [ "$status" -eq 20 ]
   [ ! -e "$WD/.findings-empty-2" ]
   [ ! -e "$WD/.findings-digest-2" ]
+  [ ! -e "$WD/closing-sweep-lines-3.json" ]
 }
 
 @test "#2909 step mode: the loop keeps the fallback marker the panel brief wrote" {

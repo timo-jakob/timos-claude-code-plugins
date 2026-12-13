@@ -289,6 +289,49 @@ look the way they do. A resumed run finds the post recorded and does not repeat
 it. The unattended run's self-guided retry (a stuck run's one automatic
 guidance) is unchanged and posts its own, separate comment.
 
+### The guidance ladder: its second rung
+
+When the first rung is not enough, the run climbs one more.
+
+- **Trigger.** Rung 2 is reached on the run's second reopen, or on the first
+  round whose blocker count fails to fall: as many blockers as the round
+  before, or more, when the round before had any. Once reached, it holds for
+  the rest of the run.
+- **Who is guided.** The fix pass and every reviewer, from the round after the
+  rung is reached on. The fix pass keeps the first rung's rule.
+- **What the guidance says.** A severity bar: a finding that says a rule, a
+  remedy or a test is not pinned firmly enough is a Suggestion, unless it
+  names a concrete change in shipped behaviour, something a session or a
+  script would do differently. And a scope limit: a finding that reopens a
+  decision the issue pins under a `Decision (pinned)` heading is a Suggestion
+  too. The guidance lists those pinned decisions by title; an issue with none
+  gets no list.
+
+The guidance never lowers a Critical, and it leaves a tool's verdict alone,
+so a finding a tool confirms red still blocks. A human's severity bar from a
+granted round still applies; the ladder's bar is added to it. The run posts
+the second rung's guidance once on the issue, as it does the first's.
+
+### The guidance ladder: the closing-sweep limit
+
+At the second rung the closing full sweep stops reopening text that no round
+has changed since the last full review. Before such a sweep, the run lists the
+lines changed since that review and passes the list to the reviewers and the
+fix pass with the rest of the second rung's guidance.
+
+- **How "unchanged" is decided.** By the diff between the tree the last full
+  review read and the tree the sweep reads, never by a reviewer's judgment. A
+  line the diff adds or rewrites is changed, and so are the lines on either side
+  of a deletion. A file the diff does not touch is unchanged in every line.
+- **What it changes.** A sweep finding on an unchanged line is a follow-up: it
+  is logged as a suggestion with a `follow-up:` line, listed under the PR's
+  suggested follow-ups, and does not block convergence. A finding on a changed
+  line still blocks.
+- **What it never changes.** A Critical, and a finding a tool confirms red,
+  block on any line. A finding with no line number blocks, since its place
+  cannot be decided. Below the second rung, and in every delta round, nothing
+  changes: the same finding blocks as it always did.
+
 ### Why the residue ending was retired
 
 The loop once had a second PR-opening ending: a run whose last two rounds found

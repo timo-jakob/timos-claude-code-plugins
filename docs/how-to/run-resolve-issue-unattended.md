@@ -88,6 +88,30 @@ A maintenance-pipeline run still stops at those points, as it always did. Each
 issue the run works on gets its own telemetry record, whose `origin` is `human`
 or `pipeline`.
 
+## When an epic tests the plugin on itself
+
+Some epics can only be accepted once the plugin you are running has been
+updated to the code their earlier children merged. Mark the point where that
+matters with the `needs-plugin-sync` label: on a child, the run checks just
+before that child starts; on the epic, it checks just before the epic's final
+verification. Without the label the run never checks.
+
+At a marked point the run compares each installed plugin of this marketplace,
+as recorded in `~/.claude/plugins/installed_plugins.json`, with its version on
+`main`. When one is behind, the run stops between children, never in the
+middle of one. It does not update anything itself. It posts one comment, on
+the story you invoked, or on the epic for a pipeline-started run, that lists
+each plugin as `installed → merged` and the steps to take:
+
+1. `claude plugin marketplace update timos-claude-code-plugins`
+2. `claude plugin update <plugin>@timos-claude-code-plugins --scope <scope>`
+   for each plugin that is behind
+3. restart the Claude Code session
+4. run the same command again, for example `/development:resolve-issue 3441`
+
+The re-run picks up where the run stopped: merged children are not built
+again. A local install that is newer than `main` never stops the run.
+
 ## When an unattended run cannot finish
 
 An unattended run that spends its review rounds without converging first takes

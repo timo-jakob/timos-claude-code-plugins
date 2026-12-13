@@ -5125,7 +5125,13 @@ human settled, a finding below Critical with a settled park's exact identity
 (file, dimension, normalised title) is listed in a `parked[]` array, carrying
 the park's `issue` and `settled_by`, and counted in `summary.parked`, never in
 `blocking[]`; a Critical match stays in `blocking[]`, stamped `parked_issue`
-and `settled_by`. Without the flag neither key appears.
+and `settled_by`. Without the flag neither key appears. With
+`--closing-sweep-lines` (#3616), the closing sweep's changed lines at guidance
+rung 2, a `WARNING` finding on a line outside them moves to `suggestions[]`
+as a `SUGGESTION` stamped `closing_sweep_follow_up: {full_review_round}`, its
+description gaining a `follow-up:` line, and is counted in
+`summary.sweep_follow_ups`; a Critical, a tool red and a finding with no
+numeric line stay in `blocking[]`. Without the flag neither key appears.
 
 ## Review-loop state machine (#562)
 
@@ -9874,6 +9880,152 @@ entry named only by the change that introduced it.** Those are left to the
 change itself: the assessing agent proposes a change entry for every rating it
 changes and every kind or component it retires, and the human who approves the
 PR reads the diff.
+
+## Feature definition contract (`feature-definition/v1`)
+
+A **Feature definition** says what one Feature is for, who it serves, the
+scenario it enables and the behaviour that shows it works (#3598, epic #3199).
+**There is one file per Feature, at `docs/product/features/<issue>/definition.md`**
+in the repo where the Feature's issue is filed, `<issue>` being that issue's
+number. The directory is the one the Feature's other product documents, its
+mockups for one, share. The `product` plugin owns it:
+`product/scripts/validate-feature-definition.zsh` checks it.
+
+**The issue only links to the file.** The Feature's issue body carries a link
+to `definition.md` and no copy of its content, so the definition has one source
+and changes only through a PR, like its first version.
+
+**A Feature is Defined only when a valid `definition.md` whose `gate` section
+passes and whose gate hash matches the content is on the default branch.** A
+definition on a branch, or one edited after its gate ran, is not Defined.
+Judging the gate and reading the default branch is the Defined check's (#3599),
+not this validator's.
+
+### The definition file (`docs/product/features/<issue>/definition.md`)
+
+The same two-layer shape as the charter. The prose is human-authoritative and
+sits between `<!-- feature-definition:prose:start -->` and
+`<!-- feature-definition:prose:end -->`. It is followed by a collapsed
+`<details>` block holding one fenced `json` object, the generated mirror.
+Provenance is the persona contract's mechanism, unchanged:
+`provenance.prose_sha256` hashes the bytes between the two sentinels, as
+[Provenance and staleness detection](#provenance-and-staleness-detection)
+states for `personas/v1`. This section does not restate it. The prose sections
+are the writer's to choose; the validator checks none of them.
+
+### The `feature-definition/v1` block
+
+An invented example: a small table-booking product with one persona, three
+criteria, one non-functional target and one `extensions` key, shown as an
+example only (`prose_sha256` and `gate.sha256` are illustrative digests):
+
+```json
+{
+  "schema": "feature-definition/v1",
+  "provenance": {
+    "generated_by": "feature-definer via /product:define-feature",
+    "generated_at": "2026-12-11T10:00:00Z",
+    "prose_sha256": "6a1f0c3e5b7d9f1a2c4e6b8d0f2a4c6e8b0d2f4a6c8e0b2d4f6a8c0e2b4d6f8a"
+  },
+  "issue": 42,
+  "title": "Cancel a table booking",
+  "personas": ["mara-diner"],
+  "problem": {
+    "statement": "A diner whose plans change cannot give her table back, so it stands empty all evening.",
+    "serves": ["V-1", "S-2"]
+  },
+  "use_case": {
+    "actor": "mara-diner",
+    "goal": "give back a table she no longer needs",
+    "scenario": "Mara opens her booking on the way home and cancels it; the table is offered to the next diner."
+  },
+  "acceptance_criteria": [
+    { "id": "AC-1", "text": "A diner can cancel her own booking until the booked time." },
+    { "id": "AC-2", "text": "A cancelled table shows as free to every diner within ten seconds." },
+    { "id": "AC-3", "text": "A diner cannot cancel another diner's booking." }
+  ],
+  "non_functional": [
+    {
+      "id": "NF-1",
+      "target": "a cancellation completes within two seconds",
+      "measure": "95th percentile on a mobile connection",
+      "reason": "diners cancel on the move"
+    }
+  ],
+  "out_of_scope": ["Moving a booking to another time."],
+  "extensions": { "has_ui": true },
+  "gate": {
+    "verdict": "defined",
+    "sha256": "0b4d6f8a1c3e5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a3c5e7b9d1f3a5c",
+    "charter_version": "2026-12-01",
+    "judged_at": "2026-12-11T10:05:00Z"
+  }
+}
+```
+
+**Field contract.**
+
+| Field | Type | Value |
+| --- | --- | --- |
+| `schema` | string | `"feature-definition/v1"` |
+| `provenance` | object | `generated_by`, `generated_at`, `prose_sha256` (64 lowercase hex digits), as for `personas/v1` |
+| `issue` | integer | the Feature's issue number, equal to the name of the directory the file sits in |
+| `title` | string | the Feature's title |
+| `personas` | string[] | persona ids from the repo's persona registry, at least one: who the Feature serves |
+| `problem` | object | `statement`, why the Feature exists in the user's terms, and `serves`, at least one charter id (`V-<n>` for a value, `S-<n>` for a scope item) |
+| `use_case` | object | `actor`, `goal` and `scenario`: the scenario, outside-in |
+| `acceptance_criteria` | object[] | at least one `{ "id": "AC-<n>", "text" }` |
+| `non_functional` | object[] | `{ "id": "NF-<n>", "target", "measure", "reason" }`; may be empty |
+| `out_of_scope` | string[] | what the Feature deliberately leaves out; may be empty |
+| `extensions` | object | keys other epics add; may be empty |
+| `gate` | object or null | the product gate's verdict, `null` until the gate has run |
+
+**Criteria describe behaviour.** An acceptance criterion states what a user can
+observe, never how it is built: it names no file, module, library or wiring.
+The validator cannot judge that, so the product gate does.
+
+**`extensions` is the one extension point.** An epic that needs a Feature to
+carry more adds one key under `extensions` and validates it in its own skill
+or gate. **Keys under `extensions` are accepted and never checked by this
+validator**, so `product` needs no registry of them. Adding a top-level field
+is a change to this contract.
+
+**The gate section** is `{ "verdict", "sha256", "charter_version",
+"judged_at" }`: `verdict` is `defined` or `needs-work`, `sha256` is the
+`prose-hash.zsh` digest of the prose and the block with `gate` set to `null`,
+`charter_version` names the charter version the gate judged against, and
+`judged_at` is when it judged. The validator checks only that shape. The gate
+stamp is the one writer of `sha256` and `charter_version` and the Defined check
+their one reader (#3599): how the digest is computed and what names a charter
+version are fixed there, and whether `sha256` matches the content is the
+Defined check's question.
+
+### The validator (`validate-feature-definition.zsh`)
+
+`product/scripts/validate-feature-definition.zsh <definition.md>` checks one
+definition. It exits 0 on a valid file, printing `feature-definition: valid`,
+and 1 on an invalid one, with one stderr line `feature-definition: <rule>:
+<detail>` for every violation, not only the first. It exits 2 on a usage error,
+an unreadable file, or a check that cannot complete: a missing `jq`, a lookup
+that fails internally, or a charter or persona-registry lookup stopped by a
+declared submodule that is not initialised. None of those is a verdict on the
+definition. The rules:
+
+| Rule | A violation |
+| --- | --- |
+| `schema` | the layout or the block's shape breaks the contract: sentinels, the `<details>` block, the `schema` value, a field present with the wrong type, a digest that is not 64 lowercase hex digits, a gate verdict that is neither `defined` nor `needs-work` |
+| `stale-prose` | `provenance.prose_sha256` does not match the prose |
+| `missing-field` | a required field that is absent, `null` (but `gate`) or empty, or an empty `personas`, `problem.serves` or `acceptance_criteria` |
+| `bad-id-shape` | a criterion id that is not `AC-<n>`, a target id that is not `NF-<n>`, or a `problem.serves` id that is not `V-<n>` or `S-<n>` |
+| `duplicate-id` | an id used more than once among the criteria and the targets |
+| `unresolved-serves` | a `problem.serves` id that is not a value or scope item of the charter, active or retired, or any of them when no charter is found; whether a retired entry may still be served is the product gate's to judge (#3599) |
+| `unknown-persona` | a `personas` id the persona registry does not have, or any of them when no registry is found |
+| `issue-mismatch` | a block `issue` that is not the name of the file's directory, or a directory name that is not an issue number |
+
+The repo is the git work tree holding the definition, or the current directory
+outside git. The charter is the product-document lookup's answer for
+`docs/product/charter.md` and the persona registry its answer for
+`docs/personas.md`, so either may live in a linked submodule.
 
 ## Agent model selection
 
