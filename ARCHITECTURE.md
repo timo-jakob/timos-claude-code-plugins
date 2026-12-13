@@ -23,6 +23,7 @@ development-react        ← topic: React framework (composes with development-j
 development-kubernetes   ← topic: infrastructure-as-code (manifests, Helm, Kustomize, Argo CD; may be primary)
 development-opentofu     ← topic: infrastructure-as-code (cloud provisioning; OpenTofu + Terraform-compatible HCL; may be primary)
 development-composition  ← topic: composition repo type (constellation manifest + promotion; marker .claude-workspace.yaml, #1747; may be primary)
+development-shell        ← topic: shell repo type (shell scripts, container files, bats tests; review panel first, #3626)
 development-…            ← future topics: …
 product                  ← outside the language/topic model: charter, personas, rendering (see below)
 ```
@@ -36,7 +37,7 @@ There are **three categories** of plugin:
 | --- | --- | --- | --- |
 | **Generic** | Orchestrator + shared scripts + policy | Always (entry point) | `development` |
 | **Language** | Language-specific idioms + tooling | Project uses that language (`pyproject.toml`, `package.json`, `go.mod`, `Package.swift`, `build.gradle`, …) | `development-python`, `development-java`, `development-javascript`, `development-swift`, `development-go` |
-| **Topic** | Cross-language concern in a specialized domain | Project has the topic marker (Dockerfile, k8s manifests, .tf files, `.claude-plugin/plugin.json`, an `org.springframework.boot` plugin, a `docs/architecture/` directory, `react` in a `package.json`'s runtime dependencies, a `.claude-workspace.yaml` constellation manifest, …) | `development-claude-plugin`, `development-spring`, `development-docs`, `development-react`, `development-kubernetes`, `development-opentofu`, `development-composition`, future: `development-container` |
+| **Topic** | Cross-language concern in a specialized domain | Project has the topic marker (Dockerfile, k8s manifests, .tf files, `.claude-plugin/plugin.json`, an `org.springframework.boot` plugin, a `docs/architecture/` directory, `react` in a `package.json`'s runtime dependencies, a `.claude-workspace.yaml` constellation manifest, …) | `development-claude-plugin`, `development-spring`, `development-docs`, `development-react`, `development-kubernetes`, `development-opentofu`, `development-composition`, `development-shell`, future: `development-container` |
 
 Language plugins and topic plugins share the **same dispatch contract**
 (same JSON schema, same response shape, same agent + worktree
@@ -3308,6 +3309,39 @@ add a field without every already-scaffolded repo turning red. What it may not
 do is omit a required one, or give `deploy_target` a value this release cannot
 honour — which would be a promise the repo has no mechanism to keep.
 
+### `development-shell` owns
+
+The **shell repo type** (epic #3626) — a repo whose content is shell scripts,
+the container files they build or drive, and the bats tests that test them,
+with no application language of its own. The plugin owns the review of that
+content and the shell policy it enforces: **zsh is the preferred shell**; **sh
+is for scripts that must run everywhere and is strictly POSIX**, so it runs
+under dash and busybox ash; **a new bash script is a finding**, because bash
+differs too much between systems (3.2 on macOS, 4 and later elsewhere), and
+bats files and their helpers are exempt; and **no secret is ever written into
+a script** — a hardcoded credential is always the most serious finding the
+panel raises.
+
+Shipped (#3628): the review panel `/development-shell:review`, which follows the
+*Review-panel invocation contract* and runs three dimensions, each through an
+agent this plugin owns — `script_quality` (`shell-script-reviewer`: logic,
+exit codes, quoting, error paths, judged against the shell the shebang names,
+plus the shell policy), `security` (`shell-security-reviewer`: written and
+run-time secret leaks, command injection, unverified downloads, weakened
+isolation or permission boundaries, and secrets baked into the image layers of
+a changed `Dockerfile` or `Containerfile`) and `tests` (`shell-tests-reviewer`:
+bats coverage, weak assertions, untested failure branches, tests that pass
+because they were skipped). A round whose scope holds no shell script, bats
+file or container file is reported NOT APPLICABLE, never clean. The plugin
+depends on no other plugin of the family, `development` aside.
+
+Not yet shipped: the resolve profile `development-shell:resolve-profile` and
+`review-dispatch.zsh`'s `shell` fallback, which land together because
+`tests/resolve-profile-contract.bats` holds the emitted repo-type set and the
+profile set equal. Until they do, `/development:resolve-issue` does not select
+this panel on its own. Mechanical lint — shellcheck, `zsh -n`, hadolint — is
+that profile's gate, never a reviewer's.
+
 ## Build policy — Gradle + Kotlin DSL only (Java/Spring)
 
 The Java/Spring plugins maintain exactly **one** blessed build format:
@@ -3951,13 +3985,13 @@ from the descriptor's `fix_verification_path` **or** hook mode's
 `$REVIEW_FIX_VERIFICATION`, since a hook-mode panel sees no descriptor at all
 and would otherwise declare every hook-mode round's carry absent. When neither
 names a readable carry the caller omitted `--fix-verification`, so there is
-nothing to enumerate and nothing to cite. All ten panels therefore write **no findings file at all** there and
+nothing to enumerate and nothing to cite. All eleven panels therefore write **no findings file at all** there and
 report the slip to the caller, naming the flag — absence of the carry is never
 evidence of an empty one, and the missing aggregate is what makes the caller's
 omission surface as a refusal instead of a silently unverified round.
 
-All ten panels (`claude-plugin`, `python`, `java`, `go`, `swift`, `javascript`,
-`kubernetes`, `opentofu`, `composition`, and the `react` topic panel)
+All eleven panels (`claude-plugin`, `python`, `java`, `go`, `swift`, `javascript`,
+`kubernetes`, `opentofu`, `composition`, `shell`, and the `react` topic panel)
 carry **both rules**, with the empty-scope one's two qualifications, the
 confirmation-count report and two later duties: since #1583 —
 the hook-mode sidecar duty (write the per-entry accounting to

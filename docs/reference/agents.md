@@ -155,6 +155,14 @@ Every plugin's agents. Generated from each agent `.md`'s frontmatter
 | `react-styleguide-reviewer` | `opus` | Read, Grep, Glob | React styleguide specialist that checks a UI diff against the `[review]` items of the platform styleguide's checklist (`styleguide/CHECKLIST.md`, read on every run, no item hard-coded) and against WCAG 2.2 AA, reporting only what it can show in the source with file and line. The react_styleguide dimension of /development-react:review, a topic panel that runs beside /development-javascript:review on a React repo. |
 | `react-webui-quality-advisor` | `opus` | Read, Edit, Bash, Grep | For each a11y or lighthouse_budget finding (a React repo missing the axe package or its toHaveNoViolations matcher, or a lighthouserc.json whose byte budgets are missing, not blocking or too loose, whose timing assertions gate, or which carries a preset), apply the edit only where it is mechanical and leaves the repo valid — a setup-file import, a jq edit to lighthouserc.json — and escalate the rest, since adding a dependency, writing a Lighthouse config or dropping a preset's assertions needs npm, CI or human judgment. Never runs npm, a browser or Lighthouse. Used by development-react:maintenance. |
 
+## development-shell
+
+| Agent | Model | Tools | Description |
+| --- | --- | --- | --- |
+| `shell-script-reviewer` | `fable` | Read, Grep, Glob | Shell-script logic reviewer for a shell repo — whether each script does what it claims and fails safely (exit codes, quoting, error paths), judged against the shell its shebang names, plus the family's shell policy (zsh preferred, sh strictly POSIX, a new bash script is a finding, bats exempt). Logic review, not a shellcheck re-run. The script_quality dimension of /development-shell:review. |
+| `shell-security-reviewer` | `opus` | Read, Grep, Glob | Security reviewer for a shell repo — a secret written into a script (always the highest severity), secrets leaking at run time, command injection, downloaded code executed unverified, weakened isolation or permission boundaries, and secrets baked into the image layers of a changed Dockerfile or Containerfile. The security dimension of /development-shell:review, the dimension that matters most on these repos. |
+| `shell-tests-reviewer` | `opus` | Read, Grep, Glob | Testing specialist for a shell repo — bats coverage of the changed scripts, weak assertions, untested failure branches, and tests that pass because they were skipped. The tests dimension of /development-shell:review; severity is bounded by a named mutation, so the review loop converges instead of regressing on assertion strength. |
+
 ## development-spring
 
 | Agent | Model | Tools | Description |

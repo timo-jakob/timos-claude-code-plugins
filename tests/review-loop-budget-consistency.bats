@@ -471,6 +471,7 @@ grep_site() {  # grep_site <file> <fixed-string>
     "development-opentofu/skills/review/SKILL.md" \
     "development-python/skills/review/SKILL.md" \
     "development-react/skills/review/SKILL.md" \
+    "development-shell/skills/review/SKILL.md" \
     "development-swift/skills/review/SKILL.md" | sort -u)"
   # roster equality FIRST: a new panel reds here before the duty checks below
   # can pass over it
@@ -480,12 +481,12 @@ grep_site() {  # grep_site <file> <fixed-string>
   # the SEVENTH site: ARCHITECTURE.md states the same invariant and hardcodes
   # the roster's size, so without these a drift there (or a seventh panel that
   # never reaches the contract doc) leaves the suite green
-  [ "${#found[@]}" -eq 10 ]
+  [ "${#found[@]}" -eq 11 ]
   # Fragments unique to the sentence each one pins — the bare descriptor tokens
   # recur in the same section's JSON sample, so they are presence checks only.
   grep_site "$ARCH_PANEL_DUTIES" 'a second injection duty'
   grep_site "$ARCH_PANEL_DUTIES" "forward it into each agent's launch prompt"
-  grep_site "$ARCH_PANEL_DUTIES" 'All ten panels (`claude-plugin`'
+  grep_site "$ARCH_PANEL_DUTIES" 'All eleven panels (`claude-plugin`'
   grep_site "$ARCH_PANEL_DUTIES" 'carry **both rules**'
   grep_site "$ARCH_PANEL_DUTIES" 'never a licence to'
   grep_site "$ARCH_PANEL_DUTIES" 'fix_verification_path'
@@ -635,7 +636,7 @@ grep_site() {  # grep_site <file> <fixed-string>
   #     duplicated line survived five panels for a full round precisely there.
   #
   # Normalise the block (wraps joined, emphasis stripped) and require the
-  # language panels and the composition panel to agree byte-for-byte. Any of those mutations changes the
+  # language panels, the composition panel and the shell panel to agree byte-for-byte. Any of those mutations changes the
   # string in at least one panel, so all of them red. kubernetes is excluded on
   # purpose: its render-first flow states the same duties in its own vocabulary,
   # which the per-panel needles above cover.
@@ -647,6 +648,7 @@ grep_site() {  # grep_site <file> <fixed-string>
     "$REPO_ROOT/development-python/skills/review/SKILL.md"
     "$REPO_ROOT/development-swift/skills/review/SKILL.md"
     "$REPO_ROOT/development-composition/skills/review/SKILL.md"
+    "$REPO_ROOT/development-shell/skills/review/SKILL.md"
   )
   local f ln ref="" cur
   for f in "${lang[@]}"; do

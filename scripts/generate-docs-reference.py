@@ -45,6 +45,7 @@ PLUGINS = [
     "development-opentofu",
     "development-python",
     "development-react",
+    "development-shell",
     "development-spring",
     "development-swift",
     "product",

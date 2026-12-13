@@ -75,7 +75,7 @@ _count_words() {
   word_for() {
     case "$1" in
       9) echo nine ;; 10) echo ten ;; 11) echo eleven ;; 12) echo twelve ;;
-      13) echo thirteen ;; 14) echo fourteen ;; 15) echo fifteen ;;
+      13) echo thirteen ;; 14) echo fourteen ;; 15) echo fifteen ;; 16) echo sixteen ;;
       *) echo "UNMAPPED-$1" ;;
     esac
   }
@@ -106,7 +106,7 @@ _count_words() {
   # across a line break is invisible to a line-based grep.
   local n_plugins n_containers w_plugins w_containers words
   _count_words
-  words='(nine|ten|eleven|twelve|thirteen|fourteen|fifteen)'
+  words='(nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen)'
   tr -s '[:space:]' ' ' < "$CONT" > "$BATS_TEST_TMPDIR/flat.txt"
 
   run bash -c "grep -oE '$words installed plugins' '$BATS_TEST_TMPDIR/flat.txt' | sort -u | grep -v '^$w_plugins installed plugins\$'"
