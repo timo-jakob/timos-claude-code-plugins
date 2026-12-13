@@ -145,6 +145,26 @@ psc() { zsh "$PSC" "$@"; }
   [ "$(jq -r '.behind[0].scope' <<<"$output")" = "project" ]
 }
 
+@test "check: every entry under one installed key is judged, not only the first, in either order" {
+  other='{"scope":"project","version":"1.0.0","installPath":"/x","projectPath":"/elsewhere"}'
+  user='{"scope":"user","version":"1.2.3","installPath":"/x","projectPath":null}'
+  installed "{\"alpha@acme-plugins\":[$other,$user]}"
+  run -10 psc check --repo-dir "$R"
+  [ "$(jq -c '[.compared[].scope]' <<<"$output")" = '["user"]' ]
+  [ "$(jq -r '.behind[0].installed' <<<"$output")" = "1.2.3" ]
+  installed "{\"alpha@acme-plugins\":[$user,$other]}"
+  run -10 psc check --repo-dir "$R"
+  [ "$(jq -c '[.compared[].scope]' <<<"$output")" = '["user"]' ]
+  # Two applicable entries are both compared: a current user install does not
+  # hide a project install of this checkout that is behind.
+  current='{"scope":"user","version":"1.3.0","installPath":"/x","projectPath":null}'
+  here="{\"scope\":\"project\",\"version\":\"1.0.0\",\"installPath\":\"/x\",\"projectPath\":\"$R\"}"
+  installed "{\"alpha@acme-plugins\":[$current,$here]}"
+  run -10 psc check --repo-dir "$R"
+  [ "$(jq -c '[.compared[].scope]' <<<"$output")" = '["user","project"]' ]
+  [ "$(jq -c '[.behind[].scope]' <<<"$output")" = '["project"]' ]
+}
+
 @test "check: an unreadable installed_plugins.json or a non-X.Y.Z version is exit 1, never a verdict" {
   run -1 psc check --repo-dir "$R"
   contains "$output" "cannot read"
@@ -223,6 +243,17 @@ Update the installed plugins, then re-run:
 @test "render: a document with nothing behind is exit 3" {
   printf '{"marketplace":"acme-plugins","compared":[],"behind":[]}\n' > "$BATS_TEST_TMPDIR/doc.json"
   run -3 psc render --check "$BATS_TEST_TMPDIR/doc.json" --invocation x
+}
+
+@test "render: an unreadable --check file or a document that is no check document is exit 1, never 'nothing behind'" {
+  run -1 psc render --check "$BATS_TEST_TMPDIR/absent.json" --invocation x
+  contains "$output" "cannot read $BATS_TEST_TMPDIR/absent.json"
+  for doc in '{"behind":null}' '{"behind":[]}' '[]' 'not json'; do
+    printf '%s\n' "$doc" > "$BATS_TEST_TMPDIR/bad.json"
+    run -1 psc render --check "$BATS_TEST_TMPDIR/bad.json" --invocation x
+    contains "$output" "is not a check document"
+    lacks "$output" "nothing is behind"
+  done
 }
 
 @test "in a chain the stop renders 'chain stopped: #N (paused, not failed) — plugin sync needed', keeps the queue, and next returns the stopped entry" {
