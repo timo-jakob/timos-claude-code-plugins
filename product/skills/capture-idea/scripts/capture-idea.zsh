@@ -33,8 +33,8 @@
 #   2 — usage error: no text, text that is only whitespace, an unreadable
 #       --text-file, both or neither of --text and --text-file, an unknown flag;
 #       nothing is filed
-#   3 — a `gh` call failed (resolving the repo, creating the label, filing the
-#       issue); stderr names it
+#   3 — a `gh` call failed (resolving the repo, listing or creating the label,
+#       filing the issue); stderr names it
 
 emulate -L zsh
 setopt extended_glob
@@ -127,12 +127,21 @@ if (( ${#title} > TITLE_MAX )); then
 fi
 
 # Create the label only when it is missing; never --force, which would recolour
-# an existing one.
-if ! out="$(gh label create "$IDEA_LABEL" --repo "$repo" --color "$IDEA_COLOUR" \
-              --description "$IDEA_DESCRIPTION" 2>&1)"; then
-  if [[ "$out" != *"already exists"* ]]; then
-    print -r -u2 -- "$me: gh label create $IDEA_LABEL failed for $repo: $out"
-    exit 3
+# an existing one. The list comes first: a caller who may apply labels but not
+# create them still files into a repo that already has the label.
+if ! labels="$(gh label list --repo "$repo" --limit 1000 --json name --jq '.[].name' 2>&1)"; then
+  print -r -u2 -- "$me: gh label list failed for $repo: $labels"
+  exit 3
+fi
+# GitHub label names are case-insensitive: `Type:Idea` already is `type:idea`.
+if [[ $'\n'"${labels:l}"$'\n' != *$'\n'"${IDEA_LABEL:l}"$'\n'* ]]; then
+  if ! out="$(gh label create "$IDEA_LABEL" --repo "$repo" --color "$IDEA_COLOUR" \
+                --description "$IDEA_DESCRIPTION" 2>&1)"; then
+    # Created by someone else since the list: it exists, which is the goal.
+    if [[ "$out" != *"already exists"* ]]; then
+      print -r -u2 -- "$me: gh label create $IDEA_LABEL failed for $repo: $out"
+      exit 3
+    fi
   fi
 fi
 

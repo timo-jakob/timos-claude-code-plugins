@@ -23,8 +23,10 @@ setup() {
 
 # gh: each call's argv goes to $GH_DIR/call-<n>, one argument a line, and its
 # first two words to $GH_DIR/log. `issue create` saves its stdin to
-# $GH_DIR/body and prints a URL. GH_FAIL=view|label|issue fails that call;
+# $GH_DIR/body and prints a URL. GH_FAIL=view|list|label|issue fails that call;
 # GH_FAIL=exists makes the label create report that the label already exists.
+# GH_LABELS holds the names `label list` prints, none by default. GH_ISSUE_WARN=1
+# makes `issue create` write a line to stderr before the URL.
 stub_gh() {
   local bin="$BATS_TEST_TMPDIR/bin"
   mkdir -p "$bin"
@@ -37,6 +39,9 @@ case "$1 $2" in
   "repo view")
     [ "${GH_FAIL:-}" != view ] || { echo "not a git repository" >&2; exit 1; }
     echo "acme/here" ;;
+  "label list")
+    [ "${GH_FAIL:-}" != list ] || { echo "HTTP 404: Not Found" >&2; exit 1; }
+    [ -z "${GH_LABELS:-}" ] || printf '%s\n' "$GH_LABELS" ;;
   "label create")
     [ "${GH_FAIL:-}" != label ] || { echo "HTTP 403: Resource not accessible" >&2; exit 1; }
     [ "${GH_FAIL:-}" != exists ] || { echo "label with name \"$3\" already exists; use \`--force\` to update its color and description" >&2; exit 1; }
@@ -44,6 +49,7 @@ case "$1 $2" in
   "issue create")
     cat > "$GH_DIR/body"
     [ "${GH_FAIL:-}" != issue ] || { echo "HTTP 422: Validation Failed" >&2; exit 1; }
+    [ -z "${GH_ISSUE_WARN:-}" ] || echo "warning: a newer gh is available" >&2
     echo "https://github.com/acme/widgets/issues/42" ;;
   *) exit 1 ;;
 esac
@@ -104,12 +110,31 @@ issue_count() {
   [ "$(issue_count)" -eq 1 ]
 }
 
+@test "a listed type:idea label, in any case, is never created again, so a caller who cannot create labels still files (#3620)" {
+  GH_LABELS="$(printf 'bug\nType:Idea')" GH_FAIL=label run "$SCRIPT" --repo acme/widgets --text 'An idea.'
+  [ "$status" -eq 0 ]
+  [ "$output" = 'https://github.com/acme/widgets/issues/42' ]
+  [ "$(tr '\n' ',' < "$GH_DIR/log")" = 'label list,issue create,' ]
+}
+
+@test "a label whose name only contains type:idea does not count as the label (#3620)" {
+  GH_LABELS='type:idea-old' run "$SCRIPT" --repo acme/widgets --text 'An idea.'
+  [ "$status" -eq 0 ]
+  [ "$(tr '\n' ',' < "$GH_DIR/log")" = 'label list,label create,issue create,' ]
+}
+
+@test "only the URL is printed when gh issue create also writes to stderr (#3620)" {
+  GH_ISSUE_WARN=1 run "$SCRIPT" --repo acme/widgets --text 'An idea.'
+  [ "$status" -eq 0 ]
+  [ "$output" = 'https://github.com/acme/widgets/issues/42' ]
+}
+
 @test "a text naming a persona id is filed verbatim and not validated (#3620)" {
   local text='persona:ops-oncall wants a quiet-hours switch. No idea if P-07 exists.'
   run "$SCRIPT" --repo acme/widgets --text "$text"
   [ "$status" -eq 0 ]
   [ "$(cat "$GH_DIR/body")" = "$(printf '## Idea\n\n%s' "$text")" ]
-  [ "$(cut -d' ' -f1-2 "$GH_DIR/log" | tr '\n' ',')" = 'label create,issue create,' ]
+  [ "$(cut -d' ' -f1-2 "$GH_DIR/log" | tr '\n' ',')" = 'label list,label create,issue create,' ]
 }
 
 @test "a text with no criteria, surface or persona is still filed (#3620)" {
@@ -141,9 +166,17 @@ issue_count() {
 @test "the cut counts characters, not bytes: a multibyte title keeps whole characters (#3620)" {
   local word
   word="$(printf 'ä%.0s' $(seq 1 80))"
-  run "$SCRIPT" --repo acme/widgets --text "$word"
+  local want
+  want="$(printf 'ä%.0s' $(seq 1 71))…"
+  # a non-UTF-8 locale: the script switches itself to a UTF-8 one
+  LC_ALL=C LANG=C run "$SCRIPT" --repo acme/widgets --text "$word"
   [ "$status" -eq 0 ]
-  [ "$(title_of_issue)" = "$(printf 'ä%.0s' $(seq 1 71))…" ]
+  [ "$(title_of_issue)" = "$want" ]
+  rm -f "$GH_DIR"/call-* "$GH_DIR/log"
+  # a UTF-8 locale is used as it is
+  LC_ALL=en_US.UTF-8 run "$SCRIPT" --repo acme/widgets --text "$word"
+  [ "$status" -eq 0 ]
+  [ "$(title_of_issue)" = "$want" ]
 }
 
 @test "the title cut drops trailing whitespace before the ellipsis (#3620)" {
@@ -259,6 +292,13 @@ issue_count() {
   [ ! -e "$GH_DIR/log" ]
 }
 
+@test "a failed label list exits 3 and files nothing (#3620)" {
+  GH_FAIL=list run "$SCRIPT" --repo acme/widgets --text 'An idea.'
+  [ "$status" -eq 3 ]
+  contains "$output" 'gh label list failed for acme/widgets'
+  [ "$(issue_count)" -eq 0 ]
+}
+
 @test "a failed label create exits 3 and files nothing (#3620)" {
   GH_FAIL=label run "$SCRIPT" --repo acme/widgets --text 'An idea.'
   [ "$status" -eq 3 ]
@@ -323,11 +363,13 @@ issue_count() {
   [ -x "$(dirname "$SKILL")/scripts/capture-idea.zsh" ]
 }
 
-@test "the skill's exit arms: 0 prints the URL, 2 relays and fixes its own call once, 3 relays and never retries (#3620)" {
+@test "the skill's exit arms: 0 prints the URL, 2 relays and never changes the user's repo, 3 relays and never retries (#3620)" {
   local s
   s="$(tr -s '[:space:]' ' ' < "$SKILL")"
   contains "$s" '**Exit 0** — the issue was filed. Print the URL it printed'
-  contains "$s" '**Exit 2** — a usage error; nothing was filed. Relay its stderr line. When it names your own call (a flag you built wrong), fix the call and run it once more.'
+  contains "$s" "**Exit 2** — a usage error; nothing was filed. Relay its first stderr line, not the script's own usage line under it."
+  contains "$s" '`--repo must be <owner/name>` is about the value the user gave: relay it and stop, and never guess or drop the repo.'
+  contains "$s" 'Only `cannot read --text-file`, `unknown argument` or `needs a value` is your own call: fix it and run it once more.'
   contains "$s" '**Exit 3** — a `gh` call failed. Relay its stderr line, which names the call, and stop. Do not retry'
   contains "$s" 'When the text is empty or only whitespace, print the usage line `/product:capture-idea <text> [--repo <owner/name>]` and stop: nothing is filed.'
 }

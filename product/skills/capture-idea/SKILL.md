@@ -53,9 +53,11 @@ the body and the label; read it there rather than restating it.
 
 - **Exit 0** — the issue was filed. Print the URL it printed, and nothing else
   of substance: the idea is parked.
-- **Exit 2** — a usage error; nothing was filed. Relay its stderr line. When it
-  names your own call (a flag you built wrong), fix the call and run it once
-  more.
+- **Exit 2** — a usage error; nothing was filed. Relay its first stderr line,
+  not the script's own usage line under it. `--repo must be <owner/name>` is
+  about the value the user gave: relay it and stop, and never guess or drop the
+  repo. Only `cannot read --text-file`, `unknown argument` or `needs a value`
+  is your own call: fix it and run it once more.
 - **Exit 3** — a `gh` call failed. Relay its stderr line, which names the call,
   and stop. Do not retry: an issue create that failed after the label was
   created leaves only the label behind, which is harmless.
