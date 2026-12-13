@@ -119,8 +119,14 @@ issue_count() {
   [ "$(tr '\n' ',' < "$GH_DIR/log")" = 'label list,issue create,' ]
 }
 
+@test "a type:idea label listed alone is never created again (#3620)" {
+  GH_LABELS='type:idea' GH_FAIL=label run "$SCRIPT" --repo acme/widgets --text 'An idea.'
+  [ "$status" -eq 0 ]
+  [ "$(tr '\n' ',' < "$GH_DIR/log")" = 'label list,issue create,' ]
+}
+
 @test "a label whose name only contains type:idea does not count as the label (#3620)" {
-  GH_LABELS='type:idea-old' run "$SCRIPT" --repo acme/widgets --text 'An idea.'
+  GH_LABELS="$(printf 'old-type:idea\ntype:idea-old')" run "$SCRIPT" --repo acme/widgets --text 'An idea.'
   [ "$status" -eq 0 ]
   [ "$(tr '\n' ',' < "$GH_DIR/log")" = 'label list,label create,issue create,' ]
 }
@@ -277,9 +283,12 @@ issue_count() {
   run "$SCRIPT" --text 'a.' --bogus
   [ "$status" -eq 2 ]
   contains "$output" 'unknown argument: --bogus'
-  run "$SCRIPT" --repo 'not-a-repo' --text 'a.'
-  [ "$status" -eq 2 ]
-  contains "$output" '--repo must be <owner/name>'
+  local bad
+  for bad in 'not-a-repo' 'a/b/c' 'acme/wid gets' '/widgets' 'acme/'; do
+    run "$SCRIPT" --repo "$bad" --text 'a.'
+    [ "$status" -eq 2 ]
+    contains "$output" '--repo must be <owner/name>'
+  done
   run "$SCRIPT" --repo acme/widgets --text-file "$BATS_TEST_TMPDIR/missing.txt"
   [ "$status" -eq 2 ]
   contains "$output" 'cannot read --text-file'
@@ -287,6 +296,9 @@ issue_count() {
   [ "$status" -eq 2 ]
   contains "$output" '--text needs a value'
   run "$SCRIPT" --text 'a.' --repo
+  [ "$status" -eq 2 ]
+  contains "$output" '--repo needs a value'
+  run "$SCRIPT" --repo '' --text 'a.'
   [ "$status" -eq 2 ]
   contains "$output" '--repo needs a value'
   run "$SCRIPT" --text-file
