@@ -1125,11 +1125,16 @@ story-spec prose-hash script that a test keeps equal. The Feature definition —
 `feature-definition/v1` contract. How to write a charter
 and send it:
 [Write and send your product charter](../how-to/write-and-send-your-product-charter.md).
+Idea capture — the `/product:capture-idea` skill and its script,
+`product/skills/capture-idea/scripts/capture-idea.zsh`, which file a sentence
+or two as one `type:idea` issue with no interview and no readiness gate:
+[Capture an idea](../how-to/capture-an-idea.md).
 
 **Skills:**
 
 | Skill | Command | Description |
 | ------- | --------- | ------------- |
+| Capture Idea | `/product:capture-idea` | **Non-interactive** — files a sentence or two as one `type:idea` issue: the first sentence as the title (cut to 72 characters with `…`), the text verbatim under `## Idea` as the body, and the `type:idea` label, created when the repo lacks it. Asks nothing, spawns no agent, runs no readiness gate and writes no `story-spec/v1` block; the text is filed as given and never validated. Defaults to the current repository and prints the issue URL. Ships in the `product` plugin. |
 | Define Charter | `/product:define-charter` | **Interactive** — writes or updates a product's `charter/v1` document (`docs/product/charter.md`): what the product is for, who it serves, what wins when goals conflict, what it builds and deliberately does not, and how that direction has changed. Loops the `charter-definer` agent with you (evidence-grounded candidate values, scope items and non-goals, plus questions), then writes the **human-approved** prose + machine block to the working tree, validates it and renders it to a PDF and an ePub. Two modes, inferred: create, and update (refine it or record a direction change). It does not commit or push. Ships in the `product` plugin. |
 | Define Personas | `/product:define-personas` | **Interactive** — creates or updates a repo's `personas/v1` registry (`docs/personas.md`): who actually uses each surface and what they type into it. Loops the `persona-definer` agent with you (repo-grounded candidate personas + Socratic questions), then writes back the **human-approved** prose + machine block to the working tree (lands via the normal PR flow). The registry feeds `refine-issue`'s realistic test-data generation and the readiness gate's advisory persona-reference check. Ships in the `product` plugin. |
 
