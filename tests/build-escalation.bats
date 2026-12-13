@@ -1923,6 +1923,7 @@ ledger_rung() {   # ledger_rung <rung> -> a ledger line a rung-bought grant wrot
   contains "$esc" 'and on its exit 0 run `post-rung-guidance.zsh --status <status.json> --work-dir <work-dir> --issue <N>` on this escalating status before the fix pass: a rung first reached at this boundary has no comment yet, and a rung already posted is not posted again.'
   contains "$esc" 'Hand its `guidance`, when not null, to the fix pass as the leading `fix.guidance` lines, then resume exactly as the automatic grant above does.'
   contains "$esc" '`record-grant.zsh`'"'"'s exit 5 (the rung already bought its grant) is read as a refusal, and its exit 3 as the critical line, as above.'
+  contains "$esc" 'A refused rung-bought grant leaves the failing verdict to the paragraphs below: the self-guided retry or the clean stop on an unattended run, and on an attended run the interactive extension, which recommends guidance or stop.'
   contains "$esc" 'Below the critical line those two cases, no unspent rung in force and an open or carried Critical, are the only ones in which an attended human is asked for rounds.'
   contains "$esc" 'In a human-started run the step takes the automatic and rung-bought grants itself, exactly as above, and sends a stop up to its root only when neither is taken: a failing boundary with no unspent rung in force and no self-guided retry left, an open or carried Critical, or the critical line (#3541).'
   contains "$ext" '**At the critical line the human is asked once, and stopping is recommended (#3541).**'
