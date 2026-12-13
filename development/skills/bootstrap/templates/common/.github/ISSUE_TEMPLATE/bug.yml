@@ -1,6 +1,6 @@
 name: Bug report
 description: Something is broken or behaves unexpectedly
-labels: ["bug"]
+labels: ["type:bug"]
 body:
   - type: textarea
     id: what-happened
@@ -34,5 +34,12 @@ body:
     attributes:
       label: Relevant logs or screenshots
       render: shell
+    validations:
+      required: false
+  - type: textarea
+    id: breaks
+    attributes:
+      label: Which story or issue does it break?
+      description: The story, issue or specification whose behaviour this contradicts, e.g. "#123".
     validations:
       required: false

@@ -51,7 +51,7 @@ Then, from the repository root:
 "<skill-base-dir>/scripts/list-bugs.zsh" --repo "$REPO" --repo-dir . > <scratch>/bugs.json
 ```
 
-It prints one object per open `bug`-labelled issue, already in the order the
+It prints one object per open issue labelled `type:bug` or `bug`, already in the order the
 concern works them, each with a `number`, a `state` and a `reason`. **Exit 1** is a tooling
 failure — a `gh` read, the code-owner lookup or a confirmation check that could
 not decide: skip the concern, quote its stderr in the Phase 9 summary and go

@@ -518,6 +518,30 @@ EOF
   contains "$(res '.failed_steps[0].reason')" 'body is missing'
 }
 
+@test "#3614 the fix handoff carries the rung-1 rule the round after a first reopen, and not the round before" {
+  # the boundary reads the rung with post-rung-guidance.zsh, whose guidance is
+  # the first line of the launch input's fix.guidance (workflow-round.md)
+  local wd="$BATS_TEST_TMPDIR/rung-wd" st="$BATS_TEST_TMPDIR/rung-status.json" g
+  mkdir -p "$wd" "$BATS_TEST_TMPDIR/bin"
+  printf '%s\n' '#!/usr/bin/env bash' 'exit 0' > "$BATS_TEST_TMPDIR/bin/gh"
+  chmod +x "$BATS_TEST_TMPDIR/bin/gh"
+  fixg() { jq -r '.calls[] | select(.label == "fix-handoff") | .cmd' <<<"$OUT" | sed -n "s/.*--json '\\(.*\\)'\$/\\1/p" | jq -r '.[0].guidance'; }
+  for counts in '[2,0]' '[2,0,1]'; do
+    jq -n --argjson s "$counts" '{round_changelists: [ $s | to_entries[] | {round: (.key + 1), blocking: [range(.value) | {title: "B"}]} ]}' > "$st"
+    g="$(PATH="$BATS_TEST_TMPDIR/bin:$PATH" zsh "$SCRIPTS/post-rung-guidance.zsh" --status "$st" --work-dir "$wd" --issue 7 | jq -c '.guidance')"
+    scenario '.stubs.loop = [.library.loop_awaiting_fix]
+              | .stubs["fix-handoff"] = [.library.fix_handoff]
+              | .stubs.fix = [.library.fix] | .stubs["fix-result"] = [.library.fix_result]
+              | .args.fix.guidance = '"$g"
+    round
+    if [ "$counts" = '[2,0]' ]; then
+      [ "$(fixg)" = null ]
+    else
+      [ "$(fixg)" = 'Guidance rung 1: fix by deleting or narrowing. Add no new arm, flag, option or normative paragraph. Where a rule is restated in several places, keep one and point to it from the others.' ]
+    fi
+  done
+}
+
 # --- the resume point (#3452), stubbed -------------------------------------------
 
 # the fields an uninterrupted round and a resumed one must agree on

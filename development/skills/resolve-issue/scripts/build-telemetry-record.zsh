@@ -83,7 +83,14 @@ command -v jq >/dev/null 2>&1 || {
 jq -e -s 'length == 1 and (.[0] | type == "object")' "$status_file" >/dev/null 2>&1 || {
   print -u2 -- "build-telemetry-record: invalid status JSON (expected exactly one JSON object): $status_file"; exit 1 }
 
-jq -c '
+# The guidance rung (#3613) is computed by its own script, the one place its
+# rules live, and embedded here as it prints it, so the record and every later
+# reader of the rung can never disagree.
+local guidance_rung
+guidance_rung="$(zsh "${0:A:h}/guidance-rung.zsh" --status "$status_file")" || {
+  print -u2 -- "build-telemetry-record: the guidance rung could not be computed: $status_file"; exit 1 }
+
+jq -c --argjson guidance_rung "$guidance_rung" '
   . as $s
   | [ $s.round_changelists[]? ] as $rounds
   # distinct findings across all rounds, keyed by identity
@@ -218,6 +225,11 @@ jq -c '
       # auto_guided_retry carries.
       # (No apostrophes in this block: the jq program is single-quoted.)
       possible_false_trip_auto_continues: ($s.possible_false_trip_auto_continues // 0),
+      # #3613: the guidance rung (0, 1 or 2) computed from the blocker series by
+      # guidance-rung.zsh: the rung in force after the last round, the round
+      # each rung was reached in (null when not reached) and the rung in force
+      # per round, joined to the findings on `round`. Nothing acts on it yet.
+      guidance_rung: $guidance_rung,
       # #1973: the gate that preceded each round, read from the per-round
       # history lines. Deliberately a SEPARATE field from findings_by_round,
       # which is in lockstep with three other renderings; a gate record is not

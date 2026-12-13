@@ -133,7 +133,7 @@ table_matches_builder() {
       *) continue ;;
     esac
     [[ "${m# }" == '`'* ]] || continue
-    named="$(sed 's/ ([^)]*)//g; s/ — .*//; s/[:;].*//' <<<"$m" | grep -o '`[a-z_]*`' | tr -d '`' | LC_ALL=C sort -u)"
+    named="$(sed 's/ ([^)]*)//g; s/ — .*//; s/[:;].*//' <<<"$m" | grep -o '`[a-z0-9_]*`' | tr -d '`' | LC_ALL=C sort -u)"
     emitted="$(jq -r --arg k "$k" "$sel | keys[]" <<<"$payload" | LC_ALL=C sort)"
     [ "$named" = "$emitted" ] || {
       printf '%s: `%s` sub-keys drifted\n--- documented\n%s\n--- emitted\n%s\n' "$1" "$k" "$named" "$emitted" >&2

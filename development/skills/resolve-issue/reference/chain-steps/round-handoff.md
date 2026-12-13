@@ -247,9 +247,10 @@ entry's `recommendation`. The step writes
 `evidence` and `how_to_overrule` itself when it appends the entry, since an
 `open_decisions` entry carries neither. Last, it adds each answer that differs
 from its entry's `recommendation` to `<work_dir>/pending-answers.json`.
-The next launch input's `fix.guidance` is one string: any granted-round
-guidance, then one line per pending answer, `Decision: <question> — the human
-chose: <answer>`, and `null` only when both are empty. When the run ends with
+The next launch input's `fix.guidance` is one string: the guidance rung's
+line (`workflow-round.md`, #3614), any granted-round guidance, then one line per
+pending answer, `Decision: <question> — the human
+chose: <answer>`, and `null` only when all are empty. When the run ends with
 any verdict but `round-requested` and answers are still pending, CONVERGED, a
 clean stop and `stopped` included, the step files each one as a follow-up
 issue listed in `follow_ups`.

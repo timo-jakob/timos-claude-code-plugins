@@ -746,6 +746,7 @@ seed_exhausted_wd() {
   cp "$WD/adjudicated.json" "$BATS_TEST_TMPDIR/leftover.json"
   printf '[{"file":"x"}]' > "$WD/verify-2.json"
   printf '9\n' > "$WD/.closing-sweep"
+  echo '{"rung":1}' > "$WD/guidance-rung-1.json"
   # a lane suggestion the leftover list names must survive: the list is never read
   local r1='[{"severity":"SUGGESTION","dimension":"code_quality","file":"app.py","line":1,"title":"rename the temp variable","description":"follow-up: rename the temp variable","reviewer":"r"}]'
   run env DETECT_STACK_BIN="$STUB" DETECT_LANGS_JSON='{"languages":["python"]}' \
@@ -758,6 +759,7 @@ seed_exhausted_wd() {
   # the leftover list is ignored: neither read nor deleted, byte for byte
   cmp "$BATS_TEST_TMPDIR/leftover.json" "$WD/adjudicated.json"
   [ ! -e "$WD/.closing-sweep" ]
+  [ ! -e "$WD/guidance-rung-1.json" ]
   [ "$(echo "$output" | jq '.closing_sweep_granted')" = "false" ]
   # the stale verify-2.json was truncated, and the one now on disk is THIS
   # run's: round 1 writes the next round's carry at its own end, so the file

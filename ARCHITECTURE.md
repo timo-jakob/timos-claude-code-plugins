@@ -6799,7 +6799,7 @@ copied from the status JSON, `false` when it has none; `true` on every record
 emitted after the run's self-guided retry, so that record's `outcome` is the
 retry's outcome), `possible_false_trip_auto_continues`, `findings_by_round`,
 `gate_by_round`, `step_wall_s_by_round`, `skipped_dimensions_by_round`,
-`convergence_assessment`, and `fixed`
+`convergence_assessment`, `guidance_rung`, and `fixed`
 (blockers found and cleared) vs `waived` (distinct Low items logged: since
 the #3169 Low filter only the `decides:` and `follow-up:` lanes and risk-demoted
 items, #3170).
@@ -6828,6 +6828,24 @@ joins the
 findings on `round`.
 `possible_false_trip_auto_continues` (#1498) is copied from the status JSON with
 the same always-present reading stated there.
+`guidance_rung` (#3613) is `{rung, rung_1_round, rung_2_round, by_round}`, the
+output of `guidance-rung.zsh --status` on the same status JSON, embedded as it
+prints it so no second derivation exists. It reads the blocker series
+`convergence_assessment.blocking_by_round` holds. A **reopen** is a round with
+one or more blockers directly after a round with none; a **non-falling step** is
+a round whose blocking count is at or above the previous round's, when the
+previous round's was above zero. Rung 1 is reached on the first reopen, rung 2
+on the second reopen or the first non-falling step, and rung 0 is neither. A
+rung, once reached, holds for the rest of the run, and so does every rung below
+it, so `rung_1_round` is never later than `rung_2_round`. `rung` is the rung in
+force after the last round, `rung_1_round` and `rung_2_round` the round each
+was reached in (`null` when it was not), and `by_round` is `[{round, rung}]`,
+the rung in force per round, joining the findings on `round`. A round's number
+is its changelist's `round`, else its position. A run with fewer than two
+rounds is rung 0, and one with no round has an empty `by_round`. Nothing acts on
+the rung yet. The script exits 2 on a bad `--status` operand and 1 when the
+status JSON cannot be read; the builder then exits 1 rather than emit a payload
+without its rung.
 The payload carries no `promotion_phase` and no per-round `promoted` count
 since #3132, and a status JSON that still holds `promotion_phase` builds the
 same payload as one without it. A record emitted before #3132 may carry both
@@ -7901,6 +7919,34 @@ closes the loop: the human answers in the thread and re-runs
 `/development:resolve-issue <N>`; because the implement step and the readiness
 gate read the issue's *comments*, the decision becomes implementation context and
 the next run can converge. No PR exists until it does.
+
+## Issue types (#3619)
+
+Every issue a person files has one of four types, and carries **at most one**
+type label saying which (epic #3196):
+
+- `type:feature`, colour `a2eeef`: Something a user can see or do
+- `type:enabler`, colour `5319e7`: Work no user sees that keeps the product on
+  its target architecture
+- `type:bug`, colour `d73a4a`: It does not do what was specified
+- `type:idea`, colour `fbca04`: A thought, not yet analysed; invisible to the
+  roadmap until promoted
+
+The label is applied by the issue form the issue was filed through — bootstrap
+ships one form per type under `.github/ISSUE_TEMPLATE/`, each applying exactly
+its own label and nothing else — and bootstrap's Step 4b.5 creates the labels
+with `development/skills/bootstrap/scripts/ensure-type-labels.zsh`, which only
+ever creates: an existing label, GitHub's default `bug` and `enhancement`
+included, is never recoloured, renamed or deleted. An issue with no type label
+is untyped, not an error. `epic` stays a container for any type, and the issues
+the pipeline files itself (`test-case`, `review-residue`) take no type label.
+Readers that key on a type match these label names exactly.
+
+*Rationale:* GitHub's native issue types are not used. Labels and forms work
+identically on personal and organisation accounts. Native types do not: this
+repo's account offers only Task, Bug and Feature, with no Enabler or Idea, and
+whether a personal account can add types of its own is unverified. A label is
+also what `gh issue list --label` and a project board's filters already read.
 
 ## Issue-dependency model (#583)
 
@@ -11000,8 +11046,10 @@ detection cannot complete — when a **topic marker's** search did not finish an
 reporting `is_kubernetes: false` or `is_opentofu: false` would be a claim about a
 tree it could not read. Both markers can reach that state independently, so a
 repo with an unreadable subtree and no `.tf` aborts on the opentofu half even
-with readable charts. The react marker (#959) is deliberately **not** a third
-abort path: its one consumer is `review-dispatch.zsh`, so on a repo where
+with readable charts. The shell marker (`is_shell`, #3627) is a third: a file
+listing that did not complete with no shell script found exits non-zero rather
+than report `is_shell: false`. The react marker (#959) is deliberately **not**
+an abort path: its one consumer is `review-dispatch.zsh`, so on a repo where
 `javascript` was detected it reports `is_react: null` for a search it could not
 finish or a missing `jq` (and `false` on any other repo) and lets the run
 complete, and `review-dispatch.zsh plan` refuses the null. Callers must branch on **non-zero**, never on a specific code

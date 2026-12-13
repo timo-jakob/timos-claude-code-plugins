@@ -241,7 +241,8 @@ chmod +x <skill-base-dir>/scripts/detect-stack.sh
 reason is on stderr — a **topic marker** search that could not finish (an
 unreadable subtree, or a `find`/`grep` that failed), where reporting
 `is_kubernetes: false` or `is_opentofu: false` would be a claim about a search
-that never ran. The message names which marker; read it rather than assuming,
+that never ran. The shell marker (`is_shell`, #3627) refuses the same way when
+its file listing did not complete and found no script. The message names which marker; read it rather than assuming,
 since a repo with an unreadable subtree and no `.tf` aborts on the opentofu
 half. **Halt
 and show that stderr**; do not proceed with an empty document, which would read
@@ -308,6 +309,12 @@ On a zero exit the script reports:
   on it: `true` on a run the user did not ask to be a composition run stops
   before Q4 and §3l. The maintenance orchestrator re-derives the topic from its
   own marker recipe
+- `is_shell` — whether the repo holds at least one **shell script** (#3627): a
+  file named `*.sh`, `*.zsh`, `*.bash` or `*.bats`, or an executable file of any
+  other name whose shebang names `sh`, `zsh` or `bash`. Inside a git work tree
+  only the files git would commit count, so a git-ignored script never does.
+  Bootstrap does not act on it yet: it tells a shell repo, which detects
+  `languages: []`, from a repo detection knows nothing about
 - `interfaces` — the runtime interface(s) a deployed build is exercised through,
   each with its detection evidence: `[{"interface": "...", "evidence": "..."}]`,
   `interface ∈ {cli, rest, web-ui, library}` (issue #242). This is the signal that
@@ -416,7 +423,8 @@ flow. Stop and ask for input wherever marked; do not guess.
    the fallback, not the default path. On this unauthenticated continuation the
    GitHub-side Step 4 actions (4b branch protection, 4b.5 labels, secret storage)
    will fail without auth: degrade each to its `SETUP.md` manual instruction
-   rather than re-prompting mid-run — the Step 4.5 preflight makes one more
+   (the 4b.5 type labels, which `SETUP.md` does not cover, to the Step 5 TODO
+   that step gives a `gh` failure) rather than re-prompting mid-run — the Step 4.5 preflight makes one more
    `gh auth login` offer before the setup automation.
 
 #### State D: git repo with GitHub remote, `gh` authenticated
@@ -625,6 +633,18 @@ flow. Stop and ask for input wherever marked; do not guess.
    keep their existing special paths and are never in the list anyway: `LICENSE`
    (ask which license), `.gitignore` (merge, don't copy), and the JavaScript
    `prettierignore` fragment (the input of §3d's merge, never a file to render).
+
+   **The issue forms need two things rendering missing paths never reaches
+   (#3619).** `.github/ISSUE_TEMPLATE/*` is an unstamped scaffold, so the drift
+   detector never sees a `bug.yml` or `feature.yml` written before the type
+   labels. In whichever of steps 3, 4 and 5 this State D run reaches, compare
+   those two on-disk files with their templates: one that differs is shown in
+   the Step 2 plan as a diff with **skip** as the default (Step 3's
+   *Idempotency rules*, rule 3), and an accepted overwrite is a committable
+   delta, which step 5a's no-drift stop does not swallow. And whenever this run
+   writes any issue form — a gap-fill render or an accepted overwrite — run
+   Step 4b.5's `ensure-type-labels.zsh` call once the plan is confirmed, with
+   that step's exit handling, so the forms never name a label the repo lacks.
 
    **One exception to "render blind": the acceptance stage (#714).** When
    `missing_artifacts` contains `.github/workflows/acceptance.yml` (and/or
@@ -914,7 +934,10 @@ flow. Stop and ask for input wherever marked; do not guess.
       continue to the Step 2 plan, and on confirmation its install is the
       delta.) So does a pending styleguide adoption gap (§3k.5a, #3016 — its Q8
       is asked before this stop is decided): do not stop — continue to the
-      Step 2 plan. So does a pending linked-docs gap (§3a.1, #3355 — its checks
+      Step 2 plan. So does a `bug.yml` or `feature.yml` that differs from its
+      template (step 4's issue-forms paragraph, #3619 — its comparison runs
+      before this stop is decided): do not stop — continue to the Step 2 plan.
+      So does a pending linked-docs gap (§3a.1, #3355 — its checks
       run before this stop is decided): do not stop — continue to the Step 2
       plan.
 
@@ -1926,8 +1949,8 @@ Copy from `templates/common/`:
   refreshes the `timos-claude-code-plugins` marketplace and updates its installed plugins to the latest version
   **without changing which plugins are enabled/disabled** (#404). Run it before a `/development:maintenance` run to be
   sure you're on the latest maintenance behavior + templates. Static (no substitution); not drift-tracked.
-- `.github/ISSUE_TEMPLATE/bug.yml`
-- `.github/ISSUE_TEMPLATE/feature.yml`
+- `.github/ISSUE_TEMPLATE/feature.yml`, `enabler.yml`, `bug.yml`, `idea.yml` — the four issue-type forms, each
+  applying exactly its one `type:` label (ARCHITECTURE.md, *Issue types*; the labels are created in Step 4b.5).
 - `.github/PULL_REQUEST_TEMPLATE.md`
 - `CONTRIBUTING.md`
 - `SETUP.md` (manual steps the user must do after bootstrap)
@@ -7122,7 +7145,7 @@ status — Step 5 keys its branch-protection checklist item on it. Do not retry.
 carries (on the OpenTofu path, `opentofu-ci.yml`'s `gate`). Relaying the language-app list instead would hand the user two
 conflicting recipes in one run.
 
-### 4b.5. Workflow labels (`blocked`)
+### 4b.5. Workflow and type labels (`blocked`, `type:`)
 
 Create the `blocked` label the `/development:resolve-issue` dependency
 precheck applies when it rejects an issue with open GitHub-native blockers
@@ -7138,6 +7161,37 @@ The other workflow labels (`needs-refinement`, `needs-human-decision`) stay
 use-time-created by their skills via the same ensure-label idiom — this step
 exists because an autonomous rejection should not depend on label-creation
 permissions at rejection time.
+
+Then create the four issue-type labels the issue forms apply
+(ARCHITECTURE.md, *Issue types*, #3619):
+
+```bash
+"<skill-base-dir>/scripts/ensure-type-labels.zsh" --repo "<owner>/<repo>"
+```
+
+It creates each of `type:feature`, `type:enabler`, `type:bug` and `type:idea`
+the repo is missing, with its fixed colour and description, prints `created` or
+`present` per label, and never recolours, renames or deletes an existing label —
+GitHub's default `bug` and `enhancement` included. Exit 0 means all four exist.
+Exit 3 is a `gh` failure (stderr names the call): do not retry; report it in
+Step 5 as a TODO to re-run the command once the account can create labels. Exit
+2 is your own malformed call: fix it and re-run once.
+
+When no GitHub repo exists at this point — `has_github_remote` was `false` at
+detection and Q1 was answered no, or its `gh repo create` failed — there is no
+repo to label: do not run the script, and never pass a guessed slug. Report it
+in Step 5 as a TODO to run the command once the GitHub repo exists; that TODO is
+left only when no repo exists. A repo Q1 just created is labelled as usual,
+although detection's `has_github_remote` still reads `false`: pass the
+`<owner>/<repo>` that `gh repo create` created.
+
+The four issue forms themselves (`.github/ISSUE_TEMPLATE/feature.yml`,
+`enabler.yml`, `bug.yml`, `idea.yml`) are written in Step 3 under the
+*Idempotency rules*: a missing form is written, and an existing `bug.yml` or
+`feature.yml` that differs — a repo bootstrapped before the type labels, or a
+form the user customised — is shown as a diff with **skip** as the default.
+A State D run never reaches Step 3 for a form already on disk, and makes the
+same offer from its step 4's issue-forms paragraph.
 
 ### 4c (Java). Build script — enforce Kotlin DSL, then wire Java build plugins (Java only)
 

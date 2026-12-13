@@ -1,0 +1,25 @@
+name: Enabler
+description: Work no user sees that keeps the product on its target architecture
+labels: ["type:enabler"]
+body:
+  - type: textarea
+    id: called-for-by
+    attributes:
+      label: Which target-architecture clause or change-log entry calls for it?
+      description: Quote or link the clause, or the dated change-log entry, that this work follows from.
+    validations:
+      required: true
+  - type: textarea
+    id: what-changes
+    attributes:
+      label: What changes?
+      description: What will be different in the system once this is done.
+    validations:
+      required: true
+  - type: textarea
+    id: must-not-change
+    attributes:
+      label: What must not change?
+      description: Behaviour or interfaces this work has to leave exactly as they are.
+    validations:
+      required: false

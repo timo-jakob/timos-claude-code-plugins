@@ -1379,7 +1379,7 @@ EOF
   [ -n "$block" ]
   # END-ANCHORED like iac_section: a renumbered `### 4b.5` would run the range to
   # EOF and silently widen the haystack
-  ends_with "$block" '### 4b.5. Workflow labels (`blocked`) '
+  ends_with "$block" '### 4b.5. Workflow and type labels (`blocked`, `type:`) '
   # the VALUE and the condition, not just the flag name — the block could
   # otherwise document `--iac-only false` on the IaC path and still pass
   contains "$block" '--iac-only "<the IaC topic on the §3l IaC path — kubernetes for the kubernetes topic marker, opentofu for the opentofu topic marker'

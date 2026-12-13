@@ -339,6 +339,7 @@ read)
   next_r=$(( last_r + 1 ))
   local -a kfiles=("$m_wd"/(handoff|outcome|verdict)-$next_r-*.json(N.))
   (( last_r >= 1 )) && kfiles+=("$m_wd"/(handoff|outcome|verdict)-$last_r-fix.json(N.))
+  kfiles+=("$m_wd"/guidance-rung-*.json(N.))  # a posted rung stays posted (#3614)
   if (( ${#kfiles} )); then
     keep=$(mktemp -d) || { print -u2 -- "checkpoint: mktemp failed"; exit 1 }
     local -a named=()
