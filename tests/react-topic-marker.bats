@@ -734,13 +734,14 @@ react_find_shim() {
 
 @test "is_react: a NON-JS repo with an unreadable subtree is false, not null, and the run completes (the #1153 shape)" {
   # the shape that reddened three existing detect-stack suites when the react
-  # block aborted: kubernetes and opentofu answer from their hits, the react
-  # search cannot finish — and with no JS manifest the answer is false, since a
-  # null here would make review-dispatch refuse to plan a repo that cannot be
-  # React
+  # block aborted: kubernetes, opentofu and shell (#3627) answer from their
+  # hits, the react search cannot finish — and with no JS manifest the answer is
+  # false, since a null here would make review-dispatch refuse to plan a repo
+  # that cannot be React
   if [ "$(id -u)" -eq 0 ]; then skip "root bypasses directory permissions"; fi
   printf 'apiVersion: v2\nname: web\n' > Chart.yaml
   printf 'resource "null_resource" "x" {}\n' > main.tf
+  printf 'echo build\n' > build.sh
   mkdir -p ./locked
   chmod 000 ./locked
   run --separate-stderr bash "$DETECT"
@@ -753,9 +754,12 @@ react_find_shim() {
 }
 
 @test "is_react: a JS repo with an unreadable subtree and no hit is null, and the run completes" {
+  # the kubernetes, opentofu and shell (#3627) markers answer from their hits;
+  # without one each would refuse on the locked directory with exit 2
   if [ "$(id -u)" -eq 0 ]; then skip "root bypasses directory permissions"; fi
   printf 'apiVersion: v2\nname: web\n' > Chart.yaml
   printf 'resource "null_resource" "x" {}\n' > main.tf
+  printf 'echo build\n' > build.sh
   write_pkg ./package.json dependencies lodash
   mkdir -p ./locked
   chmod 000 ./locked

@@ -1509,6 +1509,13 @@ decision parks the leaf as a §0a rejection, naming that ancestor and its open
 blockers:
 see `reference/epic-tree.md` § E3 — build leaves
 
+**A leaf labelled `needs-plugin-sync` is a declared stop point (#3548).** Just
+before it starts, before its §0a and its ancestors' prechecks, check the
+installed plugins against origin/main; a plugin behind stops the walk between
+leaves, with one comment naming the update steps, and a plain re-run resumes it.
+An unlabelled leaf is never checked:
+see `reference/plugin-sync.md` § The declared points
+
 > **Residue children are not epic work (#1435).** Until #2580 retired the
 > residue terminal (exit 14), a child that ended with residue attached its
 > remainder to **this epic** as native sub-issues labelled `review-residue` +
@@ -1672,6 +1679,10 @@ legible at a glance. Then:
 The per-child gates tested each change in isolation, but can't see the
 children's **combined** effect. Once the whole epic is on `main`, run a
 **holistic end-to-end test of the epic's domain** and report.
+
+**An epic labelled `needs-plugin-sync` checks the installed plugins first
+(#3548)**, just before the target's E4: a plugin behind stops the run there,
+the epic open, as `reference/plugin-sync.md` § The stop says.
 
 **First, before choosing a bullet below: the Epic flow never ran §1b**, so
 nothing has bound `<repo_type>` or loaded a profile — E3 delegates the

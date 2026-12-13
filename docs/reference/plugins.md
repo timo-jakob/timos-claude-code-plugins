@@ -1119,7 +1119,10 @@ PDF and an ePub in one house style (pandoc and Typst, templates in
 `product/scripts/resolve-product-doc.zsh`, which finds a product document in
 the repo itself or in the first linked submodule that carries it. And
 `product/scripts/prose-hash.zsh`, a byte-identical copy of `refine-issue`'s
-story-spec prose-hash script that a test keeps equal. How to write a charter
+story-spec prose-hash script that a test keeps equal. The Feature definition —
+`product/scripts/validate-feature-definition.zsh`, which checks one
+`docs/product/features/<issue>/definition.md` against the
+`feature-definition/v1` contract. How to write a charter
 and send it:
 [Write and send your product charter](../how-to/write-and-send-your-product-charter.md).
 
