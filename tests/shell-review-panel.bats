@@ -397,7 +397,7 @@ panel_rows() {
   contains "$s" 'The `New files:` line goes to `shell-script-reviewer` only'
   contains "$s" 'A standalone run reviews no change, so its line is `none`.'
   contains "$s" 'its base is `$REVIEW_BASE` in `$REVIEW_REPO`'
-  contains "$s" 'when neither a plan `base` nor `$REVIEW_BASE` is available.'
+  contains "$s" 'On a round that reviews a change, leave the line out only when neither a plan `base` nor `$REVIEW_BASE` is available.'
   contains "$s" 'New files: {new_files} — the files of your scope that the change adds, or none.'
 }
 
