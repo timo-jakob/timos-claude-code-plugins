@@ -21,9 +21,16 @@ setup() {
   mkdir -p "$WD" "$BATS_TEST_TMPDIR/bin"
   GH_LOG="$BATS_TEST_TMPDIR/gh.log"
   export GH_LOG
-  # A gh stub: logs its argv and the body file it was given; GH_FAIL=1 fails it.
+  # A gh stub. `issue view` logs to $GH_LOG.view and prints $GH_BODY's file
+  # (GH_VIEW_FAIL=1 fails it); every other call logs its argv and the body file
+  # it was given, and GH_FAIL=1 fails it.
+  GH_BODY="$BATS_TEST_TMPDIR/issue-body.md"
+  printf '## Summary\n\nNo pinned decision here.\n' > "$GH_BODY"
+  export GH_BODY
   printf '%s\n' '#!/usr/bin/env bash' \
+    'if [ "$1 $2" = "issue view" ]; then printf "%s\n" "$*" >> "$GH_LOG.view"; [ "${GH_VIEW_FAIL:-0}" = 1 ] && { echo "gh: no view" >&2; exit 1; }; cat "$GH_BODY"; exit 0; fi' \
     'printf "%s\n" "$*" >> "$GH_LOG"' \
+    'case "$*" in *"${GH_FAIL_ON:-<no such argument>}"*) echo "gh: boom" >&2; exit 1 ;; esac' \
     'while [ $# -gt 0 ]; do if [ "$1" = --body-file ]; then cp "$2" "$GH_LOG.body.$(wc -l < "$GH_LOG" | tr -d " ")"; fi; shift; done' \
     '[ "${GH_FAIL:-0}" = 1 ] && { echo "gh: boom" >&2; exit 1; }' \
     'echo https://github.com/own/name/issues/42#issuecomment-1' \
@@ -31,6 +38,8 @@ setup() {
   chmod +x "$BATS_TEST_TMPDIR/bin/gh"
   export PATH="$BATS_TEST_TMPDIR/bin:$PATH"
   RULE='Guidance rung 1: fix by deleting or narrowing. Add no new arm, flag, option or normative paragraph. Where a rule is restated in several places, keep one and point to it from the others.'
+  BAR='Guidance rung 2, severity bar: a finding that says a rule, a remedy or a test is not pinned firmly enough is a Suggestion, unless it names a concrete change in shipped behaviour: something a session or a script would do differently. A Critical is never lowered by rung 2'"'"'s guidance, and that guidance never changes a finding'"'"'s decides: or proposed-severity: line, so a tool-confirmed red still blocks.'
+  LIMIT='Guidance rung 2, scope limit: a finding that reopens a decision the issue body pins under a heading named Decision (pinned) is a Suggestion.'
 }
 
 # A status JSON whose rounds carry the blocking counts given as a JSON array.
@@ -53,7 +62,7 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   series '[3,1,0]'
   post
   [ "$status" -eq 0 ]
-  [ "$output" = '{"rung":0,"guidance":null,"comment":null}' ]
+  [ "$output" = '{"rung":0,"guidance":null,"reviewer_guidance":null,"comment":null}' ]
   [ "$(gh_calls)" = 0 ]
   [ ! -e "$WD/guidance-rung-1.json" ]
 }
@@ -101,20 +110,20 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   series '[2,0,1]'
   post
   [ "$(gh_calls)" = 1 ]
-  series '[2,0,1,1]'
+  series '[2,0,1,0]'
   post
   [ "$status" -eq 0 ]
-  [ "$(jq -c '[.rung, .comment]' <<<"$output")" = '[2,"recorded"]' ]
+  [ "$(jq -c '[.rung, .comment]' <<<"$output")" = '[1,"recorded"]' ]
   [ "$(jq -r '.guidance' <<<"$output")" = "$RULE" ]
   [ "$(gh_calls)" = 1 ]
 }
 
-@test "a run at rung 2 still carries the rung-1 rule, and rung 1 reached with it is posted" {
+@test "a run at rung 2 still carries the rung-1 rule first, and rung 1 reached with it is posted" {
   series '[3,2,2]'
   post
   [ "$status" -eq 0 ]
   [ "$(jq -c '[.rung, .comment]' <<<"$output")" = '[2,"posted"]' ]
-  [ "$(jq -r '.guidance' <<<"$output")" = "$RULE" ]
+  [ "$(jq -r '.guidance' <<<"$output" | sed -n 1p)" = "$RULE" ]
   [ "$(jq -r '.series' "$WD/guidance-rung-1.json")" = '3 → 2 → 2' ]
   contains "$(cat "$GH_LOG.body.1")" 'The review loop reached guidance rung 1 at round 3: blockers by round 3 → 2 → 2.'
 }
@@ -189,18 +198,155 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   [ "$(jq -c '.self_guided.refusals' <<<"$output")" = '["already-retried"]' ]
 }
 
+# --- rung 2: the severity bar and the pinned-decision limit (#3615) ------------
+
+# An issue body pinning two decisions, one titled in its heading, one by its
+# first sentence, plus a heading inside a code fence that pins nothing.
+pinned_body() {
+  printf '%s\r\n' '## Summary' '' 'Text.' '' '## Decision (pinned): keep one record per run' '' 'Why.' \
+    '' '## Decision (pinned)' '' '**The root watches the marker. It messages the step.**' '' \
+    '```markdown' '## Decision (pinned): not a decision' '```' > "$GH_BODY"
+}
+
+@test "#3615 the boundary after rung 2 is reached passes the bar and the limit to the fix pass and the reviewers; the boundary before does not" {
+  pinned_body
+  # the round before: rung 1 only (2 → 0 → 1)
+  series '[2,0,1]'
+  post
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.guidance' <<<"$output")" = "$RULE" ]
+  [ "$(jq -c '.reviewer_guidance' <<<"$output")" = null ]
+  [ ! -e "$WD/guidance-rung-2-reviewers.md" ]
+  # the round after: rung 2 reached by the non-falling step 1 → 1
+  series '[2,0,1,1]'
+  post
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '[.rung, .comment]' <<<"$output")" = '[2,"posted"]' ]
+  [ "$(jq -r '.reviewer_guidance' <<<"$output")" = "$WD/guidance-rung-2-reviewers.md" ]
+  local want
+  want="$(printf '%s\n' "$BAR" "$LIMIT" 'Pinned decision: keep one record per run' 'Pinned decision: The root watches the marker.')"
+  [ "$(cat "$WD/guidance-rung-2-reviewers.md")" = "$want" ]
+  [ "$(jq -r '.guidance' <<<"$output")" = "$(printf '%s\n%s' "$RULE" "$want")" ]
+  [ "$(grep -c 'not a decision' "$WD/guidance-rung-2-reviewers.md")" -eq 0 ]
+}
+
+@test "#3615 an issue with no Decision (pinned) heading gives the rung-2 guidance with no pinned-decision line" {
+  series '[3,2,2]'
+  post
+  [ "$status" -eq 0 ]
+  [ "$(cat "$WD/guidance-rung-2-reviewers.md")" = "$(printf '%s\n%s' "$BAR" "$LIMIT")" ]
+  [ "$(grep -c 'Pinned decision' <<<"$(jq -r '.guidance' <<<"$output")")" -eq 0 ]
+}
+
+@test "#3615 the rung-2 guidance is posted once, naming rung 2 and the series, and the body is read once" {
+  pinned_body
+  series '[2,0,1,1]'
+  post --repo own/name
+  [ "$status" -eq 0 ]
+  # rung 1 then rung 2, each its own comment
+  [ "$(gh_calls)" = 2 ]
+  [ "$(sed -n 2p "$GH_LOG")" = "issue comment 42 --body-file $WD/guidance-rung-2.md --repo own/name" ]
+  [ "$(cat "$GH_LOG.view")" = "issue view 42 --json body -q .body --repo own/name" ]
+  local body
+  body="$(cat "$GH_LOG.body.2")"
+  [ "$(sed -n 3p <<<"$body")" = '<!-- review-loop-guidance-rung: 2 -->' ]
+  echo "$body" | grep -qxF '## Automatic guidance — rung 2'
+  contains "$body" 'The review loop reached guidance rung 2 at round 4: blockers by round 2 → 0 → 1 → 1. From the next round on, every fix pass and every reviewer of this run is given these rules:'
+  echo "$body" | grep -qxF "> $BAR"
+  echo "$body" | grep -qxF '> Pinned decision: keep one record per run'
+  [ "$(jq -c . "$WD/guidance-rung-2.json")" = '{"rung":2,"round":4,"series":"2 → 0 → 1 → 1"}' ]
+  # a later boundary posts nothing more and reads no body again
+  series '[2,0,1,1,1]'
+  post --repo own/name
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '[.rung, .comment]' <<<"$output")" = '[2,"recorded"]' ]
+  [ "$(gh_calls)" = 2 ]
+  [ "$(wc -l < "$GH_LOG.view" | tr -d ' ')" = 1 ]
+}
+
+@test "#3615 a failed rung-2 post records nothing and is tried again; a failed rung-1 post is reported beside a posted rung 2" {
+  series '[2,0,1]'
+  post
+  series '[2,0,1,1]'
+  GH_FAIL=1 post
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '[.rung, .comment]' <<<"$output")" = '[2,"failed"]' ]
+  [ "$(jq -r '.reviewer_guidance' <<<"$output")" = "$WD/guidance-rung-2-reviewers.md" ]
+  [ ! -e "$WD/guidance-rung-2.json" ]
+  post
+  [ "$(jq -r '.comment' <<<"$output")" = posted ]
+  [ -s "$WD/guidance-rung-2.json" ]
+  [ "$(wc -l < "$GH_LOG.view" | tr -d ' ')" = 1 ]
+  # rung 1's post fails while rung 2's goes through
+  rm "$WD/guidance-rung-1.json" "$WD/guidance-rung-2.json"
+  GH_FAIL_ON=guidance-rung-1.md post
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.comment' <<<"$output")" = failed ]
+  [ ! -e "$WD/guidance-rung-1.json" ]
+  [ -s "$WD/guidance-rung-2.json" ]
+  # rung 1's post goes through while rung 2's fails at the same boundary
+  rm "$WD/guidance-rung-2.json"
+  GH_FAIL_ON=guidance-rung-2.md post
+  [ "$(jq -c '[.rung, .comment]' <<<"$output")" = '[2,"failed"]' ]
+  [ -s "$WD/guidance-rung-1.json" ]
+  [ ! -e "$WD/guidance-rung-2.json" ]
+}
+
+@test "#3615 a body that cannot be read at rung 2 is exit 1, with nothing posted" {
+  series '[3,2,2]'
+  GH_VIEW_FAIL=1 post
+  [ "$status" -eq 1 ]
+  contains "$stderr" 'could not read the body of issue #42'
+  [ "$(gh_calls)" = 0 ]
+  [ ! -e "$WD/guidance-rung-2-reviewers.md" ]
+}
+
+@test "#3615 a human grant's severity_bar rides beside the ladder's bar, which never replaces it" {
+  # the ladder's bar travels in fix.guidance; the grant is its own handoff field
+  series '[3,2,2]'
+  post
+  local g
+  g="$(jq -c '.guidance' <<<"$output")"
+  run --separate-stderr zsh "$SCRIPTS/round-handoff.zsh" write-handoff --work-dir "$WD" < <(jq -n --arg wd "$WD" --argjson g "$g" \
+    '{schema: "round-handoff/v1", kind: "fix", trigger: "awaiting-fix", round: 4, tree_id: "t", work_dir: $wd,
+      status_file: ($wd + "/s.json"), grant: {rounds: 2, severity_bar: "only Critical blocks"}, guidance: $g,
+      rule2_mandatory: false, profile_fix_rules: null, worktree_root: "/r", acceptance_criteria_file: null,
+      changelist: ($wd + "/c.json")}')
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.grant.severity_bar' "$output")" = 'only Critical blocks' ]
+  contains "$(jq -r '.guidance' "$output")" "$BAR"
+}
+
+@test "#3615 a Critical and a tool-confirmed red still block under rung 2" {
+  series '[3,2,2]'
+  post
+  contains "$(cat "$WD/guidance-rung-2-reviewers.md")" 'A Critical is never lowered by rung 2'"'"'s guidance'
+  contains "$(cat "$WD/guidance-rung-2-reviewers.md")" 'so a tool-confirmed red still blocks.'
+  # consolidation reads no rung: the Critical and the decided red both block
+  local F="$BATS_TEST_TMPDIR/findings.json"
+  jq -n '[{severity: "CRITICAL", dimension: "prose_logic", file: "a.md", line: 3, title: "rule not pinned firmly enough",
+           description: "d", reviewer: "r1"},
+          {severity: "WARNING", dimension: "contract", file: "b.md", line: 9, title: "MD013 line too long",
+           description: "decides: pre-commit run markdownlint --files b.md\nproposed-severity: WARNING", reviewer: "r2", decided: "red"}]' > "$F"
+  run --separate-stderr zsh "$SCRIPTS/consolidate-findings.zsh" --findings "$F"
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '[.blocking[] | .file] | sort' <<<"$output")" = '["a.md","b.md"]' ]
+  [ "$(jq -r '.blocking[] | select(.file == "b.md") | .decided' <<<"$output")" = red ]
+}
+
 # --- the prose that states it (#3614) ----------------------------------------
 
 @test "the round-boundary shard states where the rung is read and what is passed on" {
   local f="$REPO_ROOT/development/skills/resolve-issue/reference/review-loop/workflow-round.md"
   contains "$(cat "$f")" '**The guidance rung is read at every round boundary after round 1 (#3614).**'
   contains "$(flat "$f")" 'On both launch paths, in every session mode, the party that writes round R'"'"'s launch input first runs `<skill-base-dir>/scripts/post-rung-guidance.zsh --status <status_file> --work-dir <work_dir> --issue <N>` on the loop status round R-1 left.'
-  contains "$(flat "$f")" 'Its `guidance`, when not null, is the first line of the launch input'"'"'s `fix.guidance`, so from the round after rung 1 is reached every fix pass carries the rung-1 rule.'
+  contains "$(flat "$f")" 'Its `guidance`, when not null, leads the launch input'"'"'s `fix.guidance`, so from the round after rung 1 is reached every fix pass carries the rung-1 rule, and from the round after rung 2 is reached its severity bar and scope limit too (#3615).'
+  contains "$(flat "$f")" 'At rung 2 it also writes `<work_dir>/guidance-rung-2-reviewers.md`, which the panel brief passes to every reviewer.'
+  contains "$(flat "$f")" 'The script posts each rung'"'"'s guidance on the issue once, recorded in the work-dir; on a `comment` of `failed`, relay its stderr line once.'
   contains "$(flat "$f")" 'It never stops the run: a run with budget left goes on to round R.'
-  contains "$(flat "$f")" 'The script posts that guidance on the issue once, recorded in the work-dir; on a `comment` of `failed`, relay its stderr line once.'
   contains "$(flat "$f")" 'Its exit 2 is your own call: fix it. On its exit 1, relay its stderr line and pass no rung line on.'
   local h="$REPO_ROOT/development/skills/resolve-issue/reference/chain-steps/round-handoff.md"
-  contains "$(flat "$h")" 'is one string: the guidance rung'"'"'s line (`workflow-round.md`, #3614), any granted-round guidance'
+  contains "$(flat "$h")" 'is one string: the guidance rung'"'"'s lines (`workflow-round.md`, #3614), any granted-round guidance'
   local b="$REPO_ROOT/development/skills/resolve-issue/reference/review-loop/briefs/fix.md"
   contains "$(flat "$b")" 'A `guidance` line that begins `Guidance rung 1:` is the review loop'"'"'s own guidance rung (#3614): follow it as guidance within step 3'"'"'s *A fix pass subtracts* as that rule is written. It changes none of that rule'"'"'s bindings, so a surface an acceptance criterion names and a `Decision:` line still win.'
 }
@@ -213,4 +359,22 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   contains "$d" 'The fix pass, from the round after the rung is reached on. The reviewers are not told anything new, and the run does not stop: a run with rounds left simply goes on.'
   contains "$d" 'Fix by deleting or narrowing. Add no new arm, flag, option or normative paragraph.'
   contains "$d" 'The run posts that guidance once on the issue, tagged as automatic and naming the round series that reached the rung, so the thread shows why later fixes look the way they do. A resumed run finds the post recorded and does not repeat it. The unattended run'"'"'s self-guided retry (a stuck run'"'"'s one automatic guidance) is unchanged and posts its own, separate comment.'
+}
+
+@test "#3615 the panel and fix briefs state what rung 2 passes on" {
+  local p="$REPO_ROOT/development/skills/resolve-issue/reference/review-loop/briefs/panel.md"
+  contains "$(flat "$p")" 'From round 2 on, when `<work_dir>/guidance-rung-2-reviewers.md` exists, the guidance ladder'"'"'s rung 2 is in force (#3615): end every agent reviewer'"'"'s prompt with the line `Review guidance (guidance rung 2), for findings raised new:`, the line `A carried entry is still accounted for and re-raised at its original severity.` and, below them, that file'"'"'s whole text, verbatim: the severity bar, the scope limit and one `Pinned decision:` line per decision the issue pins.'
+  local b="$REPO_ROOT/development/skills/resolve-issue/reference/review-loop/briefs/fix.md"
+  contains "$(flat "$b")" 'Lines that begin `Guidance rung 2,` and `Pinned decision:` (#3615) are the bar and the scope limit the reviewers were given. They change none of step 3'"'"'s rules either: every blocker in the changelist is fixed, and only rule 1 parks one. `grant.severity_bar` still applies beside them.'
+}
+
+@test "#3615 the review-loop explanation describes the second rung: its triggers, who is guided and what it says" {
+  local d
+  d="$(flat "$REPO_ROOT/docs/explanation/review-loop.md")"
+  contains "$d" '### The guidance ladder: its second rung'
+  contains "$d" 'Rung 2 is reached on the run'"'"'s second reopen, or on the first round whose blocker count fails to fall: as many blockers as the round before, or more, when the round before had any.'
+  contains "$d" 'The fix pass and every reviewer, from the round after the rung is reached on. The fix pass keeps the first rung'"'"'s rule.'
+  contains "$d" 'A severity bar: a finding that says a rule, a remedy or a test is not pinned firmly enough is a Suggestion, unless it names a concrete change in shipped behaviour, something a session or a script would do differently.'
+  contains "$d" 'a finding that reopens a decision the issue pins under a `Decision (pinned)` heading is a Suggestion too. The guidance lists those pinned decisions by title; an issue with none gets no list.'
+  contains "$d" 'The guidance never lowers a Critical, and it leaves a tool'"'"'s verdict alone, so a finding a tool confirms red still blocks. A human'"'"'s severity bar from a granted round still applies; the ladder'"'"'s bar is added to it.'
 }
