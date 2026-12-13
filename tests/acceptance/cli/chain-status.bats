@@ -52,8 +52,8 @@ last_line() { printf '%s\n' "$output" | tail -n 1; }
 
 @test "tc-happy-leaf-at-gate (#3580)" {
   chain_3550
-  local before
-  before="$(cs_tree_sum "$CS_HOME")"
+  local before gate="$BATS_TEST_TMPDIR/gate-3549-2"
+  before="$(cs_tree_sum "$CS_HOME"; cs_tree_sum "$gate"; cs_tree_sum "$CS_REPO")"
   cs_run
   [ "$status" -eq 0 ]
   contains "$output" "    #3546: merged"
@@ -64,7 +64,7 @@ last_line() { printf '%s\n' "$output" | tail -n 1; }
   contains "$output" "  PR #3581 for #3549: checks green"
   starts_with "$(last_line)" "Waiting on you:"
   [ "$(printf '%s\n' "$output" | grep -c '^Waiting on you:')" -eq 1 ]
-  [ "$before" = "$(cs_tree_sum "$CS_HOME")" ]
+  [ "$before" = "$(cs_tree_sum "$CS_HOME"; cs_tree_sum "$gate"; cs_tree_sum "$CS_REPO")" ]
 }
 
 @test "tc-corner-no-run (#3581)" {

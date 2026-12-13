@@ -37,12 +37,14 @@ leaf_line() { printf '%s\n' "$output" | grep '^  #3549 round\|^  #3549:'; }
   cs_run
   [ "$status" -eq 0 ]
   matches "$(leaf_line)" '^  #3549 round 2: gate 412/1630, heartbeat (19|2[0-9]) s ago, 3 blockers$'
+  contains "$output" $'\nPull requests:\n  no open PRs\n'
   starts_with "$(printf '%s\n' "$output" | tail -n 1)" "Waiting on you:"
 }
 
 @test "phase: a clean-stop marker reads stopped, ahead of every other signal" {
   happy_fixture
   echo '{"schema":"clean-stop/v1","issue":3549}' > "$LEAF/clean-stop.json"
+  cs_status "$LEAF" CONVERGED 0
   cs_run
   [ "$status" -eq 0 ]
   matches "$(leaf_line)" '^  #3549 round 2: stopped'
@@ -67,36 +69,42 @@ leaf_line() { printf '%s\n' "$output" | grep '^  #3549 round\|^  #3549:'; }
 @test "phase: the highest launched round's result with no next launch reads between rounds" {
   happy_fixture
   echo '{"round":2,"clean":true,"open_decisions":[]}' > "$LEAF/work-dir/round-2-result.json"
+  echo '{"status":"AWAITING_FIX","blocking":2}' > "$LEAF/status.json"
   cs_run
   [ "$status" -eq 0 ]
-  [ "$(leaf_line)" = "  #3549 round 2: between rounds, 3 blockers" ]
+  [ "$(leaf_line)" = "  #3549 round 2: between rounds, 2 blockers" ]
 }
 
-@test "phase: a fix handoff with no fix outcome reads fix" {
+@test "phase: a fix handoff with no fix outcome reads fix, ahead of an open loop directory" {
   happy_fixture
   echo '{}' > "$LEAF/work-dir/handoff-2-fix.json"
-  mkdir -p "$LEAF/work-dir/loop-2"; touch "$LEAF/work-dir/loop-2/loop.done"
+  mkdir -p "$LEAF/work-dir/loop-2"
   cs_run
   matches "$(leaf_line)" '^  #3549 round 2: fix, gate 412/1630'
 }
 
-@test "phase: a loop directory with no loop.done reads consolidate" {
+@test "phase: a loop directory with no loop.done reads consolidate, ahead of decide and risk" {
   happy_fixture
   mkdir -p "$LEAF/work-dir/loop-2"
+  echo '{}' > "$LEAF/work-dir/handoff-2-decide.json"
+  echo '{}' > "$LEAF/work-dir/handoff-2-risk.json"
   cs_run
   matches "$(leaf_line)" '^  #3549 round 2: consolidate, '
 }
 
-@test "phase: a risk handoff with no outcome reads risk" {
+@test "phase: a risk handoff with no outcome reads risk once decide has its outcome" {
   happy_fixture
+  echo '{}' > "$LEAF/work-dir/handoff-2-decide.json"
+  echo '{}' > "$LEAF/work-dir/outcome-2-decide.json"
   echo '{}' > "$LEAF/work-dir/handoff-2-risk.json"
   cs_run
   matches "$(leaf_line)" '^  #3549 round 2: risk, '
 }
 
-@test "phase: a decide handoff with no outcome reads decide" {
+@test "phase: a decide handoff with no outcome reads decide, though the risk handoff is written with it" {
   happy_fixture
   echo '{}' > "$LEAF/work-dir/handoff-2-decide.json"
+  echo '{}' > "$LEAF/work-dir/handoff-2-risk.json"
   cs_run
   matches "$(leaf_line)" '^  #3549 round 2: decide, '
 }
@@ -120,11 +128,17 @@ leaf_line() { printf '%s\n' "$output" | grep '^  #3549 round\|^  #3549:'; }
   jq -n --argjson ts "$(( $(date +%s) - 5000 ))" '{leaf: "gate", ts: $ts, finished: false}' > "$GATE/heartbeat-gate.json"
   cs_run
   matches "$(leaf_line)" 'no heartbeat for 50[0-9][0-9] s \(the gate looks stalled\)'
+  rm "$GATE/heartbeat-gate.json" "$GATE/gate.pgid"
+  cs_run
+  [ "$(leaf_line)" = "  #3549 round 2: gate 412/1630, no heartbeat yet, 3 blockers" ]
 }
 
 @test "a gate with no plan line yet reads gate starting" {
   happy_fixture
   : > "$GATE/gate.log"
+  cs_run
+  matches "$(leaf_line)" '^  #3549 round 2: gate starting, heartbeat'
+  rm "$GATE/gate.log"
   cs_run
   matches "$(leaf_line)" '^  #3549 round 2: gate starting, heartbeat'
 }
@@ -159,6 +173,7 @@ leaf_line() { printf '%s\n' "$output" | grep '^  #3549 round\|^  #3549:'; }
   contains "$output" "  #3499, a blocker: done, PR #3510"
   contains "$output" "  #3500, the named issue: in progress"
   contains "$output" "  #3520, a follow-up: queued"
+  contains "$output" $'\nIn progress:\n  nothing is being built right now\n'
 }
 
 @test "an epic whose children cannot be read still prints the rest of the report" {
@@ -173,9 +188,11 @@ leaf_line() { printf '%s\n' "$output" | grep '^  #3549 round\|^  #3549:'; }
 @test "a child whose issue read fails says its state is unavailable" {
   cs_queue 3550 "[$(cs_entry 3550 named queued)]"
   cs_epic 3550 '[[3601,"OPEN"]]'
+  cs_gate_round "$(cs_base 3601)" 1 5 10 20 >/dev/null
   cs_run
   [ "$status" -eq 0 ]
   contains "$output" "    #3601: state unavailable: issue 3601 not found"
+  contains "$output" $'\n  #3601 round 1: gate 5/10, heartbeat '
 }
 
 # ---- which run -------------------------------------------------------------
@@ -222,9 +239,9 @@ leaf_line() { printf '%s\n' "$output" | grep '^  #3549 round\|^  #3549:'; }
 @test "a cancelled check is neutral: the PR reads green" {
   happy_fixture
   echo '[{"number":3581,"closingIssuesReferences":[{"number":3549}],"reviewDecision":"APPROVED"}]' > "$CS_STUB/pr-list.json"
-  echo '[{"name":"approver-gate","state":"CANCELLED","bucket":"cancel"},{"name":"bats-macos","state":"SUCCESS","bucket":"pass"}]' > "$CS_STUB/checks-3581.json"
+  echo '[{"name":"approver-gate","state":"CANCELLED","bucket":"cancel"},{"name":"bats-macos","state":"SUCCESS","bucket":"pass"},{"name":"docs","state":"SKIPPED","bucket":"skipping"}]' > "$CS_STUB/checks-3581.json"
   cs_run
-  contains "$output" "  PR #3581 for #3549: checks green — 1 pass, 1 neutral (approver-gate cancelled); approved"
+  contains "$output" "  PR #3581 for #3549: checks green — 1 pass, 1 neutral (approver-gate cancelled), 1 skipped; approved"
 }
 
 @test "a pending check makes the PR pending even beside a failure; gh's exit 8 is not an error" {
@@ -247,15 +264,20 @@ leaf_line() { printf '%s\n' "$output" | grep '^  #3549 round\|^  #3549:'; }
   [ "$(printf '%s\n' "$output" | tail -n 1)" = "Waiting on you: nothing." ]
 }
 
-@test "the run's PRs: a recorded child PR still open, and one closing a run issue; others are left out" {
-  cs_queue 3550 "[$(cs_entry 3550 named queued '' '[3580]')]"
+@test "the run's PRs: an entry's PR and a recorded child PR still open, and one closing a run issue; others are left out" {
+  cs_queue 3550 "[$(cs_entry 3499 blocker "done" 3585),$(cs_entry 3550 named queued '' '[3580]')]"
   echo '[{"number":3580,"closingIssuesReferences":[],"reviewDecision":""},
-         {"number":3590,"closingIssuesReferences":[{"number":3550}],"reviewDecision":""},
+         {"number":3585,"closingIssuesReferences":[],"reviewDecision":""},
+         {"number":3590,"closingIssuesReferences":[{"number":3550}],"reviewDecision":"REVIEW_REQUIRED"},
          {"number":3599,"closingIssuesReferences":[{"number":1}],"reviewDecision":""}]' > "$CS_STUB/pr-list.json"
+  # gh's own answer for a PR with no checks: this text, with exit 1
+  echo "no checks reported on the 'x' branch" > "$CS_STUB/checks-3590.json"; echo 1 > "$CS_STUB/checks-3590.rc"
   cs_run
   contains "$output" "  PR #3580: checks no checks"
-  contains "$output" "  PR #3590 for #3550: checks no checks"
+  contains "$output" "  PR #3585: checks no checks"
+  contains "$output" "  PR #3590 for #3550: checks no checks; review required"
   lacks "$output" "#3599"
+  [ "$(printf '%s\n' "$output" | tail -n 1)" = "Waiting on you: approval of PR #3590." ]
 }
 
 @test "a failing pr checks read names the PR and keeps the rest of the report" {
@@ -269,12 +291,17 @@ leaf_line() { printf '%s\n' "$output" | grep '^  #3549 round\|^  #3549:'; }
 
 @test "a failing pr list prints PR state unavailable, redacted, and the report still ends with the waiting line" {
   happy_fixture
-  printf 'HTTP 401: Bad credentials (token ghs_abc123XYZ)\n' > "$CS_STUB/pr-list.fail"
+  printf 'HTTP 401: Bad credentials (tokens ghp_aA1 gho_bB2 ghu_cC3 ghs_dD4 ghr_eE5 github_pat_fF6_gG7)\nsecond line\n' > "$CS_STUB/pr-list.fail"
   GH_TOKEN=ghs_example cs_run
   [ "$status" -eq 0 ]
-  contains "$output" "  PR state unavailable: HTTP 401: Bad credentials (token [redacted])"
-  lacks "$output$stderr" "ghs_"
+  contains "$output" "  PR state unavailable: HTTP 401: Bad credentials (tokens [redacted] [redacted] [redacted] [redacted] [redacted] [redacted])"
+  local prefix
+  for prefix in ghp_ gho_ ghu_ ghs_ ghr_ github_pat_; do lacks "$output$stderr" "$prefix"; done
+  lacks "$output$stderr" "second line"
   starts_with "$(printf '%s\n' "$output" | tail -n 1)" "Waiting on you:"
+  : > "$CS_STUB/pr-list.fail"
+  cs_run
+  contains "$output" "  PR state unavailable: no reason given"
 }
 
 # ---- what waits on the human ----------------------------------------------
@@ -310,10 +337,10 @@ leaf_line() { printf '%s\n' "$output" | grep '^  #3549 round\|^  #3549:'; }
   happy_fixture
   echo '[{"number":3581,"closingIssuesReferences":[{"number":3549}],"reviewDecision":"REVIEW_REQUIRED"}]' > "$CS_STUB/pr-list.json"
   local before after
-  before="$(cs_tree_sum "$CS_HOME")"
+  before="$(cs_tree_sum "$CS_HOME"; cs_tree_sum "$GATE"; cs_tree_sum "$CS_REPO")"
   cs_run
   [ "$status" -eq 0 ]
-  after="$(cs_tree_sum "$CS_HOME")"
+  after="$(cs_tree_sum "$CS_HOME"; cs_tree_sum "$GATE"; cs_tree_sum "$CS_REPO")"
   [ "$before" = "$after" ]
   [ -s "$CS_STUB/calls.log" ]
   run grep -cvE '^(api graphql -f query=query|issue view |pr list |pr checks )' "$CS_STUB/calls.log"
@@ -354,12 +381,23 @@ leaf_line() { printf '%s\n' "$output" | grep '^  #3549 round\|^  #3549:'; }
 }
 
 @test "a corrupt leaf run file exits 3 naming its absolute path" {
+  local f
+  for f in status.json checkpoint.json work-dir/round-2-launch.json work-dir/round-2-result.json \
+           work-dir/handoff-2-fix.json work-dir/outcome-2-panel.json \
+           work-dir/decisions-asked.json work-dir/decisions-taken.json; do
+    happy_fixture
+    echo '{oops' > "$LEAF/$f"
+    cs_run
+    [ "$status" -eq 3 ]
+    [ -z "$output" ]
+    starts_with "$stderr" "chain-status: cannot read $LEAF/$f: "
+    rm "$LEAF/$f"
+  done
   happy_fixture
-  echo '{oops' > "$LEAF/status.json"
+  : > "$LEAF/status.json"
   cs_run
   [ "$status" -eq 3 ]
-  [ -z "$output" ]
-  starts_with "$stderr" "chain-status: cannot read $LEAF/status.json: "
+  [ "$stderr" = "chain-status: cannot read $LEAF/status.json: empty file" ]
 }
 
 @test "a corrupt heartbeat exits 3" {
@@ -398,9 +436,11 @@ leaf_line() { printf '%s\n' "$output" | grep '^  #3549 round\|^  #3549:'; }
   contains "$stderr" "jq not found"
 }
 
-@test "a repo slug it cannot derive exits 1" {
-  run --separate-stderr bash -c 'cd / && HOME="$CS_HOME" GH_BIN="$CS_STUB/gh" exec zsh "$CS"'
+@test "a repo slug it cannot derive exits 1: a clone with no origin remote" {
+  git -C "$CS_REPO" remote remove origin
+  cs_run
   [ "$status" -eq 1 ]
+  [ -z "$output" ]
   contains "$stderr" "could not derive the repo slug"
 }
 

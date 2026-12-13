@@ -46,10 +46,11 @@
 #   converged       status.json reports CONVERGED
 #   building        no round-1-launch.json
 #   between rounds  R, the highest launched round, has its result
-#   inside round R, the latest started step: fix (fix handoff, no fix outcome),
-#   consolidate (loop-R/ with no loop.done), risk, decide (that kind's handoff,
-#   no outcome), gate (the panel outcome reports verdict_written and the gate
-#   directory has no gate.done), otherwise panel.
+#   inside round R: fix (fix handoff, no fix outcome), consolidate (loop-R/
+#   with no loop.done), decide, risk (that kind's handoff, no outcome; the round
+#   writes both handoffs at once and runs decide first), gate (the panel outcome
+#   reports verdict_written and the gate directory has no gate.done), otherwise
+#   panel.
 #
 # An epic entry's children (read-sub-issues.zsh --epic, plus gh issue view):
 #   merged       the child's queue entry is done, or it is closed as completed
@@ -78,7 +79,7 @@
 # Exit codes:
 #   0  a report was printed, the no-run and no-run-recorded lines included
 #   1  internal: jq or gh missing, a helper missing, or a repo slug it cannot
-#      derive
+#      derive (no origin remote that names an owner/name)
 #   2  usage: a non-numeric or extra argument; usage on stderr, nothing on stdout
 #   3  a run file that exists but cannot be read as JSON:
 #      `chain-status: cannot read <absolute path>: <reason>` on stderr
@@ -118,7 +119,7 @@ source "${self_dir}/../../../scripts/telemetry/telemetry-sink-lib.zsh" 2>/dev/nu
 local repo slug slug_dir
 repo="$(tlm_derive_repo "$PWD" 2>/dev/null)" || repo=""
 slug="$(tlm_repo_slug "$repo" 2>/dev/null)" || slug=""
-[[ -n "$repo" && -n "$slug" ]] || { print -u2 -r -- "chain-status: could not derive the repo slug for $PWD"; exit 1; }
+[[ "$repo" == */* && -n "$slug" ]] || { print -u2 -r -- "chain-status: could not derive the repo slug for $PWD"; exit 1; }
 slug_dir="$HOME/.claude/resolve-issue/$slug"
 
 # ---- helpers ----------------------------------------------------------------
@@ -202,7 +203,7 @@ if [[ -n "$queue" ]]; then
   entries="$(jq -c '.entries // [] | .[]' <<<"$queue")"
   first_open="$(jq -r '[.entries[]? | select(.state != "done") | .issue][0] // empty' <<<"$queue")"
   rec_prs=( ${(f)"$(jq -r '.entries[]? | (.pr // empty), (.child_prs // [] | .[])' <<<"$queue")"} )
-  local e i kind state pr filed word total kids k kv kstate reason labels st sr
+  local e i kind state pr filed word total kids k kv kstate labels st sr
   lines+=( "" "Queue:" )
   for e in ${(f)entries}; do
     i="$(jq -r '.issue' <<<"$e")"; kind="$(jq -r '.kind // ""' <<<"$e")"
@@ -242,11 +243,12 @@ if [[ -n "$queue" ]]; then
       if (( ${+entry_done[$kv]} )) || jq -e --argjson n "$kv" 'any(.entries[]?; .issue == $n and .state == "done")' <<<"$queue" >/dev/null 2>&1; then
         kstate="merged"
       else
-        reason=""
+        base="$(_base "$kv")" || exit $?
         vrc=0
         view="$("$gh" issue view "$kv" --repo "$repo" --json state,stateReason,labels 2>&1)" || vrc=$?
         if (( vrc != 0 )) || ! jq -e 'type == "object"' <<<"$view" >/dev/null 2>&1; then
           kstate="state unavailable: $(_redact "$view")"
+          [[ -d "$base/work-dir" ]] && leaves+=( "$kv" )
         else
           sr="$(jq -r '.stateReason // "" | ascii_upcase' <<<"$view")"
           if [[ "$(jq -r '.state' <<<"$view")" == CLOSED ]]; then
@@ -256,7 +258,6 @@ if [[ -n "$queue" ]]; then
             esac
           else
             labels="$(jq -r '[.labels[]?.name] | index("needs-refinement") != null' <<<"$view")"
-            base="$(_base "$kv")" || exit $?
             if [[ -d "$base/work-dir" ]]; then kstate="in progress"; leaves+=( "$kv" )
             elif [[ "$labels" == true ]]; then kstate="in progress (being refined)"
             else kstate="queued"; fi
@@ -307,8 +308,8 @@ for leaf in "${leaves[@]}"; do
     for kk in fix risk decide panel; do _json "$wd/handoff-$rmax-$kk.json" >/dev/null; _json "$wd/outcome-$rmax-$kk.json" >/dev/null; done
     if [[ -f "$wd/handoff-$rmax-fix.json" && ! -f "$wd/outcome-$rmax-fix.json" ]]; then phase="fix"
     elif [[ -d "$wd/loop-$rmax" && ! -f "$wd/loop-$rmax/loop.done" ]]; then phase="consolidate"
-    elif [[ -f "$wd/handoff-$rmax-risk.json" && ! -f "$wd/outcome-$rmax-risk.json" ]]; then phase="risk"
     elif [[ -f "$wd/handoff-$rmax-decide.json" && ! -f "$wd/outcome-$rmax-decide.json" ]]; then phase="decide"
+    elif [[ -f "$wd/handoff-$rmax-risk.json" && ! -f "$wd/outcome-$rmax-risk.json" ]]; then phase="risk"
     elif [[ -n "$gate_dir" && ! -f "$gate_dir/gate.done" ]] \
          && [[ "$(jq -r '.status // ""' -- "$wd/outcome-$rmax-panel.json" 2>/dev/null)" == verdict_written ]]; then phase="gate"
     else phase="panel"; fi

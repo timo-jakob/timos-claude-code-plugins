@@ -20,14 +20,18 @@ From the root of the repository the run works on:
 ```
 
 With no argument it reports the chain in progress: of the chain queues that
-still have work left, the one changed most recently. To pick a run, give an
-issue number, for example the epic or one of its children:
+still have work left, the one changed most recently. To pick a chain, give the
+number of an issue in its queue: the issue the run was started on, such as the
+epic, one of its blockers or a follow-up:
 
 ```text
-/development:chain-status 3549
+/development:chain-status 3550
 ```
 
-That reports the chain whose queue names #3549, or else #3549's own run.
+That reports the chain whose queue names #3550. An epic's children are not in
+the queue, so a child's number reports that child's own run only: its round and
+phase, the PRs that close it and what waits on you for it, without its
+siblings. An issue in no queue is reported the same way.
 
 It reads the run files of the repository you run it in, under
 `$HOME/.claude/resolve-issue/<repo-slug>/`, and that repository's PRs. In a
@@ -90,6 +94,9 @@ last finished round's.
 check is still running, otherwise green when no check failed. A cancelled check
 is shown as neutral, never as a failure. If GitHub cannot be read, the section
 says `PR state unavailable:` and why, and the rest of the report still prints.
+The last line then counts only what could be read: after `PR state
+unavailable`, or an epic whose children `could not be read`, a
+`Waiting on you: nothing.` is not confirmed.
 
 **The last line** always starts `Waiting on you:`. It names only three kinds of
 thing: an open decision a review round raised that nobody has answered yet, a

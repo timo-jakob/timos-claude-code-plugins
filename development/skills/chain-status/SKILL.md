@@ -35,6 +35,12 @@ With no argument it reports the most recently changed chain queue that still
 has an entry not done. With an issue number it reports the chain whose queue
 names that issue, or else that issue's own run.
 
+The script takes bare digits. Strip one leading `#` from the user's input
+(`#3549` becomes `3549`), and pass anything else unchanged as one quoted
+argument, so the script's exit 2 reaches the user. Never pass the input
+unquoted: the shell reads an unquoted `#3549` as a comment, and the script then
+reports a different run.
+
 ## Step 2 — relay the report
 
 Show the script's stdout to the user as it is, in a code block. It is already
@@ -53,7 +59,11 @@ written in plain words:
   When GitHub cannot be read, the section says `PR state unavailable:` with the
   reason, and the rest of the report still prints.
 - **The last line** — `Waiting on you:` followed by the open decisions, clean
-  stops and approvals that need the user, or `nothing.`
+  stops and approvals that need the user, or `nothing.` It counts only what
+  could be read. When the report says `PR state unavailable`, `could not be
+  read` or `state unavailable`, tell the user below the code block that
+  approvals, or that epic's children, could not be checked, so `nothing.` is
+  not confirmed.
 
 Add nothing to the waiting line: it is a closed set, and anything else the user
 asks about is a question for the run itself.
