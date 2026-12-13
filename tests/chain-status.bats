@@ -463,6 +463,10 @@ leaf_line() { printf '%s\n' "$output" | grep '^  #3549 round\|^  #3549:'; }
   contains "$skill" "Never read the run files yourself alongside it, and never change any of them."
   contains "$skill" "A cancelled check is neutral, never a failure."
   contains "$skill" 'the section says `PR state unavailable:` with the'
+  contains "$skill" 'stops and approvals that need the user, or `nothing.` It counts only what'
+  contains "$skill" 'could be read. When the report says `PR state unavailable`, `could not be'
+  contains "$skill" 'read` or `state unavailable`, tell the user below the code block that'
+  contains "$skill" "approvals, or that epic's children, could not be checked, so \`nothing.\` is"
   contains "$skill" '`No chain run in progress for'
   contains "$skill" '`No run recorded for #N.`'
   contains "$skill" "**2** — the argument was not one issue number."
