@@ -45,7 +45,7 @@ secret. When you cannot tell whether a value is a real credential, report it: fa
 ## Container files
 
 **Read every container file the change touches**: a `Dockerfile`, a `Containerfile`, and their `*.dockerfile`,
-`Dockerfile.*` and `Containerfile.*` variants. A container file is where a secret gets baked into an image
+`*.containerfile`, `Dockerfile.*` and `Containerfile.*` variants. A container file is where a secret gets baked into an image
 layer, and an image layer is published with the image:
 
 - an `ARG` or `ENV` that carries a secret, a default value included — both are recorded in the image's history;

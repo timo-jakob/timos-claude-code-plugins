@@ -160,9 +160,11 @@ The `Fix-pass hunks (delta round):` line is added only when the plan's
 `scope_mode` is `"delta"`, never because `delta_hunks` is non-null (#2011):
 `shell-tests-reviewer`'s delta-round rule reads it.
 The `New files:` line goes to `shell-script-reviewer` only, whose bash rule reads it. It lists the files of that
-reviewer's scope that the change adds, which are those absent at the plan's `base` (`git cat-file -e
-<base>:<path>` fails), or `none`. A standalone run reviews no change, so its line is `none`. A hook-mode round
-has no descriptor and so no `base`: leave the line out.
+reviewer's scope that the change adds, which are those absent at the plan's `base`
+(`git cat-file -e <base>:<path>` fails), or `none`. A standalone run reviews no change, so its line is `none`.
+A hook-mode round has no descriptor: its base is `$REVIEW_BASE` in `$REVIEW_REPO`
+(`git -C "$REVIEW_REPO" cat-file -e "$REVIEW_BASE:<path>"`), as for the manifest check. Leave the line out only
+when neither a plan `base` nor `$REVIEW_BASE` is available.
 
 ```text
 Review scope: {the review scope}
