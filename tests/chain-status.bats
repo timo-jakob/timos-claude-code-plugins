@@ -222,6 +222,17 @@ leaf_line() { printf '%s\n' "$output" | grep '^  #3549 round\|^  #3549:'; }
   [ "$(printf '%s\n' "$output" | tail -n 1)" = "Waiting on you: nothing that could be checked (could not check: the state of #3570)." ]
 }
 
+@test "an epic's child in another repository is left out of the run" {
+  cs_queue 3550 "[$(cs_entry 3550 named queued)]"
+  cs_epic 3550 '[[3601,"OPEN"],[77,"OPEN","other/repo"]]'
+  cs_issue 3601 OPEN ""
+  cs_run
+  [ "$status" -eq 0 ]
+  contains "$output" $'  #3550, the named issue (an epic): in progress\n    #3601: queued\n\n'
+  run grep -c '^issue view 77 ' "$CS_STUB/calls.log"
+  [ "$output" = 0 ]
+}
+
 @test "a tree deeper than the depth limit names the unread levels" {
   cs_queue 3550 "[$(cs_entry 3550 named queued)]"
   cs_epic 3550 '[[3560,"OPEN"]]'

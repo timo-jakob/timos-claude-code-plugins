@@ -85,12 +85,13 @@ cs_entry() {
 }
 
 # cs_epic N CHILDREN_JSON — native sub-issues of N, as [[num, "OPEN"|"CLOSED"], …].
+# A third element names the child's repository, acme/widget when left out.
 # A child that has its own cs_epic is an inner node of the tree, read in turn.
 cs_epic() {
   jq -n --argjson num "$1" --argjson kids "$2" \
     '{data:{repository:{issue:{number:$num, state:"OPEN", body:"", labels:{nodes:[]},
        subIssuesSummary:{total:($kids|length), completed:([$kids[]|select(.[1]=="CLOSED")]|length)},
-       subIssues:{nodes:($kids|map({number:.[0], state:.[1], repository:{nameWithOwner:"acme/widget"}}))}}}}}' \
+       subIssues:{nodes:($kids|map({number:.[0], state:.[1], repository:{nameWithOwner:(.[2] // "acme/widget")}}))}}}}}' \
     > "$CS_STUB/epic-$1.json"
 }
 
