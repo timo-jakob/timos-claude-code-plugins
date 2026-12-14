@@ -167,6 +167,48 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   [ "$(gh_calls)" = 0 ]
 }
 
+@test "#3633 a comment body that cannot be written is exit 1, with nothing posted and nothing recorded" {
+  series '[2,0,1]'
+  # a directory where the rung-1 comment body goes makes its write fail
+  mkdir "$WD/guidance-rung-1.md"
+  post
+  [ "$status" -eq 1 ]
+  contains "$stderr" "post-rung-guidance: could not write $WD/guidance-rung-1.md"
+  [ "$(gh_calls)" = 0 ]
+  [ ! -e "$WD/guidance-rung-1.json" ]
+}
+
+@test "#3634 a post record that cannot be written after a successful post is exit 1, with no record left" {
+  series '[2,0,1]'
+  # a directory where the rung-1 record goes lets the post through but fails the record's write
+  mkdir "$WD/guidance-rung-1.json"
+  post
+  [ "$status" -eq 1 ]
+  contains "$stderr" "post-rung-guidance: could not write $WD/guidance-rung-1.json"
+  [ -z "$output" ]
+  [ "$(gh_calls)" = 1 ]
+  [ "$(cat "$GH_LOG")" = "issue comment 42 --body-file $WD/guidance-rung-1.md" ]
+  [ ! -f "$WD/guidance-rung-1.json" ]
+}
+
+@test "#3635 a missing jq is exit 1 naming it, with no JSON printed and nothing posted" {
+  series '[2,0,1]'
+  # a PATH of one gh stub alone hides every jq, the runner's /usr/bin copy included;
+  # that stub has an absolute interpreter and logs with a builtin, so it runs under this PATH
+  local zsh_bin
+  zsh_bin="$(command -v zsh)"
+  mkdir "$BATS_TEST_TMPDIR/nojq"
+  printf '%s\n' '#!/bin/sh' 'printf "%s\n" "$*" >> "$GH_LOG"' > "$BATS_TEST_TMPDIR/nojq/gh"
+  chmod +x "$BATS_TEST_TMPDIR/nojq/gh"
+  run --separate-stderr env PATH="$BATS_TEST_TMPDIR/nojq" "$zsh_bin" "$S" \
+    --status "$ST" --work-dir "$WD" --issue 42
+  [ "$status" -eq 1 ]
+  contains "$stderr" 'post-rung-guidance: jq not found on PATH'
+  [ -z "$output" ]
+  [ "$(gh_calls)" = 0 ]
+  [ ! -e "$WD/guidance-rung-1.json" ]
+}
+
 @test "#3076 the self-guided retry keeps its own comment and its already-retried refusal beside a posted rung" {
   local E="$SCRIPTS/build-escalation.zsh"
   # rung 1 at round 3, falling after it, one carried blocker with a suggested fix

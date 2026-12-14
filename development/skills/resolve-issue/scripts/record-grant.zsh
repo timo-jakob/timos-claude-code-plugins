@@ -21,7 +21,8 @@
 # produced this bug. One writer, one job, its own tests.
 #
 # Usage:
-#   record-grant.zsh --work-dir DIR --status FILE --add N [--source human|automatic] [--guided]
+#   record-grant.zsh --work-dir DIR --status FILE --add N [--source human|automatic]
+#                    [--guided | --rung 1|2]
 #     --work-dir  the loop's work-dir — the granted ceiling is written to
 #                 <work-dir>/.max-rounds
 #     --status    the loop's status JSON, read for the BASE ceiling
@@ -35,9 +36,11 @@
 #                 passing convergence verdict buys, build-escalation.zsh
 #                 --format verdict). Every grant is appended to the work-dir's
 #                 grant ledger, <work-dir>/grants.jsonl, one JSON line
-#                 {source, add, ceiling, original_max_rounds} — `add` is the
-#                 rise actually written, after any cut or clamp — which the
-#                 loop counts by source into its status JSON and telemetry.
+#                 {source, add, ceiling, original_max_rounds, round} — `add` is
+#                 the rise actually written, after any cut or clamp, and
+#                 `round` (#3541) the status JSON's `rounds`, the round the
+#                 grant was recorded in — which the loop counts by source into
+#                 its status JSON and telemetry.
 #     --guided    (#3076) the automatic grant is the run's self-guided retry,
 #                 the one a `stuck` verdict buys when build-escalation.zsh
 #                 --format verdict reports `self_guided.eligible`. Automatic
@@ -45,8 +48,16 @@
 #                 is how the verdict and the loop know the retry was taken. A
 #                 ledger that already holds a guided line refuses a second one
 #                 with exit 4 and writes nothing: the retry is once per run.
+#     --rung      (#3541) the automatic grant is bought by the guidance rung in
+#                 force (1 or 2, guidance-rung.zsh), the one
+#                 build-escalation.zsh --format verdict reports as
+#                 `rung_grant.eligible`. Automatic grants only, and never with
+#                 --guided. The ledger line carries `"rung": N`. A ledger that
+#                 already holds a line naming that rung refuses a second one
+#                 with exit 5 and writes nothing: a rung buys one grant.
 #
-# The automatic cap (#2576): an AUTOMATIC grant never takes the ceiling past
+# The automatic cap (#2576): an AUTOMATIC grant, a rung-bought one included
+# (#3541), never takes the ceiling past
 # 2 x the original --max-rounds — the `max_rounds` of the status JSON at the
 # run's first grant, carried in every ledger line as `original_max_rounds`. A
 # grant that would cross it is cut to the remaining headroom; with no headroom
@@ -72,12 +83,14 @@
 # Exit codes: 0 ok · 2 usage · 1 internal (unreadable status JSON, jq missing,
 #             a write that failed) · 3 an automatic grant with no headroom left
 #             under its cap (nothing written) · 4 a second self-guided retry
-#             (--guided on a ledger that already holds one; nothing written)
+#             (--guided on a ledger that already holds one; nothing written) ·
+#             5 a second grant bought by one rung (--rung N on a ledger that
+#             already holds a line naming rung N; nothing written)
 
 emulate -L zsh
 setopt nounset pipefail
 
-local work_dir="" status_file="" add="" source="human" guided=0
+local work_dir="" status_file="" add="" source="human" guided=0 rung=
 # A DANGLING value flag (`--add` as the last word — the shape a caller produces
 # from an unquoted empty variable) must not reach `shift 2`: zsh refuses the
 # shift, returns 1 and leaves the positional parameters UNCHANGED, so with no
@@ -102,15 +115,16 @@ while [[ $# -gt 0 ]]; do
   --add) _need_val "$1" $# "${2:-}"; add="$2"; shift 2 ;;
   --source) _need_val "$1" $# "${2:-}"; source="$2"; shift 2 ;;
   --guided) guided=1; shift ;;
+  --rung) _need_val "$1" $# "${2:-}"; rung="$2"; shift 2 ;;
   -h|--help)
-    print -r -- "usage: record-grant.zsh --work-dir DIR --status FILE --add N [--source human|automatic] [--guided]"
+    print -r -- "usage: record-grant.zsh --work-dir DIR --status FILE --add N [--source human|automatic] [--guided | --rung 1|2]"
     exit 0 ;;
   -*) print -u2 -- "unknown flag: $1"; exit 2 ;;
   *) print -u2 -- "unexpected argument: $1"; exit 2 ;;
   esac
 done
 
-local usage="usage: record-grant.zsh --work-dir DIR --status FILE --add N [--source human|automatic] [--guided]"
+local usage="usage: record-grant.zsh --work-dir DIR --status FILE --add N [--source human|automatic] [--guided | --rung 1|2]"
 [[ -n "$work_dir" ]] || { print -u2 -- "record-grant: --work-dir is required
 $usage"; exit 2 }
 [[ -n "$status_file" ]] || { print -u2 -- "record-grant: --status is required
@@ -126,6 +140,12 @@ $usage"; exit 2 }
   print -u2 -- "record-grant: --source must be human or automatic (got: $source)"; exit 2 }
 (( ! guided )) || [[ "$source" == automatic ]] || {
   print -u2 -- "record-grant: --guided is for --source automatic only (the self-guided retry, #3076)"; exit 2 }
+[[ -z "$rung" || "$rung" == 1 || "$rung" == 2 ]] || {
+  print -u2 -- "record-grant: --rung must be 1 or 2 (got: $rung)"; exit 2 }
+[[ -z "$rung" ]] || [[ "$source" == automatic ]] || {
+  print -u2 -- "record-grant: --rung is for --source automatic only (the rung-bought grant, #3541)"; exit 2 }
+[[ -z "$rung" ]] || (( ! guided )) || {
+  print -u2 -- "record-grant: --rung and --guided are two different grants; pass one"; exit 2 }
 [[ -d "$work_dir" ]] || { print -u2 -- "record-grant: --work-dir is not a directory: $work_dir"; exit 2 }
 [[ -s "$status_file" ]] || { print -u2 -- "record-grant: status file missing or empty: $status_file"; exit 1 }
 
@@ -143,10 +163,17 @@ add=$(( 10#$add ))
 # ABSENT middle field silently shifts every later one into the wrong variable
 # — which read `closing_sweep_granted` as empty and quietly dropped the +1.
 local status_fields=""
-status_fields=$(jq -r '[(.max_rounds // "-"), (.effective_max_rounds // "-"), (.closing_sweep_granted // false)] | .[]' "$status_file" 2>/dev/null) || {
+status_fields=$(jq -r '[(.max_rounds // "-"), (.effective_max_rounds // "-"), (.closing_sweep_granted // false), (.rounds // "-")] | .[]' "$status_file" 2>/dev/null) || {
   print -u2 -- "record-grant: invalid status JSON: $status_file"; exit 1 }
 local -a status_arr=("${(f)status_fields}")
-local base_max="${status_arr[1]:-}" eff_max="${status_arr[2]:-}" granted="${status_arr[3]:-}"
+local base_max="${status_arr[1]:-}" eff_max="${status_arr[2]:-}" granted="${status_arr[3]:-}" at_round="${status_arr[4]:-}"
+# The round the grant is recorded in (#3541): the status JSON's `rounds`. One
+# that does not read as a bounded integer is recorded as null, never guessed.
+if [[ "$at_round" == <-> ]] && (( ${#at_round} <= 18 )); then
+  at_round=$(( 10#$at_round ))
+else
+  at_round="null"
+fi
 
 [[ "$base_max" == <-> ]] && [[ ${#base_max} -le 18 ]] || {
   print -u2 -- "record-grant: status JSON has no usable max_rounds (got: ${base_max:-<absent>}) in $status_file"; exit 1 }
@@ -222,6 +249,17 @@ if (( guided )) && [[ -s "$ledger" ]]; then
   fi
 fi
 
+# One grant per rung (#3541): a line already naming this rung refuses a second
+# rung-bought grant before anything is written, read as the guided line is.
+if [[ -n "$rung" && -s "$ledger" ]]; then
+  local prior_rung=""
+  prior_rung=$(jq -R --argjson r "$rung" 'fromjson? | select(type == "object" and .rung == $r)' "$ledger" 2>/dev/null | jq -s 'length' 2>/dev/null)
+  if [[ "$prior_rung" == <-> ]] && (( prior_rung > 0 )); then
+    print -u2 -- "record-grant: no rung-bought grant — rung $rung already bought this run's grant for it (a line naming rung $rung is in $ledger)"
+    exit 5
+  fi
+fi
+
 if [[ "$source" == automatic ]]; then
   local auto_cap=$(( 2 * original ))
   if (( base >= auto_cap )); then
@@ -286,8 +324,10 @@ mv -- "$tmp" "$max_rounds_file" || {
 # always one the loop can adopt. A ledger that cannot be appended to costs only
 # the source count in telemetry, never the grant: say so and carry on.
 jq -nc --arg src "$source" --argjson add "$(( new_max - base ))" --argjson ceil "$new_max" --argjson orig "$original" \
-  --argjson guided "$guided" \
-  '{source:$src, add:$add, ceiling:$ceil, original_max_rounds:$orig} + (if $guided == 1 then {guided:true} else {} end)' \
+  --argjson guided "$guided" --argjson round "$at_round" --arg rung "$rung" \
+  '{source:$src, add:$add, ceiling:$ceil, original_max_rounds:$orig, round:$round}
+   + (if $guided == 1 then {guided:true} else {} end)
+   + (if $rung == "" then {} else {rung:($rung | tonumber)} end)' \
   >> "$ledger" 2>/dev/null || \
   print -u2 -- "record-grant: could not append to $ledger — the grant is in force, but its source is not recorded"
 

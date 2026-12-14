@@ -93,10 +93,11 @@ guidance_rung="$(zsh "${0:A:h}/guidance-rung.zsh" --status "$status_file")" || {
 jq -c --argjson guidance_rung "$guidance_rung" '
   . as $s
   | [ $s.round_changelists[]? ] as $rounds
-  # distinct findings across all rounds, keyed by identity
+  # distinct findings across all rounds, keyed by identity, each at the
+  # priority of its latest occurrence
   | ( [ $rounds[] | (.blocking[]?, .suggestions[]?)
         | {file, line, dimension, title, priority:(.priority // "Low")} ]
-      | unique_by([.file, .line, .dimension, .title]) ) as $seen
+      | group_by([.file, .line, .dimension, .title]) | map(.[-1]) ) as $seen
   | ( [ ($s.final_changelist.blocking // [])[]
         | "\(.file)|\(.line)|\(.dimension)|\(.title)" ] | unique ) as $final_keys
   | {
@@ -111,9 +112,16 @@ jq -c --argjson guidance_rung "$guidance_rung" '
       rounds: ($s.rounds // 0),
       max_rounds: ($s.max_rounds // 0),
       # round grants by source (#2576): `human` from the attended extension,
-      # `automatic` from a passing convergence verdict on an unattended run.
+      # `automatic` from a grant the run took itself, attended or not (#3541):
+      # a passing convergence verdict, or the guidance rung in force buying
+      # its one grant, never past the critical line. The extension is offered
+      # only when neither is taken.
       # An older status JSON with no `grants` key reads as none of either.
       grants: {human: ($s.grants.human // 0), automatic: ($s.grants.automatic // 0)},
+      # each grant (#3541): its source, the round it was recorded in and the
+      # guidance rung that bought it, copied from the status JSON grant_log. An
+      # older status JSON with no such key reads as no grant listed.
+      grant_log: [ ($s.grant_log // [])[] | {source: (.source // null), round: (.round // null), rung: (.rung // null)} ],
       # the self-guided retry (#3076): true on every record the loop emitted
       # after the run took it, so the record outcome is the retry outcome. An
       # older status JSON with no such key reads false.
@@ -143,7 +151,9 @@ jq -c --argjson guidance_rung "$guidance_rung" '
             | unique_by([.file, .dimension, .mp.line, .mp.title]) | length)
            else null end) as $carried_priors
         | {
-        round: $r.round,
+        # numbered as guidance-rung.zsh numbers by_round (#3625): the
+        # own round of the changelist, else its 1-based position, so they join
+        round: ($r.round // ($i + 1)),
         by_severity: {
           Critical:   ([ $blk[] | select(.priority=="Critical") ] | length),
           Warning:    ([ $blk[] | select(.priority=="High") ] | length),

@@ -493,6 +493,53 @@ teardown() { loop_fixture_teardown; }
   [ "$(echo "$output" | jq -r '.status')" = "CONVERGED" ]
   [ "$(echo "$output" | jq '.effective_max_rounds')" -eq 4 ]
   [ "$(echo "$output" | jq -c '.grants')" = '{"human":0,"automatic":1}' ]
+  # each grant is listed with the round it was recorded in, and no rung (#3541)
+  [ "$(echo "$output" | jq -c '.grant_log')" = '[{"source":"automatic","round":2,"rung":null}]' ]
+}
+
+# ---- the rung-bought grant (#3541), end to end -------------------------------
+#
+# Two rounds of one blocker each, the second a new one: the count does not fall
+# (1 -> 1), so the verdict fails on trend, and that non-falling step is rung 2.
+# The unspent rung in force buys one grant, the resume converges, and the grant
+# is listed with its round and rung.
+
+@test "#3541 END-TO-END: a run failing on trend under an unspent rung 2 buys one grant and resumes to CONVERGED" {
+  WD="$BATS_TEST_TMPDIR/wd-rung"
+  local ST="$BATS_TEST_TMPDIR/rung-status.json" CNT="$BATS_TEST_TMPDIR/rung-round"
+  local A='[{"severity":"WARNING","dimension":"bugs","file":"app.py","line":2,"title":"first","description":"d","reviewer":"r"}]'
+  local B='[{"severity":"WARNING","dimension":"tests","file":"app.py","line":400,"title":"a different one","description":"d","reviewer":"r"}]'
+  local REV="$BATS_TEST_TMPDIR/rung-review.sh"
+  printf '%s\n' '#!/usr/bin/env bash' \
+    "c=\$(cat '$CNT' 2>/dev/null || echo 0); c=\$((c + 1)); echo \"\$c\" > '$CNT'" \
+    "if [ \"\$c\" -eq 1 ]; then printf '%s' '$A' > \"\$REVIEW_FINDINGS\"; else printf '%s' '$B' > \"\$REVIEW_FINDINGS\"; fi" > "$REV"
+  chmod +x "$REV"
+  run env DETECT_STACK_BIN="$STUB" DETECT_LANGS_JSON='{"languages":["python"]}' \
+    zsh "$S" --repo "$R" --base main --work-dir "$WD" --max-rounds 2 --status-file "$ST" \
+    --review-cmd "$REV" --fix-cmd 'true'
+  [ "$status" -eq 13 ] || { echo "status=$status"; echo "$output" | jq -c '{status, h: [.history[] | {blocking, non_converging}]}'; return 1; }
+  [ "$(jq -c '[.history[].blocking]' "$ST")" = '[1,1]' ]
+
+  local BE="$REPO_ROOT/development/skills/resolve-issue/scripts/build-escalation.zsh"
+  run zsh "$BE" --status "$ST" --format verdict --work-dir "$WD"
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '.failures' <<<"$output")" = '["trend"]' ]
+  [ "$(jq -c '.rung_grant' <<<"$output")" = '{"eligible":true,"rung":2,"refusals":[],"spent":[]}' ]
+
+  local RG="$REPO_ROOT/development/skills/resolve-issue/scripts/record-grant.zsh"
+  run --separate-stderr zsh "$RG" --work-dir "$WD" --status "$ST" --add 3 --source automatic --rung 2
+  [ "$status" -eq 0 ]
+  [ "$output" = "4" ]   # 2 + 3 = 5, cut to the critical line of 2 x the original 2
+
+  # the same boundary again: rung 2 is spent, so it buys nothing more
+  run zsh "$BE" --status "$ST" --format verdict --work-dir "$WD"
+  [ "$(jq -c '.rung_grant.refusals' <<<"$output")" = '["spent","critical-line"]' ]
+
+  resume_clean "$WD" 2
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -r '.status')" = "CONVERGED" ]
+  [ "$(echo "$output" | jq -c '.grants')" = '{"human":0,"automatic":1}' ]
+  [ "$(echo "$output" | jq -c '.grant_log')" = '[{"source":"automatic","round":2,"rung":2}]' ]
 }
 
 @test "#2576 grants is always present, {0,0} with no ledger, and a fresh run clears the ledger" {

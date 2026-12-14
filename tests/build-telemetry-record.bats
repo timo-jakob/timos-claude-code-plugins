@@ -82,7 +82,7 @@ EOF
   done
   # ...and exactly the payload keys it does own
   [ "$(echo "$output" | jq -c 'keys_unsorted | sort')" = \
-    '["auto_guided_retry","convergence_assessment","escalation","findings_by_round","fixed","gate_by_round","grants","guidance_rung","max_rounds","possible_false_trip_auto_continues","rounds","skipped_dimensions_by_round","status","step_wall_s_by_round","waived"]' ]
+    '["auto_guided_retry","convergence_assessment","escalation","findings_by_round","fixed","gate_by_round","grant_log","grants","guidance_rung","max_rounds","possible_false_trip_auto_continues","rounds","skipped_dimensions_by_round","status","step_wall_s_by_round","waived"]' ]
 }
 
 @test "#2197 step_wall_s_by_round is read from history[]: a timed round, and a pre-key line reads null" {
@@ -356,6 +356,14 @@ EOF
   [ "$(echo "$output" | jq -r '.convergence_assessment.possible_false_trips')" = "null" ]
   # trend needs no stamps — the series alone determines it
   [ "$(echo "$output" | jq -r '.convergence_assessment.trend')" = "flat" ]
+}
+
+@test "a blocker risk-demoted on a later round counts as waived, never as fixed" {
+  printf '%s\n' '{"status":"CONVERGED","rounds":2,"max_rounds":3,"round_changelists":[{"round":1,"blocking":[{"priority":"High","dimension":"tests","file":"a.py","line":1,"title":"B"}],"suggestions":[]},{"round":2,"blocking":[],"suggestions":[{"priority":"Low","demoted":true,"dimension":"tests","file":"a.py","line":1,"title":"B"}]}],"final_changelist":{"blocking":[]}}' > "$ST"
+  run zsh "$S" --status "$ST"
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq '.fixed')" -eq 0 ]
+  [ "$(echo "$output" | jq '.waived')" -eq 1 ]
 }
 
 @test "convergence_assessment.trend reads 'regressing' when blocking rises (#969)" {
@@ -749,6 +757,17 @@ EOF
   [ "$(echo "$output" | jq -c '.grants')" = '{"human":0,"automatic":0}' ]
 }
 
+@test "#3541 grant_log is copied per grant with its source, round and rung, and an older status reads []" {
+  printf '%s\n' '{"status":"CONVERGED","rounds":9,"max_rounds":5,"grant_log":[{"source":"automatic","round":5,"rung":null},{"source":"automatic","round":8,"rung":2},{"source":"human","round":9}]}' > "$ST"
+  run zsh "$S" --status "$ST"
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -c '.grant_log')" = '[{"source":"automatic","round":5,"rung":null},{"source":"automatic","round":8,"rung":2},{"source":"human","round":9,"rung":null}]' ]
+  printf '%s\n' '{"status":"CONVERGED","rounds":2,"max_rounds":5}' > "$ST"
+  run zsh "$S" --status "$ST"
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -c '.grant_log')" = '[]' ]
+}
+
 @test "#3076 auto_guided_retry is copied from the status JSON, and an older status with no such key reads false" {
   printf '%s\n' '{"status":"CONVERGED","rounds":5,"max_rounds":5,"auto_guided_retry":true}' > "$ST"
   run zsh "$S" --status "$ST"
@@ -789,4 +808,57 @@ EOF
   run zsh "$S" --status "$ST"
   [ "$status" -eq 1 ]
   contains "$output" "build-telemetry-record:"
+}
+
+@test "#3625 changelists with no round: findings_by_round and guidance_rung.by_round both number by position" {
+  printf '%s\n' '{"status":"BUDGET_EXHAUSTED","rounds":3,"max_rounds":5,"round_changelists":[
+    {"blocking":[{"priority":"High","dimension":"bugs","file":"a","line":1,"title":"x"}],"suggestions":[]},
+    {"blocking":[],"suggestions":[]},
+    {"blocking":[{"priority":"High","dimension":"bugs","file":"a","line":2,"title":"y"}],"suggestions":[]}]}' > "$ST"
+  run zsh "$S" --status "$ST"
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -c '[.findings_by_round[].round]')" = '[1,2,3]' ]
+  [ "$(echo "$output" | jq -c '[.guidance_rung.by_round[].round]')" = '[1,2,3]' ]
+  [ "$(echo "$output" | jq -c '.guidance_rung.rung_1_round')" = '3' ]
+  [ "$(echo "$output" | jq -c '.guidance_rung.rung_2_round')" = 'null' ]
+}
+
+@test "#3625 changelists numbered from 4 report 4, 5, 6 in both arrays, never the position" {
+  printf '%s\n' '{"status":"BUDGET_EXHAUSTED","rounds":6,"max_rounds":8,"round_changelists":[
+    {"round":4,"blocking":[{"priority":"High","dimension":"bugs","file":"a","line":1,"title":"x"}],"suggestions":[]},
+    {"round":5,"blocking":[],"suggestions":[]},
+    {"round":6,"blocking":[{"priority":"High","dimension":"bugs","file":"a","line":2,"title":"y"}],"suggestions":[]}]}' > "$ST"
+  run zsh "$S" --status "$ST"
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -c '[.findings_by_round[].round]')" = '[4,5,6]' ]
+  [ "$(echo "$output" | jq -c '[.guidance_rung.by_round[].round]')" = '[4,5,6]' ]
+  [ "$(echo "$output" | jq -c '.guidance_rung.rung_1_round')" = '6' ]
+}
+
+@test "#3625 a mix of changelists with and without round numbers each entry on its own, the arrays agreeing" {
+  printf '%s\n' '{"status":"BUDGET_EXHAUSTED","rounds":3,"max_rounds":5,"round_changelists":[
+    {"round":7,"blocking":[],"suggestions":[]},
+    {"blocking":[{"priority":"High","dimension":"bugs","file":"a","line":1,"title":"x"}],"suggestions":[]},
+    {"round":9,"blocking":[],"suggestions":[]}]}' > "$ST"
+  run zsh "$S" --status "$ST"
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -c '[.findings_by_round[].round]')" = '[7,2,9]' ]
+  [ "$(echo "$output" | jq -c '[.findings_by_round[].round] == [.guidance_rung.by_round[].round]')" = 'true' ]
+  [ "$(echo "$output" | jq -c '.guidance_rung.rung_1_round')" = '2' ]
+}
+
+@test "#3625 rounds 1..n with and without their round key build a byte-identical payload" {
+  run zsh "$S" --status "$ST"
+  [ "$status" -eq 0 ]
+  with_round="$output"
+  jq -c 'del(.round_changelists[].round)' "$ST" > "$BATS_TEST_TMPDIR/no-round.json"
+  run zsh "$S" --status "$BATS_TEST_TMPDIR/no-round.json"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$with_round" ]
+  [ "$(echo "$with_round" | jq -c '[.findings_by_round[].round]')" = '[1,2]' ]
+}
+
+@test "#3625 ARCHITECTURE.md numbers a findings_by_round round as guidance_rung numbers it" {
+  arch="$(tr '\n' ' ' < "$REPO_ROOT/ARCHITECTURE.md")"
+  contains "$arch" 'numbered as `guidance_rung` numbers a round: its changelist'"'"'s `round`, else its position (#3625), so the two join on every round'
 }
