@@ -154,8 +154,9 @@ reference_repo() {
   [ "$output" = "0" ]
 }
 
-@test "a missing persona names define-personas and the session continues" {
-  contains "$FLAT" '**Missing persona.** When `explanation` says the Feature'"'"'s users are not in the registry, name `/product:define-personas` to the human and continue.'
+@test "a missing persona or charter entry stops the session without writing" {
+  contains "$FLAT" '**Missing persona.** When `explanation` says the Feature'"'"'s users are not in the registry, **stop without writing anything**: the definition cannot be approved while the gap stands. Tell the human to add the persona with `/product:define-personas` and run this skill again, which reads the registry afresh.'
+  contains "$FLAT" 'Stop the same way, naming `/product:define-charter`, when it says the charter has no `active` value or scope item the Feature serves.'
 }
 
 @test "the loop stops on approval and nothing is written before it" {
@@ -174,6 +175,12 @@ reference_repo() {
   run grep -c '^   <!-- feature-definition:prose:start -->$' "$SKILL"
   [ "$output" = "1" ]
   run grep -c '^   <!-- feature-definition:prose:end -->$' "$SKILL"
+  [ "$output" = "1" ]
+  run grep -c '^   <details>$' "$SKILL"
+  [ "$output" = "1" ]
+  run grep -c '^   </details>$' "$SKILL"
+  [ "$output" = "1" ]
+  run grep -cxF '   <summary>machine-readable definition (<code>feature-definition/v1</code>) — generated, do not hand-edit</summary>' "$SKILL"
   [ "$output" = "1" ]
   contains "$FLAT" 'Write `docs/product/features/<issue>/definition.md` in the **working tree**'
   contains "$FLAT" 'In update mode replace the old region and block in place; never append a second.'
@@ -241,6 +248,7 @@ reference_repo() {
 
 @test "dist/product/ is ignored and a failed render is never reported as success" {
   contains "$FLAT" 'When `git check-ignore -q dist/product/` says it is not already ignored, add `dist/product/` to the repo'"'"'s `.gitignore`'
+  contains "$FLAT" 'Every Feature'"'"'s definition renders to those two names, so they hold this Feature'"'"'s render only until the next `/product:define-feature` run replaces them; the same command with an earlier Feature'"'"'s issue number renders that one again.'
   contains "$FLAT" '**exit 0** → link the issue.'
   contains "$FLAT" 'report the exit code and the renderer'"'"'s stderr verbatim'
   contains "$FLAT" '**A failure of any of them is reported with its output and never as success.**'
@@ -250,6 +258,7 @@ reference_repo() {
 
 @test "the issue carries one link line to the definition on the default branch" {
   contains "$FLAT" 'The issue only links to the definition: its body carries one link line and no copy of the content.'
+  contains "$FLAT" 'Read the issue again first, with `gh issue view <issue> --json body,labels`, since either may have changed since Step 0: build `<body.md>` from that body and test `needs-definition` against those labels. When that read fails, report it and edit nothing.'
   contains "$FLAT" '`Feature definition: [docs/product/features/<issue>/definition.md](https://github.com/<owner/name>/blob/<default branch>/docs/product/features/<issue>/definition.md)`'
   contains "$FLAT" 'When the body already has a line starting `Feature definition:`, replace that line; otherwise append the line after a blank line.'
   contains "$FLAT" '`gh issue edit <issue> --body-file <body.md>`, and leave it alone when it already holds that exact line.'
@@ -267,6 +276,7 @@ reference_repo() {
 # --- Step 5: the report -----------------------------------------------------
 
 @test "the report says the Feature is not Defined until it is on the default branch" {
+  contains "$FLAT" '**Both output paths**, the PDF and the ePub, as the renderer printed them, and that the next Feature'"'"'s render replaces them (Step 3).'
   contains "$FLAT" '**The Feature is not Defined yet.** It is Defined only once this definition, its gate passing and its hash matching, is on the default branch'
   contains "$FLAT" '"<skill-base-dir>/../../scripts/feature-defined.zsh" --repo-dir <repo root> --issue <issue>'
   contains "$FLAT" 'the new page `docs/product/features/<issue>/definition.md` needs a nav entry'

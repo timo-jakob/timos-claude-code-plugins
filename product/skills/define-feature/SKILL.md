@@ -120,7 +120,11 @@ and what is out. Neither of you asks how the Feature is built:
 [Never asks "how"](https://timo-jakob.github.io/timos-claude-code-plugins/explanation/philosophy/#pillar-2)
 
 **Missing persona.** When `explanation` says the Feature's users are not in the
-registry, name `/product:define-personas` to the human and continue.
+registry, **stop without writing anything**: the definition cannot be approved
+while the gap stands. Tell the human to add the persona with
+`/product:define-personas` and run this skill again, which reads the registry
+afresh. Stop the same way, naming `/product:define-charter`, when it says the
+charter has no `active` value or scope item the Feature serves.
 
 Append the round (your relayed summary and the human's reply) to
 `conversation` and call the agent again with the reply as `latest_reply`.
@@ -226,7 +230,10 @@ succeeded.
    `"<skill-base-dir>/../../scripts/render-document.zsh" docs/product/features/<issue>/definition.md`.
    The title comes from the definition's block, so pass no flag. It writes
    `dist/product/definition.pdf` and `dist/product/definition.epub` and prints
-   both absolute paths, the PDF first.
+   both absolute paths, the PDF first. Every Feature's definition renders to
+   those two names, so they hold this Feature's render only until the next
+   `/product:define-feature` run replaces them; the same command with an
+   earlier Feature's issue number renders that one again.
    - **exit 0** → link the issue.
    - **any other exit** → report the exit code and the renderer's stderr
      verbatim — exit 3 ends with the `brew install pandoc typst` line the human
@@ -237,7 +244,11 @@ succeeded.
 ## Step 4 — link the issue
 
 The issue only links to the definition: its body carries one link line and no
-copy of the content. Edit it with the human's `gh` auth:
+copy of the content. Read the issue again first, with
+`gh issue view <issue> --json body,labels`, since either may have changed since
+Step 0: build `<body.md>` from that body and test `needs-definition` against
+those labels. When that read fails, report it and edit nothing. Edit it with
+the human's `gh` auth:
 
 1. **The link line** is
    `Feature definition: [docs/product/features/<issue>/definition.md](https://github.com/<owner/name>/blob/<default branch>/docs/product/features/<issue>/definition.md)`,
@@ -258,7 +269,8 @@ written.
 
 ## Step 5 — the closing report
 
-- **Both output paths**, the PDF and the ePub, as the renderer printed them.
+- **Both output paths**, the PDF and the ePub, as the renderer printed them,
+  and that the next Feature's render replaces them (Step 3).
 - **The gate's verdict** and every finding, when it was `needs-work`.
 - **The Feature is not Defined yet.** It is Defined only once this definition,
   its gate passing and its hash matching, is on the default branch; the PDF
