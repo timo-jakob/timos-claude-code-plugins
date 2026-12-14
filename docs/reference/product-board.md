@@ -24,7 +24,8 @@ matching row wins:
 | 5 | an open `type:feature` that is Defined | Defined |
 | 6 | anything else | To analyse |
 
-An epic with no sub-issues is never In test. Labels are compared without regard to case.
+An epic with no sub-issues is never In test by its sub-issues: none closed of none is not all closed, so only a merged
+closing PR puts it there. Labels are compared without regard to case.
 
 The facts, every one required:
 
@@ -41,8 +42,8 @@ The facts, every one required:
 | `story_spec` | boolean | the body holds a story-spec/v1 block |
 | `defined` | boolean | `feature-defined.zsh` says the Feature is Defined |
 
-It exits 0 when it printed a status, 2 when stdin is not exactly one object holding every fact with its type, and 3
-when `jq` is missing.
+It exits 0 when it printed a status, 2 when it is given an argument or stdin is not exactly one object holding every
+fact with its type, and 3 when `jq` is missing.
 
 ## The sync
 
@@ -53,13 +54,14 @@ product/scripts/sync-board.zsh --repo <owner/name> (--issue <N> | --all) [--repo
 It finds the board, adds a missing open issue, reads the facts with `gh`, asks `feature-defined.zsh` whether an open
 `type:feature` is Defined (reading the checkout at `--repo-dir`, `.` by default), and sets Status, or archives the
 item when the rule says `archive`. It keeps no state, so a card moved by hand is moved back on the next call. `--all`
-syncs every open issue and every unarchived item the board holds. It prints one line per issue, `#<N> <status>`.
+syncs every open issue and every unarchived item of this repository the board holds. It prints one line per issue:
+`#<N> <status>`, `#<N> archive`, or `#<N> not on the board` for a closed issue the board does not hold.
 
 | Exit | Meaning |
 | --- | --- |
 | 0 | synced |
 | 2 | usage error |
-| 3 | a `gh` call failed or gave an answer it cannot read, or the board lacks the Status option the rule named |
+| 3 | the sync cannot complete: a `gh` call failed or gave an answer it cannot read, the issue does not exist, the board has no Status field or no option the rule named, the rule refused the facts, the Defined check could not complete, or `gh`, `jq` or a sibling script is missing |
 | 4 | the `gh` token lacks the `project` scope: run `gh auth refresh -h github.com -s project` |
 | 5 | no board is linked to the repository: bootstrap will create it (#3622) |
 

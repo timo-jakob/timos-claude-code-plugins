@@ -45,6 +45,8 @@ status_of() {
 @test "rule 2: open with every one of its sub-issues closed is In test (#1171 row 4, #3621)" {
   status_of '.sub_issues_total = 3 | .sub_issues_closed = 3 | .child_pr_open = true'
   [ "$output" = "In test" ]
+  status_of '.sub_issues_total = 1 | .sub_issues_closed = 1'
+  [ "$output" = "In test" ]
 }
 
 @test "rule 2: open with a merged closing PR is In test, ahead of an open one (#3621)" {
@@ -52,10 +54,12 @@ status_of() {
   [ "$output" = "In test" ]
 }
 
-@test "the zero-children epic is never In test: 0 of 0 closed is not all closed (#1171 row 1, #3621)" {
+@test "the zero-children epic is never In test by its sub-issues: 0 of 0 closed is not all closed (#1171 row 1, #3621)" {
   status_of '.labels = ["epic"]'
   [ "$status" -eq 0 ]
   [ "$output" = "To analyse" ]
+  status_of '.labels = ["epic"] | .closing_pr_merged = true'
+  [ "$output" = "In test" ]
 }
 
 # --- rule 3: In progress --------------------------------------------------------
@@ -151,12 +155,33 @@ status_of() {
 @test "each fact of the wrong type is refused with exit 2 (#3621)" {
   local bad
   for bad in '.state = "open"' '.state_reason = 1' '.labels = "epic"' '.labels = [1]' \
-             '.closing_pr_open = "no"' '.defined = null' '.sub_issues_total = -1' \
-             '.sub_issues_closed = 1.5' '.sub_issues_closed = 2 | .sub_issues_total = 1'; do
+             '.sub_issues_closed = 2 | .sub_issues_total = 1'; do
     status_of "$bad"
     [ "$status" -eq 2 ]
     starts_with "$output" "board-status.zsh: "
   done
+}
+
+@test "every boolean fact is type-checked: a truthy non-boolean in any of the five is exit 2 (#3621)" {
+  local bad
+  for bad in '.closing_pr_open = "yes"' '.closing_pr_merged = "yes"' '.child_pr_open = "yes"' \
+             '.story_spec = "yes"' '.defined = "yes"' '.defined = null'; do
+    status_of "$bad"
+    [ "$status" -eq 2 ]
+    [ "$output" = "board-status.zsh: closing_pr_open, closing_pr_merged, child_pr_open, story_spec and defined must be booleans" ]
+  done
+}
+
+@test "both counts must be non-negative integers, refused ahead of the exceeds check (#3621)" {
+  local bad
+  for bad in '.sub_issues_total = 3 | .sub_issues_closed = 1.5' '.sub_issues_total = 2.5' \
+             '.sub_issues_total = -1' '.sub_issues_closed = -1' '.sub_issues_total = "3"'; do
+    status_of "$bad"
+    [ "$status" -eq 2 ]
+    [ "$output" = "board-status.zsh: sub_issues_total and sub_issues_closed must be non-negative integers" ]
+  done
+  status_of '.sub_issues_closed = 2 | .sub_issues_total = 1'
+  [ "$output" = "board-status.zsh: sub_issues_closed exceeds sub_issues_total" ]
 }
 
 @test "an argument is a usage error, exit 2 (#3621)" {
@@ -185,11 +210,12 @@ arch_section() {
   contains "$s" 'Bootstrap will create it (#3622); until then it is created by hand.'
   contains "$s" '**The board is a view of issue state, never a second source of truth: nobody moves a card by hand.**'
   contains "$s" 'Its Status column has six options, in this order: To analyse, Defined, Ready, In progress, In test and Done.'
-  contains "$s" 'An epic with no sub-issues is never In test: none closed of none is not all closed.'
+  contains "$s" 'An epic with no sub-issues is never In test by its sub-issues: none closed of none is not all closed, so only a merged closing PR puts it there.'
   contains "$s" 'It keeps no state: every call derives each item again from issue state.'
   contains "$s" '**The credential** is the person'"'"'s own `gh auth` with the `project` scope. Nothing is stored, and no App, workflow or repository secret is used.'
   contains "$s" 'reports a failed sync as one warning line and still succeeds'
   contains "$s" '4 when the token lacks the `project` scope, with a stderr line naming `gh auth refresh -h github.com -s project`, and 5 when no board is linked, with a stderr line naming bootstrap.'
+  contains "$s" '3 when it cannot complete the sync (a `gh` call that fails or gives an answer it cannot read, an issue that does not exist, a board with no Status field or no option the rule named, facts the rule refuses, a Defined check that cannot complete, or a missing `gh`, `jq` or sibling script)'
 }
 
 @test "the rule table is the same six rows in ARCHITECTURE.md and on the reference page (#3621)" {
@@ -211,6 +237,9 @@ arch_section() {
   grep -qF '| 4 | the `gh` token lacks the `project` scope: run `gh auth refresh -h github.com -s project` |' "$page"
   grep -qF '| 5 | no board is linked to the repository: bootstrap will create it (#3622) |' "$page"
   contains "$(tr -s '[:space:]' ' ' < "$page")" 'Bootstrap will create it (#3622); until then, create it by hand.'
+  grep -qF '| 3 | the sync cannot complete: a `gh` call failed or gave an answer it cannot read, the issue does not exist, the board has no Status field or no option the rule named, the rule refused the facts, the Defined check could not complete, or `gh`, `jq` or a sibling script is missing |' "$page"
+  contains "$(tr -s '[:space:]' ' ' < "$page")" '`#<N> <status>`, `#<N> archive`, or `#<N> not on the board` for a closed issue the board does not hold.'
+  contains "$(tr -s '[:space:]' ' ' < "$page")" '2 when it is given an argument or stdin is not exactly one object holding every fact with its type'
   grep -qF -- '- [Product board](product-board.md)' "$REPO_ROOT/docs/reference/index.md"
   grep -qF '      - Product board: reference/product-board.md' "$REPO_ROOT/mkdocs.yml"
   grep -qF '[Product board](product-board.md)' "$REPO_ROOT/docs/reference/plugins.md"

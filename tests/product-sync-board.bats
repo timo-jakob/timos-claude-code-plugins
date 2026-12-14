@@ -53,8 +53,10 @@ make_issue() {
 # query=… argument replaced by query=<kind> and saved whole to
 # $GH_DIR/query-<kind>. It answers $FIX/<kind>.json (the
 # issue query $FIX/issue-<number>.json), else {"data":{}}. GH_FAIL=<kind>
-# fails that call; GH_SCOPE=<kind> refuses it for want of the project scope;
-# GH_RAW=<kind> answers $GH_RAW_TEXT instead.
+# fails that call; GH_SCOPE=<kind> refuses it for want of the project scope,
+# printing $GH_SCOPE_OUT (when set) on stdout and $GH_SCOPE_ERR (default: gh's
+# own GraphQL scope message) on stderr; GH_RAW=<kind> answers $GH_RAW_TEXT
+# instead.
 stub_gh() {
   cat > "$BIN/gh" <<'EOF'
 #!/bin/sh
@@ -79,7 +81,11 @@ for a in "$@"; do
 done
 [ "$1 $2" = "issue list" ] && kind=list
 echo "$line" >> "$GH_DIR/log"
-[ "${GH_SCOPE:-}" != "$kind" ] || { echo "GraphQL: Your token has not been granted the required scopes to execute this query. The 'projectsV2' field requires one of the following scopes: ['read:project'], but your token has only been granted the: ['repo'] scopes." >&2; exit 1; }
+[ "${GH_SCOPE:-}" != "$kind" ] || {
+  [ -z "${GH_SCOPE_OUT:-}" ] || printf '%s\n' "$GH_SCOPE_OUT"
+  printf '%s\n' "${GH_SCOPE_ERR-GraphQL: Your token has not been granted the required scopes to execute this query. The 'projectsV2' field requires one of the following scopes: ['read:project'], but your token has only been granted the: ['repo'] scopes.}" >&2
+  exit 1
+}
 [ "${GH_FAIL:-}" != "$kind" ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
 [ "${GH_RAW:-}" != "$kind" ] || { printf '%s\n' "$GH_RAW_TEXT"; exit 0; }
 f="$FIX/$kind.json"; [ "$kind" = issue ] && f="$FIX/issue-$num.json"
@@ -175,6 +181,12 @@ q_status() { echo "api graphql -f query=<status> -f p=PVT_1 -f i=$1 -f f=F_1 -f 
   [ "$status" -eq 0 ]
   [ "$output" = "#7 not on the board" ]
   [ "$(wc -l < "$GH_DIR/log")" -eq 2 ]
+  : > "$GH_DIR/log"
+  make_issue 7 '.state = "CLOSED" | .stateReason = "NOT_PLANNED" | .projectItems.nodes = []'
+  run "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$status" -eq 0 ]
+  [ "$output" = "#7 archive" ]
+  [ "$(calls)" = "$(printf '%s\n' "$LOOKUP" "$(q_issue 7)")" ]
 }
 
 @test "the archived item of a reopened issue is restored, then its Status is set (#3621)" {
@@ -252,11 +264,16 @@ q_status() { echo "api graphql -f query=<status> -f p=PVT_1 -f i=$1 -f f=F_1 -f 
 }
 
 @test "--all refuses an issue list or an item list it cannot read, exit 3 (#3621)" {
-  GH_RAW=list GH_RAW_TEXT='[{"number":1}] [{"number":2}]' run -3 "$SCRIPT" --repo acme/widgets --all
-  [ "$output" = "sync-board.zsh: gh issue list answered with no single JSON list of issues" ]
+  local raw
+  for raw in '[{"number":1}] [{"number":2}]' '{"number":1}' '[{"number":"1"}]'; do
+    GH_RAW=list GH_RAW_TEXT="$raw" run -3 "$SCRIPT" --repo acme/widgets --all
+    [ "$output" = "sync-board.zsh: gh issue list answered with no single JSON list of issues" ]
+  done
   echo '[]' > "$FIX/list.json"
-  GH_RAW=items GH_RAW_TEXT='{"data":{"node":null}}' run -3 "$SCRIPT" --repo acme/widgets --all
-  [ "$output" = "sync-board.zsh: gh project items answered with no item list for 'widgets board'" ]
+  for raw in '{"data":{"node":null}}' ''; do
+    GH_RAW=items GH_RAW_TEXT="$raw" run -3 "$SCRIPT" --repo acme/widgets --all
+    [ "$output" = "sync-board.zsh: gh project items answered with no item list for 'widgets board'" ]
+  done
   GH_FAIL=items run -3 "$SCRIPT" --repo acme/widgets --all
   [ "$output" = "sync-board.zsh: gh project items failed for acme/widgets: HTTP 502: Bad Gateway" ]
 }
@@ -268,6 +285,18 @@ q_status() { echo "api graphql -f query=<status> -f p=PVT_1 -f i=$1 -f f=F_1 -f 
   [ "$output" = "sync-board.zsh: the gh token lacks the project scope; run: gh auth refresh -h github.com -s project" ]
   GH_SCOPE=status run -4 "$SCRIPT" --repo acme/widgets --issue 7
   ends_with "$output" "gh auth refresh -h github.com -s project"
+}
+
+@test "exit 4: each scope signal alone is recognised, the error type on stdout included (#3621)" {
+  GH_SCOPE=projects GH_SCOPE_OUT='{"errors":[{"type":"INSUFFICIENT_SCOPES"}]}' GH_SCOPE_ERR='gh: exit status 1' \
+    run -4 "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$output" = "sync-board.zsh: the gh token lacks the project scope; run: gh auth refresh -h github.com -s project" ]
+  GH_SCOPE=projects GH_SCOPE_ERR='GraphQL: this query needs required scopes the token lacks' \
+    run -4 "$SCRIPT" --repo acme/widgets --issue 7
+  GH_SCOPE=projects GH_SCOPE_ERR='HTTP 403: the field needs read:project' \
+    run -4 "$SCRIPT" --repo acme/widgets --issue 7
+  GH_SCOPE=projects GH_SCOPE_ERR='HTTP 403: Forbidden' run -3 "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$output" = "sync-board.zsh: gh project lookup failed for acme/widgets: HTTP 403: Forbidden" ]
 }
 
 @test "exit 5: no open '<name> board' linked to the repository names bootstrap (#3621)" {
@@ -330,6 +359,13 @@ q_status() { echo "api graphql -f query=<status> -f p=PVT_1 -f i=$1 -f f=F_1 -f 
   PATH="$bare" run -3 /bin/zsh "$SCRIPT" --repo acme/widgets --issue 7
   [ "$output" = "sync-board.zsh: jq is not on PATH" ]
   [ ! -e "$GH_DIR/log" ]
+}
+
+@test "exit 3: an issue answer whose facts jq cannot read is refused (#3621)" {
+  make_issue 7 '.labels = null'
+  run -3 "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$output" = "sync-board.zsh: gh issue #7 answered with facts jq cannot read" ]
+  [ "$(calls)" = "$(printf '%s\n' "$LOOKUP" "$(q_issue 7)")" ]
 }
 
 @test "exit 3: facts the rule refuses name board-status.zsh's own line (#3621)" {

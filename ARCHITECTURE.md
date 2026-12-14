@@ -10238,19 +10238,24 @@ facts on stdin and prints exactly one status, and the first matching row wins:
 | 5 | an open `type:feature` that is Defined | Defined |
 | 6 | anything else | To analyse |
 
-An epic with no sub-issues is never In test: none closed of none is not all
-closed. Defined is the Defined check of *The gate and Defined*, and only a
-`type:feature` reaches it. The facts' names and types are stated in the
-script's header and in `docs/reference/product-board.md`.
+An epic with no sub-issues is never In test by its sub-issues: none closed of
+none is not all closed, so only a merged closing PR puts it there. Defined is
+the Defined check of *The gate and Defined*, and only a `type:feature` reaches
+it. The facts' names and types are stated in the script's header and in
+`docs/reference/product-board.md`.
 
 **The sync** is `product/scripts/sync-board.zsh --repo <owner/name> (--issue
 <N> | --all) [--repo-dir <dir>]`. It finds the board, adds a missing open
 issue, reads the facts with `gh`, asks `feature-defined.zsh` whether an open
 `type:feature` is Defined, and sets Status, or archives the item when the rule
 says `archive`. It keeps no state: every call derives each item again from
-issue state. `--all` syncs every open issue and every unarchived item the
-board holds. It exits 0 synced, 2 on a usage error, 3 on a `gh` failure, 4 when
-the token lacks the `project` scope, with a stderr line naming
+issue state. `--all` syncs every open issue and every unarchived item of this
+repository the board holds. It exits 0 synced, 2 on a usage error, 3 when it
+cannot complete the sync (a `gh` call that fails or gives an answer it cannot
+read, an issue that does not exist, a board with no Status field or no option
+the rule named, facts the rule refuses, a Defined check that cannot complete,
+or a missing `gh`, `jq` or sibling script), 4 when the token lacks the
+`project` scope, with a stderr line naming
 `gh auth refresh -h github.com -s project`, and 5 when no board is linked, with
 a stderr line naming bootstrap.
 
