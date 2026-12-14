@@ -283,7 +283,15 @@ charter_digest() {
     | tr -s '[:space:]' ' ')"
   [ -n "$section" ]
   contains "$section" '**The gate judges, the stamp writes, the check reads.**'
+  contains "$section" '**The product gate** is the `definition-gate` agent (`product/agents/definition-gate.md`)'
+  contains "$section" 'Given `{ repo, issue, definition_path }`'
+  contains "$section" 'returns one JSON object, `{ "verdict": "defined" | "needs-work" | "cannot-judge", "findings": [{ "check", "detail" }], "summary" }`'
+  contains "$section" 'It writes nothing: its tools are read-only.'
   contains "$section" '**It rejects an acceptance criterion that names an implementation, a Feature that serves no active charter entry or hits an active non-goal, an unknown persona, and a non-functional target with no measure**'
+  contains "$section" 'as well as a field that is not specific and a criterion that is not testable.'
+  contains "$section" 'Serving a retired charter entry is a finding too.'
+  contains "$section" 'Its checks, by name, are stated in the agent and nowhere else.'
+  contains "$section" 'Keys under `extensions` are not judged until the epic that adds a key adds its check to the gate.'
   contains "$section" 'holding the json block rewritten as `jq -cS '"'"'.gate = null'"'"'`, hashed with `prose-hash.zsh`'
   contains "$section" '`charter_version` to the charter'"'"'s `provenance.prose_sha256`'
   contains "$section" 'it returns `"verdict": "cannot-judge"` with no findings, which the stamp refuses'
@@ -293,6 +301,103 @@ charter_digest() {
     contains "$section" "| \`$r\` |"
   done
   contains "$section" 'A stale gate is reported before its verdict'
+}
+
+@test "ARCHITECTURE.md's The gate and Defined pins the gate's scope and its cannot-judge sentence" {
+  local section
+  section="$(awk '/^### The gate and Defined$/ { f = 1; next } f && /^##/ { exit } f' "$REPO_ROOT/ARCHITECTURE.md" \
+    | tr -s '[:space:]' ' ')"
+  [ -n "$section" ]
+  contains "$section" 'Three parts of the `product` plugin decide whether a Feature is Defined (#3599).'
+  contains "$section" 'it judges a definition the validator has passed from the product side only'
+  contains "$section" 'When it cannot read the definition, the charter or the persona registry it returns `"verdict": "cannot-judge"` with no findings, which the stamp refuses, so an input it could not read never becomes a `defined`.'
+}
+
+@test "ARCHITECTURE.md's The gate and Defined pins the digest's recipe and what moves it" {
+  local section
+  section="$(awk '/^### The gate and Defined$/ { f = 1; next } f && /^##/ { exit } f' "$REPO_ROOT/ARCHITECTURE.md" \
+    | tr -s '[:space:]' ' ')"
+  [ -n "$section" ]
+  contains "$section" '**The digest** that binds a verdict to the content is `product/scripts/definition-digest.zsh <definition.md>`, the one recipe both other scripts call: the prose region between the sentinels, then one line holding the json block'
+  contains "$section" 'So the block'"'"'s layout, its key order and its `gate` section never move the digest, and any change to the prose or to any other block field does.'
+}
+
+@test "ARCHITECTURE.md's The gate and Defined pins the stamp's invocation, fields, rewrite and exits" {
+  local section
+  section="$(awk '/^### The gate and Defined$/ { f = 1; next } f && /^##/ { exit } f' "$REPO_ROOT/ARCHITECTURE.md" \
+    | tr -s '[:space:]' ' ')"
+  [ -n "$section" ]
+  contains "$section" '**The stamp**, `product/scripts/stamp-definition-gate.zsh --file <definition.md> --verdict-file <verdict.json>`, is the one writer of the `gate` section.'
+  contains "$section" 'It sets `verdict` from the gate'"'"'s verdict, `sha256` to the digest, `charter_version` to the charter'"'"'s `provenance.prose_sha256` (the charter found as the validator finds it) and `judged_at` to the time it ran, in UTC.'
+  contains "$section" 'It rewrites only the json block and keeps every other line byte for byte.'
+  contains "$section" 'It exits 0 on a stamp, 2 on a usage error or a check that cannot complete, and 3 when the file fails the validator, which it then leaves byte-identical.'
+}
+
+@test "ARCHITECTURE.md's The gate and Defined pins the Defined check's invocation, output, reasons in order and exits" {
+  local raw section
+  raw="$(awk '/^### The gate and Defined$/ { f = 1; next } f && /^##/ { exit } f' "$REPO_ROOT/ARCHITECTURE.md")"
+  section="$(printf '%s' "$raw" | tr -s '[:space:]' ' ')"
+  [ -n "$section" ]
+  contains "$section" '**The Defined check**, `product/scripts/feature-defined.zsh --repo-dir <dir> --issue <N> [--ref <ref>]`, reads the definition, the charter and the persona registry at `<ref>` with git, `origin/HEAD` by default, and **never the working tree**.'
+  contains "$section" 'A document a linked submodule carries is read at the commit `<ref>` pins it to.'
+  contains "$section" 'It exits 0 with `{"defined":true,"path","sha256"}` only for a valid definition whose gate verdict is `defined` and whose `gate.sha256` is the digest of its content.'
+  contains "$section" 'Otherwise it exits 1 with `{"defined":false,"reason"}`, the first of these that holds:'
+  contains "$section" '| `missing` | no definition at `<ref>` |'
+  contains "$section" '| `invalid` | the definition fails the validator, whose violations go to stderr |'
+  contains "$section" '| `not-gated` | its `gate` is `null` |'
+  contains "$section" '| `stale-gate` | `gate.sha256` is not the digest of the content: it was edited after the gate ran |'
+  contains "$section" '| `needs-work` | the gate'"'"'s verdict is `needs-work` |'
+  # "the first of these that holds": the table's order is the check's order
+  [ "$(printf '%s\n' "$raw" | sed -n 's/^| `\([a-z-]*\)` | .*/\1/p' | tr '\n' ' ')" = "missing invalid not-gated stale-gate needs-work " ]
+  contains "$section" 'A stale gate is reported before its verdict, because a verdict judged on other content says nothing about this content.'
+  contains "$section" 'It exits 2 on a usage error and 3 on a git failure or a check that cannot complete: a ref that does not resolve, a directory that is no git repository, or a submodule that may hold the charter or the registry and has no local checkout.'
+  contains "$section" '**`charter_version` is recorded, not compared.** The Defined check does not re-judge a Feature when the charter changes; a later check that does reads it from there.'
+}
+
+@test "the definition-gate agent pins its stance, its input and where it reads" {
+  local body
+  body="$(tr -s '[:space:]' ' ' < "$AGENT")"
+  [ "$(awk 'NR == 1 && /^---$/ { f = 1; next } f && /^---$/ { exit } f && /^model:/' "$AGENT")" = "model: fable" ]
+  contains "$body" 'You judge it from the product side only. How the Feature is built is the technical stage'"'"'s question, never yours.'
+  contains "$body" 'You are a pure function. You read files and return one JSON object.'
+  contains "$body" '`product/scripts/stamp-definition-gate.zsh` stamps your verdict into the definition'"'"'s `gate` section, and `product/scripts/feature-defined.zsh` reads it back from the default branch.'
+  contains "$body" '{ "repo": "owner/name", "issue": 12, "definition_path": "/abs/repo/docs/product/features/12/definition.md" }'
+  contains "$body" '`definition_path` is the definition to judge, in the repo'"'"'s work tree.'
+  contains "$body" 'You judge what that validator cannot.'
+  contains "$body" 'the path with `docs/product/features/<issue>/definition.md` removed.'
+  contains "$body" 'The prose is the human-authoritative text; the block mirrors it. Judge both, and treat a block field that disagrees with the prose as a finding of check `specific`; a field the prose merely does not word (an id, the title, a goal) is no finding.'
+  contains "$body" 'Each is the repo'"'"'s own file, or else the file at the same relative path in the first submodule `.gitmodules` declares that carries it, in file order.'
+  contains "$body" 'Read each one'"'"'s json block: the charter'"'"'s `values`, `scope` and `non_goals` entries, each with an `id` and a `status` of `active` or `retired`; the registry'"'"'s `personas`, each with an `id`.'
+}
+
+@test "the definition-gate agent pins every check's whole row and the rules beside the table" {
+  local body
+  body="$(tr -s '[:space:]' ' ' < "$AGENT")"
+  contains "$body" 'Each check has a name, and every finding names the check it fails.'
+  [ "$(sed -n '/^| Check | A finding when |$/,/^$/p' "$AGENT" | grep -c '^| `')" -eq 7 ]
+  contains "$body" '| `specific` | a field says nothing a reader could act on: a problem statement with no user and no consequence, a use case with no concrete scenario, a goal that restates the title, an out-of-scope item no one could test against, or a block field that disagrees with the prose |'
+  contains "$body" '| `testable` | an acceptance criterion an observer could not check by using the product: no observable outcome, or a vague one ("fast", "easy", "works well") with no threshold |'
+  contains "$body" '| `behaviour` | an acceptance criterion names an implementation instead of behaviour: a file, a module, a class, a library, a framework, a database table or column, an endpoint path, a queue, or how parts are wired together |'
+  contains "$body" '| `serves` | `problem.serves` names a charter entry whose `status` is `retired`, or names no entry at all that is `active` |'
+  contains "$body" '| `non-goal` | the Feature, read as a whole — its problem, use case and criteria — does what an `active` charter non-goal says the product deliberately does not do |'
+  contains "$body" '| `persona` | a `personas` id, or the `use_case.actor`, that is not a persona id in the registry |'
+  contains "$body" '| `measure` | a `non_functional` target whose `measure` does not say how it is measured — no percentile, rate, sample, tool, standard or condition a tester could reproduce — or whose target has no threshold |'
+  contains "$body" 'A retired non-goal is not hit: the charter'"'"'s direction change took it back.'
+  contains "$body" 'A criterion that names a user-visible surface by what the user sees ("the booking page shows …") describes behaviour and is no `behaviour` finding; one that names the code behind it ("the `BookingController` returns …") is.'
+  contains "$body" 'Keys under `extensions` are not judged here. Each epic that adds a key to `extensions` adds its own check to this gate when it ships; until then, an `extensions` key is neither a reason to pass nor to fail.'
+}
+
+@test "the definition-gate agent pins its cannot-judge branch, its verdict and its output rules in full" {
+  local body
+  body="$(tr -s '[:space:]' ' ' < "$AGENT")"
+  contains "$body" 'If the definition, the charter or the persona registry cannot be found where the section above says to look, or the json block of any of them cannot be read, you cannot apply every check. Return no verdict, and no finding against the definition, which may be sound:'
+  contains "$body" '`summary` names each file that could not be read and where it was looked for.'
+  contains "$body" 'The stamp refuses this object and writes nothing, so the Feature stays not Defined until the gate runs where it can read its inputs.'
+  contains "$body" 'Every finding is reported, not only the first, so one pass of the definer can address them all.'
+  contains "$body" 'Return exactly one JSON object and nothing else:'
+  contains "$body" '`findings` is an array of `{ "check", "detail" }`, `check` being one of the seven names above.'
+  contains "$body" '`detail` names the field or id it is about (`AC-2`, `NF-1`, `problem.serves`, `use_case.actor`) and says, in the user'"'"'s terms, what would resolve it. It never proposes an implementation.'
+  contains "$body" '`summary` is one or two sentences a product owner reads first.'
 }
 
 @test "--help prints the usage line on stdout and exits 0, for the stamp and the digest" {
