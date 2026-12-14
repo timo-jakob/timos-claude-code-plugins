@@ -19,6 +19,15 @@ setup() {
   mkdir -p "$GH_DIR"
   export GH_DIR
   stub_gh
+  stub_sync 0
+}
+
+# sync-board.zsh: PRODUCT_SYNC_BOARD names a stub that logs its argv to
+# $GH_DIR/sync, writes $SYNC_ERR to stderr and exits <exit> (#3621).
+stub_sync() {
+  printf '#!/bin/sh\necho "$@" >> "$GH_DIR/sync"\n[ -z "${SYNC_ERR:-}" ] || printf "%%s\\n" "$SYNC_ERR" >&2\nexit %s\n' "$1" \
+    > "$BATS_TEST_TMPDIR/sync-board.zsh"
+  export PRODUCT_SYNC_BOARD="$BATS_TEST_TMPDIR/sync-board.zsh"
 }
 
 # gh: each call's argv goes to $GH_DIR/call-<n>, one argument a line, and its
@@ -440,4 +449,67 @@ issue_count() {
   contains "$s" 'Without `--repo` the idea goes to the current repository.'
   contains "$s" '## What this skill never does'
   contains "$s" '**Exit 3** — a `gh` call failed.'
+}
+
+# --- the board (#3621) --------------------------------------------------------
+
+@test "after filing, the issue is synced onto the board with --repo and --issue <N>, silently on success (#3621)" {
+  run --separate-stderr "$SCRIPT" --repo acme/widgets --text 'An idea.'
+  [ "$status" -eq 0 ]
+  [ "$output" = 'https://github.com/acme/widgets/issues/42' ]
+  [ -z "$stderr" ]
+  [ "$(cat "$GH_DIR/sync")" = '--repo acme/widgets --issue 42' ]
+}
+
+@test "sync exit 4 or 5 is one warning line, the URL still printed and the capture exit 0 (#3621)" {
+  stub_sync 4
+  SYNC_ERR="$(printf 'sync-board.zsh: the gh token lacks the project scope; run: gh auth refresh -h github.com -s project\nsecond line')" \
+    run --separate-stderr "$SCRIPT" --repo acme/widgets --text 'An idea.'
+  [ "$status" -eq 0 ]
+  [ "$output" = 'https://github.com/acme/widgets/issues/42' ]
+  [ "$stderr" = 'warning: the board was not synced: sync-board.zsh: the gh token lacks the project scope; run: gh auth refresh -h github.com -s project' ]
+  stub_sync 5
+  SYNC_ERR="sync-board.zsh: no open project titled 'widgets board' is linked to acme/widgets; bootstrap creates it (/development:bootstrap)" \
+    run --separate-stderr "$SCRIPT" --repo acme/widgets --text 'An idea.'
+  [ "$status" -eq 0 ]
+  [ "$output" = 'https://github.com/acme/widgets/issues/42' ]
+  [ "$stderr" = "warning: the board was not synced: sync-board.zsh: no open project titled 'widgets board' is linked to acme/widgets; bootstrap creates it (/development:bootstrap)" ]
+}
+
+@test "any other failed sync, even a silent one, is one warning and exit 0 (#3621)" {
+  stub_sync 3
+  run --separate-stderr "$SCRIPT" --repo acme/widgets --text 'An idea.'
+  [ "$status" -eq 0 ]
+  [ "$stderr" = 'warning: the board was not synced: sync-board.zsh exited 3' ]
+}
+
+@test "a URL with no issue number is one warning and no sync (#3621)" {
+  sed -i.bak 's|issues/42|issues/new|' "$BATS_TEST_TMPDIR/bin/gh"
+  run --separate-stderr "$SCRIPT" --repo acme/widgets --text 'An idea.'
+  [ "$status" -eq 0 ]
+  [ "$stderr" = 'warning: the board was not synced: no issue number in the URL https://github.com/acme/widgets/issues/new' ]
+  [ ! -e "$GH_DIR/sync" ]
+}
+
+@test "a failed capture never syncs (#3621)" {
+  GH_FAIL=issue run -3 "$SCRIPT" --repo acme/widgets --text 'An idea.'
+  [ ! -e "$GH_DIR/sync" ]
+}
+
+@test "with no PRODUCT_SYNC_BOARD the script calls product/scripts/sync-board.zsh (#3621)" {
+  [ -x "$(dirname "$SCRIPT")/../../../scripts/sync-board.zsh" ]
+  unset PRODUCT_SYNC_BOARD
+  run --separate-stderr "$SCRIPT" --repo acme/widgets --text 'An idea.'
+  [ "$status" -eq 0 ]
+  # the real sync reached the stub gh, which knows no GraphQL: one warning line
+  starts_with "$stderr" 'warning: the board was not synced: sync-board.zsh: '
+  [ "${#stderr_lines[@]}" -eq 1 ]
+}
+
+@test "the skill relays a failed board sync once, as a warning (#3621)" {
+  local s
+  s="$(tr -s '[:space:]' ' ' < "$SKILL")"
+  contains "$s" 'The script then syncs the issue onto the repository'"'"'s board with `sync-board.zsh --issue <N>` (#3621).'
+  contains "$s" 'When that sync fails — exit 4, the gh token lacks the `project` scope; exit 5, the repository has no board; or any other — the script prints one line beginning `warning: the board was not synced:` on stderr and still exits 0.'
+  contains "$s" 'Relay that line once, as a warning, and nothing more: the capture succeeded.'
 }

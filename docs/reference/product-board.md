@@ -1,0 +1,68 @@
+# Product board
+
+Each product has one GitHub Project, its board, and every card's Status on it is derived from issue state. Nobody moves
+a card by hand. The `product` plugin ships the rule and the script that applies it. The contract is
+[`ARCHITECTURE.md`, *Product board*](https://github.com/timo-jakob/timos-claude-code-plugins/blob/main/ARCHITECTURE.md#product-board-3621).
+
+## The board
+
+The board is the open project linked to the repository whose title is `<name> board`, where `<name>` is the
+repository's name. Bootstrap creates it. Its Status field has six options, in this order: To analyse, Defined, Ready,
+In progress, In test and Done.
+
+## The rule
+
+`product/scripts/board-status.zsh` reads one JSON object of facts on stdin and prints exactly one status. The first
+matching row wins:
+
+| # | When | Status |
+| --- | --- | --- |
+| 1 | closed as completed; any other close | Done; `archive` |
+| 2 | open, with at least one sub-issue and all of them closed, or a merged closing PR | In test |
+| 3 | open, with an open closing PR, some sub-issues closed, or a child PR open | In progress |
+| 4 | open, with a story-spec/v1 block and no `needs-refinement` label | Ready |
+| 5 | an open `type:feature` that is Defined | Defined |
+| 6 | anything else | To analyse |
+
+An epic with no sub-issues is never In test. Labels are compared without regard to case.
+
+The facts, every one required:
+
+| Fact | Type | Meaning |
+| --- | --- | --- |
+| `state` | `"OPEN"` or `"CLOSED"` | the issue's state |
+| `state_reason` | string or `null` | the close reason, such as `"COMPLETED"` or `"NOT_PLANNED"` |
+| `labels` | array of strings | the label names |
+| `closing_pr_open` | boolean | a PR that closes the issue is open |
+| `closing_pr_merged` | boolean | a PR that closes the issue has merged |
+| `sub_issues_total` | non-negative integer | the number of sub-issues |
+| `sub_issues_closed` | non-negative integer | how many of them are closed |
+| `child_pr_open` | boolean | a sub-issue has an open closing PR |
+| `story_spec` | boolean | the body holds a story-spec/v1 block |
+| `defined` | boolean | `feature-defined.zsh` says the Feature is Defined |
+
+It exits 0 when it printed a status, 2 when stdin is not exactly one object holding every fact with its type, and 3
+when `jq` is missing.
+
+## The sync
+
+```text
+product/scripts/sync-board.zsh --repo <owner/name> (--issue <N> | --all) [--repo-dir <dir>]
+```
+
+It finds the board, adds a missing open issue, reads the facts with `gh`, asks `feature-defined.zsh` whether an open
+`type:feature` is Defined (reading the checkout at `--repo-dir`, `.` by default), and sets Status, or archives the
+item when the rule says `archive`. It keeps no state, so a card moved by hand is moved back on the next call. `--all`
+syncs every open issue and every unarchived item the board holds. It prints one line per issue, `#<N> <status>`.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | synced |
+| 2 | usage error |
+| 3 | a `gh` call failed or gave an answer it cannot read, or the board lacks the Status option the rule named |
+| 4 | the `gh` token lacks the `project` scope: run `gh auth refresh -h github.com -s project` |
+| 5 | no board is linked to the repository: bootstrap creates it |
+
+It uses your own `gh auth` with the `project` scope. Nothing is stored, and no App or workflow token is involved.
+`/product:capture-idea` runs it for each Idea it files; a failed sync there is one warning line, and the Idea is still
+filed.

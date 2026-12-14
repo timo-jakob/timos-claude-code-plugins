@@ -1,0 +1,340 @@
+#!/usr/bin/env bats
+#
+# sync-board.zsh (#3621, epic #3196): applies board-status.zsh's rule to the
+# board linked to a repository. A stub `gh` answers from fixtures and logs every
+# call, its GraphQL query replaced by the query's kind, so no test reaches
+# GitHub. The script runs from a copy beside a stub feature-defined.zsh.
+
+bats_require_minimum_version 1.5.0
+
+load assertions
+
+setup() {
+  REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
+  BIN="$BATS_TEST_TMPDIR/bin"
+  GH_DIR="$BATS_TEST_TMPDIR/gh"
+  FIX="$BATS_TEST_TMPDIR/fix"
+  mkdir -p "$BIN" "$GH_DIR" "$FIX" "$BATS_TEST_TMPDIR/s"
+  export GH_DIR FIX
+  cp "$REPO_ROOT/product/scripts/sync-board.zsh" "$REPO_ROOT/product/scripts/board-status.zsh" "$BATS_TEST_TMPDIR/s/"
+  SCRIPT="$BATS_TEST_TMPDIR/s/sync-board.zsh"
+  stub_defined "$BATS_TEST_TMPDIR/s" 1
+  stub_gh
+  jq -n '{data: {repository: {projectsV2: {nodes: [
+    {id: "PVT_x", title: "widgets board", closed: true, field: null},
+    {id: "PVT_o", title: "other board", closed: false, field: null},
+    {id: "PVT_1", title: "widgets board", closed: false, field: {id: "F_1", options: [
+      {id: "O_ta", name: "To analyse"}, {id: "O_def", name: "Defined"}, {id: "O_rdy", name: "Ready"},
+      {id: "O_ip", name: "In progress"}, {id: "O_it", name: "In test"}, {id: "O_done", name: "Done"}]}}]}}}}' \
+    > "$FIX/projects.json"
+  echo '{"data":{"addProjectV2ItemById":{"item":{"id":"PVTI_new"}}}}' > "$FIX/add.json"
+  make_issue 7 .
+}
+
+# stub_defined <dir> <exit> — a feature-defined.zsh that logs its argv and exits <exit>
+stub_defined() {
+  mkdir -p "$1"
+  printf '#!/bin/sh\necho "$@" >> "$GH_DIR/defined"\nexit %s\n' "$2" > "$1/feature-defined.zsh"
+}
+
+# make_issue <n> <jq update> — the issue query's answer for #n: open, no labels,
+# no PRs, no sub-issues, an unarchived item on PVT_1, then the update.
+make_issue() {
+  jq -n --argjson n "$1" '{data: {repository: {issue: {
+    id: "I_\($n)", state: "OPEN", stateReason: null, body: "",
+    labels: {nodes: []}, subIssuesSummary: {total: 0, completed: 0},
+    closedByPullRequestsReferences: {nodes: []}, subIssues: {nodes: []},
+    projectItems: {nodes: [{id: "PVTI_o", isArchived: false, project: {id: "PVT_o"}},
+                           {id: "PVTI_\($n)", isArchived: false, project: {id: "PVT_1"}}]}}}}}
+    | .data.repository.issue |= ('"$2"')' > "$FIX/issue-$1.json"
+}
+
+# gh: one $GH_DIR/log line per call, its argv joined by spaces with the
+# query=… argument replaced by query=<kind>. It answers $FIX/<kind>.json (the
+# issue query $FIX/issue-<number>.json), else {"data":{}}. GH_FAIL=<kind>
+# fails that call; GH_SCOPE=<kind> refuses it for want of the project scope;
+# GH_RAW=<kind> answers $GH_RAW_TEXT instead.
+stub_gh() {
+  cat > "$BIN/gh" <<'EOF'
+#!/bin/sh
+kind=""; num=""; line=""
+for a in "$@"; do
+  case "$a" in
+    query=*)
+      case "$a" in
+        *unarchiveProjectV2Item*) kind=unarchive ;;
+        *archiveProjectV2Item*) kind=archive ;;
+        *addProjectV2ItemById*) kind=add ;;
+        *updateProjectV2ItemFieldValue*) kind=status ;;
+        *"items(first"*) kind=items ;;
+        *"issue(number"*) kind=issue ;;
+        *projectsV2*) kind=projects ;;
+      esac
+      a="query=<$kind>" ;;
+    number=*) num="${a#number=}" ;;
+  esac
+  line="$line${line:+ }$a"
+done
+[ "$1 $2" = "issue list" ] && kind=list
+echo "$line" >> "$GH_DIR/log"
+[ "${GH_SCOPE:-}" != "$kind" ] || { echo "GraphQL: Your token has not been granted the required scopes to execute this query. The 'projectsV2' field requires one of the following scopes: ['read:project'], but your token has only been granted the: ['repo'] scopes." >&2; exit 1; }
+[ "${GH_FAIL:-}" != "$kind" ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
+[ "${GH_RAW:-}" != "$kind" ] || { printf '%s\n' "$GH_RAW_TEXT"; exit 0; }
+f="$FIX/$kind.json"; [ "$kind" = issue ] && f="$FIX/issue-$num.json"
+if [ -f "$f" ]; then cat "$f"; else echo '{"data":{}}'; fi
+EOF
+  chmod +x "$BIN/gh"
+  export PATH="$BIN:$PATH"
+}
+
+calls() { cat "$GH_DIR/log"; }
+LOOKUP='api graphql -f query=<projects> -f owner=acme -f name=widgets'
+q_issue() { echo "api graphql -f query=<issue> -f owner=acme -f name=widgets -F number=$1"; }
+q_status() { echo "api graphql -f query=<status> -f p=PVT_1 -f i=$1 -f f=F_1 -f o=$2"; }
+
+# --- syncing one issue ------------------------------------------------------------
+
+@test "--issue N on the board: finds the open '<name> board', reads the facts, sets Status, exit 0 (#3621)" {
+  run "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$status" -eq 0 ]
+  [ "$output" = "#7 To analyse" ]
+  [ "$(calls)" = "$(printf '%s\n' "$LOOKUP" "$(q_issue 7)" "$(q_status PVTI_7 O_ta)")" ]
+  [ ! -e "$GH_DIR/defined" ]
+}
+
+@test "a missing open issue is added to the board, then its Status is set (#3621)" {
+  make_issue 7 '.projectItems.nodes = [{id: "PVTI_o", isArchived: false, project: {id: "PVT_o"}}]'
+  run "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$status" -eq 0 ]
+  [ "$(calls)" = "$(printf '%s\n' "$LOOKUP" "$(q_issue 7)" \
+    'api graphql -f query=<add> -f p=PVT_1 -f c=I_7' "$(q_status PVTI_new O_ta)")" ]
+}
+
+@test "the facts reach the rule: an open closing PR, a merged one, sub-issue counts, a child PR, a story-spec (#3621)" {
+  make_issue 7 '.closedByPullRequestsReferences.nodes = [{state: "CLOSED"}, {state: "OPEN"}]'
+  run "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$output" = "#7 In progress" ]
+  make_issue 7 '.closedByPullRequestsReferences.nodes = [{state: "MERGED"}]'
+  run "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$output" = "#7 In test" ]
+  make_issue 7 '.subIssuesSummary = {total: 2, completed: 2}'
+  run "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$output" = "#7 In test" ]
+  make_issue 7 '.subIssuesSummary = {total: 2, completed: 0} | .subIssues.nodes = [{closedByPullRequestsReferences: {nodes: [{state: "OPEN"}]}}]'
+  run "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$output" = "#7 In progress" ]
+  make_issue 7 '.body = "x\n```json\n{ \"schema\" : \"story-spec/v1\" }\n```"'
+  run "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$output" = "#7 Ready" ]
+  [ "$(tail -n 1 "$GH_DIR/log")" = "$(q_status PVTI_7 O_rdy)" ]
+  make_issue 7 '.body = "mentions story-spec/v1 in prose" | .labels.nodes = [{name: "epic"}]'
+  run "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$output" = "#7 To analyse" ]
+}
+
+@test "closed as completed sets Done; closed otherwise archives the item (#3621)" {
+  make_issue 7 '.state = "CLOSED" | .stateReason = "COMPLETED"'
+  run "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$output" = "#7 Done" ]
+  [ "$(tail -n 1 "$GH_DIR/log")" = "$(q_status PVTI_7 O_done)" ]
+  : > "$GH_DIR/log"
+  make_issue 7 '.state = "CLOSED" | .stateReason = "NOT_PLANNED"'
+  run "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$status" -eq 0 ]
+  [ "$output" = "#7 archive" ]
+  [ "$(calls)" = "$(printf '%s\n' "$LOOKUP" "$(q_issue 7)" 'api graphql -f query=<archive> -f p=PVT_1 -f i=PVTI_7')" ]
+}
+
+@test "an item already archived is not archived again; a closed issue not on the board is left off it (#3621)" {
+  make_issue 7 '.state = "CLOSED" | .stateReason = "DUPLICATE" | .projectItems.nodes[1].isArchived = true'
+  run "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$output" = "#7 archive" ]
+  [ "$(wc -l < "$GH_DIR/log")" -eq 2 ]
+  : > "$GH_DIR/log"
+  make_issue 7 '.state = "CLOSED" | .stateReason = "COMPLETED" | .projectItems.nodes = []'
+  run "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$status" -eq 0 ]
+  [ "$output" = "#7 not on the board" ]
+  [ "$(wc -l < "$GH_DIR/log")" -eq 2 ]
+}
+
+@test "the archived item of a reopened issue is restored, then its Status is set (#3621)" {
+  make_issue 7 '.projectItems.nodes[1].isArchived = true'
+  run "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$status" -eq 0 ]
+  [ "$(tail -n 2 "$GH_DIR/log")" = "$(printf '%s\n' 'api graphql -f query=<unarchive> -f p=PVT_1 -f i=PVTI_7' "$(q_status PVTI_7 O_ta)")" ]
+}
+
+@test "every call re-derives the item from scratch: a second run makes the same calls (#3621)" {
+  make_issue 7 '.closedByPullRequestsReferences.nodes = [{state: "OPEN"}]'
+  run "$SCRIPT" --repo acme/widgets --issue 7
+  cp "$GH_DIR/log" "$BATS_TEST_TMPDIR/first"
+  : > "$GH_DIR/log"
+  run "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$output" = "#7 In progress" ]
+  [ "$(calls)" = "$(cat "$BATS_TEST_TMPDIR/first")" ]
+}
+
+# --- Defined ----------------------------------------------------------------------
+
+@test "an open type:feature asks feature-defined.zsh: exit 0 is Defined, exit 1 is not (#3621)" {
+  make_issue 7 '.labels.nodes = [{name: "Type:Feature"}]'
+  stub_defined "$BATS_TEST_TMPDIR/s" 0
+  run "$SCRIPT" --repo acme/widgets --issue 7 --repo-dir /some/checkout
+  [ "$output" = "#7 Defined" ]
+  [ "$(cat "$GH_DIR/defined")" = "--repo-dir /some/checkout --issue 7" ]
+  stub_defined "$BATS_TEST_TMPDIR/s" 1
+  run "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$output" = "#7 To analyse" ]
+  [ "$(tail -n 1 "$GH_DIR/defined")" = "--repo-dir . --issue 7" ]
+}
+
+@test "a Defined check that cannot complete is exit 3; a closed feature is never checked (#3621)" {
+  make_issue 7 '.labels.nodes = [{name: "type:feature"}]'
+  stub_defined "$BATS_TEST_TMPDIR/s" 3
+  run -3 "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$output" = "sync-board.zsh: the Defined check for #7 could not complete (exit 3): " ]
+  rm -f "$GH_DIR/defined"
+  make_issue 7 '.labels.nodes = [{name: "type:feature"}] | .state = "CLOSED" | .stateReason = "COMPLETED"'
+  run "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$output" = "#7 Done" ]
+  [ ! -e "$GH_DIR/defined" ]
+}
+
+@test "a copy under development/scripts/board/ finds feature-defined.zsh in ../product/ (#3621)" {
+  local dev="$BATS_TEST_TMPDIR/development/scripts"
+  mkdir -p "$dev/board"
+  cp "$BATS_TEST_TMPDIR/s/sync-board.zsh" "$BATS_TEST_TMPDIR/s/board-status.zsh" "$dev/board/"
+  stub_defined "$dev/product" 0
+  make_issue 7 '.labels.nodes = [{name: "type:feature"}]'
+  run "$dev/board/sync-board.zsh" --repo acme/widgets --issue 7
+  [ "$output" = "#7 Defined" ]
+}
+
+# --- --all ------------------------------------------------------------------------
+
+@test "--all syncs the open issues and the board's unarchived items of this repo, each once, in order (#3621)" {
+  echo '[{"number": 9}, {"number": 3}]' > "$FIX/list.json"
+  printf '%s\n' \
+    '{"data":{"node":{"items":{"nodes":[{"isArchived":false,"content":{"number":3,"repository":{"nameWithOwner":"acme/widgets"}}},{"isArchived":true,"content":{"number":11,"repository":{"nameWithOwner":"acme/widgets"}}}]}}}}' \
+    '{"data":{"node":{"items":{"nodes":[{"isArchived":false,"content":{"number":12,"repository":{"nameWithOwner":"acme/widgets"}}},{"isArchived":false,"content":{"number":4,"repository":{"nameWithOwner":"acme/other"}}},{"isArchived":false,"content":{}}]}}}}' \
+    > "$FIX/items.json"
+  make_issue 3 .; make_issue 9 .
+  make_issue 12 '.state = "CLOSED" | .stateReason = "COMPLETED"'
+  run "$SCRIPT" --repo acme/widgets --all
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf '%s\n' '#3 To analyse' '#9 To analyse' '#12 Done')" ]
+  [ "$(sed -n 2p "$GH_DIR/log")" = 'issue list --repo acme/widgets --state open --limit 10000 --json number' ]
+  [ "$(sed -n 3p "$GH_DIR/log")" = 'api graphql --paginate -f query=<items> -f p=PVT_1' ]
+}
+
+@test "--all refuses an issue list or an item list it cannot read, exit 3 (#3621)" {
+  GH_RAW=list GH_RAW_TEXT='[{"number":1}] [{"number":2}]' run -3 "$SCRIPT" --repo acme/widgets --all
+  [ "$output" = "sync-board.zsh: gh issue list answered with no single JSON list of issues" ]
+  echo '[]' > "$FIX/list.json"
+  GH_RAW=items GH_RAW_TEXT='{"data":{"node":null}}' run -3 "$SCRIPT" --repo acme/widgets --all
+  [ "$output" = "sync-board.zsh: gh project items answered with no item list for 'widgets board'" ]
+  GH_FAIL=items run -3 "$SCRIPT" --repo acme/widgets --all
+  [ "$output" = "sync-board.zsh: gh project items failed for acme/widgets: HTTP 502: Bad Gateway" ]
+}
+
+# --- exit 4 and 5 -----------------------------------------------------------------
+
+@test "exit 4: no project scope names gh auth refresh, on the lookup and on a write (#3621)" {
+  GH_SCOPE=projects run -4 "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$output" = "sync-board.zsh: the gh token lacks the project scope; run: gh auth refresh -h github.com -s project" ]
+  GH_SCOPE=status run -4 "$SCRIPT" --repo acme/widgets --issue 7
+  ends_with "$output" "gh auth refresh -h github.com -s project"
+}
+
+@test "exit 5: no open '<name> board' linked to the repository names bootstrap (#3621)" {
+  jq '.data.repository.projectsV2.nodes |= map(select(.id != "PVT_1"))' "$FIX/projects.json" > "$FIX/p" && mv "$FIX/p" "$FIX/projects.json"
+  run -5 "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$output" = "sync-board.zsh: no open project titled 'widgets board' is linked to acme/widgets; bootstrap creates it (/development:bootstrap)" ]
+  [ "$(wc -l < "$GH_DIR/log")" -eq 1 ]
+  echo '{"data":{"repository":{"projectsV2":{"nodes":[]}}}}' > "$FIX/projects.json"
+  run -5 "$SCRIPT" --repo acme/widgets --all
+}
+
+# --- exit 3 -----------------------------------------------------------------------
+
+@test "exit 3: a failed gh call names it and its first stderr line (#3621)" {
+  GH_FAIL=projects run -3 "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$output" = "sync-board.zsh: gh project lookup failed for acme/widgets: HTTP 502: Bad Gateway" ]
+  GH_FAIL=status run -3 "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$output" = "sync-board.zsh: gh status of #7 failed for acme/widgets: HTTP 502: Bad Gateway" ]
+}
+
+@test "exit 3: an answer that is empty, garbled or two JSON documents is refused (#3621)" {
+  local raw
+  for raw in '' 'not json' '{"data":{}} {"data":{}}' '[1]'; do
+    GH_RAW=projects GH_RAW_TEXT="$raw" run -3 "$SCRIPT" --repo acme/widgets --issue 7
+    [ "$output" = "sync-board.zsh: gh project lookup answered with no single JSON object" ]
+  done
+  GH_RAW=projects GH_RAW_TEXT='{"data":{"repository":null}}' run -3 "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$output" = "sync-board.zsh: gh project lookup answered with no project list for acme/widgets" ]
+  make_issue 8 '.projectItems.nodes = []'
+  GH_RAW=add GH_RAW_TEXT='{"data":{}}' run -3 "$SCRIPT" --repo acme/widgets --issue 8
+  [ "$output" = "sync-board.zsh: gh add of #8 answered with no item id" ]
+}
+
+@test "exit 3: an issue that does not exist, a board with no Status field or no option the rule named (#3621)" {
+  run -3 "$SCRIPT" --repo acme/widgets --issue 99
+  [ "$output" = "sync-board.zsh: no issue #99 in acme/widgets" ]
+  echo '{"data":{"repository":{"issue":null}}}' > "$FIX/issue-98.json"
+  run -3 "$SCRIPT" --repo acme/widgets --issue 98
+  [ "$output" = "sync-board.zsh: no issue #98 in acme/widgets" ]
+  jq '.data.repository.projectsV2.nodes[2].field.options |= map(select(.name != "To analyse"))' "$FIX/projects.json" > "$FIX/p" && mv "$FIX/p" "$FIX/projects.json"
+  run -3 "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$output" = "sync-board.zsh: the board's Status field has no option 'To analyse'; bootstrap's create-board.zsh sets them" ]
+  jq '.data.repository.projectsV2.nodes[2].field = null' "$FIX/projects.json" > "$FIX/p" && mv "$FIX/p" "$FIX/projects.json"
+  run -3 "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$output" = "sync-board.zsh: the board 'widgets board' has no single-select Status field; bootstrap's create-board.zsh sets it" ]
+}
+
+@test "exit 3: a missing sibling script, gh or jq, before any gh call (#3621)" {
+  rm "$BATS_TEST_TMPDIR/s/feature-defined.zsh"
+  run -3 "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$output" = "sync-board.zsh: feature-defined.zsh is missing beside sync-board.zsh and in $(cd "$BATS_TEST_TMPDIR" && pwd -P)/product" ]
+  rm "$BATS_TEST_TMPDIR/s/board-status.zsh"
+  run -3 "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$output" = "sync-board.zsh: board-status.zsh is missing beside sync-board.zsh" ]
+  local bare="$BATS_TEST_TMPDIR/bare"
+  mkdir -p "$bare"
+  PATH="$bare" run -3 /bin/zsh "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$output" = "sync-board.zsh: gh is not on PATH" ]
+  ln -s "$BIN/gh" "$bare/gh"
+  PATH="$bare" run -3 /bin/zsh "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$output" = "sync-board.zsh: jq is not on PATH" ]
+  [ ! -e "$GH_DIR/log" ]
+}
+
+@test "exit 3: facts the rule refuses name board-status.zsh's own line (#3621)" {
+  make_issue 7 '.subIssuesSummary = null'
+  run -3 "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$output" = "sync-board.zsh: board-status.zsh refused the facts of #7: board-status.zsh: sub_issues_total and sub_issues_closed must be non-negative integers" ]
+}
+
+# --- usage ------------------------------------------------------------------------
+
+@test "usage errors exit 2 before any gh call (#3621)" {
+  run -2 "$SCRIPT" --issue 7
+  [ "${lines[0]}" = "sync-board.zsh: --repo must be <owner/name>" ]
+  [ "${lines[1]}" = "usage: sync-board.zsh --repo <owner/name> (--issue <N> | --all) [--repo-dir <dir>]" ]
+  run -2 "$SCRIPT" --repo acme --issue 7
+  [ "${lines[0]}" = "sync-board.zsh: --repo must be <owner/name>" ]
+  run -2 "$SCRIPT" --repo 'acme/wid gets' --issue 7
+  run -2 "$SCRIPT" --repo acme/widgets
+  [ "${lines[0]}" = "sync-board.zsh: give exactly one of --issue and --all" ]
+  run -2 "$SCRIPT" --repo acme/widgets --issue 7 --all
+  [ "${lines[0]}" = "sync-board.zsh: give exactly one of --issue and --all" ]
+  run -2 "$SCRIPT" --repo acme/widgets --issue 07
+  [ "${lines[0]}" = "sync-board.zsh: --issue must be a positive integer" ]
+  run -2 "$SCRIPT" --repo acme/widgets --issue
+  [ "${lines[0]}" = "sync-board.zsh: --issue needs a value" ]
+  run -2 "$SCRIPT" --repo acme/widgets --all --repo-dir ''
+  [ "${lines[0]}" = "sync-board.zsh: --repo-dir needs a value" ]
+  run -2 "$SCRIPT" --repo acme/widgets --all --force
+  [ "${lines[0]}" = "sync-board.zsh: unknown argument: --force" ]
+  [ ! -e "$GH_DIR/log" ]
+}

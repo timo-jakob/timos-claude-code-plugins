@@ -122,6 +122,7 @@ nav:
       - Target architecture format: reference/target-architecture.md
       - c4_drift findings: reference/c4-drift-findings.md
       - Grafana hand-off contract: reference/telemetry-grafana-handoff.md
+      - Product board: reference/product-board.md
       - Repo scripts: reference/repo-scripts.md
       - .maintenance.yml: reference/maintenance-yml.md
       - Requirements: reference/requirements.md

@@ -10216,6 +10216,51 @@ or the registry and has no local checkout.
 re-judge a Feature when the charter changes; a later check that does reads it
 from there.
 
+## Product board (#3621)
+
+Each product has one GitHub Project, its **board**: the open project linked to
+the repository whose title is `<name> board`, where `<name>` is the
+repository's name. Bootstrap creates it. **The board is a view of issue state,
+never a second source of truth: nobody moves a card by hand.** Its Status
+column has six options, in this order: To analyse, Defined, Ready,
+In progress, In test and Done.
+
+**The rule** is `product/scripts/board-status.zsh`. It reads one JSON object of
+facts on stdin and prints exactly one status, and the first matching row wins:
+
+| # | When | Status |
+| --- | --- | --- |
+| 1 | closed as completed; any other close | Done; `archive` |
+| 2 | open, with at least one sub-issue and all of them closed, or a merged closing PR | In test |
+| 3 | open, with an open closing PR, some sub-issues closed, or a child PR open | In progress |
+| 4 | open, with a story-spec/v1 block and no `needs-refinement` label | Ready |
+| 5 | an open `type:feature` that is Defined | Defined |
+| 6 | anything else | To analyse |
+
+An epic with no sub-issues is never In test: none closed of none is not all
+closed. Defined is the Defined check of *The gate and Defined*, and only a
+`type:feature` reaches it. The facts' names and types are stated in the
+script's header and in `docs/reference/product-board.md`.
+
+**The sync** is `product/scripts/sync-board.zsh --repo <owner/name> (--issue
+<N> | --all) [--repo-dir <dir>]`. It finds the board, adds a missing open
+issue, reads the facts with `gh`, asks `feature-defined.zsh` whether an open
+`type:feature` is Defined, and sets Status, or archives the item when the rule
+says `archive`. It keeps no state: every call derives each item again from
+issue state. `--all` syncs every open issue and every unarchived item the
+board holds. It exits 0 synced, 2 on a usage error, 3 on a `gh` failure, 4 when
+the token lacks the `project` scope, with a stderr line naming
+`gh auth refresh -h github.com -s project`, and 5 when no board is linked, with
+a stderr line naming bootstrap.
+
+**The credential** is the person's own `gh auth` with the `project` scope.
+Nothing is stored, and no App, workflow or repository secret is used.
+
+**Skip with a warning.** A caller that syncs as a side effect of its own work,
+such as `/product:capture-idea` after it files an Idea, reports a failed sync as
+one warning line and still succeeds: a missing scope or a missing board never
+fails the work the board only shows.
+
 ## Agent model selection
 
 Every agent in a language plugin declares its model in frontmatter:

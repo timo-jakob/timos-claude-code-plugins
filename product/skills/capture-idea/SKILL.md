@@ -7,7 +7,8 @@ description: >
   the repo lacks it). No interview, no question, no readiness gate, no
   story-spec block: an Idea is a thought not yet analysed, and stays invisible
   to the roadmap and to resolve-issue until it is promoted. Defaults to the
-  current repository; prints the new issue's URL.
+  current repository; prints the new issue's URL, then puts the issue on the
+  repository's board (a board that cannot be synced is one warning line).
 disable-model-invocation: false
 ---
 
@@ -52,7 +53,12 @@ title rule (the first sentence, cut to 72 characters with `…` when longer),
 the body and the label; read it there rather than restating it.
 
 - **Exit 0** — the issue was filed. Print the URL it printed, and nothing else
-  of substance: the idea is parked.
+  of substance: the idea is parked. The script then syncs the issue onto the
+  repository's board with `sync-board.zsh --issue <N>` (#3621). When that sync
+  fails — exit 4, the gh token lacks the `project` scope; exit 5, the
+  repository has no board; or any other — the script prints one line
+  beginning `warning: the board was not synced:` on stderr and still exits 0.
+  Relay that line once, as a warning, and nothing more: the capture succeeded.
 - **Exit 2** — a usage error; nothing was filed. Relay its first stderr line,
   not the script's own usage line under it. `--repo must be <owner/name>` is
   about the value the user gave: relay it and stop, and never guess or drop the
