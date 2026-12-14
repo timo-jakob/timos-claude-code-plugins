@@ -93,10 +93,11 @@ guidance_rung="$(zsh "${0:A:h}/guidance-rung.zsh" --status "$status_file")" || {
 jq -c --argjson guidance_rung "$guidance_rung" '
   . as $s
   | [ $s.round_changelists[]? ] as $rounds
-  # distinct findings across all rounds, keyed by identity
+  # distinct findings across all rounds, keyed by identity, each at the
+  # priority of its latest occurrence
   | ( [ $rounds[] | (.blocking[]?, .suggestions[]?)
         | {file, line, dimension, title, priority:(.priority // "Low")} ]
-      | unique_by([.file, .line, .dimension, .title]) ) as $seen
+      | group_by([.file, .line, .dimension, .title]) | map(.[-1]) ) as $seen
   | ( [ ($s.final_changelist.blocking // [])[]
         | "\(.file)|\(.line)|\(.dimension)|\(.title)" ] | unique ) as $final_keys
   | {
@@ -111,7 +112,10 @@ jq -c --argjson guidance_rung "$guidance_rung" '
       rounds: ($s.rounds // 0),
       max_rounds: ($s.max_rounds // 0),
       # round grants by source (#2576): `human` from the attended extension,
-      # `automatic` from a passing convergence verdict on an unattended run.
+      # `automatic` from a grant the run took itself, attended or not (#3541):
+      # a passing convergence verdict, or the guidance rung in force buying
+      # its one grant, never past the critical line. The extension is offered
+      # only when neither is taken.
       # An older status JSON with no `grants` key reads as none of either.
       grants: {human: ($s.grants.human // 0), automatic: ($s.grants.automatic // 0)},
       # each grant (#3541): its source, the round it was recorded in and the

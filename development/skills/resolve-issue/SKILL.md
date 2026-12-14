@@ -13,13 +13,14 @@ description: >
   holistic end-to-end test over the merged epic and explicitly close the epic
   issue (nothing auto-closes it). Repo-type-agnostic (Swift / Python / Java /
   Go / JavaScript / Claude-plugin / Composition / Kubernetes). Composes
-  git-branch-naming, commit, and open-pr; never pushes to the default branch. When a human is driving, a `BUDGET_EXHAUSTED` /
-  non-converging review-loop exit becomes an interactive extension (offer more
-  rounds, give guidance, ask questions). CONVERGED is the only review-loop
-  ending that opens a PR: the residue terminal (exit 14) is retired, so a run
-  with non-critical blockers left takes the automatic grant and then the clean
-  stop when unattended, or the extension when a human drives — see [The local
-  review
+  git-branch-naming, commit, and open-pr; never pushes to the default branch. A `BUDGET_EXHAUSTED` /
+  non-converging review-loop exit first takes the run's own grants, attended or
+  not: the automatic grant and one grant per guidance rung, up to the critical
+  line (twice the original round budget). Only when neither is taken does it
+  become an interactive extension when a human is driving (offer more rounds,
+  give guidance, ask questions), or the clean stop when unattended. CONVERGED is
+  the only review-loop ending that opens a PR: the residue terminal (exit 14) is
+  retired — see [The local review
   loop](https://timo-jakob.github.io/timos-claude-code-plugins/explanation/review-loop/).
 disable-model-invocation: false
 ---
@@ -927,7 +928,9 @@ with a status JSON + code:
   grants (#2576, #3541), in every session mode, and only then, on an
   interactive run (mode `attended`, §0a's `resolve-session.zsh`), enter the
   **interactive extension** before any comment;
-  the others go straight to the typed comment.
+  on an unattended run they take the clean stop (#2579) instead of the
+  terminal. `ESCALATE_CONFLICT` and `ESCALATE_AMBIGUOUS` go straight to the
+  typed comment.
   On an unattended root in session whose round's result carries an open
   decision, the plain stop in `reference/review-loop/workflow-round.md` wins
   over the automatic grant, and posting the typed comment is its one escalation
