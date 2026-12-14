@@ -10034,20 +10034,20 @@ Three parts of the `product` plugin decide whether a Feature is Defined
 (#3599). **The gate judges, the stamp writes, the check reads.**
 
 **The product gate** is the `definition-gate` agent
-(`product/agents/definition-gate.md`). Given `{ repo, issue,
-definition_path }`, it judges a definition the validator has passed from the
-product side only and returns one JSON object, `{ "verdict": "defined" |
-"needs-work", "findings": [{ "check", "detail" }], "summary" }`. It writes
+(`product/agents/definition-gate.md`). Given `{ repo, issue, definition_path
+}`, it judges a definition the validator has passed from the product side only
+and returns one JSON object, `{ "verdict": "defined" | "needs-work" |
+"cannot-judge", "findings": [{ "check", "detail" }], "summary" }`. It writes
 nothing: its tools are read-only. **It rejects an acceptance criterion that
 names an implementation, a Feature that serves no active charter entry or hits
 an active non-goal, an unknown persona, and a non-functional target with no
 measure**, as well as a field that is not specific and a criterion that is not
-testable. Serving a retired charter entry is a finding too. When it cannot
-read the definition, the charter or the persona registry it returns
-`"verdict": "cannot-judge"` with no findings, which the stamp refuses, so an
-input it could not read never becomes a `defined`. Its checks, by
-name, are stated in the agent and nowhere else. Keys under `extensions` are not
-judged until the epic that adds a key adds its check to the gate.
+testable. Serving a retired charter entry is a finding too. When it cannot read
+the definition, the charter or the persona registry it returns `"verdict":
+"cannot-judge"` with no findings, which the stamp refuses, so an input it could
+not read never becomes a `defined`. Its checks, by name, are stated in the
+agent and nowhere else. Keys under `extensions` are not judged until the epic
+that adds a key adds its check to the gate.
 
 **The digest** that binds a verdict to the content is
 `product/scripts/definition-digest.zsh <definition.md>`, the one recipe both

@@ -266,9 +266,12 @@ charter_digest() {
   local body
   body="$(tr -s '[:space:]' ' ' < "$AGENT")"
   contains "$body" 'The repo root is the work tree that holds `definition_path`'
+  contains "$body" '`repo` names the repo; it is never where you read.'
   contains "$body" '## When an input cannot be read'
   contains "$body" '{ "verdict": "cannot-judge", "findings": [],'
   contains "$body" 'A check counts only once you have applied it to what you read.'
+  contains "$body" '`verdict` is `defined` or `needs-work`, or `cannot-judge` as the section *When an input cannot be read* says.'
+  contains "$body" 'It is `[]` exactly when the verdict is `defined` or `cannot-judge`.'
   # the cannot-judge branch comes before the verdict rules it guards
   [ "$(grep -n '^## When an input cannot be read$' "$AGENT" | cut -d: -f1)" -lt \
     "$(grep -n '^## The verdict$' "$AGENT" | cut -d: -f1)" ]
@@ -283,6 +286,7 @@ charter_digest() {
   contains "$section" '**It rejects an acceptance criterion that names an implementation, a Feature that serves no active charter entry or hits an active non-goal, an unknown persona, and a non-functional target with no measure**'
   contains "$section" 'holding the json block rewritten as `jq -cS '"'"'.gate = null'"'"'`, hashed with `prose-hash.zsh`'
   contains "$section" '`charter_version` to the charter'"'"'s `provenance.prose_sha256`'
+  contains "$section" 'it returns `"verdict": "cannot-judge"` with no findings, which the stamp refuses'
   contains "$section" '**A definition the validator rejects is never stamped.**'
   contains "$section" '`origin/HEAD` by default, and **never the working tree**'
   for r in missing invalid not-gated stale-gate needs-work; do
