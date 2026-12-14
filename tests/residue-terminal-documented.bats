@@ -190,7 +190,7 @@ _invariant_in_awaiting_fix_branch() {
       echo "$g does not state the rule in the frontmatter wording"; return 1; }
     # #3648: the run's own grants come first, attended or not
     grep -qF "first takes the run's own grants, attended or not: the automatic grant and one grant per guidance rung, up to the critical line (twice the original round budget)." <<< "$(flat "$g")"
-    grep -qF 'Only when neither is taken does it become an interactive extension when a human is driving' <<< "$(flat "$g")"
+    grep -qF 'Only when neither is taken does it become an interactive extension when a human is driving (offer more rounds, give guidance, ask questions), or the clean stop when unattended.' <<< "$(flat "$g")"
   done
   grep -q 'The residue terminal is retired (#2580), so nothing reaches this branch.' <<< "$(flat "$RI_REF/residue.md")"
 }
@@ -629,6 +629,7 @@ _filing_path_mentions() {
   # #3648: the run first grants itself rounds, attended or not, up to the
   # critical line, and only then hands over or stops cleanly.
   grep -qF 'attended or not, the run first grants itself three more rounds, asking nobody' <<< "$t"
+  grep -qF 'when its blockers are falling (#2576), or when a guidance rung in force has not bought its one grant yet (#3541).' <<< "$t"
   grep -qF 'No grant it takes itself crosses the critical line, twice the original budget.' <<< "$t"
   grep -qF 'Unattended, it stops cleanly (#2579): no PR, and its state is kept for a later run.' <<< "$t"
   run grep -qF 'labelled `review-residue`' <<< "$t"
