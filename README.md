@@ -26,6 +26,7 @@ Read more: [The six pillars](docs/explanation/philosophy.md) ·
 | **development-java** | Full Java/Gradle maintenance tier (Gradle + Kotlin DSL only) |
 | **development-swift** | Full Swift maintenance tier — incl. Swift 6 migration |
 | **development-go** | Full Go maintenance tier — triage, coverage, autonomous upgrades, review, Approver, proto-first advisors |
+| **development-javascript** | JavaScript/TypeScript language plugin (Node + browser) — maintenance dispatch (ESLint + Prettier), CI fixing, the `/development-javascript:review` panel and the resolve profile; contract-consumer machinery, coverage, vendor PRs and the approver come later |
 | **development-spring** | Topic plugin for Spring Boot 4+ (composes alongside development-java) |
 | **development-claude-plugin** | Topic plugin for repos that *are* Claude Code plugins — validators + test harness |
 | **development-docs** | Topic plugin for documentation (C4 architecture docs; marker `docs/architecture/`) — dispatch path only in v1 |

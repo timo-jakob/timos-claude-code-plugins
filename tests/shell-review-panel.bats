@@ -497,6 +497,8 @@ panel_rows() {
   s="$(section_of "$f" 'Reporting Format')"
   [ -n "$s" ]
   contains "$s" "Never quote a secret's value: name the file, the line and the kind of credential."
+  contains "$s" 'the severity tag from it, so the tag must be present and spelled exactly:'
+  contains "$s" '### [CRITICAL|WARNING|SUGGESTION] One-line title'
   contains "$s" 'for a written secret, its removal, where the value should come from instead, and that the credential must be rotated'
   contains "$s" 'a secret leaking at run time on one path, an injection reachable only from input the operator controls, an isolation or permission boundary weakened'
   contains "$s" 'An observation below the blocking bar is not reported.'
@@ -574,6 +576,7 @@ panel_rows() {
   local f="$AGENTS/shell-script-reviewer.md" s
   s="$(section_of "$f" 'Reporting Format')"
   [ -n "$s" ]
+  contains "$s" '### [CRITICAL|WARNING|SUGGESTION] Title'
   contains "$s" '**CRITICAL:** Wrong exit status, data loss, or a corrupting or destructive action on a reachable path'
   contains "$s" '**WARNING:** Incorrect behaviour under realistic inputs, failure of a documented contract, or a breach of the shell policy above'
   contains "$s" 'Defensive hardening with no current misbehaviour is not reported.'
@@ -638,6 +641,7 @@ panel_rows() {
   s="$(section_of "$f" 'Reporting Format')"
   [ -n "$s" ]
   contains "$s" 'for CRITICAL/WARNING, the concrete mutation of the source under test that the current suite would pass'
+  contains "$s" '### [CRITICAL|WARNING|SUGGESTION] Title'
   contains "$s" 'Name that mutation and report it at `WARNING`'
   s="$(section_of "$f" 'Reviewing thoroughness')"
   [ -n "$s" ]
@@ -735,6 +739,8 @@ panel_rows() {
   contains "$s" 'End your report with the triple: carried: confirmed N / re-raised M / unconfirmed K of TOTAL'
   contains "$s" 'A file of your scope that this line does not list existed before the change.'
   contains "$s" 'Report every finding using the prose reporting format defined in your agent definition.'
+  contains "$s" 'Review scope: {the review scope}'
+  contains "$s" 'its own in-scope files for `{the review scope}`'
   contains "$s" 'Each object has exactly: severity (the CRITICAL|WARNING|SUGGESTION tag from the prose), dimension ("{DIMENSION}"), file, line (integer, or null when file-level), title, description, suggested_fix (may be ""), reviewer ("{AGENT NAME}"), round ({ROUND}). Emit [] if you found nothing.'
 }
 
@@ -748,6 +754,11 @@ panel_rows() {
   contains "$s" 'naming the dimension that did not run'
   s="$(tr -s '[:space:]' ' ' < "$SKILL")"
   contains "$s" '{Only the SUGGESTION findings that carry a `follow-up:` or `decides:` line, from all agents, grouped logically}'
+  contains "$s" '## Overview Brief summary of what was reviewed and the health of the change.'
+  contains "$s" '## Critical Issues {All CRITICAL findings from all agents, grouped logically}'
+  contains "$s" '## Warnings {All WARNING findings from all agents, grouped logically}'
+  contains "$s" '**Total findings:** X (Y critical, Z warnings, W capped or follow-up suggestions)'
+  contains "$s" '## Verdict One-paragraph overall assessment with the most important action items.'
   contains "$s" '**Carried entries:** confirmed N / re-raised M / unconfirmed K of TOTAL — required on any round whose `fix_verification_path` holds entries'
   contains "$s" 'on a failed round, **Areas not reviewed:** the dimension that did not run'
   contains "$s" 'If two agents found the same issue, keep the more detailed version and note that it was flagged by both.'

@@ -66,6 +66,14 @@ For the narrative overview of what each plugin is for, see the
 | `/development-java:resolve-profile` | Loaded by /development:resolve-issue — not for direct use. The java repo type's driver rules for the resolve-issue conductor: which test gate is blessed and how to run it, what §4's version bump means here, and which review panel applies. The conductor detects the repo type at §1b and loads the matching `development-<repo_type>:resolve-profile` by name; a type with no profile keeps the conductor's generic behaviour. |
 | `/development-java:review` | Perform a comprehensive Java code review using 6 specialized parallel agents |
 
+## development-javascript
+
+| Command | Description |
+| --- | --- |
+| `/development-javascript:maintenance` | JavaScript/TypeScript project maintenance dispatcher. Receives findings from /development:maintenance (or equivalent JSON input), validates the payload, and returns a PR-grouped plan for the format_lint group. The per-group work agents are the orchestrator's job, not the dispatcher's. Pure function of its JSON input; does not run its own detection. Mirrors development-go / development-python. Tool universe so far (#683 slice 1, #729): format_lint (ESLint --fix + Prettier --write). The maintenance-planner, sonarcloud, code_scanning, and coverage arrive in slice 4; the contract-consumer machinery is slice 2 (#727). See ARCHITECTURE.md for the schema and dispatch contract. |
+| `/development-javascript:resolve-profile` | Loaded by /development:resolve-issue — not for direct use. The javascript repo type's driver rules for the resolve-issue conductor: which test gate is blessed and how to judge its result, what §4's version bump means here, and which review panel applies. The conductor detects the repo type at §1b and loads the matching `development-<repo_type>:resolve-profile` by name; a type with no profile keeps the conductor's generic behaviour. |
+| `/development-javascript:review` | Perform a comprehensive JavaScript/TypeScript code review using 6 specialized parallel agents |
+
 ## development-kubernetes
 
 | Command | Description |

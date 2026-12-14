@@ -41,6 +41,7 @@ PLUGINS = [
     "development-docs",
     "development-go",
     "development-java",
+    "development-javascript",
     "development-kubernetes",
     "development-opentofu",
     "development-python",
