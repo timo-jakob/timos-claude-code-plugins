@@ -106,8 +106,9 @@ development-swift/agents/test-reviewer.md
 development/agents/bootstrap-config-consistency.md
 development/agents/bootstrap-idempotency-reviewer.md
 development/agents/bootstrap-security-reviewer.md
-product/agents/definition-gate.md"
-  EXPECTED_COUNT=47
+product/agents/definition-gate.md
+product/agents/feature-definer.md"
+  EXPECTED_COUNT=48
 }
 
 # Print every tracked agent file in the git work tree $1, repo-relative, sorted.

@@ -1129,7 +1129,11 @@ writes nothing; `product/scripts/stamp-definition-gate.zsh`, which stamps its
 verdict into the file's `gate` section bound to the content digest
 `product/scripts/definition-digest.zsh` computes; and
 `product/scripts/feature-defined.zsh`, which answers whether a Feature is
-Defined, reading the default branch and never the working tree. How to write a charter
+Defined, reading the default branch and never the working tree. The product
+stage — the `/product:define-feature` skill and its `feature-definer` agent,
+which define one Feature with the product owner, asking only who, why, the use
+case, acceptance criteria, non-functional targets and what is out, then write,
+validate, gate, stamp and render its definition and link it from the issue. How to write a charter
 and send it:
 [Write and send your product charter](../how-to/write-and-send-your-product-charter.md).
 Idea capture — the `/product:capture-idea` skill and its script,
@@ -1143,6 +1147,7 @@ or two as one `type:idea` issue with no interview and no readiness gate:
 | ------- | --------- | ------------- |
 | Capture Idea | `/product:capture-idea` | **Non-interactive** — files a sentence or two as one `type:idea` issue: the first sentence as the title (cut to 72 characters with `…`), the text verbatim under `## Idea` as the body, and the `type:idea` label, created when the repo lacks it. Asks nothing, spawns no agent, runs no readiness gate and writes no `story-spec/v1` block; the text is filed as given and never validated. Defaults to the current repository and prints the issue URL. Ships in the `product` plugin. |
 | Define Charter | `/product:define-charter` | **Interactive** — writes or updates a product's `charter/v1` document (`docs/product/charter.md`): what the product is for, who it serves, what wins when goals conflict, what it builds and deliberately does not, and how that direction has changed. Loops the `charter-definer` agent with you (evidence-grounded candidate values, scope items and non-goals, plus questions), then writes the **human-approved** prose + machine block to the working tree, validates it and renders it to a PDF and an ePub. Two modes, inferred: create, and update (refine it or record a direction change). It does not commit or push. Ships in the `product` plugin. |
+| Define Feature | `/product:define-feature` | **Interactive** — defines one Feature from the product side in its `feature-definition/v1` document (`docs/product/features/<issue>/definition.md`): who it is for, why it exists, the use case, the acceptance criteria, the non-functional targets and what is out, never how it is built. Reads the charter and the persona registry and stops with no charter; loops the `feature-definer` agent with you, then writes the **human-approved** definition to the working tree, validates it, runs the `definition-gate` agent, stamps its verdict, renders it to a PDF and an ePub and puts one link line to it in the issue. `--reason` reopens a definition the technical stage sent back and removes `needs-definition` once the gate passes it. It does not commit or push. Ships in the `product` plugin. |
 | Define Personas | `/product:define-personas` | **Interactive** — creates or updates a repo's `personas/v1` registry (`docs/personas.md`): who actually uses each surface and what they type into it. Loops the `persona-definer` agent with you (repo-grounded candidate personas + Socratic questions), then writes back the **human-approved** prose + machine block to the working tree (lands via the normal PR flow). The registry feeds `refine-issue`'s realistic test-data generation and the readiness gate's advisory persona-reference check. Ships in the `product` plugin. |
 
 **Agents:**
@@ -1150,4 +1155,5 @@ or two as one `type:idea` issue with no interview and no readiness gate:
 | Agent | Model | Focus |
 | ------- | ------- | ------- |
 | Charter Definer | fable | Per-turn engine for `/product:define-charter` — mines the repo for evidence, drafts the charter prose and its `charter/v1` block, proposes candidate values, scope items and non-goals (each marked with its evidence), drafts a direction change whenever an entry's meaning changes, and asks only what the evidence cannot answer; never invents a date or a reason, never renumbers an id; pure function, no writes |
+| Feature Definer | fable | Per-turn engine for `/product:define-feature` — drafts a Feature's `feature-definition/v1` prose and block, asks only about who, why, the use case, acceptance criteria, non-functional targets and what is out, rewrites a criterion that names an implementation as behaviour, and reasons from the registry's persona entries; read-only, returns one JSON object. |
 | Persona Definer | fable | Per-turn elicitation engine for `/product:define-personas` — proposes repo-grounded candidate personas, asks Socratic questions to extract tacit knowledge, and returns a draft `personas/v1` registry update; challenges gaps (missing kinds, uncovered surfaces) rather than only confirming; pure function, no writes |
