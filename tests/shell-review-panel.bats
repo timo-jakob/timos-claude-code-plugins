@@ -9,7 +9,8 @@
 # hardcoded-secret severity, the shell policy, the NOT APPLICABLE rule, the
 # container files the security agent reads, the plugin's independence from
 # development-claude-plugin and its registration in every registry — and
-# each is one a later edit could drop with the rest of the suite green.
+# the other normative rules of the skill and its agents. Each is one a later
+# edit could drop with the rest of the suite green.
 #
 # Every haystack is SCOPED to the section that must carry the clause and
 # asserted non-empty first, and needles are chosen so a negated clause cannot
@@ -56,7 +57,7 @@ panel_rows() {
 @test "the plugin manifest names the plugin and a semver version (#3628)" {
   [ "$(jq -er '.name' "$MANIFEST")" = "development-shell" ]
   matches "$(jq -er '.version' "$MANIFEST")" '^[0-9]+\.[0-9]+\.[0-9]+$'
-  [ -n "$(jq -er '.description' "$MANIFEST")" ]
+  jq -e '.description | type == "string" and length > 0' "$MANIFEST" >/dev/null
 }
 
 @test "the marketplace lists the plugin exactly once, in lockstep with plugin.json (#3628)" {
@@ -147,7 +148,7 @@ panel_rows() {
   # and the severity guide's CRITICAL rung names it
   s="$(section_of "$f" 'Reporting Format')"
   [ -n "$s" ]
-  contains "$s" '**CRITICAL** — a secret written into a script'
+  contains "$s" '**CRITICAL** — a secret written into a script, a bats file or a container file (always, as above)'
 }
 
 @test "the security agent covers run-time leaks, injection, unverified downloads and boundaries (#3628)" {
@@ -179,7 +180,7 @@ panel_rows() {
   contains "$s" 'An sh script is **strictly POSIX**: it must run under dash and busybox ash.'
   contains "$s" '**Anything in an sh script outside POSIX is a blocking finding**'
   contains "$s" '**A new bash script is a finding**, at `WARNING`, that recommends zsh, or sh'
-  contains "$s" 'relies on a feature newer than bash 3.2 is a finding too'
+  contains "$s" 'relies on a feature newer than bash 3.2 is a finding too, at `WARNING`'
   contains "$s" '**bats files and their helpers are exempt from the bash rule.**'
   # and a script is judged against its shebang's shell, not its extension's
   s="$(section_of "$f" 'Judge each script against the shell it names')"
@@ -428,4 +429,330 @@ panel_rows() {
   contains "$s" '**Do not write the findings file at all.** Report the round as **failed** to the caller'
   # the gate covers a launched agent only: a dimension that was never run is no failure
   contains "$s" 'a dimension with no in-scope file and no carried entry is not run and produces nothing, which is not a failure'
+}
+
+# --- every remaining normative rule, pinned by the sentence that states it ---
+#
+# One needle per rule: deleting or rewording the rule in the skill or in an
+# agent fails the test that names its section.
+
+@test "each agent declares the model the routing table names (#3628)" {
+  [ "$(fm "$AGENTS/shell-script-reviewer.md" model)" = "fable" ]
+  [ "$(fm "$AGENTS/shell-security-reviewer.md" model)" = "opus" ]
+  [ "$(fm "$AGENTS/shell-tests-reviewer.md" model)" = "opus" ]
+  [ "$(fm "$AGENTS/shell-script-reviewer.md" effort)" = "high" ]
+  [ "$(fm "$AGENTS/shell-tests-reviewer.md" effort)" = "high" ]
+}
+
+@test "the security agent names every form and every home of a written secret (#3628)" {
+  local f="$AGENTS/shell-security-reviewer.md" s
+  s="$(section_of "$f" 'A secret written into a script')"
+  [ -n "$s" ]
+  contains "$s" 'That covers a token, a password, a private key, an API key or a credentialed URL (`https://user:pass@host`)'
+  contains "$s" 'the default value of a variable (`${TOKEN:-ghp_…}`), a commented-out line, or an example in a comment that holds a real-looking value'
+  contains "$s" 'The same holds in a bats file, a bats helper, a container file and any file the script writes from a heredoc.'
+  contains "$s" 'not the scope-bounded rule below, and not the fact that the line predates the change'
+  contains "$s" '(`<your-token>`, `changeme`, `${TOKEN:?TOKEN must be set}`) is not a secret'
+  s="$(tr -s '[:space:]' ' ' < "$f")"
+  contains "$s" 'never claim an output you did not see'
+}
+
+@test "the security agent names each run-time leak, injection sink, download and boundary case (#3628)" {
+  local s
+  s="$(section_of "$AGENTS/shell-security-reviewer.md" 'What to look for')"
+  [ -n "$s" ]
+  contains "$s" 'passed on a command line (`curl -u user:$PASS`, `mysql -p$PASS`), where every user on the host sees it in the process list'
+  contains "$s" 'written to a log, to stdout or stderr, or exposed by `set -x` tracing'
+  contains "$s" 'written to a world-readable or persistent file (a `/tmp` file created without a restrictive `umask` or `chmod 600`, a file left behind after the script exits)'
+  contains "$s" 'input from an argument, an environment variable, a file or a command'
+  contains "$s" 'reaching `eval`, `sh -c`, `bash -c`, `zsh -c`, `ssh host "…"`, `xargs`, `find -exec sh -c`, or an unquoted expansion where it can become a command or an option (a value starting with `-`)'
+  contains "$s" '`curl … | sh`, `wget -O- … | bash`, a downloaded binary or archive run or installed with no checksum or signature verified against a value pinned in the repo, or a download over plain `http://`'
+  contains "$s" 'firewall rules opened wider than the change needs (`iptables -P INPUT ACCEPT`, a rule from `0.0.0.0/0`)'
+  contains "$s" 'file or directory modes loosened (`chmod 777`, `chmod -R a+w`, a `umask 000`)'
+  contains "$s" '`sudo` or `NOPASSWD` widened'
+  contains "$s" 'a container run `--privileged`, with the host network or with the Docker socket mounted'
+  contains "$s" 'an SSH host-key check turned off (`StrictHostKeyChecking=no`)'
+  contains "$s" 'or TLS verification turned off (`curl -k`, `--insecure`)'
+}
+
+@test "the security agent states what a container file records, and what it leaves to others (#3628)" {
+  local f="$AGENTS/shell-security-reviewer.md" s
+  s="$(section_of "$f" 'Container files')"
+  [ -n "$s" ]
+  contains "$s" 'a default value included — both are recorded in the image'
+  contains "$s" '(a `.env`, a key, a credentials file)'
+  contains "$s" 'since the earlier layer keeps it'
+  contains "$s" 'or passes one on its command line'
+  contains "$s" '(`RUN --mount=type=secret,…`) and a secret injected at run time'
+  s="$(section_of "$f" 'What NOT to report')"
+  [ -n "$s" ]
+  contains "$s" 'Script logic and the shell policy are the `script_quality` dimension'
+  contains "$s" 'and test coverage is the `tests` dimension'
+  contains "$s" 'Mechanical lint (shellcheck, hadolint) is that planned gate'
+  contains "$s" 'Do not report them here.'
+}
+
+@test "the security agent never quotes a secret, and bounds what it reports (#3628)" {
+  local f="$AGENTS/shell-security-reviewer.md" s
+  s="$(section_of "$f" 'Reporting Format')"
+  [ -n "$s" ]
+  contains "$s" "Never quote a secret's value: name the file, the line and the kind of credential."
+  contains "$s" 'for a written secret, its removal, where the value should come from instead, and that the credential must be rotated'
+  contains "$s" 'a secret leaking at run time on one path, an injection reachable only from input the operator controls, an isolation or permission boundary weakened'
+  contains "$s" 'An observation below the blocking bar is not reported.'
+  contains "$s" '`SUGGESTION` is reserved for the two lanes of ARCHITECTURE.md *Terminating severity bars*: a tool-verdict claim capped by the evidence rule above, and a scope-bounded follow-up under *Scope-bounded severity* below.'
+  s="$(section_of "$f" 'Reviewing thoroughness')"
+  [ -n "$s" ]
+  contains "$s" '**Enumerate every instance of a pattern — never one exemplar.**'
+  contains "$s" 'report **every** occurrence in the diff'
+  contains "$s" 'A finding blocks (CRITICAL/WARNING) only when its fix stays within the issue'
+  contains "$s" 'is reported at **SUGGESTION** with a Description line `follow-up: <the defect, in one line>`, and it never blocks a round'
+  contains "$s" 'it is `CRITICAL` whoever wrote it and whenever'
+  contains "$s" 'scope-bounding applies to **pre-existing** defects only'
+  contains "$s" 'treat it as introduced and keep full severity (fail closed)'
+  contains "$s" 'never demote on a scope you inferred from the diff or branch name'
+}
+
+@test "the script agent maps each shebang to its shell, and a sourced file to its sourcer (#3628)" {
+  local s
+  s="$(section_of "$AGENTS/shell-script-reviewer.md" 'Judge each script against the shell it names')"
+  [ -n "$s" ]
+  contains "$s" '`#!/bin/sh` and `#!/usr/bin/env sh` against POSIX sh'
+  contains "$s" '`#!/bin/zsh` and `#!/usr/bin/env zsh` against zsh'
+  contains "$s" '`#!/bin/bash` and `#!/usr/bin/env bash` against bash'
+  contains "$s" 'names an sh script**, held to the strict-POSIX rule below'
+  contains "$s" 'review its logic against the shell it names, and report nothing for its choice of shell'
+  contains "$s" 'a `deploy.zsh` whose shebang is `#!/bin/sh` is an sh script, and every zsh feature in it is a defect'
+  contains "$s" 'A file with no shebang (a library that is only sourced) is judged against the shell of the script that sources it'
+}
+
+@test "the script agent's shell policy names each construct, feature and exemption (#3628)" {
+  local s
+  s="$(section_of "$AGENTS/shell-script-reviewer.md" 'The shell policy')"
+  [ -n "$s" ]
+  contains "$s" 'It is the default for anything that runs on a developer machine or a host.'
+  contains "$s" '**sh is for basic scripts that must run everywhere**, small devices and minimal containers included'
+  contains "$s" 'is a blocking finding**, at least `WARNING`: `[[ ]]`, arrays, the `function` keyword, `local`, `==` inside `[ ]`, `source`, process substitution, brace expansion, `${var:offset:length}`, `${var//pattern/replacement}`, `<<<`, `&>`, `(( ))`, `let`, `$RANDOM`, `echo -e` or `echo -n`, `read -a`, and any other construct POSIX does not define.'
+  contains "$s" 'Name the construct and its POSIX replacement.'
+  contains "$s" '**bash is not wanted**, because its versions differ too much between systems: 3.2 on macOS, 4 and later elsewhere.'
+  contains "$s" 'that recommends zsh, or sh when the script must run everywhere'
+  contains "$s" 'at `WARNING`: associative arrays (`declare -A`), `mapfile` or `readarray`, `${var,,}` and `${var^^}`, namerefs (`declare -n`), `${var@Q}` and the other `@` transformations, `|&`, `&>>`, `coproc`, `wait -n`, negative array subscripts, `;&` and `;;&`, `globstar`, `$EPOCHSECONDS`.'
+  contains "$s" 'An existing bash script the change does not touch is not reported.'
+  contains "$s" 'A `*.bats` file, and a `*.bash` file a bats suite loads (`load`, `source` from a `.bats` file or from `tests/`), are bash by necessity'
+  contains "$s" 'Their logic is still yours to review, and their test quality is the `tests` dimension'
+  contains "$s" 'A file is **new** when the change adds it.'
+}
+
+@test "the script agent's checklist keeps every bullet, and leaves security and tests to their owners (#3628)" {
+  local s
+  s="$(section_of "$AGENTS/shell-script-reviewer.md" 'What You Look For')"
+  [ -n "$s" ]
+  contains "$s" 'Documented exit codes that no code path actually returns, or paths that return an undocumented code'
+  contains "$s" '`set -e` interactions that skip intended cleanup or make the "failure" branch unreachable'
+  contains "$s" 'A trailing test or `[ ]` whose status leaks as the script'
+  contains "$s" '`$?` read after a command that was not the one intended (an intervening `echo`, `local`, or pipe)'
+  contains "$s" 'Success (`exit 0`) on a path where the script'
+  contains "$s" 'External-command failures (`curl`, `jq`, `git`, `docker`, `podman`) that fall through as success or as empty output treated as a value'
+  contains "$s" '`|| true` or `2>/dev/null` silencing an error the caller needed to distinguish'
+  contains "$s" 'Pipelines where only the last command'
+  contains "$s" 'Cleanup (temp files, mounts, containers, locks) skipped on an early exit path, or a `trap` that does not cover the signals the script can receive'
+  contains "$s" 'Unquoted expansions that break on spaces, globs, or empty values — where a real input can contain them'
+  contains "$s" 'Word-splitting assumptions on command output (`for f in $(...)`) over inputs that can contain whitespace'
+  contains "$s" 'A zsh script that relies on word splitting zsh does not do by default, or a sh or bash script that relies on zsh'
+  contains "$s" 'Heredocs and herestrings interpolating variables that can contain quotes or `$`'
+  contains "$s" 'A missing or empty argument producing a confusing downstream error instead of a usage message'
+  contains "$s" 'Races between check and use (a file, a container, a port that can change between the test and the action)'
+  contains "$s" 'Idempotency claims the script does not honour on a re-run'
+  contains "$s" '(`PATH`, `HOME`, the locale) that break when the script runs from elsewhere, under cron, or in a container'
+  contains "$s" 'Security defects — a secret in a script, command injection, unverified downloads — are the `security` dimension'
+  contains "$s" ': do not report them here.'
+  s="$(tr -s '[:space:]' ' ' < "$AGENTS/shell-script-reviewer.md")"
+  contains "$s" 'Do not restate a lint rule'
+}
+
+@test "the script agent's severity guide and thoroughness rules are stated (#3628)" {
+  local f="$AGENTS/shell-script-reviewer.md" s
+  s="$(section_of "$f" 'Reporting Format')"
+  [ -n "$s" ]
+  contains "$s" '**CRITICAL:** Wrong exit status, data loss, or a corrupting or destructive action on a reachable path'
+  contains "$s" '**WARNING:** Incorrect behaviour under realistic inputs, failure of a documented contract, or a breach of the shell policy above'
+  contains "$s" 'Defensive hardening with no current misbehaviour is not reported.'
+  contains "$s" '`SUGGESTION` is reserved for the two lanes of ARCHITECTURE.md *Terminating severity bars*: a tool-verdict claim capped by the evidence rule, and a scope-bounded follow-up under *Scope-bounded severity* below.'
+  s="$(section_of "$f" 'Reviewing thoroughness')"
+  [ -n "$s" ]
+  contains "$s" '**Enumerate every instance of a pattern — never one exemplar.**'
+  contains "$s" 'report **every** occurrence in the diff'
+  contains "$s" 'A finding blocks (CRITICAL/WARNING) only when its fix stays within the issue'
+  contains "$s" 'is reported at **SUGGESTION** with a Description line `follow-up: <the defect, in one line>`, and it never blocks a round'
+  contains "$s" 'A plain out-of-diff observation below the bar is not reported.'
+  contains "$s" 'scope-bounding applies to **pre-existing** defects only'
+}
+
+@test "the tests agent's checklist keeps every bullet (#3628)" {
+  local f="$AGENTS/shell-tests-reviewer.md" s
+  s="$(section_of "$f" 'What You Look For')"
+  [ -n "$s" ]
+  contains "$s" 'A changed or new script with no bats file that exercises it at all'
+  contains "$s" 'Documented exit codes and error messages without a test asserting each one'
+  contains "$s" 'Failure branches untested: the external command fails, the input is empty or malformed, the file is absent'
+  contains "$s" 'A flag or subcommand matrix only partially exercised (the default path tested, the flags not)'
+  contains "$s" 'Edge inputs untested: spaces in paths, empty values, a missing environment variable'
+  contains "$s" 'A `skip` with no condition, or a `skip` whose condition holds on every machine the suite runs on (CI included)'
+  contains "$s" 'A test guarded by a missing tool or file (`command -v docker || skip`)'
+  contains "$s" 'so a host without the tool passes the change untested'
+  contains "$s" 'or a `setup` that skips the whole file'
+  contains "$s" 'excluded by a glob, outside the directory the runner is given, or not named `*.bats`'
+  contains "$s" '`[ "$status" -eq 0 ]` alone where the output'
+  contains "$s" 'A substring needle generic enough to match the failure output too (`ok` also matches `not ok`)'
+  contains "$s" 'Inert assertions: a bare `[[ ]]` or a bare `!` negation in a test body'
+  contains "$s" 'the fix is plain `[ ]`, `run !` or a helper that returns a status'
+  contains "$s" 'in `a && b` the left operand'
+  contains "$s" 'in `assertion || true` nothing can fail, and a pipeline reports only its last command'
+  contains "$s" 'Tautological assertions that pass regardless of the script'
+  contains "$s" 'Missing assertions on side effects the script'
+  contains "$s" 'the test calls the real network, a real container runtime or a real host service instead of a stub'
+  contains "$s" 'Setup duplicated across tests instead of `setup()` or helper functions'
+  contains "$s" 'Tests asserting implementation details (internal ordering, temp-file names) rather than the contract'
+  contains "$s" 'One `@test` verifying several behaviours, so its failure cannot localise the regression'
+  contains "$s" 'Dependence on the host: the real home directory, global git config, the network, installed tool versions, the shell `/bin/sh` happens to be on the test machine'
+  contains "$s" 'Time- or ordering-dependent assertions'
+  contains "$s" 'Tests that pass only when run from the repo root, or only from elsewhere'
+  contains "$s" 'Shared temp paths between tests without isolation (`mktemp` per test, or `$BATS_TEST_TMPDIR`)'
+  s="$(tr -s '[:space:]' ' ' < "$f")"
+  contains "$s" 'every script change is expected to carry matching bats coverage'
+}
+
+@test "the tests agent's mutation bar, report shape and thoroughness rules are stated (#3628)" {
+  local f="$AGENTS/shell-tests-reviewer.md" s
+  s="$(section_of "$f" 'Severity is bounded by a named mutation')"
+  [ -n "$s" ]
+  contains "$s" '| `CRITICAL` | no mutation of the script under test is caught at all — a changed script with no tests, or a test that passes on **every** mutation |'
+  contains "$s" '| `WARNING` | a named mutation of the script'
+  contains "$s" '**The rule: a finding may not carry a severity `>= WARNING` unless it names a concrete mutation'
+  contains "$s" 'State it as an edit'
+  contains "$s" 'The bar bites only on strength claims that cannot be falsified'
+  contains "$s" 'so a coverage gap confined to code the change never touched is still demoted there'
+  contains "$s" 'Clearing the mutation bar earns a severity; it does not exempt a finding from scope-bounding.'
+  contains "$s" 'Where a branch or sentence lies is read off its own source lines, never off the file:line you report the finding at.'
+  contains "$s" 'There is deliberately no exception for behaviour the acceptance criteria name'
+  s="$(section_of "$f" 'Reporting Format')"
+  [ -n "$s" ]
+  contains "$s" 'for CRITICAL/WARNING, the concrete mutation of the source under test that the current suite would pass'
+  contains "$s" 'Name that mutation and report it at `WARNING`'
+  s="$(section_of "$f" 'Reviewing thoroughness')"
+  [ -n "$s" ]
+  contains "$s" '**Enumerate every instance of a pattern — never one exemplar.**'
+  contains "$s" 'report **every** occurrence in the diff'
+  contains "$s" 'A finding blocks (CRITICAL/WARNING) only when its fix stays within the issue'
+  contains "$s" 'is reported at **SUGGESTION** with a Description line `follow-up: <the defect, in one line>`, and it never blocks a round'
+  contains "$s" 'A plain out-of-diff observation below the bar is not reported.'
+  contains "$s" 'this holds **even when the gap pre-dates the change**'
+  contains "$s" '(1) takes precedence over (2)'
+  contains "$s" 'scope-bounding applies to **pre-existing** defects only'
+  contains "$s" 'treat it as introduced and keep full severity (fail closed)'
+  contains "$s" 'never demote on a scope you inferred from the diff or branch name'
+}
+
+@test "the review skill states the shell policy it routes for, and its scope rules (#3628)" {
+  local s
+  s="$(tr -s '[:space:]' ' ' < "$SKILL")"
+  contains "$s" '**The panel is opinionated, and its agents enforce one shell policy.** zsh is the preferred shell.'
+  contains "$s" 'sh is for basic scripts that must run everywhere and is held strictly to POSIX, so it runs under dash and busybox ash.'
+  contains "$s" 'bash is not wanted, because its versions differ too much between systems; bats files and their helpers are bash by necessity and are exempt.'
+  contains "$s" 'No secret is ever written into a script.'
+  contains "$s" '`shell-script-reviewer` states the policy for scripts and `shell-security-reviewer` the rule for secrets; this skill only routes files to them.'
+  contains "$s" 'A reviewer does not restate a lint rule, and it still reports a defect it can read in a file when a linter would also flag it.'
+  contains "$s" 'Otherwise, restrict the review to the specified files, directories, or areas.'
+  contains "$s" '**What is in scope, per reviewer.** Each reviewer is handed only its own in-scope files from the round'
+  contains "$s" 'so it can judge whether a changed script has bats coverage'
+  contains "$s" 'through an `ARG`, an `ENV` or a copied file'
+  contains "$s" 'It depends on no agent or skill of another plugin, so it reviews a shell repo with only `development` and this plugin installed.'
+  contains "$s" 'Launch each by its qualified name, `development-shell:<agent>`.'
+  contains "$s" 'report the round **not applicable** to the caller, naming the out-of-scope files'
+  contains "$s" 'On a **delta** round, apply the delta-round rules above unchanged.'
+  contains "$s" 'so the entry is accounted for even though no file in scope is its kind'
+}
+
+@test "the review skill's empty-scope rules: a delta round writes [], a full round writes nothing (#3628)" {
+  local s
+  s="$(tr -s '[:space:]' ' ' < "$SKILL")"
+  contains "$s" '**The whole-project fallback is for a standalone invocation only.**'
+  contains "$s" 'An empty scope from the loop is never a licence to re-review the whole repo'
+  contains "$s" 'say so and review nothing — but still write `[]` to this round'
+  contains "$s" 'A panel that produces no file at all is refused as `STALE_FINDINGS`'
+  contains "$s" '**That `[]` is the DELTA-round rule.** Read `scope_mode` from the round'
+  contains "$s" '(in hook mode, `$REVIEW_SCOPE_MODE`)'
+  contains "$s" 'An empty scope on a **full** round is a different fact'
+  contains "$s" 'Report the empty story diff to the caller and write no findings file.'
+}
+
+@test "the review skill's carry rules: account for every entry, report the triple, refuse a missing carry (#3628)" {
+  local s
+  s="$(tr -s '[:space:]' ' ' < "$SKILL")"
+  contains "$s" '**On a DELTA round that `[]` also needs an accounted-for CARRY.**'
+  contains "$s" 'when the plan names a `fix_verification_path` holding at least one entry, do not write a bare `[]`: account for every carried entry of your own dimension.'
+  contains "$s" 'For each carried entry report ONE of: confirmed (name the file:line where the fix is), re-raised (name the file:line and the unchanged text or the passing mutation you observed still present), unconfirmed (you could not establish either).'
+  contains "$s" 'Never re-raise on the absence of a fix.'
+  contains "$s" 'A re-raise goes into the findings file at its original severity, citing the carried entry; an unconfirmed entry goes into your report only, never into the findings file'
+  contains "$s" 'If you re-raised nothing and found nothing new, `[]` **is** correct — including when some carried entries are unconfirmed'
+  contains "$s" 'The rule forbids a `[]` that skipped the verification, not one that reported it.'
+  contains "$s" '**Report the triple whenever your own carry is non-empty**'
+  contains "$s" '**whatever you write to the findings file**, `[]` or otherwise'
+  contains "$s" 'Omitting it is treated as a failed round.'
+  contains "$s" 'carry (#2010).** Split the carry with `review-dispatch.zsh split-carry --fix-verification <path>`'
+  contains "$s" 'A reviewer whose dimension is not in the map gets no Fix verification line and reports no triple'
+  contains "$s" 'The caller-slip rule below is judged against the whole-round carry, never against one dimension'
+  contains "$s" '**A `null` or unreadable carry on a round ≥ 2 is a caller slip, not an empty carry.**'
+  contains "$s" 'or, in hook mode, from `$REVIEW_FIX_VERIFICATION`**'
+  contains "$s" 'The terminal fires only when **neither** names a readable carry'
+  contains "$s" 'so do not write `[]` and do not write a findings file at all'
+  contains "$s" 'naming `--fix-verification` as what to fix'
+  contains "$s" 'Absence of the carry is never evidence of an empty one.'
+  contains "$s" '**In hook mode, write the accounting too (#1583).**'
+  contains "$s" 'from `$REVIEW_FINDINGS.carry.json` — an array of `{file, dimension, title, confirmed[], re_raised[], unconfirmed[]}` records'
+  contains "$s" 'refuses the round (CARRY-UNACCOUNTED) without it whenever the carry is non-empty'
+  contains "$s" 'passes them as `--carry-accounting`'
+}
+
+@test "the review skill's launch rules and injected prompt are stated (#3628)" {
+  local s
+  s="$(section_of "$SKILL" 'Step 1')"
+  [ -n "$s" ]
+  contains "$s" 'spawn **every agent whose in-scope list is non-empty this round'
+  contains "$s" 'simultaneously in a single message** with `run_in_background: true`'
+  contains "$s" 'so it runs on the model declared in its definition'
+  contains "$s" '(`1` for a standalone run)'
+  contains "$s" 'Add the line below only when the plan names a **non-null** path for it'
+  contains "$s" 'never `fix_verification_path` itself, and is added only when the map holds that dimension (#2010)'
+  contains "$s" 'A hook-mode round carries no such line, even when `$REVIEW_SCOPE_MODE` is `delta`'
+  contains "$s" 'and you never compute ranges yourself'
+  contains "$s" '(`git cat-file -e <base>:<path>` fails), or `none`'
+  contains "$s" 'Confirm each one actually landed BEFORE looking for anything new.'
+  contains "$s" 're-raising ONLY what you observed still present, at its ORIGINAL severity'
+  contains "$s" 'even when its file is outside this round'
+  contains "$s" 'never re-raise on the absence of a fix.'
+  contains "$s" 'under a different title it is not matched to the carry and the round is refused.'
+  contains "$s" 'End your report with the triple: carried: confirmed N / re-raised M / unconfirmed K of TOTAL'
+  contains "$s" 'A file of your scope that this line does not list existed before the change.'
+  contains "$s" 'Report every finding using the prose reporting format defined in your agent definition.'
+  contains "$s" 'Each object has exactly: severity (the CRITICAL|WARNING|SUGGESTION tag from the prose), dimension ("{DIMENSION}"), file, line (integer, or null when file-level), title, description, suggested_fix (may be ""), reviewer ("{AGENT NAME}"), round ({ROUND}). Emit [] if you found nothing.'
+}
+
+@test "the review skill's collect, synthesize and emit steps are stated (#3628)" {
+  local s
+  s="$(section_of "$SKILL" 'Step 2')"
+  [ -n "$s" ]
+  contains "$s" 'Wait for every agent you launched to complete'
+  contains "$s" 'If one errors, times out, cannot be launched, or returns prose with no fenced `json` block'
+  contains "$s" 'Name the missing dimension in the Overview and in Metrics'
+  contains "$s" 'naming the dimension that did not run'
+  s="$(tr -s '[:space:]' ' ' < "$SKILL")"
+  contains "$s" '{Only the SUGGESTION findings that carry a `follow-up:` or `decides:` line, from all agents, grouped logically}'
+  contains "$s" '**Carried entries:** confirmed N / re-raised M / unconfirmed K of TOTAL — required on any round whose `fix_verification_path` holds entries'
+  contains "$s" 'on a failed round, **Areas not reviewed:** the dimension that did not run'
+  contains "$s" 'If two agents found the same issue, keep the more detailed version and note that it was flagged by both.'
+  contains "$s" '**only when every launched agent completed**'
+  contains "$s" 'Preserve every finding: do not drop the duplicates you merged in the prose'
+  contains "$s" '`review-findings-round-<round>.json` when none is given (default `round` 1 when the panel runs standalone)'
+  contains "$s" 'as one fenced `json` block under a `## Findings (JSON)` heading'
 }
