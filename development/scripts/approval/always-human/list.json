@@ -1,0 +1,25 @@
+{
+  "schema": "always-human-list/v1",
+  "entries": [
+    {
+      "id": "open-blockers",
+      "dossier_open": true
+    },
+    {
+      "id": "workflow",
+      "paths": ["^\\.github/workflows(/|$)"],
+      "except_action_update": true
+    },
+    {
+      "id": "approval-machinery",
+      "paths": [
+        "approver",
+        "(^|/)skills/approve/",
+        "(^|/)(resolve-approval|claude-apps-owner|install-claude-apps|register-claude-apps|mint-maintenance-token)\\.zsh$",
+        "(^|/)always-human(/|$)",
+        "^(\\.github/|docs/)?CODEOWNERS$"
+      ],
+      "maintenance_key": "approval"
+    }
+  ]
+}
