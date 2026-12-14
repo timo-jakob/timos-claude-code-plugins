@@ -30,11 +30,19 @@ On both launch paths, in every session mode, the party that writes round
 R's launch input first runs `<skill-base-dir>/scripts/post-rung-guidance.zsh
 --status <status_file> --work-dir <work_dir> --issue <N>` on the loop status
 round R-1 left. It never stops the run: a run with budget left goes on to round
-R. Its `guidance`, when not null, is the first line of the launch input's
-`fix.guidance`, so from the round after rung 1 is reached every fix pass
-carries the rung-1 rule. The script posts that guidance on the issue once,
-recorded in the work-dir; on a `comment` of `failed`, relay its stderr line
-once. Its exit 2 is your own call: fix it. On its exit 1, relay its stderr line and pass no rung line on.
+R. Its `guidance`, when not null, leads the launch input's `fix.guidance`, so
+from the round after rung 1 is reached every fix pass carries the rung-1 rule,
+and from the round after rung 2 is reached its severity bar and scope limit too
+(#3615). At rung 2 it also writes `<work_dir>/guidance-rung-2-reviewers.md`,
+which the panel brief passes to every reviewer. Pass it `--repo-dir
+<worktree_root>` too: at a rung-2 boundary that opens the closing full sweep it
+also writes the lines changed since the last full review to
+`<work_dir>/closing-sweep-lines-<R>.json` and lists them at the end of the
+reviewers' file, and the loop files a sweep finding on any other line as a
+follow-up (#3616). The script posts each rung's
+guidance on the issue once, recorded in the work-dir; on a `comment` of
+`failed`, relay its stderr line once. Its exit 2 is your own call: fix it.
+On its exit 1, relay its stderr line and pass no rung line on.
 
 **A round's result is read as `round-handoff.md` says, on both launch paths,
 and so are its recoveries.** This shard restates none of those rules. No root

@@ -429,7 +429,7 @@ grant() {
   seed_status 5 false
   run zsh "$S" --work-dir "$W" --status "$ST" --add 3
   [ "$status" -eq 0 ]
-  [ "$(jq -c . "$W/grants.jsonl")" = '{"source":"human","add":3,"ceiling":8,"original_max_rounds":5}' ]
+  [ "$(jq -c . "$W/grants.jsonl")" = '{"source":"human","add":3,"ceiling":8,"original_max_rounds":5,"round":5}' ]
 }
 
 @test "#2576 --max-rounds 5: automatic ceilings are 8, then 10 (cut to the cap), then no grant" {
@@ -496,7 +496,7 @@ grant() {
   run --separate-stderr zsh "$S" --work-dir "$W" --status "$ST" --add 3 --source automatic --guided
   [ "$status" -eq 0 ]
   [ "$output" = "8" ]
-  [ "$(jq -c . "$W/grants.jsonl")" = '{"source":"automatic","add":3,"ceiling":8,"original_max_rounds":5,"guided":true}' ]
+  [ "$(jq -c . "$W/grants.jsonl")" = '{"source":"automatic","add":3,"ceiling":8,"original_max_rounds":5,"round":5,"guided":true}' ]
 }
 
 @test "#3076 a second --guided grant in one run is refused with exit 4 and writes nothing" {
@@ -521,6 +521,85 @@ grant() {
   [ "$status" -eq 2 ]
   [ -z "$output" ]
   contains "$stderr" "--guided is for --source automatic only"
+  [ ! -e "$W/.max-rounds" ]
+  [ ! -e "$W/grants.jsonl" ]
+}
+
+# --- #3541: the rung-bought grant and the round on every ledger line ----------
+
+# rgrant <rung> <rounds> <effective> — one rung-bought grant at that boundary
+rgrant() {
+  printf '{"status":"BUDGET_EXHAUSTED","rounds":%s,"max_rounds":5,"effective_max_rounds":%s,"closing_sweep_granted":false}\n' "$2" "$3" > "$ST"
+  run --separate-stderr zsh "$S" --work-dir "$W" --status "$ST" --add 3 --source automatic --rung "$1"
+}
+
+@test "#3541 every ledger line carries the round it was recorded in" {
+  grant 3 automatic 5
+  [ "$status" -eq 0 ]
+  grant 3 human 8
+  [ "$status" -eq 0 ]
+  [ "$(jq -sc '[.[] | [.source, .round]]' "$W/grants.jsonl")" = '[["automatic",5],["human",8]]' ]
+}
+
+@test "#3541 a status JSON with no usable rounds records the round as null, never a guess" {
+  printf '{"status":"BUDGET_EXHAUSTED","max_rounds":5,"closing_sweep_granted":false}\n' > "$ST"
+  run --separate-stderr zsh "$S" --work-dir "$W" --status "$ST" --add 3
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '.round' "$W/grants.jsonl")" = "null" ]
+}
+
+@test "#3541 --rung names the rung on the ledger line, rung 1 then rung 2" {
+  rgrant 1 5 5
+  [ "$status" -eq 0 ]
+  [ "$output" = "8" ]
+  [ "$(jq -c . "$W/grants.jsonl")" = '{"source":"automatic","add":3,"ceiling":8,"original_max_rounds":5,"round":5,"rung":1}' ]
+  # a rung-1 grant recorded before rung 2 was reached: rung 2 buys a second one
+  rgrant 2 8 8
+  [ "$status" -eq 0 ]
+  [ "$output" = "10" ]
+  [ "$(jq -sc '[.[] | [.rung, .round, .add]]' "$W/grants.jsonl")" = '[[1,5,3],[2,8,2]]' ]
+}
+
+@test "#3541 a second grant bought by the same rung is refused with exit 5 and writes nothing" {
+  rgrant 1 5 5
+  [ "$status" -eq 0 ]
+  rgrant 1 8 8
+  [ "$status" -eq 5 ]
+  [ -z "$output" ]
+  contains "$stderr" "no rung-bought grant — rung 1 already bought this run"
+  [ "$(grep -c '' "$W/grants.jsonl")" -eq 1 ]
+  [ "$(cat "$W/.max-rounds")" = "8" ]
+}
+
+@test "#3541 a rung-bought grant is cut to the remaining headroom, and exits 3 at the cap" {
+  grant 3 automatic 5
+  [ "$status" -eq 0 ]
+  rgrant 2 8 8
+  [ "$status" -eq 0 ]
+  [ "$output" = "10" ]
+  contains "$stderr" "cutting the automatic grant to the remaining headroom (would have been 11, cap 10)"
+  # at the critical line: a fresh rung buys nothing, and nothing is written
+  rgrant 1 10 10
+  [ "$status" -eq 3 ]
+  [ -z "$output" ]
+  [ "$(grep -c '' "$W/grants.jsonl")" -eq 2 ]
+  [ "$(cat "$W/.max-rounds")" = "10" ]
+}
+
+@test "#3541 --rung is for automatic grants only, 1 or 2, and never with --guided" {
+  seed_status 5 false
+  run --separate-stderr zsh "$S" --work-dir "$W" --status "$ST" --add 3 --rung 1
+  [ "$status" -eq 2 ]
+  contains "$stderr" "--rung is for --source automatic only"
+  run --separate-stderr zsh "$S" --work-dir "$W" --status "$ST" --add 3 --source automatic --rung 3
+  [ "$status" -eq 2 ]
+  contains "$stderr" "--rung must be 1 or 2 (got: 3)"
+  run --separate-stderr zsh "$S" --work-dir "$W" --status "$ST" --add 3 --source automatic --rung 1 --guided
+  [ "$status" -eq 2 ]
+  contains "$stderr" "--rung and --guided are two different grants; pass one"
+  run --separate-stderr zsh "$S" --work-dir "$W" --status "$ST" --add 3 --source automatic --rung
+  [ "$status" -eq 2 ]
+  contains "$stderr" "--rung requires a value"
   [ ! -e "$W/.max-rounds" ]
   [ ! -e "$W/grants.jsonl" ]
 }

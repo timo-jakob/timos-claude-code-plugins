@@ -188,6 +188,9 @@ _invariant_in_awaiting_fix_branch() {
   for g in "$REPO_ROOT/development/skills/resolve-issue/SKILL.md" "$REPO_ROOT/docs/reference/commands.md"; do
     grep -q 'CONVERGED is the only review-loop ending that opens a PR: the residue terminal (exit 14) is retired' <<< "$(flat "$g")" || {
       echo "$g does not state the rule in the frontmatter wording"; return 1; }
+    # #3648: the run's own grants come first, attended or not
+    grep -qF "first takes the run's own grants, attended or not: the automatic grant and one grant per guidance rung, up to the critical line (twice the original round budget)." <<< "$(flat "$g")"
+    grep -qF 'Only when neither is taken does it become an interactive extension when a human is driving (offer more rounds, give guidance, ask questions), or the clean stop when unattended.' <<< "$(flat "$g")"
   done
   grep -q 'The residue terminal is retired (#2580), so nothing reaches this branch.' <<< "$(flat "$RI_REF/residue.md")"
 }
@@ -615,7 +618,7 @@ _filing_path_mentions() {
   # revert cannot satisfy however it is phrased. #2599 rewrote both pages.
   local t; t="$(flat "$REPO_ROOT/docs/explanation/review-loop.md")"
   grep -qF '**`CONVERGED` is the only ending that opens a PR**' <<< "$t"
-  grep -qF 'run takes the automatic extension (#2576) instead, and if blockers survive it, the clean stop (#2579)' <<< "$t"
+  grep -qF 'and an unattended run takes the clean stop (#2579): the run records why it stopped' <<< "$t"
   grep -qF '### Why the residue ending was retired' <<< "$t"
   grep -qF 'still in the tracker under the `review-residue` label, as history.' <<< "$t"
   # the residue section and its conditions are gone, not merely joined
@@ -623,7 +626,13 @@ _filing_path_mentions() {
   [ "$status" -eq 1 ]
   t="$(flat "$REPO_ROOT/docs/explanation/workflow-resolve-issue.md")"
   grep -qF '**This is the only ending that opens a PR.**' <<< "$t"
-  grep -qF 'takes an automatic extension (#2576) and, if blockers survive it, stops cleanly (#2579)' <<< "$t"
+  # #3648: the run first grants itself rounds, attended or not, up to the
+  # critical line, and only then hands over or stops cleanly.
+  grep -qF 'attended or not, the run first grants itself three more rounds, asking nobody' <<< "$t"
+  grep -qF 'when its blockers are falling (#2576), or when a guidance rung in force has not bought its one grant yet (#3541).' <<< "$t"
+  grep -qF 'No grant it takes itself crosses the critical line, twice the original budget.' <<< "$t"
+  grep -qF 'Only when it can grant itself nothing does it hand over: with you present, the skill asks whether to give guidance and retry, grant more rounds, or stop, and at the critical line it recommends stopping.' <<< "$t"
+  grep -qF 'Unattended, it stops cleanly (#2579): no PR, and its state is kept for a later run.' <<< "$t"
   run grep -qF 'labelled `review-residue`' <<< "$t"
   [ "$status" -eq 1 ]
 }

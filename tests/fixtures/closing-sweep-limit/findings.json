@@ -1,0 +1,10 @@
+[
+  {"severity": "WARNING", "dimension": "bugs", "file": "a.zsh", "line": 2, "title": "an unchanged line of a.zsh", "description": "d", "reviewer": "r"},
+  {"severity": "WARNING", "dimension": "bugs", "file": "a.zsh", "line": 4, "title": "a rewritten line of a.zsh", "description": "d", "reviewer": "r"},
+  {"severity": "WARNING", "dimension": "bugs", "file": "a.zsh", "line": 8, "title": "a line beside a deletion", "description": "d", "reviewer": "r"},
+  {"severity": "WARNING", "dimension": "bugs", "file": "a.zsh", "line": 10, "title": "an added line of a.zsh", "description": "d", "reviewer": "r"},
+  {"severity": "WARNING", "dimension": "code_quality", "file": "b.zsh", "line": 3, "title": "a file no round touched", "description": "d", "reviewer": "r"},
+  {"severity": "WARNING", "dimension": "bugs", "file": "c.zsh", "line": 1, "title": "a file added since the review", "description": "d", "reviewer": "r"},
+  {"severity": "CRITICAL", "dimension": "security", "file": "b.zsh", "line": 1, "title": "a critical on an unchanged line", "description": "d", "reviewer": "r"},
+  {"severity": "WARNING", "dimension": "tests", "file": "b.zsh", "line": 4, "title": "a tool-confirmed red on an unchanged line", "description": "decides: bats tests/x.bats", "reviewer": "r", "decided": "red"}
+]

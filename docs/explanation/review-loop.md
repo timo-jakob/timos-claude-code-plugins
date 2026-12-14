@@ -227,12 +227,12 @@ only to bound the hard tail. A round can end the loop in one of a few ways:
   can pick between two opposed recommendations, and an unresolvable repo type is
   about dispatch rather than findings.
 
-None of the last three opens a PR. When a human is driving, a run whose
-blockers are all non-critical goes to the [interactive
-extension](#when-a-human-is-driving-the-interactive-extension). An unattended
-run takes the automatic extension (#2576) instead, and if blockers survive it,
-the clean stop (#2579): the run records why it stopped and leaves its state for
-a later run, rather than shipping the blockers.
+None of the last three opens a PR. Whoever is driving, the run first grants
+itself every round it can justify, up to the critical line ([below](#rounds-the-run-grants-itself)).
+When it cannot, a human who is driving goes to the [interactive
+extension](#when-a-human-is-driving-the-interactive-extension), and an
+unattended run takes the clean stop (#2579): the run records why it stopped and
+leaves its state for a later run, rather than shipping the blockers.
 
 ### The free round on an all-ambiguous carry
 
@@ -288,6 +288,84 @@ the round series that reached the rung, so the thread shows why later fixes
 look the way they do. A resumed run finds the post recorded and does not repeat
 it. The unattended run's self-guided retry (a stuck run's one automatic
 guidance) is unchanged and posts its own, separate comment.
+
+### The guidance ladder: its second rung
+
+When the first rung is not enough, the run climbs one more.
+
+- **Trigger.** Rung 2 is reached on the run's second reopen, or on the first
+  round whose blocker count fails to fall: as many blockers as the round
+  before, or more, when the round before had any. Once reached, it holds for
+  the rest of the run.
+- **Who is guided.** The fix pass and every reviewer, from the round after the
+  rung is reached on. The fix pass keeps the first rung's rule.
+- **What the guidance says.** A severity bar: a finding that says a rule, a
+  remedy or a test is not pinned firmly enough is a Suggestion, unless it
+  names a concrete change in shipped behaviour, something a session or a
+  script would do differently. And a scope limit: a finding that reopens a
+  decision the issue pins under a `Decision (pinned)` heading is a Suggestion
+  too. The guidance lists those pinned decisions by title; an issue with none
+  gets no list.
+
+The guidance never lowers a Critical, and it leaves a tool's verdict alone,
+so a finding a tool confirms red still blocks. A human's severity bar from a
+granted round still applies; the ladder's bar is added to it. The run posts
+the second rung's guidance once on the issue, as it does the first's.
+
+### The guidance ladder: the closing-sweep limit
+
+At the second rung the closing full sweep stops reopening text that no round
+has changed since the last full review. Before such a sweep, the run lists the
+lines changed since that review and passes the list to the reviewers and the
+fix pass with the rest of the second rung's guidance.
+
+- **How "unchanged" is decided.** By the diff between the tree the last full
+  review read and the tree the sweep reads, never by a reviewer's judgment. A
+  line the diff adds or rewrites is changed, and so are the lines on either side
+  of a deletion. A file the diff does not touch is unchanged in every line.
+- **What it changes.** A sweep finding on an unchanged line is a follow-up: it
+  is logged as a suggestion with a `follow-up:` line, listed under the PR's
+  suggested follow-ups, and does not block convergence. A finding on a changed
+  line still blocks.
+- **What it never changes.** A Critical, and a finding a tool confirms red,
+  block on any line. A finding with no line number blocks, since its place
+  cannot be decided. Below the second rung, and in every delta round, nothing
+  changes: the same finding blocks as it always did.
+
+### Rounds the run grants itself
+
+A run's rounds fall into four bands, the same for every repository type, set
+by the default budget of five rounds:
+
+| Rounds | Band | What the run does |
+|---|---|---|
+| up to 5 | normal | nothing beyond the budget |
+| 6 to 7 | acceptable | grants itself rounds |
+| 8 to 9 | warning | continues under its automatic guidance |
+| 10 | critical line | stops: no round is granted past twice the budget |
+
+When the budget runs out, or a blocker stops moving, the run grants itself
+three more rounds, attended or not, and asks nobody for them:
+
+- **When its blockers are falling.** The last round found fewer blockers than
+  the one before, nothing is carried unmoved and no Critical is open.
+- **When a guidance rung bought them.** The count is not falling, or a blocker
+  is carried, but the run is on a [guidance rung](#the-guidance-ladder-its-first-rung)
+  that has not bought a grant yet. Each rung buys one grant, whenever it was
+  reached, and only the highest rung reached buys: once the second rung is
+  reached, the first buys nothing more.
+
+No grant the run takes itself ever crosses the critical line, twice the
+original budget. The grant ledger records each grant with the round it was
+taken in and the rung that bought it, and the run's telemetry carries both.
+
+Below the line, an attended human is asked for rounds in two cases only: a
+failing round with no unspent rung left to buy a grant, and an open or carried
+Critical. The interactive extension then recommends guidance or a stop, never
+bare rounds. At the critical line an attended human is asked once, told the
+line is reached and shown the blocker series, with stopping recommended. An
+unattended run, a step of a chain included, takes the clean stop in each of
+those cases.
 
 ### Why the residue ending was retired
 
@@ -346,7 +424,9 @@ diff yourself and record the review as waived, or stop without opening a PR.
 
 If **you** launched `/development:resolve-issue` and are present, the two
 "still making progress but not done" endings — **budget exhausted** and **not
-converging** — do not dead-end. Instead the run pauses and talks to you:
+converging** — do not dead-end. The run first takes every round it can
+[grant itself](#rounds-the-run-grants-itself) without asking. Only when it
+cannot does it pause and talk to you:
 
 1. It **summarizes** what is left, with enough in front of you to actually
    decide: the remaining blockers (with severity and dimension, and any

@@ -781,7 +781,7 @@ escalation_filter() {
     "$(clean '.trigger = "stuck"')" \
     "$(clean '.trend = "falling"')" \
     "$(clean '.carried_blockers = [3]')" \
-    "$(clean '.proposal.recommend = "stop"')" \
+    "$(clean '.proposal.recommend = "halt"')" \
     "$(clean '.proposal.add = 0')" \
     "$(clean '.proposal.guidance = 7')" \
     "$(clean 'del(.proposal)')" \
@@ -846,6 +846,17 @@ escalation_filter() {
   run --separate-stderr jq -n --slurpfile m "$D/marker2.json" --slurpfile s "$D/status.json" --slurpfile c "$D/conv.json" "$f"
   [ "$status" -eq 0 ]
   [ "$(jq -r '.proposal.recommend' <<< "$output")" = "guidance" ]
+  # (#3541) at the critical line the proposal recommends stopping: a trigger
+  # naming cap, or a verdict whose critical_line is reached, even when it passes
+  jq '.status = "BUDGET_EXHAUSTED" | .convergence_failures = ["cap"]' "$D/marker.json" > "$D/marker4.json"
+  run --separate-stderr jq -n --slurpfile m "$D/marker4.json" --slurpfile s "$D/status.json" --slurpfile c "$D/conv2.json" "$f"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.proposal.recommend' <<< "$output")" = "stop" ]
+  check "$(v stopped "$(jq -cn --argjson e "$output" '{reason: "r", cause: "clean-stop", escalation: $e}')")"
+  jq '.critical_line = {line: 10, ceiling: 10, reached: true}' "$D/conv.json" > "$D/conv4.json"
+  run --separate-stderr jq -n --slurpfile m "$D/marker.json" --slurpfile s "$D/status.json" --slurpfile c "$D/conv4.json" "$f"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.proposal.recommend' <<< "$output")" = "stop" ]
   # a status with no rounds carries no blockers rather than failing
   echo '{}' > "$D/status3.json"
   run --separate-stderr jq -n --slurpfile m "$D/marker.json" --slurpfile s "$D/status3.json" --slurpfile c "$D/conv.json" "$f"
@@ -873,13 +884,13 @@ escalation_filter() {
     'Then run `"<skill-base-dir>/scripts/chain-handoff.zsh" resume-clean-stop --handoff <scratch_dir>/step-<N>-handoff.json` (#3545).' \
     '**The step builds the payload** after the marker is written, from the marker (the `marker` path `clean-stop.zsh dir` prints),' \
     '`trigger` is the marker'"'"'s `convergence_failures`.' \
-    '`proposal.recommend` is the option a direct attended run recommends: `grant` only on `BUDGET_EXHAUSTED` when the convergence verdict passes' \
+    '`proposal.recommend` is the option a direct attended run recommends: `stop` at the critical line (the trigger names `cap`, or the verdict'"'"'s `critical_line.reached`, #3541), `grant` only on `BUDGET_EXHAUSTED` when the convergence verdict passes' \
     'It runs `clean-stop.zsh read --repo-dir <worktree> --issue <N> --mode attended`, since the root'"'"'s human made the grant, and its exit 3 or 4 ends the step `stopped` with cause `tooling`. It moves no kept state aside.' \
     'and `--max-rounds` set to the ceiling in `<work_dir>/.max-rounds`.' \
-    'Its mode stays `unattended` for everything after, so a second failure takes the automatic grant or the clean stop again.' \
+    'Its mode stays `unattended` for everything after, so a second failure takes the automatic or rung-bought grant or the clean stop again.' \
     '**The re-dispatched step resumes the kept clean stop** in place of a fresh run, as §0a'"'"'s `--resume` arm does.' \
     '`proposal.guidance` drafts guidance from the carried blockers'"'"' suggested fixes, `null` when none has one.' \
-    'Show `build-escalation.zsh --status <escalation.status_file> --format summary --grants <grants>`, where `grants` counts this issue'"'"'s grants in this run, starting at 0.' \
+    'Show `build-escalation.zsh --status <escalation.status_file> --format summary --grants <grants> --work-dir <escalation.work_dir>`, plus `--cap-reached` when the trigger names `cap`, where `grants` counts this issue'"'"'s grants in this run, starting at 0.' \
     'A question the human asks is answered and the question re-asked, as step 3 says.' \
     'removes the `needs-human-decision` label the clean stop added, moves the step'"'"'s old verdict file aside and writes a fresh handoff for the same issue with the same `scratch_dir`, `chained_from` and `parent_run_id`,' \
     'It notes `resumed_from: clean_stop`, runs §0a'"'"'s precheck, checks out the marker'"'"'s `branch` from `origin`, runs §1b, skips §0b, §1, §2 and §3, and records `gate_verdict: READY`.' \

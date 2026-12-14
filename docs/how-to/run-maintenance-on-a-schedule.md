@@ -148,7 +148,7 @@ that needed it, and the report says so.
 
 A bug is fixed in two runs, with you in between.
 
-1. **The first run analyses it.** For an open issue labelled `bug` that a code
+1. **The first run analyses it.** For an open issue labelled `type:bug` or `bug` that a code
    owner filed, the run appends a bug spec to the issue body: what is observed,
    with a test that fails today; what is expected, and which story, spec or
    charter clause says so; the verdict; and when it counts as fixed. It

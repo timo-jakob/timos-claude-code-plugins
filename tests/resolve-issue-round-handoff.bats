@@ -184,7 +184,7 @@ refuse() {  # <issue|refinement> <doc>: the check must answer false (1), never b
     'A red gate or red suite the step fixes in-session is kept off that one-retry cap but has its own counter in the same file: for each one, the step appends `{round, stopped_at, red: true}`, and the one-retry check ignores every `red: true` entry, so a second red after a drift restart still gets its fix.' \
     'Once that file already holds 2 `red: true` entries for round R, the step dispatches no further fix: it writes verdict `stopped`, cause `failed`, with a reason naming the round.' \
     '**The decisions taken are durable.** §6'"'"'s PR body builds its `## Decisions taken` section from `<work_dir>/decisions-taken.json`, and a run that ends with no PR reports that file'"'"'s entries, never only the entries of the dispatch that ends it.' \
-    'The next launch input'"'"'s `fix.guidance` is one string: the guidance rung'"'"'s line (`workflow-round.md`, #3614), any granted-round guidance, then one line per pending answer, `Decision: <question> — the human chose: <answer>`, and `null` only when all are empty.' \
+    'The next launch input'"'"'s `fix.guidance` is one string: the guidance rung'"'"'s lines (`workflow-round.md`, #3614), any granted-round guidance, then one line per pending answer, `Decision: <question> — the human chose: <answer>`, and `null` only when all are empty.' \
     'When the run ends with any verdict but `round-requested` and answers are still pending, CONVERGED, a clean stop and `stopped` included, the step files each one as a follow-up issue listed in `follow_ups`.'
   do
     contains "$t" "$needle"

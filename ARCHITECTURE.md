@@ -203,6 +203,22 @@ is a supported setup, never an error:
 not installing the Approver App is the supported way to forbid AI approvals,
 and every flow then takes the human path without an error or a warning.
 
+**One rule will replace that model (#3571, #3048).**
+The Approver can judge a repo's PRs when its repo type ships an approve skill,
+the repo has its Approver policy, and the Approver App is registered for the
+repo's owner and installed on the repo.
+Otherwise every PR needs a human, and one reason says why.
+A repo has its Approver policy when its `.claude/approver-policy.md` exists,
+except where the repo type's approve skill ships the policy itself
+(claude-plugin today), where it counts as present.
+`development/scripts/approval/approver-can-judge.zsh` is the one place a flow asks
+(#3660). It reads neither `CLAUDE_PLUGIN_APPROVER` nor a recorded `approval:`
+value; an `approval:` line only makes it say that its answer ignores the line. A
+missing approve skill, policy or App is a decision, never an error, while a
+broken setup is reported with its diagnostic and still means a human.
+No flow asks the helper yet: until the later slices of #3048 move them over,
+the flows behave as the paragraph above says.
+
 **A repo may also declare scheduled maintenance (#3216).** The optional
 `schedule:` key — `true`, or a mapping of `days`, `concerns`, `caps` and
 `open_queue_cap`, never a time — is never written by bootstrap; its contract is
@@ -3921,6 +3937,83 @@ auto-merge with a 10-minute poll timeout. The user then runs the appropriate `/a
 skill to post the verdict. The orchestrator detects the posted review and proceeds with merge
 (or re-ingest if `REQUEST_CHANGES`).
 
+### Changes that always need a human
+
+Some changes are too risky for an AI approval whatever the diff looks like, in
+every repo type (#3571, #3651). One list names them, and a script's answer
+decides whether a PR touches it, never an Approver's judgement:
+`development/scripts/approval/always-human/check.zsh` checks a PR against
+`list.json` beside it, the **shared list**, and names every entry the PR hits
+(#3668). Its header states the input, the output and the file formats. The
+shared entries are:
+
+- **`workflow`** — a change to `.github/workflows/`. One exception: a Dependabot
+  or Renovate PR that only raises the version of a GitHub Action by a patch or
+  minor version is not a hit. A major version, a raise whose size the script
+  cannot tell, and every other change there stay hits. A pinned commit takes its
+  version from the comment after it, and a reusable workflow is not an action.
+- **`approval-machinery`** — a change to the approval and identity machinery,
+  stated below.
+- **`open-blockers`** — a review dossier in the PR body that still reports open
+  blockers.
+
+A PR counts as a Dependabot or Renovate PR only when the account GitHub reports
+as its author is the Dependabot or the Renovate app (`dependabot[bot]`,
+`renovate[bot]`). A title, a branch name or a commit author never counts, and an
+author the script cannot establish gets no exception.
+
+The approval and identity machinery entry is hit by a changed path, the old path
+of a renamed file included, that contains `approver` in any letter case, that
+lies under a `skills/approve/` directory, or that is named
+`resolve-approval.zsh`, `claude-apps-owner.zsh`, `install-claude-apps.zsh`,
+`register-claude-apps.zsh` or `mint-maintenance-token.zsh`. It is also hit by a
+change to the script that checks the list, to the shared list, or to a repo
+type's additions, a matcher it ships included. All of these live in a directory
+named `always-human/`, which is how the script knows them.
+
+In a generated repo the approval and identity machinery entry is also hit when
+the `approval` value in `.maintenance.yml` differs between the base and the head,
+or when the file cannot be read on either side. Any other change to
+`.maintenance.yml` is not a shared hit; a repo type can add it. A change to a
+`CODEOWNERS` file at the root, under `.github/` or under `docs/` hits the entry
+in every repo type, because the file names who counts as a code owner. For the
+`approval` value, a key or a file present on only one side counts as a different
+value, and a repo with no `.maintenance.yml` on either side does not hit this
+part of the entry.
+
+A repo type adds entries from its own plugin. An entry is declared as a changed
+path, the content of a changed file or the readiness risk of the PR's story;
+whatever these cannot express is decided by one matcher the repo type ships,
+which the shared script runs from the installed plugin and never from the PR's
+checkout. The script hands the matcher the changed paths with the old paths of
+renames, the base and head content of each changed file, the story's readiness
+risk, and whether the PR's author is Dependabot or Renovate, which the script
+alone decides. The matcher answers with the entries it hits, with clear, or with
+cannot judge; a matcher that fails or answers anything else is cannot judge,
+never clear. A matcher only adds hits and cannot remove or weaken a shared hit.
+A matcher is approval machinery: a change to it hits the list.
+
+The additions are `<plugin>/always-human/additions.json` and, when that file
+declares one, `matcher.zsh` beside it. The repo type's approve skill passes the
+file to the script, so a new entry changes neither the shared list nor the
+script.
+
+**The script has three answers.** `clear`, `hit` with every entry named, and
+`cannot-judge` with the reason: an unreadable dossier, a PR with no changed
+paths, unreadable additions, a matcher that cannot judge. `cannot-judge` wins
+over `hit` and is never read as clear.
+
+**An Approver has two results**, stated in one form a script reads, which
+`development/scripts/approval/approver-result.zsh` prints: **approved**, or
+**needs a human** with the reason. `APPROVE` on a PR the script found clear is
+approved. The check names the head it judged, and the approve skill passes the
+form only a check whose head is the head the verdict was posted on. Any other
+verdict, a hit on the list, a check that cannot judge and a run that posts
+nothing are needs a human.
+
+No Approver uses the list or the result form yet: the later slices of #3651 move
+them over, and until then the claude-plugin Approver keeps its own bar.
+
 ## Review finding schema (review panels → consolidator)
 
 The `development-<lang>:review` panels (Swift 7 agents, Python 6, Java 6,
@@ -5159,7 +5252,13 @@ human settled, a finding below Critical with a settled park's exact identity
 (file, dimension, normalised title) is listed in a `parked[]` array, carrying
 the park's `issue` and `settled_by`, and counted in `summary.parked`, never in
 `blocking[]`; a Critical match stays in `blocking[]`, stamped `parked_issue`
-and `settled_by`. Without the flag neither key appears.
+and `settled_by`. Without the flag neither key appears. With
+`--closing-sweep-lines` (#3616), the closing sweep's changed lines at guidance
+rung 2, a `WARNING` finding on a line outside them moves to `suggestions[]`
+as a `SUGGESTION` stamped `closing_sweep_follow_up: {full_review_round}`, its
+description gaining a `follow-up:` line, and is counted in
+`summary.sweep_follow_ups`; a Critical, a tool red and a finding with no
+numeric line stay in `blocking[]`. Without the flag neither key appears.
 
 ## Review-loop state machine (#562)
 
@@ -5429,10 +5528,11 @@ are tracked.
 rungs, and the delta-round promotion of the closing sweep that existed only so
 that exit 14 would speak for the whole diff. A residue-shaped round now ends the
 way it did before #1435: `ESCALATE_NO_CONVERGENCE` (12) at a non-converging
-rung, `BUDGET_EXHAUSTED` (13) at the ceiling. Unattended, the automatic grant
-(#2576) buys rounds under the raised bar (#2577), and the clean stop (#2579)
-ends a run that still cannot converge; attended, the interactive extension
-offers rounds, guidance or a stop. Neither opens a PR.
+rung, `BUDGET_EXHAUSTED` (13) at the ceiling. Attended or unattended, the
+automatic grant (#2576) and the rung-bought grant (#3541) buy rounds under the
+raised bar (#2577) up to the critical line; then the clean stop (#2579) ends an
+unattended run that still cannot converge, and the interactive extension offers
+an attended one guidance or a stop. Neither opens a PR.
 
 **What stays.** The zero-blocker promotion of the closing sweep (#1434), so
 `CONVERGED` is still only ever declared on a full sweep. Exit code 14 is
@@ -5572,7 +5672,7 @@ mode's non-terminal
 11 conflict; 12 no-convergence; 13 budget; 2 usage; 1 operational — e.g. a red
 gate after a fix, which emits status `ERROR`) alongside a machine-readable
 status JSON (`{status, rounds, max_rounds, effective_max_rounds,
-max_rounds_source, grants, auto_guided_retry,
+max_rounds_source, grants, grant_log, auto_guided_retry,
 closing_sweep_granted, possible_false_trip_auto_continues, carry_unconfirmed, repo_type,
 review_skill, topic_review_skills, escalation_reasons, residue_replaced_reasons, history,
 round_changelists, final_changelist, next_ref}`), where `next_ref` (#2055) is
@@ -5596,7 +5696,15 @@ closing sweep. On a run with no grant the two agree, so every existing
 **always-present** `{human, automatic}` pair of counts, read from the
 `<work-dir>/grants.jsonl` ledger `record-grant.zsh` appends one line to per
 grant (`--source human`, the default, or `automatic`), cleared with the
-sidecar on a fresh run and `{0, 0}` on a run with no grant; an automatic grant
+sidecar on a fresh run and `{0, 0}` on a run with no grant. Each ledger line is
+`{source, add, ceiling, original_max_rounds, round}`, `round` (#3541) being the
+status JSON's `rounds` when the grant was recorded, plus `"guided": true` on
+the self-guided retry and `"rung": 1|2` on a grant the guidance rung in force
+bought (`record-grant.zsh --rung`, which exits 5 and writes nothing when the
+ledger already names that rung). `grant_log` (#3541) is an **always-present**
+array of one `{source, round, rung}` per ledger line, in ledger order, `round`
+and `rung` `null` where the line names none, and `[]` with no ledger. An
+automatic grant, a rung-bought one included,
 never takes the ceiling past 2 × the run's original `--max-rounds`, and is cut
 to the remaining headroom or, with none, not made (exit 3). The cap bounds the
 grants only: the one closing-sweep round the loop grants beyond its ceiling
@@ -6828,7 +6936,10 @@ later; so a `null` here means "not an escalation", **not** "succeeded", and the
 `escalation` breakdown's null bucket silently contains failed `ERROR` runs —
 read `outcome` when you want success/failure), `rounds`, `max_rounds`,
 `grants` (#2576: `{human, automatic}` counts copied from the status JSON, so
-automatic grants are told apart from human ones), `auto_guided_retry` (#3076:
+automatic grants are told apart from human ones), `grant_log` (#3541: one
+`{source, round, rung}` per grant, copied from the status JSON, so each grant's
+source and the round it was recorded in are counted, and a rung-bought grant
+names its rung; `[]` when the status has none), `auto_guided_retry` (#3076:
 copied from the status JSON, `false` when it has none; `true` on every record
 emitted after the run's self-guided retry, so that record's `outcome` is the
 retry's outcome), `possible_false_trip_auto_continues`, `findings_by_round`,
@@ -6885,7 +6996,8 @@ since #3132, and a status JSON that still holds `promotion_phase` builds the
 same payload as one without it. A record emitted before #3132 may carry both
 keys, and no recipe below reads them. Each `findings_by_round` entry
 (#969) carries the `round` number it describes (the key every per-round join
-uses), plus `by_severity` in the **user-facing vocabulary** —
+uses), numbered as `guidance_rung` numbers a round: its changelist's `round`,
+else its position (#3625), so the two join on every round, plus `by_severity` in the **user-facing vocabulary** —
 `Critical` / `Warning` / `Suggestion`, the same words the human reads in
 `progress.md` and the escalation (internally `Warning` = priority High,
 `Suggestion` = the Low bucket, which since #3169 holds only the `decides:` and
@@ -7074,9 +7186,24 @@ checkpoint instead, and `checkpoint.zsh read` refuses in mode `unattended`
 (exit 4), with no checkpoint either (exit 3), and when the remote branch head is
 not the checkpoint's SHA (exit 5).
 
+**The automatic grants, attended or not (#2576, #3541).** On `BUDGET_EXHAUSTED`
+or `ESCALATE_NO_CONVERGENCE`, an attended run takes the automatic grant exactly
+as an unattended one does, before the interactive extension and with no
+question asked: a passing convergence verdict buys `record-grant.zsh --add 3
+--source automatic`. A failing one whose `rung_grant.eligible` is `true` (it
+fails only on `trend`, `stuck` or both, no Critical is open or carried, the
+guidance rung in force is 1 or 2 and no ledger line names it, and the critical
+line, 2 × the original `--max-rounds`, is not reached) buys `record-grant.zsh
+--add 3 --source automatic --rung <rung>`, in either mode. The verdict also
+carries `critical_line: {line, ceiling, reached}`. An attended run reaches the
+interactive extension only when neither grant is taken; at the critical line
+its summary says the line is reached and recommends stopping, and a chain
+step's escalation payload recommends `stop`.
+
 **The clean stop (#2579).** An unattended run that exits `BUDGET_EXHAUSTED` or
 `ESCALATE_NO_CONVERGENCE` and is not granted rounds automatically (#2576: the
-convergence verdict fails, or the 2 × cap leaves no headroom) opens no PR. One
+convergence verdict fails with no unspent rung in force, a Critical is open or
+carried, or the 2 × cap leaves no headroom) opens no PR. One
 failing verdict is still granted (#3076): when `stuck` is its only failure, the
 trend is falling, no Critical is open or carried and every carried blocker has a
 `suggested_fix`, the verdict's `self_guided.eligible` is `true`, and the run
@@ -7954,6 +8081,42 @@ closes the loop: the human answers in the thread and re-runs
 gate read the issue's *comments*, the decision becomes implementation context and
 the next run can converge. No PR exists until it does.
 
+## Issue types (#3619)
+
+Every issue a person files has one of four types, and carries **at most one**
+type label saying which (epic #3196):
+
+- `type:feature`, colour `a2eeef`: Something a user can see or do
+- `type:enabler`, colour `5319e7`: Work no user sees that keeps the product on
+  its target architecture
+- `type:bug`, colour `d73a4a`: It does not do what was specified
+- `type:idea`, colour `fbca04`: A thought, not yet analysed; invisible to the
+  roadmap until promoted
+
+The label is applied by the issue form the issue was filed through — bootstrap
+ships one form per type under `.github/ISSUE_TEMPLATE/`, each applying exactly
+its own label and nothing else — and bootstrap's Step 4b.5 creates the labels
+with `development/skills/bootstrap/scripts/ensure-type-labels.zsh`, which only
+ever creates: an existing label, GitHub's default `bug` and `enhancement`
+included, is never recoloured, renamed or deleted. An issue with no type label
+is untyped, not an error. `epic` stays a container for any type, and the issues
+the pipeline files itself (`test-case`, `review-residue`) take no type label.
+Readers that key on a type match these label names exactly.
+
+An Idea can also be filed without the form: `/product:capture-idea` (#3620)
+files a sentence or two as one issue labelled `type:idea` and nothing else,
+with no interview and no readiness gate. When the repo lacks the label, it
+creates it with the colour and description above, from its own copy in
+`product/skills/capture-idea/scripts/capture-idea.zsh`, since `product` never
+reaches into `development`; `tests/product-capture-idea.bats` keeps that copy
+equal to `ensure-type-labels.zsh`'s.
+
+*Rationale:* GitHub's native issue types are not used. Labels and forms work
+identically on personal and organisation accounts. Native types do not: this
+repo's account offers only Task, Bug and Feature, with no Enabler or Idea, and
+whether a personal account can add types of its own is unverified. A label is
+also what `gh issue list --label` and a project board's filters already read.
+
 ## Issue-dependency model (#583)
 
 **GitHub-native `blockedBy` relationships are the single source of truth for
@@ -8412,8 +8575,8 @@ path. A refinement step never ends round-requested. An issue-run step's verdict
 also carries what an attended run would have put to a human, since a step never
 asks (#3077): escalation, on a stopped verdict with cause clean-stop and on no
 other, is the clean stop's payload — status, trigger (the marker's
-convergence_failures), trend, carried_blockers, proposal ({recommend: grant or
-guidance, add, guidance: a draft or `null`}), work_dir and status_file — and
+convergence_failures), trend, carried_blockers, proposal ({recommend: grant, guidance or stop,
+add, guidance: a draft or `null`}), work_dir and status_file — and
 deferred, on any verdict but round-requested of a run whose review loop ran, holds
 suggested_follow_ups ({title, body} each) and no other key: a suggestion the
 run waived stays waived and is not handed back. A refinement step's verdict
@@ -9872,6 +10035,220 @@ entry named only by the change that introduced it.** Those are left to the
 change itself: the assessing agent proposes a change entry for every rating it
 changes and every kind or component it retires, and the human who approves the
 PR reads the diff.
+
+## Feature definition contract (`feature-definition/v1`)
+
+A **Feature definition** says what one Feature is for, who it serves, the
+scenario it enables and the behaviour that shows it works (#3598, epic #3199).
+**There is one file per Feature, at `docs/product/features/<issue>/definition.md`**
+in the repo where the Feature's issue is filed, `<issue>` being that issue's
+number. The directory is the one the Feature's other product documents, its
+mockups for one, share. The `product` plugin owns it:
+`product/scripts/validate-feature-definition.zsh` checks it.
+
+**The issue only links to the file.** The Feature's issue body carries a link
+to `definition.md` and no copy of its content, so the definition has one source
+and changes only through a PR, like its first version.
+
+**A Feature is Defined only when a valid `definition.md` whose `gate` section
+passes and whose gate hash matches the content is on the default branch.** A
+definition on a branch, or one edited after its gate ran, is not Defined.
+Judging the gate and reading the default branch is the Defined check's (#3599),
+not this validator's.
+
+### The definition file (`docs/product/features/<issue>/definition.md`)
+
+The same two-layer shape as the charter. The prose is human-authoritative and
+sits between `<!-- feature-definition:prose:start -->` and
+`<!-- feature-definition:prose:end -->`. It is followed by a collapsed
+`<details>` block holding one fenced `json` object, the generated mirror.
+Provenance is the persona contract's mechanism, unchanged:
+`provenance.prose_sha256` hashes the bytes between the two sentinels, as
+[Provenance and staleness detection](#provenance-and-staleness-detection)
+states for `personas/v1`. This section does not restate it. The prose sections
+are the writer's to choose; the validator checks none of them.
+
+### The `feature-definition/v1` block
+
+An invented example: a small table-booking product with one persona, three
+criteria, one non-functional target and one `extensions` key, shown as an
+example only (`prose_sha256`, `gate.sha256` and `gate.charter_version` are
+illustrative digests):
+
+```json
+{
+  "schema": "feature-definition/v1",
+  "provenance": {
+    "generated_by": "feature-definer via /product:define-feature",
+    "generated_at": "2026-12-11T10:00:00Z",
+    "prose_sha256": "6a1f0c3e5b7d9f1a2c4e6b8d0f2a4c6e8b0d2f4a6c8e0b2d4f6a8c0e2b4d6f8a"
+  },
+  "issue": 42,
+  "title": "Cancel a table booking",
+  "personas": ["mara-diner"],
+  "problem": {
+    "statement": "A diner whose plans change cannot give her table back, so it stands empty all evening.",
+    "serves": ["V-1", "S-2"]
+  },
+  "use_case": {
+    "actor": "mara-diner",
+    "goal": "give back a table she no longer needs",
+    "scenario": "Mara opens her booking on the way home and cancels it; the table is offered to the next diner."
+  },
+  "acceptance_criteria": [
+    { "id": "AC-1", "text": "A diner can cancel her own booking until the booked time." },
+    { "id": "AC-2", "text": "A cancelled table shows as free to every diner within ten seconds." },
+    { "id": "AC-3", "text": "A diner cannot cancel another diner's booking." }
+  ],
+  "non_functional": [
+    {
+      "id": "NF-1",
+      "target": "a cancellation completes within two seconds",
+      "measure": "95th percentile on a mobile connection",
+      "reason": "diners cancel on the move"
+    }
+  ],
+  "out_of_scope": ["Moving a booking to another time."],
+  "extensions": { "has_ui": true },
+  "gate": {
+    "verdict": "defined",
+    "sha256": "0b4d6f8a1c3e5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a3c5e7b9d1f3a5c",
+    "charter_version": "4f1c2e8a9b3d5f7061c2e4a6b8d0f1325476a8b9cadbecfd0e1f2a3b4c5d6e7f",
+    "judged_at": "2026-12-11T10:05:00Z"
+  }
+}
+```
+
+**Field contract.**
+
+| Field | Type | Value |
+| --- | --- | --- |
+| `schema` | string | `"feature-definition/v1"` |
+| `provenance` | object | `generated_by`, `generated_at`, `prose_sha256` (64 lowercase hex digits), as for `personas/v1` |
+| `issue` | integer | the Feature's issue number, equal to the name of the directory the file sits in |
+| `title` | string | the Feature's title |
+| `personas` | string[] | persona ids from the repo's persona registry, at least one: who the Feature serves |
+| `problem` | object | `statement`, why the Feature exists in the user's terms, and `serves`, at least one charter id (`V-<n>` for a value, `S-<n>` for a scope item) |
+| `use_case` | object | `actor`, `goal` and `scenario`: the scenario, outside-in |
+| `acceptance_criteria` | object[] | at least one `{ "id": "AC-<n>", "text" }` |
+| `non_functional` | object[] | `{ "id": "NF-<n>", "target", "measure", "reason" }`; may be empty |
+| `out_of_scope` | string[] | what the Feature deliberately leaves out; may be empty |
+| `extensions` | object | keys other epics add; may be empty |
+| `gate` | object or null | the product gate's verdict, `null` until the gate has run |
+
+**Criteria describe behaviour.** An acceptance criterion states what a user can
+observe, never how it is built: it names no file, module, library or wiring.
+The validator cannot judge that, so the product gate does.
+
+**`extensions` is the one extension point.** An epic that needs a Feature to
+carry more adds one key under `extensions` and validates it in its own skill
+or gate. **Keys under `extensions` are accepted and never checked by this
+validator**, so `product` needs no registry of them. Adding a top-level field
+is a change to this contract.
+
+**The gate section** is `{ "verdict", "sha256", "charter_version",
+"judged_at" }`: `verdict` is `defined` or `needs-work`, `sha256` is the
+`prose-hash.zsh` digest of the prose and the block with `gate` set to `null`,
+`charter_version` names the charter version the gate judged against, and
+`judged_at` is when it judged. The validator checks only that shape. The gate
+stamp is the one writer of `sha256` and `charter_version` and the Defined check
+their one reader (#3599): how the digest is computed and what names a charter
+version are fixed in [The gate and Defined](#the-gate-and-defined), and whether
+`sha256` matches the content is the Defined check's question.
+
+### The validator (`validate-feature-definition.zsh`)
+
+`product/scripts/validate-feature-definition.zsh <definition.md>` checks one
+definition. It exits 0 on a valid file, printing `feature-definition: valid`,
+and 1 on an invalid one, with one stderr line `feature-definition: <rule>:
+<detail>` for every violation, not only the first. It exits 2 on a usage error,
+an unreadable file, or a check that cannot complete: a missing `jq`, a lookup
+that fails internally, or a charter or persona-registry lookup stopped by a
+declared submodule that is not initialised. None of those is a verdict on the
+definition. The rules:
+
+| Rule | A violation |
+| --- | --- |
+| `schema` | the layout or the block's shape breaks the contract: sentinels, the `<details>` block, the `schema` value, a field present with the wrong type, a digest that is not 64 lowercase hex digits, a gate verdict that is neither `defined` nor `needs-work` |
+| `stale-prose` | `provenance.prose_sha256` does not match the prose |
+| `missing-field` | a required field that is absent, `null` (but `gate`) or empty, or an empty `personas`, `problem.serves` or `acceptance_criteria` |
+| `bad-id-shape` | a criterion id that is not `AC-<n>`, a target id that is not `NF-<n>`, or a `problem.serves` id that is not `V-<n>` or `S-<n>` |
+| `duplicate-id` | an id used more than once among the criteria and the targets |
+| `unresolved-serves` | a `problem.serves` id that is not a value or scope item of the charter, active or retired, or any of them when no charter is found; whether a retired entry may still be served is the product gate's to judge (#3599) |
+| `unknown-persona` | a `personas` id the persona registry does not have, or any of them when no registry is found |
+| `issue-mismatch` | a block `issue` that is not the name of the file's directory, or a directory name that is not an issue number |
+
+The repo is the git work tree holding the definition, or the current directory
+outside git. The charter is the product-document lookup's answer for
+`docs/product/charter.md` and the persona registry its answer for
+`docs/personas.md`, so either may live in a linked submodule.
+
+### The gate and Defined
+
+Three parts of the `product` plugin decide whether a Feature is Defined
+(#3599). **The gate judges, the stamp writes, the check reads.**
+
+**The product gate** is the `definition-gate` agent
+(`product/agents/definition-gate.md`). Given `{ repo, issue, definition_path
+}`, it judges a definition the validator has passed from the product side only
+and returns one JSON object, `{ "verdict": "defined" | "needs-work" |
+"cannot-judge", "findings": [{ "check", "detail" }], "summary" }`. It writes
+nothing: its tools are read-only. **It rejects an acceptance criterion that
+names an implementation, a Feature that serves no active charter entry or hits
+an active non-goal, an unknown persona, and a non-functional target with no
+measure**, as well as a field that is not specific and a criterion that is not
+testable. Serving a retired charter entry is a finding too. When it cannot read
+the definition, the charter, the persona registry or the page an active
+non-goal's `ref` names it returns `"verdict": "cannot-judge"` with no findings,
+which the stamp refuses, so an input it could not read never becomes a
+`defined`. Its checks, by name, are stated in the agent and nowhere else. Keys
+under `extensions` are not judged until the epic that adds a key adds its check
+to the gate.
+
+**The digest** that binds a verdict to the content is
+`product/scripts/definition-digest.zsh <definition.md>`, the one recipe both
+other scripts call: the prose region between the sentinels, then one line
+holding the json block rewritten as `jq -cS '.gate = null'`, hashed with
+`prose-hash.zsh`. So the block's layout, its key order and its `gate` section
+never move the digest, and any change to the prose or to any other block field
+does.
+
+**The stamp**, `product/scripts/stamp-definition-gate.zsh --file
+<definition.md> --verdict-file <verdict.json>`, is the one writer of the `gate`
+section. It sets `verdict` from the gate's verdict, `sha256` to the digest,
+`charter_version` to the charter's `provenance.prose_sha256` (the charter found
+as the validator finds it) and `judged_at` to the time it ran, in UTC. It
+rewrites only the json block and keeps every other line byte for byte. It exits
+0 on a stamp, 2 on a usage error or a check that cannot complete, and 3 when the
+file fails the validator, which it then leaves byte-identical. **A definition
+the validator rejects is never stamped.**
+
+**The Defined check**, `product/scripts/feature-defined.zsh --repo-dir <dir>
+--issue <N> [--ref <ref>]`, reads the definition, the charter and the persona
+registry at `<ref>` with git, `origin/HEAD` by default, and **never the working
+tree**. A document a linked submodule carries is read at the commit `<ref>`
+pins it to. It exits 0 with `{"defined":true,"path","sha256"}` only for a
+valid definition whose gate verdict is `defined` and whose `gate.sha256` is the
+digest of its content. Otherwise it exits 1 with `{"defined":false,"reason"}`,
+the first of these that holds:
+
+| Reason | When |
+| --- | --- |
+| `missing` | no definition at `<ref>` |
+| `invalid` | the definition fails the validator, whose violations go to stderr |
+| `not-gated` | its `gate` is `null` |
+| `stale-gate` | `gate.sha256` is not the digest of the content: it was edited after the gate ran |
+| `needs-work` | the gate's verdict is `needs-work` |
+
+A stale gate is reported before its verdict, because a verdict judged on other
+content says nothing about this content. It exits 2 on a usage error and 3 on a
+git failure or a check that cannot complete: a ref that does not resolve, a
+directory that is no git repository, or a submodule that may hold the charter
+or the registry and has no local checkout.
+
+**`charter_version` is recorded, not compared.** The Defined check does not
+re-judge a Feature when the charter changes; a later check that does reads it
+from there.
 
 ## Agent model selection
 

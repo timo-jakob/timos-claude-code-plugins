@@ -13,13 +13,14 @@ description: >
   holistic end-to-end test over the merged epic and explicitly close the epic
   issue (nothing auto-closes it). Repo-type-agnostic (Swift / Python / Java /
   Go / JavaScript / Claude-plugin / Composition / Kubernetes). Composes
-  git-branch-naming, commit, and open-pr; never pushes to the default branch. When a human is driving, a `BUDGET_EXHAUSTED` /
-  non-converging review-loop exit becomes an interactive extension (offer more
-  rounds, give guidance, ask questions). CONVERGED is the only review-loop
-  ending that opens a PR: the residue terminal (exit 14) is retired, so a run
-  with non-critical blockers left takes the automatic grant and then the clean
-  stop when unattended, or the extension when a human drives — see [The local
-  review
+  git-branch-naming, commit, and open-pr; never pushes to the default branch. A `BUDGET_EXHAUSTED` /
+  non-converging review-loop exit first takes the run's own grants, attended or
+  not: the automatic grant and one grant per guidance rung, up to the critical
+  line (twice the original round budget). Only when neither is taken does it
+  become an interactive extension when a human is driving (offer more rounds,
+  give guidance, ask questions), or the clean stop when unattended. CONVERGED is
+  the only review-loop ending that opens a PR: the residue terminal (exit 14) is
+  retired — see [The local review
   loop](https://timo-jakob.github.io/timos-claude-code-plugins/explanation/review-loop/).
 disable-model-invocation: false
 ---
@@ -923,11 +924,13 @@ with a status JSON + code:
 - **`ESCALATE_CONFLICT` / `ESCALATE_NO_CONVERGENCE` / `ESCALATE_AMBIGUOUS`
   (10–12) / `BUDGET_EXHAUSTED` (13)** → do **not** commit or open a PR — go to
   *Escalation* below. Opening a PR here would spend CI on unconverged work.
-  On an interactive run (mode `attended`, §0a's `resolve-session.zsh`),
-  `BUDGET_EXHAUSTED` and `ESCALATE_NO_CONVERGENCE` first
-  enter the **interactive extension** (offer more rounds / guidance) before any
-  comment, and on an unattended run they first try the automatic grant (#2576);
-  the others go straight to the typed comment.
+  `BUDGET_EXHAUSTED` and `ESCALATE_NO_CONVERGENCE` first try the automatic
+  grants (#2576, #3541), in every session mode, and only then, on an
+  interactive run (mode `attended`, §0a's `resolve-session.zsh`), enter the
+  **interactive extension** before any comment;
+  on an unattended run they take the clean stop (#2579) instead of the
+  terminal. `ESCALATE_CONFLICT` and `ESCALATE_AMBIGUOUS` go straight to the
+  typed comment.
   On an unattended root in session whose round's result carries an open
   decision, the plain stop in `reference/review-loop/workflow-round.md` wins
   over the automatic grant, and posting the typed comment is its one escalation
@@ -1509,6 +1512,13 @@ decision parks the leaf as a §0a rejection, naming that ancestor and its open
 blockers:
 see `reference/epic-tree.md` § E3 — build leaves
 
+**A leaf labelled `needs-plugin-sync` is a declared stop point (#3548).** Just
+before it starts, before its §0a and its ancestors' prechecks, check the
+installed plugins against origin/main; a plugin behind stops the walk between
+leaves, with one comment naming the update steps, and a plain re-run resumes it.
+An unlabelled leaf is never checked:
+see `reference/plugin-sync.md` § The declared points
+
 > **Residue children are not epic work (#1435).** Until #2580 retired the
 > residue terminal (exit 14), a child that ended with residue attached its
 > remainder to **this epic** as native sub-issues labelled `review-residue` +
@@ -1672,6 +1682,10 @@ legible at a glance. Then:
 The per-child gates tested each change in isolation, but can't see the
 children's **combined** effect. Once the whole epic is on `main`, run a
 **holistic end-to-end test of the epic's domain** and report.
+
+**An epic labelled `needs-plugin-sync` checks the installed plugins first
+(#3548)**, just before the target's E4: a plugin behind stops the run there,
+the epic open, as `reference/plugin-sync.md` § The stop says.
 
 **First, before choosing a bullet below: the Epic flow never ran §1b**, so
 nothing has bound `<repo_type>` or loaded a profile — E3 delegates the

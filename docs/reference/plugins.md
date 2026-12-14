@@ -50,6 +50,7 @@ of this plugin):
 | Git Branch Naming | `/development:git-branch-naming` | Defines the branch naming convention (`<type>/<issue>-<description>`) and creates properly named branches |
 | Open PR | `/development:open-pr` | Opens a PR for the current branch **authored by the Claude Maintenance bot** — so you can approve it (GitHub blocks self-approval) — with squash auto-merge armed; falls back to a user-authored PR when the writer App isn't installed |
 | Sync PRs | `/development:sync-prs [--dry-run]` | Re-syncs open **Maintenance-App** PRs that became conflicting with `main`: rebases each through the rebase engine (mechanical manifest conflicts resolved by the repo type's merge driver), force-pushes it as the bot under a lease pinned to its pre-rebase head and re-triggers CI so armed auto-merge can fire; a real conflict gets one comment and the `needs-manual-rebase` label. Human-authored PRs are never touched. Idempotent — run it repeatedly, e.g. under `/loop` |
+| Chain Status | `/development:chain-status [N]` | **Read-only** — reports where a human-started resolve-issue chain run stands: the queue, an epic's children (merged, in progress, queued or skipped), the leaf in progress with its round, phase, gate progress and blocker count, the run's open PRs with their check state (a cancelled check is neutral), and one closing `Waiting on you:` line naming open decisions, clean stops and approvals. Writes nothing; see [See where a chain run stands](../how-to/see-where-a-chain-run-stands.md) |
 | Schedule Maintenance | `/development:schedule-maintenance enable\|disable\|status` | Makes a Mac run `/development:maintenance --scheduled` every night for the repos whose `.maintenance.yml` declares `schedule:`: registers the checkout and installs one launchd agent per Mac. The working window is per Mac and per day (02:00 to 07:00 by default, `CLAUDE_MAINTENANCE_WINDOWS` overrides it); `status` shows each day's window and source and each repo's last outcome. Each night ends with one HTML report across every repo the Mac reached, in `CLAUDE_MAINTENANCE_REPORT_DIR` ([how-to](../how-to/run-maintenance-on-a-schedule.md)) |
 | Library Docs | `/development:library-docs` | Ensures work proceeds from current, authoritative docs for any library / framework / CLI / API in scope rather than stale training-data guesses |
 | Cleanup | `/development:cleanup` | Tidies the local git environment after a merge — prunes stale remote-tracking branches and deletes local branches already merged into `main` |
@@ -1154,15 +1155,34 @@ PDF and an ePub in one house style (pandoc and Typst, templates in
 `product/scripts/resolve-product-doc.zsh`, which finds a product document in
 the repo itself or in the first linked submodule that carries it. And
 `product/scripts/prose-hash.zsh`, a byte-identical copy of `refine-issue`'s
-story-spec prose-hash script that a test keeps equal. How to write a charter
+story-spec prose-hash script that a test keeps equal. The Feature definition —
+`product/scripts/validate-feature-definition.zsh`, which checks one
+`docs/product/features/<issue>/definition.md` against the
+`feature-definition/v1` contract. The product gate and the Defined check — the
+`definition-gate` agent, which judges a definition from the product side and
+writes nothing; `product/scripts/stamp-definition-gate.zsh`, which stamps its
+verdict into the file's `gate` section bound to the content digest
+`product/scripts/definition-digest.zsh` computes; and
+`product/scripts/feature-defined.zsh`, which answers whether a Feature is
+Defined, reading the default branch and never the working tree. The product
+stage — the `/product:define-feature` skill and its `feature-definer` agent,
+which define one Feature with the product owner, asking only who, why, the use
+case, acceptance criteria, non-functional targets and what is out, then write,
+validate, gate, stamp and render its definition and link it from the issue. How to write a charter
 and send it:
 [Write and send your product charter](../how-to/write-and-send-your-product-charter.md).
+Idea capture — the `/product:capture-idea` skill and its script,
+`product/skills/capture-idea/scripts/capture-idea.zsh`, which file a sentence
+or two as one `type:idea` issue with no interview and no readiness gate:
+[Capture an idea](../how-to/capture-an-idea.md).
 
 **Skills:**
 
 | Skill | Command | Description |
 | ------- | --------- | ------------- |
+| Capture Idea | `/product:capture-idea` | **Non-interactive** — files a sentence or two as one `type:idea` issue: the first sentence as the title (cut to 72 characters with `…`), the text verbatim under `## Idea` as the body, and the `type:idea` label, created when the repo lacks it. Asks nothing, spawns no agent, runs no readiness gate and writes no `story-spec/v1` block; the text is filed as given and never validated. Defaults to the current repository and prints the issue URL. Ships in the `product` plugin. |
 | Define Charter | `/product:define-charter` | **Interactive** — writes or updates a product's `charter/v1` document (`docs/product/charter.md`): what the product is for, who it serves, what wins when goals conflict, what it builds and deliberately does not, and how that direction has changed. Loops the `charter-definer` agent with you (evidence-grounded candidate values, scope items and non-goals, plus questions), then writes the **human-approved** prose + machine block to the working tree, validates it and renders it to a PDF and an ePub. Two modes, inferred: create, and update (refine it or record a direction change). It does not commit or push. Ships in the `product` plugin. |
+| Define Feature | `/product:define-feature` | **Interactive** — defines one Feature from the product side in its `feature-definition/v1` document (`docs/product/features/<issue>/definition.md`): who it is for, why it exists, the use case, the acceptance criteria, the non-functional targets and what is out, never how it is built. Reads the charter and the persona registry and stops with no charter; loops the `feature-definer` agent with you, then writes the **human-approved** definition to the working tree, validates it, runs the `definition-gate` agent, stamps its verdict, renders it to a PDF and an ePub and puts one link line to it in the issue. `--reason` reopens a definition the technical stage sent back and removes `needs-definition` once the gate passes it. It does not commit or push. Ships in the `product` plugin. |
 | Define Personas | `/product:define-personas` | **Interactive** — creates or updates a repo's `personas/v1` registry (`docs/personas.md`): who actually uses each surface and what they type into it. Loops the `persona-definer` agent with you (repo-grounded candidate personas + Socratic questions), then writes back the **human-approved** prose + machine block to the working tree (lands via the normal PR flow). The registry feeds `refine-issue`'s realistic test-data generation and the readiness gate's advisory persona-reference check. Ships in the `product` plugin. |
 
 **Agents:**
@@ -1170,4 +1190,5 @@ and send it:
 | Agent | Model | Focus |
 | ------- | ------- | ------- |
 | Charter Definer | fable | Per-turn engine for `/product:define-charter` — mines the repo for evidence, drafts the charter prose and its `charter/v1` block, proposes candidate values, scope items and non-goals (each marked with its evidence), drafts a direction change whenever an entry's meaning changes, and asks only what the evidence cannot answer; never invents a date or a reason, never renumbers an id; pure function, no writes |
+| Feature Definer | fable | Per-turn engine for `/product:define-feature` — drafts a Feature's `feature-definition/v1` prose and block, asks only about who, why, the use case, acceptance criteria, non-functional targets and what is out, rewrites a criterion that names an implementation as behaviour, and reasons from the registry's persona entries; read-only, returns one JSON object. |
 | Persona Definer | fable | Per-turn elicitation engine for `/product:define-personas` — proposes repo-grounded candidate personas, asks Socratic questions to extract tacit knowledge, and returns a draft `personas/v1` registry update; challenges gaps (missing kinds, uncovered surfaces) rather than only confirming; pure function, no writes |
