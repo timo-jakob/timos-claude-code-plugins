@@ -18,6 +18,10 @@
 #     archived item, and sets Status to the option the rule named, or archives
 #     the item when the rule says `archive`. A closed issue that is not on the
 #     board is left off it.
+# GitHub matches <owner/name> without regard to case, so the script takes the
+# repository's own spelling (`nameWithOwner`) from the project lookup and uses
+# it from then on: for the board title, the board's items and every message.
+# When the lookup gives none, the typed value stands.
 # Nothing is remembered between calls: every call derives each item again from
 # issue state, so a card someone moved by hand is moved back.
 #
@@ -33,7 +37,10 @@
 # in ../product/, so the copy #3622 will add under development/scripts/board/
 # finds it too.
 #
-# Prints one line per synced issue: `#<N> <status>`, or `#<N> not on the board`.
+# Prints one line per synced issue: `#<N> <status>` when it set Status,
+# `#<N> archive` when the board holds the item and the rule says `archive`, or
+# `#<N> not on the board` for a closed issue the board does not hold. `--all`
+# with nothing to sync prints nothing.
 #
 # Exit codes:
 #   0 — synced
@@ -131,12 +138,19 @@ graphql() {
 
 # --- the board --------------------------------------------------------------
 graphql "project lookup" 'query($owner: String!, $name: String!) {
-  repository(owner: $owner, name: $name) { projectsV2(first: 100) { nodes {
+  repository(owner: $owner, name: $name) { nameWithOwner projectsV2(first: 100) { nodes {
     id title closed
     field(name: "Status") { ... on ProjectV2SingleSelectField { id options { id name } } } } } } }' \
   -f owner="$owner" -f name="$name"
 print -r -- "$REPLY" | jq -e '.data.repository.projectsV2.nodes | type == "array"' >/dev/null 2>&1 \
   || fail "gh project lookup answered with no project list for $repo"
+canonical="$(print -r -- "$REPLY" | jq -r '.data.repository.nameWithOwner // empty | strings')"
+if [[ "$canonical" == [A-Za-z0-9._-]##/[A-Za-z0-9._-]## && "${(L)canonical}" == "${(L)repo}" ]]; then
+  repo="$canonical"
+  owner="${repo%%/*}"
+  name="${repo#*/}"
+  board_title="$name board"
+fi
 board="$(print -r -- "$REPLY" | jq -c --arg t "$board_title" \
   'first(.data.repository.projectsV2.nodes[] | select(.title == $t and (.closed | not))) // empty')"
 if [[ -z "$board" ]]; then
@@ -164,7 +178,7 @@ if (( all )); then
   items="$(print -r -- "$REPLY" | jq -rn --arg r "$repo" '[inputs] as $pages
     | if ($pages | length) > 0 and ($pages | all(.data.node.items.nodes | type == "array"))
       then $pages[] | .data.node.items.nodes[] | select(.isArchived | not) | .content
-           | select(.repository.nameWithOwner? == $r) | .number
+           | select((.repository.nameWithOwner? // "" | ascii_downcase) == ($r | ascii_downcase)) | .number
       else error("no item list") end' 2>/dev/null)" \
     || fail "gh project items answered with no item list for '$board_title'"
   numbers+=( ${(f)items} )
@@ -226,7 +240,11 @@ for n in $numbers; do
         archiveProjectV2Item(input: {projectId: $p, itemId: $i}) { item { id } } }' \
         -f p="$project_id" -f i="$item_id"
     fi
-    print -r -- "#$n archive"
+    if [[ -n "$item_id" ]]; then
+      print -r -- "#$n archive"
+    else
+      print -r -- "#$n not on the board"
+    fi
     continue
   fi
 

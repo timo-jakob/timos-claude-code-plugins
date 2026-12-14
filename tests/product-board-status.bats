@@ -246,6 +246,7 @@ arch_section() {
   contains "$(tr -s '[:space:]' ' ' < "$page")" 'Bootstrap will create it (#3622); until then, create it by hand.'
   grep -qF '| 3 | the sync cannot complete: a `gh` call failed or gave an answer it cannot read, the issue does not exist, the board has no Status field or no option the rule named, the rule refused the facts, the Defined check could not complete, or `gh`, `jq` or a sibling script is missing |' "$page"
   contains "$(tr -s '[:space:]' ' ' < "$page")" '`#<N> <status>`, `#<N> archive`, or `#<N> not on the board` for a closed issue the board does not hold.'
+  contains "$(tr -s '[:space:]' ' ' < "$page")" '`--repo` is matched without regard to case: the sync takes the repository'"'"'s own spelling from GitHub, so the board it looks for is `<name> board` in that spelling.'
   contains "$(tr -s '[:space:]' ' ' < "$page")" '2 when it is given an argument or stdin is not exactly one object holding every fact with its type'
   grep -qF -- '- [Product board](product-board.md)' "$REPO_ROOT/docs/reference/index.md"
   grep -qF '      - Product board: reference/product-board.md' "$REPO_ROOT/mkdocs.yml"

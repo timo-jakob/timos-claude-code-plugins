@@ -58,7 +58,8 @@ right only when the current directory is that checkout. `/product:capture-idea` 
 the idea it has just filed, which carries `type:idea` alone and so is never checked. It keeps no state, so a card moved
 by hand is moved back on the next call. `--all` syncs every open issue and every unarchived item of this repository the
 board holds. It prints one line per issue: `#<N> <status>`, `#<N> archive`, or `#<N> not on the board` for a closed
-issue the board does not hold.
+issue the board does not hold. `--repo` is matched without regard to case: the sync takes the repository's own spelling
+from GitHub, so the board it looks for is `<name> board` in that spelling.
 
 | Exit | Meaning |
 | --- | --- |

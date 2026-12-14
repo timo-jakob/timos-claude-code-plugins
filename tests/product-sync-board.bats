@@ -129,6 +129,7 @@ q_status() { echo "api graphql -f query=<status> -f p=PVT_1 -f i=$1 -f f=F_1 -f 
   make_issue 7 '.projectItems.nodes = [{id: "PVTI_o", isArchived: false, project: {id: "PVT_o"}}]'
   run "$SCRIPT" --repo acme/widgets --issue 7
   [ "$status" -eq 0 ]
+  [ "$output" = "#7 To analyse" ]
   [ "$(calls)" = "$(printf '%s\n' "$LOOKUP" "$(q_issue 7)" \
     'api graphql -f query=<add> -f p=PVT_1 -f c=I_7' "$(q_status PVTI_new O_ta)")" ]
   contains "$(cat "$GH_DIR/query-add")" 'addProjectV2ItemById(input: {projectId: $p, contentId: $c}) { item { id } }'
@@ -186,7 +187,7 @@ q_status() { echo "api graphql -f query=<status> -f p=PVT_1 -f i=$1 -f f=F_1 -f 
   contains "$(cat "$GH_DIR/query-archive")" 'archiveProjectV2Item(input: {projectId: $p, itemId: $i}) { item { id } }'
 }
 
-@test "an item already archived is not archived again; a closed issue not on the board is left off it (#3621)" {
+@test "an item already archived is not archived again; a closed issue not on the board is left off it and says so (#3621)" {
   make_issue 7 '.state = "CLOSED" | .stateReason = "DUPLICATE" | .projectItems.nodes[1].isArchived = true'
   run "$SCRIPT" --repo acme/widgets --issue 7
   [ "$output" = "#7 archive" ]
@@ -201,7 +202,7 @@ q_status() { echo "api graphql -f query=<status> -f p=PVT_1 -f i=$1 -f f=F_1 -f 
   make_issue 7 '.state = "CLOSED" | .stateReason = "NOT_PLANNED" | .projectItems.nodes = []'
   run "$SCRIPT" --repo acme/widgets --issue 7
   [ "$status" -eq 0 ]
-  [ "$output" = "#7 archive" ]
+  [ "$output" = "#7 not on the board" ]
   [ "$(calls)" = "$(printf '%s\n' "$LOOKUP" "$(q_issue 7)")" ]
 }
 
@@ -209,6 +210,7 @@ q_status() { echo "api graphql -f query=<status> -f p=PVT_1 -f i=$1 -f f=F_1 -f 
   make_issue 7 '.projectItems.nodes[1].isArchived = true'
   run "$SCRIPT" --repo acme/widgets --issue 7
   [ "$status" -eq 0 ]
+  [ "$output" = "#7 To analyse" ]
   [ "$(tail -n 2 "$GH_DIR/log")" = "$(printf '%s\n' 'api graphql -f query=<unarchive> -f p=PVT_1 -f i=PVTI_7' "$(q_status PVTI_7 O_ta)")" ]
   contains "$(cat "$GH_DIR/query-unarchive")" 'unarchiveProjectV2Item(input: {projectId: $p, itemId: $i}) { item { id } }'
 }
@@ -277,6 +279,49 @@ q_status() { echo "api graphql -f query=<status> -f p=PVT_1 -f i=$1 -f f=F_1 -f 
   contains "$(cat "$GH_DIR/query-items")" 'nodes { isArchived content { ... on Issue { number repository { nameWithOwner } } } }'
   contains "$(cat "$GH_DIR/query-items")" 'items(first: 100, after: $endCursor) {'
   contains "$(cat "$GH_DIR/query-items")" 'pageInfo { hasNextPage endCursor }'
+}
+
+@test "--all with no open issue and no unarchived item of this repo syncs nothing and prints nothing (#3621)" {
+  echo '[]' > "$FIX/list.json"
+  echo '{"data":{"node":{"items":{"nodes":[{"isArchived":true,"content":{"number":11,"repository":{"nameWithOwner":"acme/widgets"}}}]}}}}' \
+    > "$FIX/items.json"
+  run "$SCRIPT" --repo acme/widgets --all
+  [ "$status" -eq 0 ]
+  [ "$output" = "" ]
+  [ "$(wc -l < "$GH_DIR/log")" -eq 3 ]
+}
+
+# --- --repo spelling ----------------------------------------------------------------
+
+@test "--repo in another case takes the repository's own spelling from the lookup, for the board, its items and every line (#3621)" {
+  jq '.data.repository.nameWithOwner = "acme/widgets"' "$FIX/projects.json" > "$FIX/p" && mv "$FIX/p" "$FIX/projects.json"
+  run "$SCRIPT" --repo ACME/Widgets --issue 7
+  [ "$status" -eq 0 ]
+  [ "$output" = "#7 To analyse" ]
+  [ "$(calls)" = "$(printf '%s\n' 'api graphql -f query=<projects> -f owner=ACME -f name=Widgets' "$(q_issue 7)" "$(q_status PVTI_7 O_ta)")" ]
+  contains "$(cat "$GH_DIR/query-projects")" 'repository(owner: $owner, name: $name) { nameWithOwner projectsV2(first: 100)'
+  # --all keeps the board's items of this repository whatever their spelling
+  echo '[]' > "$FIX/list.json"
+  echo '{"data":{"node":{"items":{"nodes":[{"isArchived":false,"content":{"number":3,"repository":{"nameWithOwner":"Acme/WIDGETS"}}},{"isArchived":false,"content":{"number":4,"repository":{"nameWithOwner":"acme/gadgets"}}}]}}}}' \
+    > "$FIX/items.json"
+  make_issue 3 .
+  run "$SCRIPT" --repo ACME/Widgets --all
+  [ "$status" -eq 0 ]
+  [ "$output" = "#3 To analyse" ]
+  # a failure names the repository's own spelling
+  GH_FAIL=status run -3 "$SCRIPT" --repo ACME/Widgets --issue 7
+  [ "$output" = "sync-board.zsh: gh status of #7 failed for acme/widgets: HTTP 502: Bad Gateway" ]
+}
+
+@test "--repo stays as typed when the lookup gives no spelling, or one that is another repository (#3621)" {
+  run -5 "$SCRIPT" --repo ACME/Widgets --issue 7
+  [ "$output" = "sync-board.zsh: no open project titled 'Widgets board' is linked to ACME/Widgets; bootstrap will create it (#3622); until then create it by hand and link it to the repository" ]
+  jq '.data.repository.nameWithOwner = "acme/gadgets"' "$FIX/projects.json" > "$FIX/p" && mv "$FIX/p" "$FIX/projects.json"
+  : > "$GH_DIR/log"
+  run "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$status" -eq 0 ]
+  [ "$output" = "#7 To analyse" ]
+  [ "$(sed -n 2p "$GH_DIR/log")" = "$(q_issue 7)" ]
 }
 
 @test "--all refuses an issue list or an item list it cannot read, exit 3 (#3621)" {
