@@ -182,6 +182,7 @@ arch_section() {
   local s
   s="$(arch_section | tr -s '[:space:]' ' ')"
   contains "$s" 'the open project linked to the repository whose title is `<name> board`'
+  contains "$s" 'Bootstrap will create it (#3622); until then it is created by hand.'
   contains "$s" '**The board is a view of issue state, never a second source of truth: nobody moves a card by hand.**'
   contains "$s" 'Its Status column has six options, in this order: To analyse, Defined, Ready, In progress, In test and Done.'
   contains "$s" 'An epic with no sub-issues is never In test: none closed of none is not all closed.'
@@ -208,7 +209,8 @@ arch_section() {
     grep -qE "^\| \`$f\` \|" "$page"
   done
   grep -qF '| 4 | the `gh` token lacks the `project` scope: run `gh auth refresh -h github.com -s project` |' "$page"
-  grep -qF '| 5 | no board is linked to the repository: bootstrap creates it |' "$page"
+  grep -qF '| 5 | no board is linked to the repository: bootstrap will create it (#3622) |' "$page"
+  contains "$(tr -s '[:space:]' ' ' < "$page")" 'Bootstrap will create it (#3622); until then, create it by hand.'
   grep -qF -- '- [Product board](product-board.md)' "$REPO_ROOT/docs/reference/index.md"
   grep -qF '      - Product board: reference/product-board.md' "$REPO_ROOT/mkdocs.yml"
   grep -qF '[Product board](product-board.md)' "$REPO_ROOT/docs/reference/plugins.md"

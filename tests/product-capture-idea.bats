@@ -23,9 +23,10 @@ setup() {
 }
 
 # sync-board.zsh: PRODUCT_SYNC_BOARD names a stub that logs its argv to
-# $GH_DIR/sync, writes $SYNC_ERR to stderr and exits <exit> (#3621).
+# $GH_DIR/sync, prints the real sync's stdout line, writes $SYNC_ERR to stderr
+# and exits <exit> (#3621).
 stub_sync() {
-  printf '#!/bin/sh\necho "$@" >> "$GH_DIR/sync"\n[ -z "${SYNC_ERR:-}" ] || printf "%%s\\n" "$SYNC_ERR" >&2\nexit %s\n' "$1" \
+  printf '#!/bin/sh\necho "$@" >> "$GH_DIR/sync"\necho "#42 To analyse"\n[ -z "${SYNC_ERR:-}" ] || printf "%%s\\n" "$SYNC_ERR" >&2\nexit %s\n' "$1" \
     > "$BATS_TEST_TMPDIR/sync-board.zsh"
   export PRODUCT_SYNC_BOARD="$BATS_TEST_TMPDIR/sync-board.zsh"
 }
@@ -425,6 +426,13 @@ issue_count() {
   contains "$p" 'There is no interview, no clarifying question, no readiness gate and no `story-spec/v1` block.'
 }
 
+@test "the how-to page states what a board that cannot be synced means (#3621)" {
+  local p
+  p="$(tr -s '[:space:]' ' ' < "$REPO_ROOT/docs/how-to/capture-an-idea.md")"
+  contains "$p" 'the idea is still filed, and the skill prints one warning line saying why. Run `gh auth refresh -h github.com -s project` for the first.'
+  contains "$p" 'For the second, bootstrap will create the board (#3622); until then, create it by hand as [Product board](../reference/product-board.md) describes.'
+}
+
 @test "plugins.md and README name the skill and link the how-to (#3620)" {
   local plugins readme
   plugins="$(sed -n '/^## product$/,/^## /p' "$REPO_ROOT/docs/reference/plugins.md" | tr -s '[:space:]' ' ')"
@@ -469,11 +477,11 @@ issue_count() {
   [ "$output" = 'https://github.com/acme/widgets/issues/42' ]
   [ "$stderr" = 'warning: the board was not synced: sync-board.zsh: the gh token lacks the project scope; run: gh auth refresh -h github.com -s project' ]
   stub_sync 5
-  SYNC_ERR="sync-board.zsh: no open project titled 'widgets board' is linked to acme/widgets; bootstrap creates it (/development:bootstrap)" \
+  SYNC_ERR="sync-board.zsh: no open project titled 'widgets board' is linked to acme/widgets; bootstrap will create it (#3622); until then create it by hand and link it to the repository" \
     run --separate-stderr "$SCRIPT" --repo acme/widgets --text 'An idea.'
   [ "$status" -eq 0 ]
   [ "$output" = 'https://github.com/acme/widgets/issues/42' ]
-  [ "$stderr" = "warning: the board was not synced: sync-board.zsh: no open project titled 'widgets board' is linked to acme/widgets; bootstrap creates it (/development:bootstrap)" ]
+  [ "$stderr" = "warning: the board was not synced: sync-board.zsh: no open project titled 'widgets board' is linked to acme/widgets; bootstrap will create it (#3622); until then create it by hand and link it to the repository" ]
 }
 
 @test "any other failed sync, even a silent one, is one warning and exit 0 (#3621)" {

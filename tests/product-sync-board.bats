@@ -50,7 +50,8 @@ make_issue() {
 }
 
 # gh: one $GH_DIR/log line per call, its argv joined by spaces with the
-# query=… argument replaced by query=<kind>. It answers $FIX/<kind>.json (the
+# query=… argument replaced by query=<kind> and saved whole to
+# $GH_DIR/query-<kind>. It answers $FIX/<kind>.json (the
 # issue query $FIX/issue-<number>.json), else {"data":{}}. GH_FAIL=<kind>
 # fails that call; GH_SCOPE=<kind> refuses it for want of the project scope;
 # GH_RAW=<kind> answers $GH_RAW_TEXT instead.
@@ -70,6 +71,7 @@ for a in "$@"; do
         *"issue(number"*) kind=issue ;;
         *projectsV2*) kind=projects ;;
       esac
+      printf '%s\n' "${a#query=}" > "$GH_DIR/query-$kind"
       a="query=<$kind>" ;;
     number=*) num="${a#number=}" ;;
   esac
@@ -100,6 +102,21 @@ q_status() { echo "api graphql -f query=<status> -f p=PVT_1 -f i=$1 -f f=F_1 -f 
   [ "$output" = "#7 To analyse" ]
   [ "$(calls)" = "$(printf '%s\n' "$LOOKUP" "$(q_issue 7)" "$(q_status PVTI_7 O_ta)")" ]
   [ ! -e "$GH_DIR/defined" ]
+  local q f
+  q="$(cat "$GH_DIR/query-issue")"
+  for f in 'id state stateReason body' 'labels(first: 100) { nodes { name } }' 'subIssuesSummary { total completed }' \
+    'includeClosedPrs: true' 'includeArchived: true' 'nodes { id isArchived project { id } }' \
+    'subIssues(first: 100) { nodes { closedByPullRequestsReferences(first: 20) { nodes { state } } } }'; do
+    contains "$q" "$f"
+  done
+  q="$(cat "$GH_DIR/query-projects")"
+  for f in 'projectsV2(first: 100) { nodes {' 'id title closed' \
+    'field(name: "Status") { ... on ProjectV2SingleSelectField { id options { id name } } }'; do
+    contains "$q" "$f"
+  done
+  q="$(cat "$GH_DIR/query-status")"
+  contains "$q" 'projectId: $p, itemId: $i, fieldId: $f,'
+  contains "$q" 'value: {singleSelectOptionId: $o}'
 }
 
 @test "a missing open issue is added to the board, then its Status is set (#3621)" {
@@ -108,6 +125,7 @@ q_status() { echo "api graphql -f query=<status> -f p=PVT_1 -f i=$1 -f f=F_1 -f 
   [ "$status" -eq 0 ]
   [ "$(calls)" = "$(printf '%s\n' "$LOOKUP" "$(q_issue 7)" \
     'api graphql -f query=<add> -f p=PVT_1 -f c=I_7' "$(q_status PVTI_new O_ta)")" ]
+  contains "$(cat "$GH_DIR/query-add")" 'addProjectV2ItemById(input: {projectId: $p, contentId: $c}) { item { id } }'
 }
 
 @test "the facts reach the rule: an open closing PR, a merged one, sub-issue counts, a child PR, a story-spec (#3621)" {
@@ -143,6 +161,7 @@ q_status() { echo "api graphql -f query=<status> -f p=PVT_1 -f i=$1 -f f=F_1 -f 
   [ "$status" -eq 0 ]
   [ "$output" = "#7 archive" ]
   [ "$(calls)" = "$(printf '%s\n' "$LOOKUP" "$(q_issue 7)" 'api graphql -f query=<archive> -f p=PVT_1 -f i=PVTI_7')" ]
+  contains "$(cat "$GH_DIR/query-archive")" 'archiveProjectV2Item(input: {projectId: $p, itemId: $i}) { item { id } }'
 }
 
 @test "an item already archived is not archived again; a closed issue not on the board is left off it (#3621)" {
@@ -163,6 +182,7 @@ q_status() { echo "api graphql -f query=<status> -f p=PVT_1 -f i=$1 -f f=F_1 -f 
   run "$SCRIPT" --repo acme/widgets --issue 7
   [ "$status" -eq 0 ]
   [ "$(tail -n 2 "$GH_DIR/log")" = "$(printf '%s\n' 'api graphql -f query=<unarchive> -f p=PVT_1 -f i=PVTI_7' "$(q_status PVTI_7 O_ta)")" ]
+  contains "$(cat "$GH_DIR/query-unarchive")" 'unarchiveProjectV2Item(input: {projectId: $p, itemId: $i}) { item { id } }'
 }
 
 @test "every call re-derives the item from scratch: a second run makes the same calls (#3621)" {
@@ -226,6 +246,9 @@ q_status() { echo "api graphql -f query=<status> -f p=PVT_1 -f i=$1 -f f=F_1 -f 
   [ "$output" = "$(printf '%s\n' '#3 To analyse' '#9 To analyse' '#12 Done')" ]
   [ "$(sed -n 2p "$GH_DIR/log")" = 'issue list --repo acme/widgets --state open --limit 10000 --json number' ]
   [ "$(sed -n 3p "$GH_DIR/log")" = 'api graphql --paginate -f query=<items> -f p=PVT_1' ]
+  contains "$(cat "$GH_DIR/query-items")" 'nodes { isArchived content { ... on Issue { number repository { nameWithOwner } } } }'
+  contains "$(cat "$GH_DIR/query-items")" 'items(first: 100, after: $endCursor) {'
+  contains "$(cat "$GH_DIR/query-items")" 'pageInfo { hasNextPage endCursor }'
 }
 
 @test "--all refuses an issue list or an item list it cannot read, exit 3 (#3621)" {
@@ -250,7 +273,7 @@ q_status() { echo "api graphql -f query=<status> -f p=PVT_1 -f i=$1 -f f=F_1 -f 
 @test "exit 5: no open '<name> board' linked to the repository names bootstrap (#3621)" {
   jq '.data.repository.projectsV2.nodes |= map(select(.id != "PVT_1"))' "$FIX/projects.json" > "$FIX/p" && mv "$FIX/p" "$FIX/projects.json"
   run -5 "$SCRIPT" --repo acme/widgets --issue 7
-  [ "$output" = "sync-board.zsh: no open project titled 'widgets board' is linked to acme/widgets; bootstrap creates it (/development:bootstrap)" ]
+  [ "$output" = "sync-board.zsh: no open project titled 'widgets board' is linked to acme/widgets; bootstrap will create it (#3622); until then create it by hand and link it to the repository" ]
   [ "$(wc -l < "$GH_DIR/log")" -eq 1 ]
   echo '{"data":{"repository":{"projectsV2":{"nodes":[]}}}}' > "$FIX/projects.json"
   run -5 "$SCRIPT" --repo acme/widgets --all
@@ -286,10 +309,10 @@ q_status() { echo "api graphql -f query=<status> -f p=PVT_1 -f i=$1 -f f=F_1 -f 
   [ "$output" = "sync-board.zsh: no issue #98 in acme/widgets" ]
   jq '.data.repository.projectsV2.nodes[2].field.options |= map(select(.name != "To analyse"))' "$FIX/projects.json" > "$FIX/p" && mv "$FIX/p" "$FIX/projects.json"
   run -3 "$SCRIPT" --repo acme/widgets --issue 7
-  [ "$output" = "sync-board.zsh: the board's Status field has no option 'To analyse'; bootstrap's create-board.zsh sets them" ]
+  [ "$output" = "sync-board.zsh: the board's Status field has no option 'To analyse'" ]
   jq '.data.repository.projectsV2.nodes[2].field = null' "$FIX/projects.json" > "$FIX/p" && mv "$FIX/p" "$FIX/projects.json"
   run -3 "$SCRIPT" --repo acme/widgets --issue 7
-  [ "$output" = "sync-board.zsh: the board 'widgets board' has no single-select Status field; bootstrap's create-board.zsh sets it" ]
+  [ "$output" = "sync-board.zsh: the board 'widgets board' has no single-select Status field" ]
 }
 
 @test "exit 3: a missing sibling script, gh or jq, before any gh call (#3621)" {

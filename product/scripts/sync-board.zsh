@@ -5,7 +5,7 @@
 #   sync-board.zsh --repo <owner/name> (--issue <N> | --all) [--repo-dir <dir>]
 #
 # It finds the open project linked to <owner/name> whose title is
-# `<name> board` (bootstrap creates it), then for each issue it syncs:
+# `<name> board` (bootstrap will create it, #3622), then for each issue it syncs:
 #   - reads the facts with one `gh api graphql` call: state and close reason,
 #     labels, the closing PRs, the sub-issue counts, an open closing PR on a
 #     sub-issue, and whether the body holds a story-spec/v1 block (a
@@ -29,7 +29,8 @@
 # Nothing is stored, and no App or workflow token is used.
 #
 # board-status.zsh is read beside this script; feature-defined.zsh beside it or
-# in ../product/, so a copy under development/scripts/board/ finds it too.
+# in ../product/, so the copy #3622 will add under development/scripts/board/
+# finds it too.
 #
 # Prints one line per synced issue: `#<N> <status>`, or `#<N> not on the board`.
 #
@@ -138,12 +139,12 @@ print -r -- "$REPLY" | jq -e '.data.repository.projectsV2.nodes | type == "array
 board="$(print -r -- "$REPLY" | jq -c --arg t "$board_title" \
   'first(.data.repository.projectsV2.nodes[] | select(.title == $t and (.closed | not))) // empty')"
 if [[ -z "$board" ]]; then
-  print -r -u2 -- "$me: no open project titled '$board_title' is linked to $repo; bootstrap creates it (/development:bootstrap)"
+  print -r -u2 -- "$me: no open project titled '$board_title' is linked to $repo; bootstrap will create it (#3622); until then create it by hand and link it to the repository"
   exit 5
 fi
 project_id="$(print -r -- "$board" | jq -r '.id')"
 field_id="$(print -r -- "$board" | jq -r '.field.id // empty')"
-[[ -n "$field_id" ]] || fail "the board '$board_title' has no single-select Status field; bootstrap's create-board.zsh sets it"
+[[ -n "$field_id" ]] || fail "the board '$board_title' has no single-select Status field"
 
 # --- the issues to sync -----------------------------------------------------
 local -a numbers
@@ -245,7 +246,7 @@ for n in $numbers; do
   fi
 
   option_id="$(print -r -- "$board" | jq -r --arg s "$col" 'first(.field.options[] | select(.name == $s) | .id) // empty')"
-  [[ -n "$option_id" ]] || fail "the board's Status field has no option '$col'; bootstrap's create-board.zsh sets them"
+  [[ -n "$option_id" ]] || fail "the board's Status field has no option '$col'"
   graphql "status of #$n" 'mutation($p: ID!, $i: ID!, $f: ID!, $o: String!) {
     updateProjectV2ItemFieldValue(input: {projectId: $p, itemId: $i, fieldId: $f,
       value: {singleSelectOptionId: $o}}) { projectV2Item { id } } }' \

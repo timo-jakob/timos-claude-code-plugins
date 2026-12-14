@@ -7,8 +7,8 @@ a card by hand. The `product` plugin ships the rule and the script that applies 
 ## The board
 
 The board is the open project linked to the repository whose title is `<name> board`, where `<name>` is the
-repository's name. Bootstrap creates it. Its Status field has six options, in this order: To analyse, Defined, Ready,
-In progress, In test and Done.
+repository's name. Bootstrap will create it (#3622); until then, create it by hand. Its Status field has six options,
+in this order: To analyse, Defined, Ready, In progress, In test and Done.
 
 ## The rule
 
@@ -61,7 +61,7 @@ syncs every open issue and every unarchived item the board holds. It prints one 
 | 2 | usage error |
 | 3 | a `gh` call failed or gave an answer it cannot read, or the board lacks the Status option the rule named |
 | 4 | the `gh` token lacks the `project` scope: run `gh auth refresh -h github.com -s project` |
-| 5 | no board is linked to the repository: bootstrap creates it |
+| 5 | no board is linked to the repository: bootstrap will create it (#3622) |
 
 It uses your own `gh auth` with the `project` scope. Nothing is stored, and no App or workflow token is involved.
 `/product:capture-idea` runs it for each Idea it files; a failed sync there is one warning line, and the Idea is still
