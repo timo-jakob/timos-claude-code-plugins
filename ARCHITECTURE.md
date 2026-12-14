@@ -3903,6 +3903,83 @@ auto-merge with a 10-minute poll timeout. The user then runs the appropriate `/a
 skill to post the verdict. The orchestrator detects the posted review and proceeds with merge
 (or re-ingest if `REQUEST_CHANGES`).
 
+### Changes that always need a human
+
+Some changes are too risky for an AI approval whatever the diff looks like, in
+every repo type (#3571, #3651). One list names them, and a script's answer
+decides whether a PR touches it, never an Approver's judgement:
+`development/scripts/approval/always-human/check.zsh` checks a PR against
+`list.json` beside it, the **shared list**, and names every entry the PR hits
+(#3668). Its header states the input, the output and the file formats. The
+shared entries are:
+
+- **`workflow`** — a change to `.github/workflows/`. One exception: a Dependabot
+  or Renovate PR that only raises the version of a GitHub Action by a patch or
+  minor version is not a hit. A major version, a raise whose size the script
+  cannot tell, and every other change there stay hits. A pinned commit takes its
+  version from the comment after it, and a reusable workflow is not an action.
+- **`approval-machinery`** — a change to the approval and identity machinery,
+  stated below.
+- **`open-blockers`** — a review dossier in the PR body that still reports open
+  blockers.
+
+A PR counts as a Dependabot or Renovate PR only when the account GitHub reports
+as its author is the Dependabot or the Renovate app (`dependabot[bot]`,
+`renovate[bot]`). A title, a branch name or a commit author never counts, and an
+author the script cannot establish gets no exception.
+
+The approval and identity machinery entry is hit by a changed path, the old path
+of a renamed file included, that contains `approver` in any letter case, that
+lies under a `skills/approve/` directory, or that is named
+`resolve-approval.zsh`, `claude-apps-owner.zsh`, `install-claude-apps.zsh`,
+`register-claude-apps.zsh` or `mint-maintenance-token.zsh`. It is also hit by a
+change to the script that checks the list, to the shared list, or to a repo
+type's additions, a matcher it ships included. All of these live in a directory
+named `always-human/`, which is how the script knows them.
+
+In a generated repo the approval and identity machinery entry is also hit when
+the `approval` value in `.maintenance.yml` differs between the base and the head,
+or when the file cannot be read on either side. Any other change to
+`.maintenance.yml` is not a shared hit; a repo type can add it. A change to a
+`CODEOWNERS` file at the root, under `.github/` or under `docs/` hits the entry
+in every repo type, because the file names who counts as a code owner. For the
+`approval` value, a key or a file present on only one side counts as a different
+value, and a repo with no `.maintenance.yml` on either side does not hit this
+part of the entry.
+
+A repo type adds entries from its own plugin. An entry is declared as a changed
+path, the content of a changed file or the readiness risk of the PR's story;
+whatever these cannot express is decided by one matcher the repo type ships,
+which the shared script runs from the installed plugin and never from the PR's
+checkout. The script hands the matcher the changed paths with the old paths of
+renames, the base and head content of each changed file, the story's readiness
+risk, and whether the PR's author is Dependabot or Renovate, which the script
+alone decides. The matcher answers with the entries it hits, with clear, or with
+cannot judge; a matcher that fails or answers anything else is cannot judge,
+never clear. A matcher only adds hits and cannot remove or weaken a shared hit.
+A matcher is approval machinery: a change to it hits the list.
+
+The additions are `<plugin>/always-human/additions.json` and, when that file
+declares one, `matcher.zsh` beside it. The repo type's approve skill passes the
+file to the script, so a new entry changes neither the shared list nor the
+script.
+
+**The script has three answers.** `clear`, `hit` with every entry named, and
+`cannot-judge` with the reason: an unreadable dossier, a PR with no changed
+paths, unreadable additions, a matcher that cannot judge. `cannot-judge` wins
+over `hit` and is never read as clear.
+
+**An Approver has two results**, stated in one form a script reads, which
+`development/scripts/approval/approver-result.zsh` prints: **approved**, or
+**needs a human** with the reason. `APPROVE` on a PR the script found clear is
+approved. The check names the head it judged, and the approve skill passes the
+form only a check whose head is the head the verdict was posted on. Any other
+verdict, a hit on the list, a check that cannot judge and a run that posts
+nothing are needs a human.
+
+No Approver uses the list or the result form yet: the later slices of #3651 move
+them over, and until then the claude-plugin Approver keeps its own bar.
+
 ## Review finding schema (review panels → consolidator)
 
 The `development-<lang>:review` panels (Swift 7 agents, Python 6, Java 6,
