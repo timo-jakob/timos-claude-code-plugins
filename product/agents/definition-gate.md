@@ -43,8 +43,15 @@ it is never where you read. Read, from that root:
   `docs/personas.md`. Each is the repo's own file, or else the file at the same
   relative path in the first submodule `.gitmodules` declares that carries it,
   in file order. Read each one's json block: the charter's `values`, `scope`
-  and `non_goals` entries, each with an `id` and a `status` of `active` or
-  `retired`; the registry's `personas`, each with an `id`.
+  and `non_goals` entries, each with an `id`, a `status` of `active` or
+  `retired`, and either a `statement` or a `ref`; the registry's `personas`,
+  each with an `id`. An `active` non-goal with a `ref` is stated on the page at
+  `ref.path`, at `ref.anchor`, and `ref.title` is only the link's title: read
+  that page, from the root of the repo or submodule the charter was found in.
+  When the page has no heading at `ref.anchor`, the whole page is the
+  non-goal. Only an `active` non-goal's wording is judged: no check reads what
+  a value or a scope item says, by `statement` or by `ref`, only its `id` and
+  `status`.
 
 ## The checks
 
@@ -71,8 +78,9 @@ Keys under `extensions` are not judged here. Each epic that adds a key to
 
 ## When an input cannot be read
 
-If the definition, the charter or the persona registry cannot be found where
-the section above says to look, or the json block of any of them cannot be
+If the definition, the charter, the persona registry or the page an `active`
+non-goal's `ref` names cannot be found where the section above says to look,
+or the json block of the definition, the charter or the registry cannot be
 read, you cannot apply every check. Return no verdict, and no finding against
 the definition, which may be sound:
 

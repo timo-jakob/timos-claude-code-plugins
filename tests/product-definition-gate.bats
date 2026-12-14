@@ -310,7 +310,7 @@ charter_digest() {
   [ -n "$section" ]
   contains "$section" 'Three parts of the `product` plugin decide whether a Feature is Defined (#3599).'
   contains "$section" 'it judges a definition the validator has passed from the product side only'
-  contains "$section" 'When it cannot read the definition, the charter or the persona registry it returns `"verdict": "cannot-judge"` with no findings, which the stamp refuses, so an input it could not read never becomes a `defined`.'
+  contains "$section" 'When it cannot read the definition, the charter, the persona registry or the page an active non-goal'"'"'s `ref` names it returns `"verdict": "cannot-judge"` with no findings, which the stamp refuses, so an input it could not read never becomes a `defined`.'
 }
 
 @test "ARCHITECTURE.md's The gate and Defined pins the digest's recipe and what moves it" {
@@ -367,7 +367,10 @@ charter_digest() {
   contains "$body" 'the path with `docs/product/features/<issue>/definition.md` removed.'
   contains "$body" 'The prose is the human-authoritative text; the block mirrors it. Judge both, and treat a block field that disagrees with the prose as a finding of check `specific`; a field the prose merely does not word (an id, the title, a goal) is no finding.'
   contains "$body" 'Each is the repo'"'"'s own file, or else the file at the same relative path in the first submodule `.gitmodules` declares that carries it, in file order.'
-  contains "$body" 'Read each one'"'"'s json block: the charter'"'"'s `values`, `scope` and `non_goals` entries, each with an `id` and a `status` of `active` or `retired`; the registry'"'"'s `personas`, each with an `id`.'
+  contains "$body" 'Read each one'"'"'s json block: the charter'"'"'s `values`, `scope` and `non_goals` entries, each with an `id`, a `status` of `active` or `retired`, and either a `statement` or a `ref`; the registry'"'"'s `personas`, each with an `id`.'
+  contains "$body" 'An `active` non-goal with a `ref` is stated on the page at `ref.path`, at `ref.anchor`, and `ref.title` is only the link'"'"'s title: read that page, from the root of the repo or submodule the charter was found in.'
+  contains "$body" 'When the page has no heading at `ref.anchor`, the whole page is the non-goal.'
+  contains "$body" 'Only an `active` non-goal'"'"'s wording is judged: no check reads what a value or a scope item says, by `statement` or by `ref`, only its `id` and `status`.'
 }
 
 @test "the definition-gate agent pins every check's whole row and the rules beside the table" {
@@ -390,7 +393,7 @@ charter_digest() {
 @test "the definition-gate agent pins its cannot-judge branch, its verdict and its output rules in full" {
   local body
   body="$(tr -s '[:space:]' ' ' < "$AGENT")"
-  contains "$body" 'If the definition, the charter or the persona registry cannot be found where the section above says to look, or the json block of any of them cannot be read, you cannot apply every check. Return no verdict, and no finding against the definition, which may be sound:'
+  contains "$body" 'If the definition, the charter, the persona registry or the page an `active` non-goal'"'"'s `ref` names cannot be found where the section above says to look, or the json block of the definition, the charter or the registry cannot be read, you cannot apply every check. Return no verdict, and no finding against the definition, which may be sound:'
   contains "$body" '`summary` names each file that could not be read and where it was looked for.'
   contains "$body" 'The stamp refuses this object and writes nothing, so the Feature stays not Defined until the gate runs where it can read its inputs.'
   contains "$body" 'Every finding is reported, not only the first, so one pass of the definer can address them all.'
