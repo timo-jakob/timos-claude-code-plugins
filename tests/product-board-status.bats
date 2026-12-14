@@ -152,13 +152,20 @@ status_of() {
   starts_with "$output" "board-status.zsh: missing fact: state_reason, labels,"
 }
 
-@test "each fact of the wrong type is refused with exit 2 (#3621)" {
+@test "each fact of the wrong type is refused with exit 2, naming that fact (#3621)" {
+  status_of '.state = "open"'
+  [ "$status" -eq 2 ]
+  [ "$output" = "board-status.zsh: state must be OPEN or CLOSED" ]
+  status_of '.state_reason = 1'
+  [ "$status" -eq 2 ]
+  [ "$output" = "board-status.zsh: state_reason must be a string or null" ]
   local bad
-  for bad in '.state = "open"' '.state_reason = 1' '.labels = "epic"' '.labels = [1]' \
-             '.sub_issues_closed = 2 | .sub_issues_total = 1'; do
+  # an object, whose values map would accept, and a non-string member are refused
+  # by the labels check itself, not by a later step of the rule
+  for bad in '.labels = "epic"' '.labels = [1]' '.labels = {}' '.labels = {"a": "epic"}' '.labels = null'; do
     status_of "$bad"
     [ "$status" -eq 2 ]
-    starts_with "$output" "board-status.zsh: "
+    [ "$output" = "board-status.zsh: labels must be an array of strings" ]
   done
 }
 
@@ -243,6 +250,18 @@ arch_section() {
   grep -qF -- '- [Product board](product-board.md)' "$REPO_ROOT/docs/reference/index.md"
   grep -qF '      - Product board: reference/product-board.md' "$REPO_ROOT/mkdocs.yml"
   grep -qF '[Product board](product-board.md)' "$REPO_ROOT/docs/reference/plugins.md"
+}
+
+@test "the --repo-dir requirement is stated alike in ARCHITECTURE.md, the reference page and the sync's header (#3621)" {
+  local a p h
+  a="$(arch_section | tr -s '[:space:]' ' ')"
+  contains "$a" 'The Defined check reads the checkout at `--repo-dir`, which must be a fetched checkout of the repository `--repo` names: the default `.` is right only when the current directory is that checkout.'
+  contains "$a" 'Idea capture passes no `--repo-dir`: it syncs only the idea it has just filed, which carries `type:idea` alone and so is never checked.'
+  p="$(tr -s '[:space:]' ' ' < "$REPO_ROOT/docs/reference/product-board.md")"
+  contains "$p" 'The Defined check reads the checkout at `--repo-dir`, which must be a fetched checkout of the repository `--repo` names: the default `.` is right only when the current directory is that checkout.'
+  contains "$p" '`/product:capture-idea` passes no `--repo-dir`: it syncs only the idea it has just filed, which carries `type:idea` alone and so is never checked.'
+  h="$(sed -n '2,/^# Exit codes:/p' "$REPO_ROOT/product/scripts/sync-board.zsh" | sed 's/^# *//' | tr -s '[:space:]' ' ')"
+  contains "$h" '--repo-dir is the local checkout feature-defined.zsh reads, default `.`. It must be a fetched checkout of <owner/name>: the script does not check that it is.'
 }
 
 @test "the header of each script states its exits as the docs do (#3621)" {

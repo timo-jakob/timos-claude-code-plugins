@@ -54,7 +54,10 @@ the body and the label; read it there rather than restating it.
 
 - **Exit 0** — the issue was filed. Print the URL it printed, and nothing else
   of substance: the idea is parked. The script then syncs the issue onto the
-  repository's board with `sync-board.zsh --issue <N>` (#3621). When that sync
+  repository's board with `sync-board.zsh --issue <N>` (#3621). It passes no
+  `--repo-dir`: the sync reads that checkout only for an open `type:feature`,
+  and the idea carries `type:idea` alone, so `--repo` needs no checkout of the
+  repository it names. When that sync
   fails — exit 4, the gh token lacks the `project` scope; exit 5, the
   repository has no board; or any other — the script prints one line
   beginning `warning: the board was not synced:` on stderr and still exits 0.

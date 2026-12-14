@@ -23,7 +23,8 @@
 #
 # --issue N syncs that issue. --all syncs every open issue of the repository
 # and every issue of the repository the board holds unarchived. --repo-dir is
-# the local checkout feature-defined.zsh reads, default `.`.
+# the local checkout feature-defined.zsh reads, default `.`. It must be a
+# fetched checkout of <owner/name>: the script does not check that it is.
 #
 # The credential is the person's own `gh auth` with the `project` scope.
 # Nothing is stored, and no App or workflow token is used.

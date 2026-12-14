@@ -22,6 +22,8 @@ The skill prints the new issue's URL and puts the issue on the repository's boar
 /product:capture-idea Show a quiet-hours banner during on-call handover. --repo acme/ops-portal
 ```
 
+You need no checkout of that repository: a new idea is never a `type:feature`, so its board sync reads no checkout.
+
 ## What the issue looks like
 
 - **Title**: the text's first sentence, here `Let teams export the board as CSV.` A sentence ends at a `.`, `!` or `?`

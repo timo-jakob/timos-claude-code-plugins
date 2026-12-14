@@ -156,6 +156,22 @@ q_status() { echo "api graphql -f query=<status> -f p=PVT_1 -f i=$1 -f f=F_1 -f 
   [ "$output" = "#7 To analyse" ]
 }
 
+@test "only an OPEN PR is an open one: a closed or merged PR alone never makes an issue or its child In progress (#3621)" {
+  # the issue's own closing PR, closed unmerged: not open, not merged
+  make_issue 7 '.closedByPullRequestsReferences.nodes = [{state: "CLOSED"}]'
+  run "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$status" -eq 0 ]
+  [ "$output" = "#7 To analyse" ]
+  # a sub-issue whose closing PRs are closed or merged, none of the sub-issues closed
+  make_issue 7 '.subIssuesSummary = {total: 2, completed: 0}
+    | .subIssues.nodes = [{closedByPullRequestsReferences: {nodes: [{state: "CLOSED"}]}},
+                          {closedByPullRequestsReferences: {nodes: [{state: "MERGED"}]}}]'
+  run "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$status" -eq 0 ]
+  [ "$output" = "#7 To analyse" ]
+  [ "$(tail -n 1 "$GH_DIR/log")" = "$(q_status PVTI_7 O_ta)" ]
+}
+
 @test "closed as completed sets Done; closed otherwise archives the item (#3621)" {
   make_issue 7 '.state = "CLOSED" | .stateReason = "COMPLETED"'
   run "$SCRIPT" --repo acme/widgets --issue 7

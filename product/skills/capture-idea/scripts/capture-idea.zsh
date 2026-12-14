@@ -33,7 +33,10 @@
 # script PRODUCT_SYNC_BOARD names. When the sync exits non-zero — 4 no
 # `project` scope, 5 no board, or any other — it prints one warning line on
 # stderr, `warning: the board was not synced: <the sync's first stderr line>`,
-# and the capture still exits 0: the issue is filed.
+# and the capture still exits 0: the issue is filed. It passes no --repo-dir:
+# the sync reads that checkout only for an open `type:feature`, and an issue
+# filed here carries `type:idea` alone, so --repo may name a repository with no
+# checkout here.
 #
 # Exit codes:
 #   0 — the issue was filed, whether or not the board was synced

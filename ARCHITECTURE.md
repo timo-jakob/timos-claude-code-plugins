@@ -10248,10 +10248,15 @@ it. The facts' names and types are stated in the script's header and in
 <N> | --all) [--repo-dir <dir>]`. It finds the board, adds a missing open
 issue, reads the facts with `gh`, asks `feature-defined.zsh` whether an open
 `type:feature` is Defined, and sets Status, or archives the item when the rule
-says `archive`. It keeps no state: every call derives each item again from
-issue state. `--all` syncs every open issue and every unarchived item of this
-repository the board holds. It exits 0 synced, 2 on a usage error, 3 when it
-cannot complete the sync (a `gh` call that fails or gives an answer it cannot
+says `archive`. The Defined check reads the checkout at `--repo-dir`, which
+must be a fetched checkout of the repository `--repo` names: the default `.`
+is right only when the current directory is that checkout. Idea capture passes
+no `--repo-dir`: it syncs only the idea it has just filed, which carries
+`type:idea` alone and so is never checked. It keeps no state:
+every call derives each item again from issue state. `--all` syncs every open
+issue and every unarchived item of this repository the board holds. It exits 0
+synced, 2 on a usage error, 3 when it cannot complete the sync (a `gh` call
+that fails or gives an answer it cannot
 read, an issue that does not exist, a board with no Status field or no option
 the rule named, facts the rule refuses, a Defined check that cannot complete,
 or a missing `gh`, `jq` or sibling script), 4 when the token lacks the

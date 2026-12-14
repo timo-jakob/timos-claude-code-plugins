@@ -433,6 +433,16 @@ issue_count() {
   contains "$p" 'For the second, bootstrap will create the board (#3622); until then, create it by hand as [Product board](../reference/product-board.md) describes.'
 }
 
+@test "the script header, the skill and the how-to say the capture's sync passes no --repo-dir and needs no checkout (#3621)" {
+  local h s p
+  h="$(sed -n '/^# Then it puts the issue/,/^# Exit codes:/p' "$SCRIPT" | sed 's/^# *//' | tr -s '[:space:]' ' ')"
+  contains "$h" 'It passes no --repo-dir: the sync reads that checkout only for an open `type:feature`, and an issue filed here carries `type:idea` alone, so --repo may name a repository with no checkout here.'
+  s="$(tr -s '[:space:]' ' ' < "$SKILL")"
+  contains "$s" 'It passes no `--repo-dir`: the sync reads that checkout only for an open `type:feature`, and the idea carries `type:idea` alone, so `--repo` needs no checkout of the repository it names.'
+  p="$(tr -s '[:space:]' ' ' < "$REPO_ROOT/docs/how-to/capture-an-idea.md")"
+  contains "$p" 'You need no checkout of that repository: a new idea is never a `type:feature`, so its board sync reads no checkout.'
+}
+
 @test "plugins.md and README name the skill and link the how-to (#3620)" {
   local plugins readme
   plugins="$(sed -n '/^## product$/,/^## /p' "$REPO_ROOT/docs/reference/plugins.md" | tr -s '[:space:]' ' ')"
