@@ -669,15 +669,14 @@ policy_gap() {
 @test "detect-stack: #3661 a claude-plugin repo has no policy gap, whatever approval: records" {
   local approval
   mkdir -p .claude-plugin && printf '{}\n' > .claude-plugin/marketplace.json
-  printf '[project]\nname = "x"\n' > pyproject.toml
   [ "$(policy_gap)" = false ]
   for approval in human approver; do
     printf 'primary: claude-plugin\napproval: %s\n' "$approval" > .maintenance.yml
     [ "$(policy_gap)" = false ] || { echo "$approval"; return 1; }
   done
-  # the recorded primary alone is enough, without a marker
-  rm -r .claude-plugin
-  [ "$(policy_gap)" = false ]
+  # with a language the repo's type is that language, as review-dispatch.zsh detect reports it
+  printf '[project]\nname = "x"\n' > pyproject.toml
+  [ "$(policy_gap)" = true ]
 }
 
 @test "detect-stack: #406 language-spec-gated api-stability.yml is held out" {

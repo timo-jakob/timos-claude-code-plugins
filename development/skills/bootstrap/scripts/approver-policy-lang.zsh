@@ -6,9 +6,12 @@
 # Bootstrap has a policy for a repo type that ships an overlay,
 # templates/languages/<lang>/approver-policy-overlay.md.tmpl, so a new overlay is
 # picked up without an edit here. The repo type is the primary when the primary
-# is one of the repo's languages, else the repo's only language. A claude-plugin
-# repo gets none: its approve skill ships the policy. Who approves, which Apps
-# are installed and what .maintenance.yml records play no part.
+# is one of the repo's languages, else the repo's only language: the order of
+# review-dispatch.zsh detect, which approver-can-judge.zsh reads, so the helper
+# never asks for a policy this script withholds. A repo with no language gets
+# none, a claude-plugin repo among them: its approve skill ships the policy. Who
+# approves, which Apps are installed and what .maintenance.yml records play no
+# part.
 #
 # Usage:
 #   approver-policy-lang.zsh --primary <p> --languages "<a b c>"
@@ -44,7 +47,6 @@ while (($# > 0)); do
 done
 ((primary_set && languages_set)) || { print -u2 -- "approver-policy-lang: --primary and --languages are required" && usage; }
 
-[[ "$primary" != claude-plugin ]] || exit 1
 typeset -a langs=(${=languages})
 if ((${langs[(Ie)$primary]})); then
 	repo_type="$primary"

@@ -2073,10 +2073,7 @@ held_out=(
 	".github/workflows/api-stability.yml" ".github/scripts/check-api-stability.py"
 )
 # The Approver policy is a gap exactly where bootstrap has one to render (#3661).
-# A plugin marker makes `claude-plugin` the primary, as SKILL.md's {{PRIMARY}} does.
-policy_primary="${recorded_primary:-}"
-[[ "$is_claude_plugin" != "true" ]] || policy_primary="claude-plugin"
-zsh "$script_dir/approver-policy-lang.zsh" --primary "$policy_primary" \
+zsh "$script_dir/approver-policy-lang.zsh" --primary "${recorded_primary:-}" \
 	--languages "${langs[*]+"${langs[*]}"}" >/dev/null 2>&1 || held_out+=(".claude/approver-policy.md")
 # Conditionally hold out the acceptance stage unless its interface is present.
 acceptance_gappable="false"

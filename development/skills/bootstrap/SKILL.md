@@ -2484,10 +2484,13 @@ language, from the primary and the resolved languages:
 - **exit 0** → the printed language is `{{APPROVER_LANG}}` (an **Approver-capable
   language**, currently `python`, `java` or `swift`): render its policy, below.
 - **exit 1** → bootstrap has no policy for this repo: write none and continue.
-  That is no error; only the *No-approver-language skip* below warns. A plugin
-  repo always ends here, whatever `approval:` records and whatever
+  That is no error; only the *No-approver-language skip* below warns. A
+  claude-plugin repo always ends here, whatever `approval:` records and whatever
   `--claude-approver` says: its approve skill ships the policy, so bootstrap
-  writes no `.claude/approver-policy.md` there.
+  writes no `.claude/approver-policy.md` there. The repo type is the one
+  `review-dispatch.zsh detect` reports, which Step 4f's helper reads: a detected
+  language wins over a plugin marker, so a plugin repo that holds one language is
+  that language's repo and gets its policy.
 - **exit 2** → your own malformed call: fix it and re-run.
 
 **No workflow is rendered** — since epic #476 the Approver is user-invoked

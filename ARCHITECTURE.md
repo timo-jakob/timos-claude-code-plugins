@@ -220,6 +220,9 @@ repo whose type it has one for, on a fresh run and as a re-run gap, whatever
 `approval:` records and whatever `--claude-approver` says:
 `development/skills/bootstrap/scripts/approver-policy-lang.zsh` answers for which
 language, python, java and swift today. It writes none on a claude-plugin repo.
+The script and the helper take the repo type in one order, that of
+`review-dispatch.zsh detect`: a detected language wins over a plugin marker, so
+a plugin repo that holds one language is that language's repo and gets its policy.
 Its approve → merge drive asks the helper on every repo type and runs exactly
 when the Approver can judge the repo's PRs; otherwise the armed PR waits for a
 human and the report names the helper's reason in one line.

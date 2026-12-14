@@ -946,9 +946,11 @@ assert_policy() {
   assert_policy "" "" ""
 }
 
-@test "#3661: a claude-plugin repo has no policy to render, whatever its languages" {
+@test "#3661: a claude-plugin primary gets no policy without a language, and its only language's policy with one" {
   assert_policy claude-plugin "" ""
-  assert_policy claude-plugin python ""
+  # review-dispatch.zsh detect types this repo python, so the helper asks for the policy
+  assert_policy claude-plugin python python
+  assert_policy claude-plugin "python java" ""
 }
 
 @test "#3661: the policy script is told nothing about approval and refuses to be" {
@@ -971,7 +973,8 @@ assert_policy() {
   contains "$s" 'Neither a recorded `approval:` value nor `--claude-approver` decides it.'
   contains "$s" '"<skill-base-dir>/scripts/approver-policy-lang.zsh" --primary "<primary>" --languages "<a b c>"'
   contains "$s" '**exit 1** → bootstrap has no policy for this repo: write none and continue.'
-  contains "$s" 'A plugin repo always ends here, whatever `approval:` records and whatever `--claude-approver` says'
+  contains "$s" 'A claude-plugin repo always ends here, whatever `approval:` records and whatever `--claude-approver` says'
+  contains "$s" 'The repo type is the one `review-dispatch.zsh detect` reports, which Step 4f'"'"'s helper reads: a detected language wins over a plugin marker, so a plugin repo that holds one language is that language'"'"'s repo and gets its policy.'
   s="$(tr -s '[:space:]' ' ' < "$SKILL")"
   contains "$s" '`missing_artifacts` carries `.claude/approver-policy.md` on every repo bootstrap has a policy for and that lacks one, whatever `approval:` records'
   contains "$s" 'Also run that script once this run has settled a primary `.maintenance.yml` did not record'
@@ -1023,6 +1026,7 @@ assert_policy() {
   contains "$a" 'The value decides one thing, which Apps bootstrap installs (#3661)'
   contains "$a" 'It renders the Approver policy on every repo whose type it has one for, on a fresh run and as a re-run gap, whatever `approval:` records and whatever `--claude-approver` says'
   contains "$a" 'It writes none on a claude-plugin repo.'
+  contains "$a" 'The script and the helper take the repo type in one order, that of `review-dispatch.zsh detect`: a detected language wins over a plugin marker, so a plugin repo that holds one language is that language'"'"'s repo and gets its policy.'
   contains "$a" 'Its approve → merge drive asks the helper on every repo type and runs exactly when the Approver can judge the repo'"'"'s PRs; otherwise the armed PR waits for a human and the report names the helper'"'"'s reason in one line.'
   lacks "$a" 'renders no Approver policy, installs only the writer App'
 }
