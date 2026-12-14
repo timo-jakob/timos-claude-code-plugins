@@ -7,11 +7,12 @@
 # templates/languages/<lang>/approver-policy-overlay.md.tmpl, so a new overlay is
 # picked up without an edit here. The repo type is the primary when the primary
 # is one of the repo's languages, else the repo's only language: the order of
-# review-dispatch.zsh detect, which approver-can-judge.zsh reads, so the helper
-# never asks for a policy this script withholds. A repo with no language gets
-# none, a claude-plugin repo among them: its approve skill ships the policy. Who
-# approves, which Apps are installed and what .maintenance.yml records play no
-# part.
+# review-dispatch.zsh detect, which approver-can-judge.zsh reads, so the two
+# never disagree about which language's policy a repo needs. A type with an
+# approve skill but no overlay, go today, gets none here, and the helper answers
+# no-policy. A repo with no language gets none, a claude-plugin repo among them:
+# its approve skill ships the policy. Who approves, which Apps are installed and
+# what .maintenance.yml records play no part.
 #
 # Usage:
 #   approver-policy-lang.zsh --primary <p> --languages "<a b c>"
