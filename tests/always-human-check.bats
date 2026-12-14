@@ -99,6 +99,34 @@ answering() {
   assert_hits "shared workflow .github/workflows/ci.yml"
 }
 
+@test "a symlink standing in for a protected directory hits by the directory's own path" {
+  base
+  mkdir -p .github development-x
+  ln -s ../elsewhere .github/workflows
+  ln -s ../elsewhere development-x/always-human
+  judge
+  assert_hits "shared workflow .github/workflows" "shared approval-machinery development-x/always-human"
+}
+
+@test "a submodule is judged by its path, and the matcher is handed no content for it" {
+  answering '{"answer":"clear"}' "cat > '$BATS_TEST_TMPDIR/input.json'"
+  git init -q vendor/lib
+  git -C vendor/lib commit -q --allow-empty -m one
+  put .gitmodules '[submodule "lib"]' "path = vendor/lib" "url = ./vendor/lib" "ignore = all"
+  base
+  git -C vendor/lib commit -q --allow-empty -m two
+  # `ignore = all` keeps `git add` from staging the new commit.
+  git update-index --cacheinfo "160000,$(git -C vendor/lib rev-parse HEAD),vendor/lib"
+  judge
+  assert_clear
+  [ "$(jq -c '.changes[] | .base, .head' "$BATS_TEST_TMPDIR/input.json" | sort -u)" = '{"mode":"160000","file":null}' ]
+  git init -q x/skills/approve/lib
+  git -C x/skills/approve/lib commit -q --allow-empty -m one
+  BASE="$HEAD_OID"
+  judge
+  assert_hits "shared approval-machinery x/skills/approve/lib"
+}
+
 @test "every file of the approval and identity machinery hits, in any letter case" {
   local p
   base
@@ -579,6 +607,11 @@ DECLARED='{"schema":"always-human-additions/v1","matcher":false,"entries":[
   git mv scripts/gate/one.sh scripts/one.sh
   judge
   assert_hits "additions gate scripts/gate/one.sh"
+  git reset -q --hard "$BASE"
+  git rm -q -r scripts
+  put Scripts/Gate/x.sh "x"
+  judge
+  assert_hits "additions gate Scripts/Gate/x.sh" "additions gate scripts/gate/one.sh"
 }
 
 @test "declared content hits in the base or the head, once per file" {
@@ -610,6 +643,10 @@ DECLARED='{"schema":"always-human-additions/v1","matcher":false,"entries":[
   printf 'kind: Role\r\n' > c.yml
   judge
   assert_hits "additions rbac c.yml"
+  git reset -q --hard "$BASE"
+  put role.YML "kind: Role"
+  judge
+  assert_hits "additions rbac role.YML"
 }
 
 @test "a declared story risk hits for that risk only" {
