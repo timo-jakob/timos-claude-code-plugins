@@ -109,11 +109,13 @@ second failure for the same cause stops the run.
 - **CONVERGED** — zero blockers on a *full* sweep of the change. A delta round can never converge on its own: when a
   delta finds nothing, the loop promotes one closing full sweep to confirm it. **This is the only ending that opens a
   PR.**
-- **Out of budget, or not converging** — with you present, the skill asks: grant three more rounds, give guidance and
-  retry, or stop. Unattended, a run whose blockers are all non-critical takes an automatic extension (#2576) and, if
-  blockers survive it, stops cleanly (#2579): no PR, and its state is kept for a later run. When you stop, or an
-  unattended run cannot extend, it **escalates**: the branch is pushed, no PR is opened, and the issue gets a
-  `needs-human-decision` comment describing what is unresolved.
+- **Out of budget, or not converging** — attended or not, the run first grants itself three more rounds, asking
+  nobody: when its blockers are falling (#2576), or when a guidance rung in force has not bought its one grant yet
+  (#3541). No grant it takes itself crosses the critical line, twice the original budget. Only when it can grant
+  itself nothing does it hand over: with you present, the skill asks whether to give guidance and retry, grant more
+  rounds, or stop, and at the critical line it recommends stopping. Unattended, it stops cleanly (#2579): no PR, and
+  its state is kept for a later run. When you stop, or an unattended run cannot extend, it **escalates**: the branch
+  is pushed, no PR is opened, and the issue gets a `needs-human-decision` comment describing what is unresolved.
 
 ## Epics {#resolve-epics}
 
