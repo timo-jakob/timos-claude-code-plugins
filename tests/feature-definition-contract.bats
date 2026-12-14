@@ -51,6 +51,12 @@ setup() {
   contains "$SECTION" 'A definition on a branch, or one edited after its gate ran, is not Defined.'
 }
 
+@test "the gate section names its one writer and one reader, and links where the digest is fixed" {
+  contains "$SECTION" 'The gate stamp is the one writer of `sha256` and `charter_version` and the Defined check their one reader (#3599): how the digest is computed and what names a charter version are fixed in [The gate and Defined](#the-gate-and-defined), and whether `sha256` matches the content is the Defined check'"'"'s question.'
+  contains "$SECTION" 'example only (`prose_sha256`, `gate.sha256` and `gate.charter_version` are illustrative digests)'
+  grep -qx '### The gate and Defined' "$ARCH"
+}
+
 @test "the layout and provenance are the persona contract's, given as a link and not restated" {
   contains "$SECTION" 'sits between `<!-- feature-definition:prose:start -->` and `<!-- feature-definition:prose:end -->`. It is followed by a collapsed `<details>` block holding one fenced `json` object'
   contains "$SECTION" "Provenance is the persona contract's mechanism, unchanged"

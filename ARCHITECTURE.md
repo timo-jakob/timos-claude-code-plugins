@@ -10038,7 +10038,8 @@ are the writer's to choose; the validator checks none of them.
 
 An invented example: a small table-booking product with one persona, three
 criteria, one non-functional target and one `extensions` key, shown as an
-example only (`prose_sha256` and `gate.sha256` are illustrative digests):
+example only (`prose_sha256`, `gate.sha256` and `gate.charter_version` are
+illustrative digests):
 
 ```json
 {
@@ -10078,7 +10079,7 @@ example only (`prose_sha256` and `gate.sha256` are illustrative digests):
   "gate": {
     "verdict": "defined",
     "sha256": "0b4d6f8a1c3e5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a3c5e7b9d1f3a5c",
-    "charter_version": "2026-12-01",
+    "charter_version": "4f1c2e8a9b3d5f7061c2e4a6b8d0f1325476a8b9cadbecfd0e1f2a3b4c5d6e7f",
     "judged_at": "2026-12-11T10:05:00Z"
   }
 }
@@ -10118,8 +10119,8 @@ is a change to this contract.
 `judged_at` is when it judged. The validator checks only that shape. The gate
 stamp is the one writer of `sha256` and `charter_version` and the Defined check
 their one reader (#3599): how the digest is computed and what names a charter
-version are fixed there, and whether `sha256` matches the content is the
-Defined check's question.
+version are fixed in [The gate and Defined](#the-gate-and-defined), and whether
+`sha256` matches the content is the Defined check's question.
 
 ### The validator (`validate-feature-definition.zsh`)
 
@@ -10147,6 +10148,73 @@ The repo is the git work tree holding the definition, or the current directory
 outside git. The charter is the product-document lookup's answer for
 `docs/product/charter.md` and the persona registry its answer for
 `docs/personas.md`, so either may live in a linked submodule.
+
+### The gate and Defined
+
+Three parts of the `product` plugin decide whether a Feature is Defined
+(#3599). **The gate judges, the stamp writes, the check reads.**
+
+**The product gate** is the `definition-gate` agent
+(`product/agents/definition-gate.md`). Given `{ repo, issue, definition_path
+}`, it judges a definition the validator has passed from the product side only
+and returns one JSON object, `{ "verdict": "defined" | "needs-work" |
+"cannot-judge", "findings": [{ "check", "detail" }], "summary" }`. It writes
+nothing: its tools are read-only. **It rejects an acceptance criterion that
+names an implementation, a Feature that serves no active charter entry or hits
+an active non-goal, an unknown persona, and a non-functional target with no
+measure**, as well as a field that is not specific and a criterion that is not
+testable. Serving a retired charter entry is a finding too. When it cannot read
+the definition, the charter, the persona registry or the page an active
+non-goal's `ref` names it returns `"verdict": "cannot-judge"` with no findings,
+which the stamp refuses, so an input it could not read never becomes a
+`defined`. Its checks, by name, are stated in the agent and nowhere else. Keys
+under `extensions` are not judged until the epic that adds a key adds its check
+to the gate.
+
+**The digest** that binds a verdict to the content is
+`product/scripts/definition-digest.zsh <definition.md>`, the one recipe both
+other scripts call: the prose region between the sentinels, then one line
+holding the json block rewritten as `jq -cS '.gate = null'`, hashed with
+`prose-hash.zsh`. So the block's layout, its key order and its `gate` section
+never move the digest, and any change to the prose or to any other block field
+does.
+
+**The stamp**, `product/scripts/stamp-definition-gate.zsh --file
+<definition.md> --verdict-file <verdict.json>`, is the one writer of the `gate`
+section. It sets `verdict` from the gate's verdict, `sha256` to the digest,
+`charter_version` to the charter's `provenance.prose_sha256` (the charter found
+as the validator finds it) and `judged_at` to the time it ran, in UTC. It
+rewrites only the json block and keeps every other line byte for byte. It exits
+0 on a stamp, 2 on a usage error or a check that cannot complete, and 3 when the
+file fails the validator, which it then leaves byte-identical. **A definition
+the validator rejects is never stamped.**
+
+**The Defined check**, `product/scripts/feature-defined.zsh --repo-dir <dir>
+--issue <N> [--ref <ref>]`, reads the definition, the charter and the persona
+registry at `<ref>` with git, `origin/HEAD` by default, and **never the working
+tree**. A document a linked submodule carries is read at the commit `<ref>`
+pins it to. It exits 0 with `{"defined":true,"path","sha256"}` only for a
+valid definition whose gate verdict is `defined` and whose `gate.sha256` is the
+digest of its content. Otherwise it exits 1 with `{"defined":false,"reason"}`,
+the first of these that holds:
+
+| Reason | When |
+| --- | --- |
+| `missing` | no definition at `<ref>` |
+| `invalid` | the definition fails the validator, whose violations go to stderr |
+| `not-gated` | its `gate` is `null` |
+| `stale-gate` | `gate.sha256` is not the digest of the content: it was edited after the gate ran |
+| `needs-work` | the gate's verdict is `needs-work` |
+
+A stale gate is reported before its verdict, because a verdict judged on other
+content says nothing about this content. It exits 2 on a usage error and 3 on a
+git failure or a check that cannot complete: a ref that does not resolve, a
+directory that is no git repository, or a submodule that may hold the charter
+or the registry and has no local checkout.
+
+**`charter_version` is recorded, not compared.** The Defined check does not
+re-judge a Feature when the charter changes; a later check that does reads it
+from there.
 
 ## Agent model selection
 
