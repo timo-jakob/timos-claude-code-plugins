@@ -631,6 +631,7 @@ _filing_path_mentions() {
   grep -qF 'attended or not, the run first grants itself three more rounds, asking nobody' <<< "$t"
   grep -qF 'when its blockers are falling (#2576), or when a guidance rung in force has not bought its one grant yet (#3541).' <<< "$t"
   grep -qF 'No grant it takes itself crosses the critical line, twice the original budget.' <<< "$t"
+  grep -qF 'Only when it can grant itself nothing does it hand over: with you present, the skill asks whether to give guidance and retry, grant more rounds, or stop, and at the critical line it recommends stopping.' <<< "$t"
   grep -qF 'Unattended, it stops cleanly (#2579): no PR, and its state is kept for a later run.' <<< "$t"
   run grep -qF 'labelled `review-residue`' <<< "$t"
   [ "$status" -eq 1 ]
