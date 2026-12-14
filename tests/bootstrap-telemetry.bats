@@ -334,9 +334,9 @@ never_fatal() {  # asserts exit 0, the advisory, and an untouched sink
   contains "$output" "found no stack Q4 could resolve, and a precondition park, which is every other"
   contains "$output" "stop before the plan is confirmed (State A's \`git init\` declined, State B's"
   contains "$output" "stop at a non-GitHub remote, the composition guard's stop, a toolchain or"
-  contains "$output" "approval model that would not resolve, §3m's stops before its scaffold, a"
-  contains "$output" "human-only choice that ends the run at Step 2) — and a failed step that ends"
-  contains "$output" "the run (§3m's non-zero scaffold exit, Step 3's \`--record\` exiting non-zero),"
+  contains "$output" "approval model that would not resolve, §3m's stops before its scaffold, an"
+  contains "$output" '`approval: human` choice that ends the run at Step 2) — and a failed step that'
+  contains "$output" "ends the run (§3m's non-zero scaffold exit, Step 3's \`--record\` exiting non-zero),"
   contains "$output" "which keeps \`early_stop\` \`null\` and records the step's \`failed\` entry. An early"
   contains "$output" "stop skips the rest of Step 5 but not its emit."
   contains "$output" "   it applies, and Step 5's *Emit the run's record* — the one Step 5 action this"
@@ -433,7 +433,7 @@ never_fatal() {  # asserts exit 0, the advisory, and an untouched sink
   contains "$output" 'composition guard'"'"'s stop, which declares nothing.'
   contains "$output" '`early_stop` — `null` unless the run stopped at `plan_declined`, `detection`'
   contains "$output" 'step ended keeps `null` — its `failed` entry is the record.'
-  contains "$output" 'hold, the Approver App missing) — a human-only repo'"'"'s armed PR included; `null`'
+  contains "$output" 'hold, no approving verdict) — a PR Step 4f'"'"'s helper left to a human included; `null`'
   contains "$output" 'only when 4e opened no armed bot PR (arming failed, blocked before a PR, no'
   contains "$output" '`pr` — the PR 4e opened, else `null`.'
   contains "$output" 'Then emit, with `--repo-dir` the main checkout noted at the start:'

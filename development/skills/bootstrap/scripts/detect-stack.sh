@@ -139,8 +139,8 @@
 #                                  the State D auto-render gap-fill signal. Carries
 #                                  only confidently-expected gaps; holds out non-1:1
 #                                  candidates (.gitignore, LICENSE), the non-selected
-#                                  bot file, and flag/spec-gated files (Approver
-#                                  pair, api-stability.yml) — see the held_out note.
+#                                  bot file, and spec-gated files
+#                                  (api-stability.yml) — see the held_out note.
 #   github_state          object   GitHub-side state — see github_state shape below
 #
 # language_meta shape (added 2026-06-17 per issue #305 — nests what used to be
@@ -2037,9 +2037,9 @@ fi
 #   never reported as a gap when absent):
 #     - .gitignore / LICENSE     — not 1:1 templates (merged / user-chosen)
 #     - the non-selected bot file — renovate.json XOR dependabot.yml
-#     - the Approver policy       — gated by --claude-approver (no filesystem trace
-#                                   when opted out; the workflow half is gone since
-#                                   epic #476 — approval is a local skill, not CI)
+#     - the Approver policy       — only where bootstrap has none for this repo
+#                                   (approver-policy-lang.zsh, #3661); everywhere
+#                                   else its absence is a gap, rendered per §3e
 #     - api-stability.yml +       — gated by a language plugin's api-stability spec
 #       check-api-stability.py       (Python-only today); detect-stack can't see
 #                                    it, and the workflow + its wrapper script
@@ -2070,9 +2070,14 @@ fi
 #   unconditionally-expected gaps auto-render.
 held_out=(
 	".gitignore" "LICENSE" "$excluded_bot"
-	".claude/approver-policy.md"
 	".github/workflows/api-stability.yml" ".github/scripts/check-api-stability.py"
 )
+# The Approver policy is a gap exactly where bootstrap has one to render (#3661).
+# A plugin marker makes `claude-plugin` the primary, as SKILL.md's {{PRIMARY}} does.
+policy_primary="${recorded_primary:-}"
+[[ "$is_claude_plugin" != "true" ]] || policy_primary="claude-plugin"
+zsh "$script_dir/approver-policy-lang.zsh" --primary "$policy_primary" \
+	--languages "${langs[*]+"${langs[*]}"}" >/dev/null 2>&1 || held_out+=(".claude/approver-policy.md")
 # Conditionally hold out the acceptance stage unless its interface is present.
 acceptance_gappable="false"
 cli_gappable="false"

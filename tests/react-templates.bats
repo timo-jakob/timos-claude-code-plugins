@@ -439,7 +439,7 @@ section_between() {
 @test "react: §3d and §3k defer the React predecessors to §3k.5 only when the overlay applies" {
   local d k
   d="$(section_between '^- \*\*JavaScript contract-consumer note' '^### 3e\. ')"
-  ends_with "$d" '### 3e. Claude Approver artifacts (when `--claude-approver true`) '
+  ends_with "$d" '### 3e. Claude Approver artifacts '
   contains "$d" '**When the React overlay applies** (§3k.5'"'"'s *Does the overlay apply?* check), §3d leaves an on-disk unmodified create-vite `eslint.config.js` (the fingerprint §3k.5 states) or plain React template untouched, without a prompt — comparing a `vitest.config.ts` with its import line normalised as §3k.5 states (#1967): §3k.5 owns those files and replaces them itself.'
   contains "$d" 'When the overlay does not apply they are ordinary on-disk files and take rule 3 as usual.'
   k="$(section_between '^### 3k\. ' '^### 3k\.5\. ')"

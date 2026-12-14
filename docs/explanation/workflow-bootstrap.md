@@ -31,7 +31,8 @@ PR](diagrams/bootstrap.svg)
    - The **toolchain**, per tool category: what the repo already records, else what you chose, else the visibility
      default — SonarCloud, Snyk and CodeQL for a public repository; self-hosted SonarQube and Trivy for a private one.
      Combinations that cannot work, such as self-hosted SonarQube on a public repository, are rejected.
-   - The **approval model**: `human` or `approver`. Plugin and IaC repositories are always human-approved.
+   - The **approval model**, `human` or `approver`, which decides one thing: whether bootstrap installs only the writer
+     App or the Approver App too. Plugin and IaC repositories always get only the writer App.
 5. **Step 2 — the plan.** One block shows everything: visibility, primary type, languages, toolchain and where each
    choice came from, the approval model, and which files will be created, skipped or diffed. This is the single
    consent gate — declining ends the run with nothing written.
@@ -46,7 +47,9 @@ PR](diagrams/bootstrap.svg)
 
    A BLOCK needs your explicit override, and you confirm each overwrite or merge per file.
 2. **Step 3 — generate the files.** Templates are rendered. A missing file is written; an identical one is skipped; a
-   different one is shown as a diff, with *skip* as the default. Bootstrap never deletes a file you have.
+   different one is shown as a diff, with *skip* as the default. Bootstrap never deletes a file you have. The Approver
+   policy is rendered on every repository whose type bootstrap has one for — Python, Java and Swift today — whatever
+   the approval model says; a Claude-plugin repository gets none, because its approve skill ships the policy.
 3. **Step 3.5 — validate.** `bootstrap-validator` checks what was written: YAML and JSON parse, no placeholder is left
    over, workflow `needs:` references resolve. A BLOCK goes back to generation.
 4. **Step 3.6 — stamp provenance markers** on the tracked templates, so a later run can tell a generated file that has
@@ -57,8 +60,10 @@ PR](diagrams/bootstrap.svg)
 6. **Steps 4d–4e — commit and open the PR.** The change is committed on a properly named branch, and the PR is opened
    by the Maintenance App with auto-merge armed. Bootstrap never opens the PR by hand: without the App it offers to
    install it, or stops.
-7. **Step 4f — approve, when the Approver is wired.** Bootstrap waits for green CI, runs the Approver, and confirms the
-   merge. Its first CI run is red until the secrets land; it re-triggers CI once they do.
+7. **Step 4f — approve, when the Approver can judge the PR.** Bootstrap asks one helper, on every repository type. When
+   the answer is yes, it waits for green CI, runs the Approver, and confirms the merge. Otherwise the armed PR waits for
+   you, and the report names the reason in one line. The first CI run is red until the secrets land; bootstrap
+   re-triggers CI once they do.
 8. **Step 4.5 — setup automation.** On macOS with Homebrew: create the Sonar project and its quality gate, set up
    Snyk, turn on GitHub's security features, and install the Claude Apps.
 9. **Step 5 — the manual-setup checklist,** for everything that still needs a human, and one telemetry record.
@@ -72,4 +77,4 @@ PR](diagrams/bootstrap.svg)
 | `bootstrap-security-reviewer`, `bootstrap-config-consistency`, `bootstrap-idempotency-reviewer` | Review the plan before anything is written |
 | `bootstrap-validator` | Validate what was written |
 | Maintenance App | Pushes the branch, authors the PR, arms auto-merge |
-| Approver App | Approves the PR, when the approval model is `approver` |
+| Approver App | Approves the PR, when it can judge the repository's PRs |

@@ -183,12 +183,12 @@ resolved by `development/skills/bootstrap/scripts/resolve-approval.zsh`: a
 recorded value wins, else `--claude-approver true|false` (→ `approver | human`),
 else the default — on a language repo `approver` when both Claude Apps are
 registered for the repo's owner (#1683), else `human`. A plugin repo and the IaC
-path are human-only: always `human`, a recorded `approver` refused. Before this
-the model followed the bootstrapping machine's App registry, so two developers
-got different results; recorded, it belongs to the repository. `approval: human`
-renders no Approver policy, installs only the writer App
-(`install-claude-apps.zsh --writer-only`; on the IaC path Step 4e's offer) and
-skips the approve → merge drive. `/development:maintenance` does not read
+path get only the writer App: always `human`, a recorded `approver` refused.
+Before this the model followed the bootstrapping machine's App registry, so two developers
+got different results; recorded, it belongs to the repository. The value decides
+one thing, which Apps bootstrap installs (#3661): `approver` both, `human` only
+the writer App (`install-claude-apps.zsh --writer-only`; on the IaC path Step
+4e's offer). `/development:maintenance` does not read
 `approval:` yet. One per-session exception exists, and it records nothing (#2131):
 with `CLAUDE_PLUGIN_APPROVER=1` in the environment, the Claude Approver may approve
 a claude-plugin repo's bot PRs, as decided by
@@ -215,8 +215,16 @@ except where the repo type's approve skill ships the policy itself
 value; an `approval:` line only makes it say that its answer ignores the line. A
 missing approve skill, policy or App is a decision, never an error, while a
 broken setup is reported with its diagnostic and still means a human.
-No flow asks the helper yet: until the later slices of #3048 move them over,
-the flows behave as the paragraph above says.
+Bootstrap follows this rule (#3661). It renders the Approver policy on every
+repo whose type it has one for, on a fresh run and as a re-run gap, whatever
+`approval:` records and whatever `--claude-approver` says:
+`development/skills/bootstrap/scripts/approver-policy-lang.zsh` answers for which
+language, python, java and swift today. It writes none on a claude-plugin repo.
+Its approve → merge drive asks the helper on every repo type and runs exactly
+when the Approver can judge the repo's PRs; otherwise the armed PR waits for a
+human and the report names the helper's reason in one line.
+No other flow asks the helper yet: until the later slices of #3048 move them
+over, the other flows behave as the paragraph above says.
 
 **A repo may also declare scheduled maintenance (#3216).** The optional
 `schedule:` key — `true`, or a mapping of `days`, `concerns`, `caps` and

@@ -626,13 +626,58 @@ _fake_tree() {  # $1.. = ops major dirs; "vN" -> openapi.yaml, "vN:tmpl" -> open
   [ "$(jq -r '.existing_artifacts["'".github/workflows/template-drift-watch.yml"'"]' <<<"$out")" = "true" ]
 }
 
-@test "detect-stack: #406 flag-gated Approver pair is held out of missing_artifacts" {
+# whether detect-stack reports the Approver policy as a gap: true | false
+policy_gap() {
+  bash "$DETECT" 2>/dev/null | jq '.missing_artifacts | index(".claude/approver-policy.md") != null'
+}
+
+@test "detect-stack: #3661 a python, java or swift repo without a policy has the gap, whatever approval: records" {
+  local lang approval
+  for lang in python java swift; do
+    rm -f pyproject.toml build.gradle.kts Package.swift
+    case "$lang" in
+      python) printf '[project]\nname = "x"\n' > pyproject.toml ;;
+      java) printf 'plugins { java }\n' > build.gradle.kts ;;
+      swift) printf '// swift-tools-version:6.0\n' > Package.swift ;;
+    esac
+    rm -f .maintenance.yml
+    [ "$(policy_gap)" = true ] || { echo "$lang, no record"; return 1; }
+    for approval in human approver; do
+      printf 'primary: %s\napproval: %s\n' "$lang" "$approval" > .maintenance.yml
+      [ "$(policy_gap)" = true ] || { echo "$lang, $approval"; return 1; }
+    done
+  done
+}
+
+@test "detect-stack: #3661 a repo that has its Approver policy has no gap" {
   printf 'plugins { java }\n' > build.gradle.kts
-  out=$(bash "$DETECT" 2>/dev/null)
-  # Approver workflow + policy are gated by --claude-approver (no filesystem
-  # trace when opted out) -> never auto-render gaps.
-  [ "$(jq -r '.missing_artifacts | index(".github/workflows/claude-approver.yml")' <<<"$out")" = "null" ]
-  [ "$(jq -r '.missing_artifacts | index(".claude/approver-policy.md")' <<<"$out")" = "null" ]
+  mkdir -p .claude && printf '# policy\n' > .claude/approver-policy.md
+  [ "$(policy_gap)" = false ]
+}
+
+@test "detect-stack: #3661 a go repo has no policy gap, even with a python auxiliary" {
+  printf 'module example.com/x\n\ngo 1.24\n' > go.mod
+  [ "$(policy_gap)" = false ]
+  printf '[project]\nname = "x"\n' > pyproject.toml
+  printf 'primary: go\n' > .maintenance.yml
+  [ "$(policy_gap)" = false ]
+  # control: the same two languages with the primary flipped
+  printf 'primary: python\n' > .maintenance.yml
+  [ "$(policy_gap)" = true ]
+}
+
+@test "detect-stack: #3661 a claude-plugin repo has no policy gap, whatever approval: records" {
+  local approval
+  mkdir -p .claude-plugin && printf '{}\n' > .claude-plugin/marketplace.json
+  printf '[project]\nname = "x"\n' > pyproject.toml
+  [ "$(policy_gap)" = false ]
+  for approval in human approver; do
+    printf 'primary: claude-plugin\napproval: %s\n' "$approval" > .maintenance.yml
+    [ "$(policy_gap)" = false ] || { echo "$approval"; return 1; }
+  done
+  # the recorded primary alone is enough, without a marker
+  rm -r .claude-plugin
+  [ "$(policy_gap)" = false ]
 }
 
 @test "detect-stack: #406 language-spec-gated api-stability.yml is held out" {

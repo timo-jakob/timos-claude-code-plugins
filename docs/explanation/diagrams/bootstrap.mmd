@@ -1,4 +1,4 @@
-%% drawn-against: sha256=7d0e50a8081f1896195ab7b146cf1f93dc2b6d7883f375a44fe286ecf63871e7 docs/explanation/workflow-bootstrap.md development/skills/bootstrap/SKILL.md
+%% drawn-against: sha256=18a42a4ed6b012335ad5a34ae10ae405a9639bdb7afa9159605a744a55764d38 docs/explanation/workflow-bootstrap.md development/skills/bootstrap/SKILL.md
 flowchart TD
     classDef human fill:#fde7c8,stroke:#b8741a,color:#222
     classDef conductor fill:#dbe8fb,stroke:#3567b5,color:#222
@@ -11,17 +11,22 @@ flowchart TD
     DETECT["Step 1: detect-stack.sh<br/>languages, visibility, existing files,<br/>GitHub-side state"]:::artifact
     STATE{"All files<br/>present?"}
     GAP(["Gap-fill: protection, secrets,<br/>Sonar project, drift check"]):::conductor
-    ASK["Ask what detection could not<br/>answer; resolve toolchain<br/>and approval model"]:::human
+    ASK["Ask what detection could not<br/>answer; resolve toolchain<br/>and which Claude Apps"]:::human
     PLAN{"Step 2: you<br/>confirm the plan?"}
     DECL(["Stop: nothing written"]):::stop
     REVIEW["Step 2.5: three plan reviewers;<br/>you decide each existing file"]:::agent
-    WRITE["Steps 3-3.6: render files,<br/>validate, stamp markers"]:::conductor
+    WRITE["Steps 3-3.6: render files, with the<br/>Approver policy where the repo type<br/>has one; validate, stamp markers"]:::conductor
     POST["Step 4: hooks, branch protection,<br/>build edits, Docker smoke test"]:::conductor
-    PR["PR by the Maintenance App;<br/>Approver approves if wired"]:::bot
+    PR["Step 4e: PR by the Maintenance App,<br/>auto-merge armed"]:::bot
+    JUDGE{"Step 4f: helper asked,<br/>can the Approver judge<br/>this repo's PRs?"}
+    DRIVE["Green CI, then the<br/>Approver approves"]:::bot
+    HUMAN["The armed PR waits for you;<br/>the report names the reason"]:::human
     AUTO(["Steps 4.5-5: setup automation,<br/>manual-setup checklist"]):::artifact
 
     START --> DETECT --> STATE
     STATE -- yes --> GAP
     STATE -- no --> ASK --> PLAN
     PLAN -- no --> DECL
-    PLAN -- yes --> REVIEW --> WRITE --> POST --> PR --> AUTO
+    PLAN -- yes --> REVIEW --> WRITE --> POST --> PR --> JUDGE
+    JUDGE -- yes --> DRIVE --> AUTO
+    JUDGE -- no --> HUMAN --> AUTO

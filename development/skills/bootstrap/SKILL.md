@@ -27,12 +27,11 @@ Supported flags:
   (GPG or SSH) on the default branch. Off by default because every
   contributor must register a signing key. When set, the orchestrator
   invokes `branch-protection.sh --require-signed-commits true` in Step 4b.
-- `--claude-approver true|false` — **choose** the repo's approval model, which
-  `.maintenance.yml` records as `approval:` (#1684): `true` chooses
-  `approval: approver` — install the two Claude GitHub Apps (Claude Approver +
-  Claude Maintenance) and wire the Approver — and `false` chooses
-  `approval: human` — install only the writer App; a human approves and armed
-  auto-merge then merges. No repo secrets or variables are stored either way
+- `--claude-approver true|false` — **choose** which Claude Apps bootstrap
+  installs on the repo, which `.maintenance.yml` records as `approval:` (#1684):
+  `true` chooses `approval: approver` — both Claude GitHub Apps, Claude Approver
+  and Claude Maintenance — and `false` chooses `approval: human` — the writer App
+  only. No repo secrets or variables are stored either way
   (#476/#498; both identities mint their tokens locally from the Keychain).
   **The flag is only the middle of three sources**: a value **recorded** in
   `.maintenance.yml` wins over it on every re-run, and without either the
@@ -41,7 +40,7 @@ Supported flags:
   organisation repo needs the organisation's pair, a personal repo the personal
   one). So two developers re-bootstrapping the same repo get the same model
   whatever their machines hold. The resolution — the full default, including
-  the human-only plugin and IaC repos — is
+  the plugin and IaC repos, which get only the writer App — is
   `resolve-approval.zsh`'s, stated in *Resolve the approval model*, below the
   decision tree.
 
@@ -49,17 +48,16 @@ Supported flags:
   opted into the Approver ecosystem, so it is the blessed default *for them*;
   nobody else pays the App-install + credential-storage commitment by default,
   and once recorded, the choice belongs to the repository rather than the
-  machine. When the model resolves `approver`, the Approver is wired for the
-  repo's Approver-capable language (currently Python, Java, or Swift); it
-  warn-and-skips when neither resolves as the review target (§3e). A **plugin
-  repo** never installs the Approver regardless (see `--claude-plugin` — the two
-  are mutually exclusive). **Throughout this skill, "`--claude-approver true`"
+  machine. **The value decides the Apps and nothing else (#3661)**: the Approver
+  policy is rendered wherever bootstrap has one for the repo's type (§3e), and
+  Step 4f asks one helper whether the Approver can judge the repo's PRs. On a
+  **plugin repo** bootstrap installs only the writer App whatever the flag says
+  (see `--claude-plugin`). **Throughout this skill, "`--claude-approver true`"
   (and "with the flag" / "was set") means the *resolved* `approval: approver` —
   recorded, chosen or default — not the literal invocation, and
-  "`--claude-approver false`" means the resolved `approval: human`; the
-  off-switch for a repo is a recorded `approval: human` — which an explicit
-  `--claude-approver false` records only while nothing is recorded yet; after
-  that, edit `approval:` in `.maintenance.yml`.**
+  "`--claude-approver false`" means the resolved `approval: human`. An explicit
+  flag is recorded only while nothing is recorded yet; after that, edit
+  `approval:` in `.maintenance.yml`.**
 - `--claude-plugin true|false` — bootstrap this repo as a **Claude Code plugin
   repository** (a marketplace of plugins, not an application). **The default is
   auto-detected** from the repo: `true` when `.claude-plugin/plugin.json` or
@@ -76,10 +74,10 @@ Supported flags:
     `.github/dependabot.yml`);
   - installs the **plugin-repo lint** pre-commit hooks (shellcheck / shfmt /
     markdownlint) — the `CLAUDE_PLUGIN` block in `.pre-commit-config.yaml`;
-  - **does NOT install the Approver.** A plugin repo is the origin of every other
-    repo and requires **human-only** approval (no AI auto-approval), so it
-    records `approval: human` whatever the machine holds, and a recorded
-    `approval: approver` is refused. An explicit `--claude-approver true` is
+  - **installs only the writer App.** It records `approval: human` whatever the
+    machine holds, and a recorded `approval: approver` is refused. Whether the
+    Approver can judge the repo's PRs is Step 4f's question to its helper, as on
+    any other repo. An explicit `--claude-approver true` is
     ignored — the two are mutually exclusive for a plugin repo; warn only then
     (`resolve-approval.zsh` reports it as `ignored_flag=`), since a default
     needs no warning — nothing was requested.
@@ -137,9 +135,9 @@ path, which keeps that emit and no other Step 5 action; State D's no-drift
 found no stack Q4 could resolve, and a precondition park, which is every other
 stop before the plan is confirmed (State A's `git init` declined, State B's
 stop at a non-GitHub remote, the composition guard's stop, a toolchain or
-approval model that would not resolve, §3m's stops before its scaffold, a
-human-only choice that ends the run at Step 2) — and a failed step that ends
-the run (§3m's non-zero scaffold exit, Step 3's `--record` exiting non-zero),
+approval model that would not resolve, §3m's stops before its scaffold, an
+`approval: human` choice that ends the run at Step 2) — and a failed step that
+ends the run (§3m's non-zero scaffold exit, Step 3's `--record` exiting non-zero),
 which keeps `early_stop` `null` and records the step's `failed` entry. An early
 stop skips the rest of Step 5 but not its emit. A session that dies mid-run
 emits nothing: the stream undercounts rather than guesses.
@@ -627,8 +625,8 @@ flow. Stop and ask for input wherever marked; do not guess.
    (commit) and the **Step 4e finishing flow**, which lands it as a bot PR —
    don't stop at rendered files. These are the unconditionally-expected gaps
    only — `detect-stack.sh` deliberately **holds out** files whose render is
-   gated by a signal it can't observe (the `--claude-approver` Approver pair,
-   the language-spec-gated `api-stability.yml`, the non-selected
+   gated by a signal it can't observe (the language-spec-gated
+   `api-stability.yml`, the non-selected
    `renovate.json`/`dependabot.yml`), so the list is safe to render blind except the cases called out below. These
    keep their existing special paths and are never in the list anyway: `LICENSE`
    (ask which license), `.gitignore` (merge, don't copy), and the JavaScript
@@ -657,6 +655,15 @@ flow. Stop and ask for input wherever marked; do not guess.
    workflow, and `--cli-entry-point` set to the first `[project.scripts]` name
    (or `python -m PACKAGE`) for the smoke test. (Rendering either blind trips
    `render.zsh`'s leftover check by design, so this never fails silently.)
+
+   **The Approver policy is not blind either (#3661).** `missing_artifacts`
+   carries `.claude/approver-policy.md` on every repo bootstrap has a policy for
+   and that lacks one, whatever `approval:` records — this is how a repo
+   bootstrapped with `approval: human` gets AI approval on a re-run. Render it per
+   §3e, whose `approver-policy-lang.zsh` supplies `--approver-lang`. Also run that
+   script once this run has settled a primary `.maintenance.yml` did not record:
+   detection holds the policy out of a repo with several languages and no recorded
+   primary, so a language it now prints, with no policy on disk, is the same gap.
 
    **The toolchain gates the gap-fill, and step 5b's re-render, first (#1651).**
    Off the §3l path (once the IaC set's Q4 below has settled it), run
@@ -1124,12 +1131,13 @@ hand-edit `tools:` and do not commit without it; a flow-style partial mapping
 
 ### Resolve the approval model (#1684)
 
-Who approves this repo's PRs is a **declaration** too: `.maintenance.yml`
-records `approval: human` (the writer App opens the PR, a human approves, armed
-auto-merge then merges) or `approval: approver` (the Claude Approver approves
-it in Step 4f). It is resolved on **every** path but §3m (a composition repo
-records none), the §3l IaC path included — that path opens PRs as well — by the
-shipped script, never re-derived here:
+Which Claude Apps bootstrap installs is a **declaration** too: `.maintenance.yml`
+records `approval: human` (the writer App, which opens the PRs) or
+`approval: approver` (the writer App and the Claude Approver). It decides
+nothing else (#3661): neither the Approver policy (§3e) nor the approve → merge
+drive (Step 4f) reads it. It is resolved on **every** path but §3m (a composition
+repo records none), the §3l IaC path included — that path opens PRs as well — by
+the shipped script, never re-derived here:
 
 ```bash
 "<skill-base-dir>/scripts/resolve-approval.zsh" --kind <language|claude-plugin|iac> \
@@ -1140,12 +1148,10 @@ shipped script, never re-derived here:
 §3l IaC path, else `language`. Pass `--claude-approver` only when the user
 passed it. A **recorded** value wins, else the flag (source `chosen`), else the
 **default**: on a language repo `approver` when both Claude Apps are
-registered for the repo's owner, else `human`. A plugin repo and
-the IaC path are **human-only**: always `human`, a recorded `approver` is
-refused, and `--claude-approver true` is ignored — the plugin repo because it
-admits no AI auto-approval, the IaC path because it has no Approver-capable
-language to wire. An absent, empty or null `approval:` records nothing, like
-`gate:`.
+registered for the repo's owner, else `human`. On a plugin repo and
+the IaC path bootstrap installs **only the writer App**: always `human`, a recorded
+`approver` is refused, and `--claude-approver true` is ignored. An absent, empty
+or null `approval:` records nothing, like `gate:`.
 
 The owner probe behind the language default is the shared
 `claude-apps-owner.zsh status claude-approver claude-maintenance` (#1683), run
@@ -1167,15 +1173,15 @@ Branch on the exit code **and** stdout:
   registry: ask at the plan whether to record it now — a recorded value is never
   re-evaluated later — or to stop here, fix the cause (a GitHub remote, or
   `gh auth login`) and re-run `/development:bootstrap`; when the relayed report carries a
-  `key missing` line, say in the plan that the Approver was not enabled and
+  `key missing` line, say in the plan that the Approver App will not be installed and
   quote its `fix:` line. An `ignored_flag=--claude-approver <v>` line means the
-  user passed a flag that did not decide — a human-only repo given `true`, or a
+  user passed a flag that did not decide — a plugin or IaC repo given `true`, or a
   recorded value that differs from the flag's: **warn** in the plan that it was
   ignored, and for a recorded value name the fix, editing `approval:` in
   `.maintenance.yml`, since a flag never overrides a record.
 - **exit 1** → stdout is empty; relay stderr verbatim and **stop**. It is a
   recorded value outside `human` | `approver`, a recorded `approver` on a
-  human-only repo, a `.maintenance.yml` that does not parse or `yq` missing, or
+  plugin or IaC repo, a `.maintenance.yml` that does not parse or `yq` missing, or
   any probe failure — a schema-1 `apps.json` (the relayed message names
   `register-claude-apps.zsh --list`, which migrates it), an unreadable Keychain
   or a missing `jq` among them. Never pick a different value over a recorded
@@ -1196,16 +1202,9 @@ re-confirm the plan and re-run Step 3 from §3a with the re-confirmed value.
 
 **Changing it later** is an edit to `approval:` in `.maintenance.yml` — a
 recorded value outranks `--claude-approver` on every run, so the flag only ever
-decides for a repo that records nothing yet. An edit to `human` takes effect on
-the next run; an edit to `approver` on an already-bootstrapped repo does not yet
-render its `.claude/approver-policy.md` (#1928).
-
-**What `approval: human` changes on a language repo**: no Approver policy is
-rendered (§3e), Step 4.5 installs only the writer App
-(`install-claude-apps.zsh --writer-only`), and Step 4f skips — the armed PR
-waits for a human's approval. An existing `.claude/approver-policy.md` is left
-on disk untouched, but it no longer wires the Approver: Step 4f keys on the
-resolved model first.
+decides for a repo that records nothing yet. The edited value takes effect on
+the next run: `approver` installs both Apps, `human` only the writer App
+(`install-claude-apps.zsh --writer-only`), removing nothing that is installed.
 
 ## Step 2: Show the Plan and Get Confirmation
 
@@ -1223,9 +1222,8 @@ Bootstrap plan:
   Toolchain:        static analysis <v> (<source>) · vulnerabilities <v> (<source>) · code scanning <v> (<source>)   # language repos only
   CI runner:        <github-hosted | self-hosted>
   Approval:         approval: <human | approver> (<recorded | chosen | default>) —
-                    <human approves; armed auto-merge then merges | the local
-                    Claude Approver approves in Step 4f; armed auto-merge then
-                    merges>
+                    <installs the writer App only | installs the writer App and
+                    the Claude Approver>
   Will create:
     - <list of files to create>
   Will skip (already present):
@@ -1235,11 +1233,11 @@ Bootstrap plan:
   Linked docs:      <url> → linked-docs/ at its newest version tag, and the
                     CLAUDE.md section "## Linked reference documents"   # --docs-repo only (§3a.1)
   Finish:           commit the delta → open a bot-authored PR, squash auto-merge
-                    armed. On an Approver-wired repo bootstrap then runs the
-                    local approve and merges in-session (Step 4f); on a
-                    human-only repo the armed PR waits for your approval. No
-                    further prompt guards the finish; confirming the plan
-                    authorizes it.
+                    armed. Step 4f then asks whether the Claude Approver can
+                    judge this repo's PRs: if it can, bootstrap runs the local
+                    approve and merges in-session; otherwise the armed PR waits
+                    for your approval. No further prompt guards the finish;
+                    confirming the plan authorizes it.
   Setup automation: on this macOS + Homebrew host, runs after the finish
                     (Step 4.5) — the per-tool setup scripts whose triggers this
                     toolchain meets (SonarCloud or local SonarQube setup[,
@@ -1275,21 +1273,23 @@ from `toolchain-templates.zsh` for that same toolchain (Step 3).
 
 **The `Approval:` line comes from `resolve-approval.zsh`'s output** (*Resolve
 the approval model*, #1684) — the value and its source in parentheses, for
-example `approval: human (recorded) — human approves; armed auto-merge then
-merges` — on every path that resolves it, the §3l IaC path's plan included. For `human` the
-`Will create:` list carries no `.claude/approver-policy.md`, and the
+example `approval: human (recorded) — installs the writer App only` — on every
+path that resolves it, the §3l IaC path's plan included. For `human` the
 `Setup automation:` line names the writer-App install rather than the Approver
 pair — off the §3l IaC path, where the trimmed form below stands and the writer
 App is Step 4e's offer.
 
-**For `approver`, resolve §3e's `{{APPROVER_LANG}}` now** — it depends only on
+**The `Will create:` list carries `.claude/approver-policy.md`** whenever §3e's
+`approver-policy-lang.zsh` prints a language and the file is absent, whatever the
+`Approval:` line says (#3661).
+
+**Resolve §3e's `{{APPROVER_LANG}}` now** — it depends only on
 the primary and the resolved languages — because the plan must not promise an
-Approver the run cannot wire. When none resolves, the line reads
+App the run will not install. When the model is `approver` and none resolves, the line reads
 `approval: approver (<source>) — no Approver-capable language yet: the writer
 App only, a human approves`, the `Setup automation:` line names the writer-App
-install, the `Will create:` list carries no `.claude/approver-policy.md`, and
-§3e's *No-approver-language* warning and choice are put to the
-user **here**, with the plan, never mid-Step 3. Choosing human-only then ends
+install, and §3e's *No-approver-language* warning and choice are put to the
+user **here**, with the plan, never mid-Step 3. Choosing `approval: human` then ends
 this run before anything is committed — first remove, by path, the files it
 rendered (never a tree-wide checkout or clean), State D's gap-filled
 `.maintenance.yml` included, since a left-behind
@@ -1353,8 +1353,9 @@ its renders stay in the working tree, uncommitted.
 Confirming this plan **is** the consent for the Step 4e/4f finishing flow — which
 is why the finish line is disclosed here: it is the single gate for the
 commit/push/PR **and the approve → merge drive**, so it must name the commit, the
-bot PR, the armed auto-merge, **and** that on an Approver-wired repo the flow
-runs the local approver and merges in-session (Step 4f) rather than waiting. It
+bot PR, the armed auto-merge, **and** that where the Approver can judge the
+repo's PRs the flow runs the local approver and merges in-session (Step 4f)
+rather than waiting. It
 does **not** waive the per-action prompts elsewhere: the Step 4c build-file
 confirmations (Java's `build.gradle.kts` edit and Groovy→Kotlin offer, and
 Python's `pyproject.toml`/`requirements-dev.txt` pytest-cov edit), the Step 4e
@@ -1545,7 +1546,7 @@ The table below documents where each placeholder's **value** comes from:
 | `{{ACCEPTANCE_INTERFACES}}` | comma-joined runtime interfaces from `detect-stack.sh`'s `interfaces` (#242), **minus `library`** — e.g. `cli` or `cli, web-ui`. Rendered inside literal brackets in the template (`interface: [{{ACCEPTANCE_INTERFACES}}]`, the `{{CODEQL_LANGUAGES}}` pattern) → a matrix leg per interface. Pass via `render.zsh --acceptance-interfaces`; **only** when rendering `acceptance.yml` (§3g). No default — omit it and the placeholder trips the leftover check, so the acceptance workflow is never rendered with an empty interface set. |
 | `{{VITE_CONFIG_FILE}}` | React overlay only (§3k.5, #1967) — the file name of the Vite config at the repo root (`vite.config.ts`, `vite.config.mts`, `vite.config.js` or `vite.config.mjs`), which the React `vitest.config.ts` imports with its extension. Pass via `render.zsh --vite-config-file`; no default, so a React render that forgot it trips the leftover check, and any other value is refused. |
 | `{{SECURITY_CONTACT_BLOCK}}` | substitute one of two blocks based on Q6 answer (security contact email). See below. |
-| `{{APPROVER_LANG}}` | the resolved Approver language from Step 3e (`python` / `java` / `swift`) — used by `common/approver-policy-core.md.tmpl` for the `/development-<lang>:approve` and `<lang>-approver` references. Pass via `render.zsh --approver-lang`; only needed when rendering the Approver policy (#241). |
+| `{{APPROVER_LANG}}` | the language Step 3e's `approver-policy-lang.zsh` prints (`python` / `java` / `swift` today) — used by `common/approver-policy-core.md.tmpl` for the `/development-<lang>:approve` and `<lang>-approver` references. Pass via `render.zsh --approver-lang`; only needed when rendering the Approver policy (#241). |
 
 ### Python-specific recommendation (when applicable)
 
@@ -2469,41 +2470,30 @@ For each detected language, merge in the appropriate config from
   line it had and gains `linked-docs/` under §3d's header only when it lacks
   it; when the helper prints nothing, append nothing.
 
-### 3e. Claude Approver artifacts (when `--claude-approver true`)
+### 3e. Claude Approver artifacts
 
-**`approval: human` renders nothing here** (#1684) — however it resolved,
-recorded, chosen or default: no `.claude/approver-policy.md` is written, and
-the final report says so. The rest of this section applies only to a resolved
-`approval: approver`.
+**The Approver policy is rendered on every repo bootstrap has a policy for
+(#3661)**, on a fresh run and as a State D gap alike. Neither a recorded
+`approval:` value nor `--claude-approver` decides it. One script answers for which
+language, from the primary and the resolved languages:
 
-**Plugin-repo exclusion:** if `--claude-plugin true` was set, **skip this section
-entirely** — render no Approver workflow or policy, regardless of how
-`--claude-approver` resolved. A plugin repo is the origin of every other repo and
-is **human-only approval** (no AI auto-approval). Warn that the Approver flag was
-ignored because of `--claude-plugin` **only when `resolve-approval.zsh` reported
-`ignored_flag=`** — the flag was passed; a default needs no warning (nothing was
-requested). Set up human approval the normal way (Step 4b branch protection
-requires 1 review; no Approver bot to satisfy it).
+```bash
+"<skill-base-dir>/scripts/approver-policy-lang.zsh" --primary "<primary>" --languages "<a b c>"
+```
 
-When the orchestrator was invoked with `--claude-approver true` **and**
-an **Approver-capable language** is in scope (currently `python`,
-`java`, or `swift` — the languages that ship a `<lang>-approver`
-agent), render the
-Approver policy file. **No workflow is rendered** — since epic #476 the
-Approver is user-invoked locally via `/development-{{APPROVER_LANG}}:approve`,
+- **exit 0** → the printed language is `{{APPROVER_LANG}}` (an **Approver-capable
+  language**, currently `python`, `java` or `swift`): render its policy, below.
+- **exit 1** → bootstrap has no policy for this repo: write none and continue.
+  That is no error; only the *No-approver-language skip* below warns. A plugin
+  repo always ends here, whatever `approval:` records and whatever
+  `--claude-approver` says: its approve skill ships the policy, so bootstrap
+  writes no `.claude/approver-policy.md` there.
+- **exit 2** → your own malformed call: fix it and re-run.
+
+**No workflow is rendered** — since epic #476 the Approver is user-invoked
+locally via `/development-{{APPROVER_LANG}}:approve`,
 which mints its App token from the Keychain; there is no GitHub Actions
 approver anymore (the old `claude-approver.yml.tmpl` was removed in #479).
-
-**Resolve `{{APPROVER_LANG}}`** — the language whose approve skill will
-review this repo's PRs:
-
-1. If `{{PRIMARY}}` is an Approver-capable language (`python` /
-   `java` / `swift`) →
-   use it.
-2. Else if exactly one detected language is Approver-capable → use it.
-3. Else (primary is a topic or a no-approver language, and zero or
-   multiple Approver-capable languages are detected) → **skip** the
-   Approver, per the skip note below.
 
 The policy is **core + overlay** (#241): a language-independent core
 carrying the judgment criteria (type detection, baseline, test
@@ -2548,28 +2538,21 @@ The shipped template already has them; if a user-customised template
 exists and is missing either section, surface a finding via the
 `bootstrap-idempotency-reviewer` agent rather than overwriting.
 
-**No-approver-language skip.** If `--claude-approver true` was set but
-`{{APPROVER_LANG}}` couldn't be resolved (no `python`/`java`/`swift` in scope, or
-the primary is a topic / no-approver language with no single
-Approver-capable language to fall back to), do **not** render the
-policy file. Warn the user:
+**No-approver-language skip.** When the approval model resolved `approver` but
+`approver-policy-lang.zsh` exits 1, warn the user:
 
-> The approval model resolved `approver` (recorded, chosen or default), but no
-> Approver-capable language (currently Python, Java, or Swift) resolves as this
-> repo's review target. The
-> Claude Approver ships per-language; for other languages the policy file
-> would be a no-op. To make this repo human-only, record `approval: human` —
-> re-run with `--claude-approver false` if nothing is recorded yet, else edit
-> `approval:` in `.maintenance.yml` — or wait for that language's Approver agent
-> to ship.
+> The approval model resolved `approver` (recorded, chosen or default), but
+> bootstrap has no Approver policy for this repo's type (currently Python, Java,
+> or Swift have one), so it installs only the writer App. To record that instead,
+> choose `approval: human` — re-run with `--claude-approver false` if nothing is
+> recorded yet, else edit `approval:` in `.maintenance.yml`.
 
-The Step 2 plan already put this warning and choice to the user (*For
-`approver`, resolve §3e's `{{APPROVER_LANG}}` now*), so confirming the plan was
+The Step 2 plan already put this warning and choice to the user (*Resolve
+§3e's `{{APPROVER_LANG}}` now*), so confirming the plan was
 the choice to continue: do not ask again here. Continuing records the resolved
-`approval: approver` all the same: the declaration names who should approve,
-and a later run picks the Approver up once that language's agent ships. The Step 4.5 install path
-installs only the writer App then — the Approver App would be installed with no
-approve skill to serve it.
+`approval: approver` all the same, and a later run installs the Approver App once
+bootstrap has a policy for the repo's type. Until then the Step 4.5 install path
+installs only the writer App.
 
 ### 3f. Language-specific bootstrap artifacts
 
@@ -2588,8 +2571,8 @@ the language plugin per the language-first principle in
 
 The Python plugin's API-stability spec is independent of
 `--claude-approver`: it renders for any Python project that publishes a
-package, regardless of whether the Approver is also enabled. When both
-are enabled, the spec describes how the gate's artifact couples with
+package, whether or not §3e rendered an Approver policy. When both
+are rendered, the spec describes how the gate's artifact couples with
 the Approver's per-type criteria.
 
 ### 3g. Acceptance-test workflow (when a runtime interface is detected)
@@ -6571,7 +6554,8 @@ conflict.
 4. This section, in place of the rest of Step 3.
 5. Step 4d (initial commit), then Step 4e (the finishing flow), Step 4g where
    it applies, and Step 5's *Emit the run's record* — the one Step 5 action this
-   path keeps. Step 4f does not apply: a composition repo has no Approver.
+   path keeps. Step 4f runs here too: its helper answers for a composition repo
+   as for any other, and without an approve skill for the type that is a human.
 
 Steps 2.4–2.5, 3.5–3.6, 4a–4c, 4.5 and 5 key on a language, a toolchain or a
 gate command this repo does not have, and this section's report replaces Step
@@ -7431,9 +7415,9 @@ bot-path blocker, in order:
 
 - **Bot PR, auto-merge armed** (the blessed, expected outcome) → report the PR
   URL, that it's bot-authored, and that auto-merge is armed, then **continue to
-  Step 4f**, which drives the cycle to merged: on an Approver-capable repo 4f
-  awaits green CI and runs the local approver; on a human-only repo 4f skips and
-  a human approves + merges.
+  Step 4f**, which asks whether the Approver can judge the repo's PRs: when it
+  can, 4f awaits green CI and runs the local approver; otherwise a human approves
+  and armed auto-merge merges.
 - **Bot PR opened, but arming failed** (the PR exists — e.g. `allow_auto_merge`
   was never enabled because Step 4b's `branch-protection.sh` hit a 403 and
   continued) → report the PR URL and that auto-merge is **not** armed; the fix
@@ -7470,35 +7454,43 @@ bot-path blocker, in order:
 > already-configured repo already has its secrets, so its first run is normally
 > green and no re-trigger is needed.)
 
-### 4f. Drive the approve → merge cycle (Approver-capable repos)
+### 4f. Drive the approve → merge cycle
 
 4e ends at "bot PR open, auto-merge armed" — but an armed PR still needs its
-approving review, and on an **Approver-decentralized** repo the Approver runs
+approving review, and the Approver runs
 **locally** (the CI Approver was removed in #479), so a human-present bootstrap
 session is the only place that review can happen. Bootstrap owns the drive here
 — the same one the maintenance orchestrator's `merge-pr-cycle.zsh` performs — so
 the run reaches a **merged** PR with no input after the Step 2 plan confirmation.
 
-**Runs only when the repo's approval model resolved `approver` AND the Approver
-is WIRED for it — detected from the resolved model and repo state, not from the
-flag alone.** The
-model is *Resolve the approval model*'s (#1684): a resolved `approval: human`
-**skips this step** whatever else is on disk. The repo is wired when the
-Approver policy/App is installed (**`.claude/approver-policy.md` present** —
-from this run's §3e **or** a prior bootstrap) **and** an `{{APPROVER_LANG}}`
-resolves (§3e: `python`/`java`/`swift`). This is the same condition 4e calls an
-"Approver-capable repo" — one definition, not three.
-**Otherwise skip cleanly, no drive** — a **human-only repo** (`approval: human`:
-a plugin repo, a repo that recorded or chose it, or one whose owner has only the
-writer; or one with no Approver policy / no-or-multiple Approver-capable
-language) has a human approve, so report that the armed PR merges on their
-approval and move on. The model is stable across machines because it is
-**recorded**: a **State D re-bootstrap** of an already-wired repo resolves the
-recorded `approval: approver` whatever this machine holds, so it still drives
-its PR home. It also needs 4e to
-have actually opened a bot PR with auto-merge **armed** (not the arming-failed or
-blocked-before-a-PR cases — there's nothing to drive there). Never drive an
-approver that isn't installed.
+It needs 4e to have actually opened a bot PR with auto-merge **armed** (not the
+arming-failed or blocked-before-a-PR cases — there's nothing to drive there).
+
+**One helper decides whether the drive runs (#3661)**, on every repo type, a
+plugin repo included, and nothing else does: no recorded `approval:`, no
+`--claude-approver`, no repo kind. Run it inside the repository, on the PR's
+branch, at the point *When to run it* below names:
+
+```bash
+"<skill-base-dir>/../../scripts/approval/approver-can-judge.zsh"
+```
+
+- **exit 0 with an exact `judge=approver` line** → run the drive below.
+- **exit 0 with `judge=human`** → **no drive**: the armed PR waits for a human.
+  Report it in one line that names the `reason=` value: `AI approval: off
+  (<reason>) — a human approves; armed auto-merge then merges.` A missing
+  Approver App (`app-not-registered`, `app-not-installed`) is a supported setup,
+  never an error or a warning.
+- **exit 1** → something is broken and a human approves: the same line, then the
+  helper's stderr, which names the fix.
+- **any other exit** → no answer: the helper takes no argument, so fix the call
+  and re-run it. Never drive without a `judge=approver` line.
+
+**Ask again after Step 4.5 when the missing piece is the App.** Step 4.5 may
+install it, so on `app-not-registered` or `app-not-installed` with Step 4.5 still
+to run, hold the line back and ask once more when Step 4.5 ends or is skipped:
+that answer is the one to act on and report. A `notice=` line about `approval:`
+needs no relay.
 
 **When to run it** — the drive needs **green** CI, so run it at the point CI can
 actually be green, which turns on whether **this run stored secrets *after* the
@@ -7516,7 +7508,7 @@ PR opened** (not on gap-fill vs full bootstrap):
   automation ran, or, if Step 4.5 didn't store secrets (preflight failed /
   non-macOS / automation degraded before storing secrets), from the
   **Step 5 checklist's secret + re-trigger item**, which surfaces the drive
-  (`/development-<APPROVER_LANG>:approve <pr>` after green) as outstanding work.
+  (`/development-<repo_type>:approve <pr>` after green) as outstanding work.
   Either entry runs the same procedure below.
 
 The procedure is the same from either entry point:
@@ -7532,7 +7524,7 @@ the CLAUDE.md "green CI" definition — never re-derive it); 3 = timeout; 1 = gh
 error.
 
 - **GREEN** → go to step 2.
-- **NOT-GREEN** → do **not** approve a red PR, and note that on an Approver repo
+- **NOT-GREEN** → do **not** approve a red PR, and note that
   **auto-merge will not fire on its own** — it still needs step 2's approval, so
   the drive must **return to step 1 once CI is green**. If the red is the
   token-gated checks still awaiting secrets (full initial bootstrap), this is the
@@ -7559,8 +7551,11 @@ error.
 **2. On GREEN, invoke the local approve skill, then verify the merge:**
 
 ```text
-/development-<APPROVER_LANG>:approve <pr-number>
+/development-<repo_type>:approve <pr-number>
 ```
+
+`<repo_type>` is the `.repo_type` that `"<skill-base-dir>/../resolve-issue/scripts/review-dispatch.zsh"
+detect --repo .` prints, the detector the helper itself asked.
 
 Its APPROVE verdict is the review the armed auto-merge is waiting for. **Then
 confirm the merge actually completed** — but give armed auto-merge a moment: it
@@ -7589,14 +7584,12 @@ gh pr view <pr-number> --json state,mergeStateStatus -q '.state + " / " + .merge
   error* (e.g. `Usage credits are required for this model`) **before** any
   verdict. **Retry once.** If it fails the same way again, **stop the drive and
   report** the exact blocker and the one-line resume command
-  (`/development-<APPROVER_LANG>:approve <pr-number>`) — never a silent stop.
-- **Approver App not installed** — the wiring test keys on the **policy**
-  (`.claude/approver-policy.md`), but the App install (Step 4e writer / Step 4.5
-  approver) can have been declined, so a policy-present repo may still lack the
-  App the approve skill needs to mint its token; the spawn then dies for lack of
-  the App, not credits. **Do not retry** — report it as the blocker with the
-  install action (`install-claude-apps.zsh`), then the resume command. (Same
-  shape as the credits gate: stop the drive, report, resume once installed.)
+  (`/development-<repo_type>:approve <pr-number>`) — never a silent stop.
+- **No approving verdict** — the approve skill stopped without posting a review,
+  as the plugin repo's does in a session not opted in with
+  `CLAUDE_PLUGIN_APPROVER=1`, or it posted a `COMMENT`. **Do not retry**: relay
+  the one line it printed, or the reason its comment gives, and report that the
+  armed PR waits for a human.
 - **REQUEST_CHANGES** — a genuine review verdict, **not** a spawn error. Do
   **not** retry. Report the requested changes; the PR stays open for the human,
   auto-merge still armed for when the fix lands and re-approval passes.
@@ -7604,9 +7597,10 @@ gh pr view <pr-number> --json state,mergeStateStatus -q '.state + " / " + .merge
 **"Stop the drive" ≠ end the session** — it means stop *this cycle* with a report
 and continue the rest of bootstrap (Step 4.5/Step 5). Terminal states of the
 drive: **merged**, or a **precise, actionable blocker report** (red CI + which
-check, a merge hold + the clearing action, the credits gate + resume command, or
-REQUEST_CHANGES + what to fix) — never a silent stop, never an approve on a red
-PR, and never a "merged" claim without verifying `state`.
+check, a merge hold + the clearing action, the credits gate + resume command, no
+approving verdict + its reason, or REQUEST_CHANGES + what to fix) — never a
+silent stop, never an approve on a red PR, and never a "merged" claim without
+verifying `state`.
 
 ### 4g. Post-merge workspace closure (worktree runs) (#835)
 
@@ -7620,12 +7614,12 @@ manual step the user had to ask for. The flow closes the workspace itself.
 
 **Runs once the PR has actually merged — from whichever step completed the
 merge**, so it's reachable on every path: 4f driving it in-session
-(Approver-wired gap-fill); 4f's **deferred** drive completing after Step
+(a gap-fill the Approver can judge); 4f's **deferred** drive completing after Step
 4.5/Step 5 stored the secrets and re-triggered CI (full initial bootstrap — the
-deferred-4f step there ends by returning here); or a **human-only** approval
+deferred-4f step there ends by returning here); or a **human's** approval
 merging it later. Confirm the merge first (`gh pr view <pr> --json state` →
 `MERGED`); **never close the workspace on an unmerged PR** — if you reach 4g in
-sequence with the PR still open (deferred, or human-only), do **not** block:
+sequence with the PR still open (deferred, or waiting for a human), do **not** block:
 leave the closure as the step that runs when the merge is confirmed (the
 deferred-4f step reaches it, and a re-run performs it). On a re-run that opened
 no PR of its own, find the PR by its branch (`gh pr list --head <branch> --state
@@ -7905,18 +7899,16 @@ nothing to re-trigger and the 4f drive, if any, already ran right after 4e. This
 step applies only when *this run* stored secrets after the PR opened, whatever
 the state.)
 
-**Then run the deferred Step 4f drive.** On an **Approver-wired repo** (per 4f's
-repo-state test — a resolved `approval: approver` + `.claude/approver-policy.md`
-present + a resolvable `{{APPROVER_LANG}}`, *not* `--claude-approver` on this
-run), Step 4f deferred its
+**Then run the deferred Step 4f drive.** Step 4f deferred its helper call and its
 approve → merge cycle until the secrets landed and CI could go green. Now that
-the re-trigger has run, **return to Step 4f** and run its await → approve →
-verify procedure so the PR reaches **merged**. (This is the completion for any
-run that stored secrets after the PR opened — a full initial bootstrap **or** a
-State D run whose gaps included missing secrets. A run that stored **no** secrets
-already ran 4f right after 4e; a human-only repo has no 4f to run.) Once it
-merges, **run Step 4g** if this is a worktree run — the workspace closure belongs
-at the end of whichever path completed the merge.
+the re-trigger has run, **return to Step 4f**: ask its helper and, on
+`judge=approver`, run its await → approve → verify procedure so the PR reaches
+**merged**. (This is the completion for any run that stored secrets after the PR
+opened — a full initial bootstrap **or** a State D run whose gaps included missing
+secrets. A run that stored **no** secrets already ran 4f right after 4e, and
+returns only for its *Ask again after Step 4.5*.) Once it merges, **run Step 4g**
+if this is a worktree run — the workspace closure belongs at the end of whichever
+path completed the merge.
 
 ### `--claude-approver true` extension
 
@@ -7948,12 +7940,11 @@ which (idempotent):
 ### `approval: human` extension — install the WRITER App
 
 When `approval` resolved `human` (#1684) — every plugin repo (`--claude-plugin
-true`), and any language repo that recorded, chose or defaulted to it — the repo
-is **human-only approval** (no Approver — §3e rendered nothing). The same
-holds, for now, for an `approver` repo §3e warn-skipped because no
-Approver-capable language resolves. Instead, install just the **writer** (the
-Claude Maintenance App) so Claude's PRs are bot-authored and the human can
-approve them. After the per-tool steps, delegate to:
+true`), and any language repo that recorded, chose or defaulted to it — or
+resolved `approver` with no Approver-capable language resolving (§3e), install
+just the **writer** (the Claude Maintenance App) so Claude's PRs are bot-authored
+and somebody else can approve them. It installs no Approver and removes none.
+After the per-tool steps, delegate to:
 
 ```bash
 "<skill-base-dir>/scripts/install-claude-apps.zsh" --writer-only
@@ -7963,14 +7954,13 @@ which installs **only** the Maintenance App on the repo (no Approver, no
 `ANTHROPIC_API_KEY`, no repo secrets — `/development:open-pr` mints the writer
 token locally from the Keychain). It never runs beside the full install: the two
 table rows split the resolved model, and exactly one of them holds — this one
-also for an `approver` repo whose Approver §3e warn-skipped for want of an
-Approver-capable language, so that repo still gets its writer. Like every
-per-tool step it never runs on the §3l IaC path, whose writer App is Step 4e's
+also for an `approver` repo §3e has no policy for, so that repo still gets its
+writer. Like every per-tool step it never runs on the §3l IaC path, whose writer App is Step 4e's
 offer.
 
 The result: `/development:open-pr` opens PRs authored by
-`claude-maintenance-<owner>[bot]`; the human approves; squash auto-merge +
-branch deletion (the repo settings Step 4b configured). If the Maintenance App
+`claude-maintenance-<owner>[bot]`; Step 4f's helper says whether the Approver can
+judge them; squash auto-merge + branch deletion (the repo settings Step 4b configured). If the Maintenance App
 isn't registered for this repo's owner yet, `install-claude-apps.zsh
 --writer-only` stops naming the exact register command
 (`register-claude-apps.zsh [--org <slug>] --apps claude-maintenance`) — run it,
@@ -7991,11 +7981,13 @@ checklist itself names — its branch-protection section carries the IaC context
 list for exactly this reason.
 
 **The report names the approval model** (#1684) wherever it was resolved: the resolved
-`approval:` value and its source, as the plan showed it. For `approval: human`
-it also says that **no Approver policy was written** — a human approves each PR
-and armed auto-merge then merges it — and, when a `.claude/approver-policy.md`
-from an earlier bootstrap is still on disk, that it was left untouched and no
-longer wires the Approver.
+`approval:` value and its source, as the plan showed it, and the Apps it installs.
+
+**The report says what became of the Approver policy** (§3e, #3661): written, left
+as it was on disk, or none because bootstrap has no policy for the repo's type —
+on a plugin repo, because its approve skill ships the policy. Where 4e opened an
+armed PR, it carries Step 4f's result: the drive's terminal state, or the one line
+naming the helper's reason.
 
 **The report lists a sole-Go repo's leftover folded CI** (#2617). A re-run
 deletes no file, so a repo bootstrapped before §3b's sole-Go subtraction may
@@ -8034,22 +8026,19 @@ appended.
 >   (gap-fill, or 4f ran after Step 4.5's re-trigger) → the work landed; omit any
 >   PR/merge item.
 > - **Bot PR armed but Step 4f hasn't completed** (deferred, or it ran and
->   stopped on a blocker) → key it on the repo's approval model **per 4f's
->   repo-state test** (a resolved `approval: approver` + `.claude/approver-policy.md`
->   present + a resolvable `{{APPROVER_LANG}}`), not this run's `--claude-approver`
->   flag. **Human-only repo** (`approval: human`, a plugin repo, or no Approver
->   policy / no-or-multiple Approver language): "approve PR #N — armed auto-merge
->   then merges it." **Approver-wired
+>   stopped on a blocker) → key it on **Step 4f's helper**, asked now unless it
+>   already answered after Step 4.5. **`judge=human`**: "approve PR #N — armed
+>   auto-merge then merges it", with Step 4f's one line. **`judge=approver`
 >   repo whose 4f drive was deferred** (this run stored secrets after the PR
 >   opened — a full initial bootstrap **or** a State D run with missing-secret
 >   gaps — and Step 4.5 didn't run the drive): **keep** "after the secrets +
 >   re-trigger item below, run the Step 4f drive — `await-pr-checks.zsh <pr>` then
->   `/development-<APPROVER_LANG>:approve <pr>` — so it merges" (an Approver repo
+>   `/development-<repo_type>:approve <pr>` — so it merges" (the PR
 >   does **not** "merge itself" on the arm alone; it needs that local approval).
->   **Approver-wired repo whose 4f drive stopped on a blocker** (credits gate,
->   REQUEST_CHANGES, or a genuine red): carry 4f's own terminal blocker report as
->   the outstanding item (its resume command / the requested changes / the
->   failing check).
+>   **`judge=approver` repo whose 4f drive stopped on a blocker** (credits gate, no
+>   approving verdict, REQUEST_CHANGES, or a genuine red): carry 4f's own
+>   terminal blocker report as the outstanding item (its resume command / the
+>   requested changes / the failing check).
 > - **Bot PR opened but arming failed** (the PR exists, auto-merge not armed) →
 >   **keep** "enable `allow_auto_merge` (re-run `branch-protection.sh`) and
 >   re-arm `gh pr merge <n> --auto --squash --delete-branch`, or approve +
@@ -8112,12 +8101,10 @@ NEXT STEPS:
 6. After the secrets above are in place, re-trigger the open bot PR's CI so the
    token-gated checks (Sonar, Snyk) re-run with them:
    `<skill-base-dir>/../maintenance/scripts/retrigger-pr-ci.zsh --grace 0 <pr>`.
-7. **Approver-wired repo only** (per 4f's repo-state test — `approval: approver`,
-   `.claude/approver-policy.md` present + a resolvable `<APPROVER_LANG>`, not this
-   run's flag): once that CI is
-   green, run the deferred **Step 4f** drive — `/development-<APPROVER_LANG>:approve <pr>`
-   — so the armed PR gets its local approval and merges. (Human-only repos skip
-   this — a human approves instead.)
+7. **Only when Step 4f's helper answers `judge=approver`**: once that CI is
+   green, run the deferred **Step 4f** drive — `/development-<repo_type>:approve <pr>`
+   — so the armed PR gets its local approval and merges. (Otherwise omit this: a
+   human approves instead.)
 8. **Worktree runs only**: once the PR has merged (step 7, or a human's
    approval), run **Step 4g** — sync the main checkout and remove the worktree.
 ```
@@ -8125,11 +8112,11 @@ NEXT STEPS:
 > The Step 4e finishing flow already opened the bot PR with auto-merge armed —
 > there is **no** "push the branch and open a PR" step. On a first bootstrap the
 > token-gated checks are red until the secrets above are added, so step 6
-> re-triggers CI once they are. What merges it then depends on the approval
-> model: a **human-only** repo merges on the human's approval; an
-> **Approver-wired** repo needs step 7's local approve (armed auto-merge alone
-> won't merge it). The list is only the secrets/UI setup, the re-trigger, and
-> (Approver repos) the approve drive that are genuinely outstanding.
+> re-triggers CI once they are. What merges it then depends on Step 4f's helper:
+> on `judge=human` a human's approval; on `judge=approver` step 7's local approve
+> (armed auto-merge alone won't merge it). The list is only the secrets/UI setup,
+> the re-trigger, and (on `judge=approver`) the approve drive that are genuinely
+> outstanding.
 
 For a SonarQube toolchain (`static_analysis: sonarqube` — self-hosted) the
 checklist replaces the SonarCloud items with:
@@ -8295,7 +8282,7 @@ kept since the start (*Telemetry — stamp the run's start*) to
 - `approve_merge` — the 4f drive's terminal state: `merged`; `request_changes`,
   `red_ci`, or `retry_exhausted` (the credits gate failed its one retry); or
   `pending` for a PR left open any other way (deferred, human approval, a merge
-  hold, the Approver App missing) — a human-only repo's armed PR included; `null`
+  hold, no approving verdict) — a PR Step 4f's helper left to a human included; `null`
   only when 4e opened no armed bot PR (arming failed, blocked before a PR, no
   delta to commit).
 - `pr` — the PR 4e opened, else `null`.

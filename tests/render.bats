@@ -601,8 +601,8 @@ EOF
 # mechanical/lint-level treatment only. See ARCHITECTURE.md \"Primary / auxiliary
 # model\" in the development plugin family.
 primary: $primary
-# The approval model /development:bootstrap resolved (#1684). A recorded value wins on every
-# re-run: human (a human approves; armed auto-merge then merges) | approver (the Claude Approver).
+# The Claude Apps /development:bootstrap installs (#1684), and nothing else. A recorded value wins
+# on every re-run: human (the writer App only) | approver (the writer App and the Claude Approver).
 approval: human
 # --- GATE-START ---
 # The repository's gate COMMAND: what the gate workflow's \`gate\` job and hooks/pre-push run. A re-run of
@@ -727,8 +727,8 @@ gate: make lint
 # mechanical/lint-level treatment only. See ARCHITECTURE.md \"Primary / auxiliary
 # model\" in the development plugin family.
 primary: python
-# The approval model /development:bootstrap resolved (#1684). A recorded value wins on every
-# re-run: human (a human approves; armed auto-merge then merges) | approver (the Claude Approver).
+# The Claude Apps /development:bootstrap installs (#1684), and nothing else. A recorded value wins
+# on every re-run: human (the writer App only) | approver (the writer App and the Claude Approver).
 approval: human
 # --- TOOLCHAIN-START ---
 # The quality toolchain /development:bootstrap resolved (#1651). A recorded value wins on every

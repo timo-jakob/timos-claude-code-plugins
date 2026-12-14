@@ -5,7 +5,7 @@
 # Claude Apps the bootstrapping machine has registered. The contract pinned
 # here: resolution recorded → chosen (--claude-approver) → default, the default
 # per --kind (a language repo asks the per-owner registry probe, #1683; a plugin
-# repo and an IaC repo are human-only),
+# repo and an IaC repo get only the writer App),
 # the probe running only when it can matter and only against the target repo,
 # ignored_flag= whenever a passed flag did not decide, and --record's
 # line-preserving merge with its --expect guard.
@@ -192,7 +192,7 @@ probe_ran() { [ -s "$STUB_DIR/gh.log" ]; }
   [ "$output" = "$(lines approver recorded)" ]
 }
 
-# --- the human-only kinds: plugin and IaC ---------------------------------------------
+# --- the writer-App-only kinds: plugin and IaC ---------------------------------------------
 
 @test "resolve-approval: a plugin repo is human whatever the machine, with no probe (AC4)" {
   write_registry
@@ -227,7 +227,7 @@ probe_ran() { [ -s "$STUB_DIR/gh.log" ]; }
   run --separate-stderr zsh "$S" --kind claude-plugin
   [ "$status" -eq 1 ]
   [ -z "$output" ]
-  [ "$stderr" = "resolve-approval: approval: approver is not supported on a Claude plugin repository — a plugin repo is human-only (no AI auto-approval). Declare approval: human." ]
+  [ "$stderr" = "resolve-approval: approval: approver is not supported on a Claude plugin repository — bootstrap installs only the writer App there. Declare approval: human." ]
 }
 
 @test "resolve-approval: an IaC repo defaults to human with no probe" {
@@ -578,20 +578,23 @@ probe_ran() { [ -s "$STUB_DIR/gh.log" ]; }
 
 SKILL_MD() { tr -s '[:space:]' ' ' < "$SCRIPTS/../SKILL.md"; }
 
-@test "resolve-approval: SKILL.md renders no Approver policy for approval: human" {
-  contains "$(SKILL_MD)" '**`approval: human` renders nothing here** (#1684)'
+@test "resolve-approval: SKILL.md says the value decides the Apps and nothing else (#3661)" {
+  contains "$(SKILL_MD)" '**The value decides the Apps and nothing else (#3661)**'
+  contains "$(SKILL_MD)" 'It decides nothing else (#3661): neither the Approver policy (§3e) nor the approve → merge drive (Step 4f) reads it.'
+  contains "$(SKILL_MD)" 'The edited value takes effect on the next run: `approver` installs both Apps, `human` only the writer App'
 }
 
-@test "resolve-approval: SKILL.md skips Step 4f on a resolved approval: human" {
-  contains "$(SKILL_MD)" 'a resolved `approval: human` **skips this step** whatever else is on disk'
+@test "resolve-approval: SKILL.md gives a plugin repo and the IaC path the writer App only" {
+  contains "$(SKILL_MD)" 'On a plugin repo and the IaC path bootstrap installs **only the writer App**: always `human`, a recorded `approver` is refused, and `--claude-approver true` is ignored.'
+  contains "$(SKILL_MD)" '**installs only the writer App.** It records `approval: human` whatever the machine holds'
 }
 
 @test "resolve-approval: SKILL.md's Step 2 plan carries the Approval: line with its source" {
   contains "$(SKILL_MD)" 'Approval: approval: <human | approver> (<recorded | chosen | default>)'
 }
 
-@test "resolve-approval: SKILL.md's final report names the model and the unwritten policy" {
-  contains "$(SKILL_MD)" 'For `approval: human` it also says that **no Approver policy was written**'
+@test "resolve-approval: SKILL.md's final report names the model and the Apps it installs" {
+  contains "$(SKILL_MD)" 'the resolved `approval:` value and its source, as the plan showed it, and the Apps it installs.'
 }
 
 @test "resolve-approval: SKILL.md passes the resolved model to the Step 4.5 preflight" {
@@ -625,7 +628,7 @@ SKILL_MD() { tr -s '[:space:]' ' ' < "$SCRIPTS/../SKILL.md"; }
 
 @test "resolve-approval: SKILL.md warns in the plan when the flag was ignored" {
   contains "$(SKILL_MD)" '**warn** in the plan that it was ignored, and for a recorded value name the fix, editing `approval:` in `.maintenance.yml`'
-  contains "$(SKILL_MD)" '**only when `resolve-approval.zsh` reported `ignored_flag=`**'
+  contains "$(SKILL_MD)" 'warn only then (`resolve-approval.zsh` reports it as `ignored_flag=`)'
 }
 
 @test "resolve-approval: SKILL.md offers to stop and re-run when no owner resolved" {

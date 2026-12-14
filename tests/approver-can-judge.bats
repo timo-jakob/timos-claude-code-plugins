@@ -290,5 +290,5 @@ judge_with_stub_probes() {
   contains "$section" 'Otherwise every PR needs a human'
   contains "$section" '`development/scripts/approval/approver-can-judge.zsh` is the one place a flow asks'
   contains "$section" 'A repo has its Approver policy when its `.claude/approver-policy.md` exists, except where the repo type'"'"'s approve skill ships the policy itself (claude-plugin today), where it counts as present.'
-  contains "$section" 'No flow asks the helper yet'
+  contains "$section" 'No other flow asks the helper yet'
 }

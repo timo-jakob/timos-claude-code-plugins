@@ -910,3 +910,119 @@ step45_runs() { # <visibility> <static_analysis> <vulnerabilities> <approver>
   [ "$status" -eq 0 ]
   [ "$output" = "1 0" ]
 }
+
+# --- #3661: the Approver policy and the approve → merge drive ---------------------------
+
+policy_lang() { run --separate-stderr zsh "$SCRIPTS/approver-policy-lang.zsh" "$@"; }
+
+# SKILL.md from the heading line $1 up to the next heading, whitespace folded.
+skill_section() {
+  awk -v h="$1" '$0 == h { on = 1; print; next } on && /^##+ / { exit } on' "$SKILL" | tr -s '[:space:]' ' '
+}
+
+# assert_policy <primary> <languages> <expected language, or "" for none>
+assert_policy() {
+  policy_lang --primary "$1" --languages "$2"
+  [ "$output" = "$3" ] && [ -z "$stderr" ] || { echo "$1 / $2: $output$stderr"; return 1; }
+  if [ -n "$3" ]; then [ "$status" -eq 0 ]; else [ "$status" -eq 1 ]; fi
+}
+
+@test "#3661: bootstrap has a policy for exactly the languages that ship an overlay" {
+  local lang overlays=""
+  for lang in python java swift go javascript; do
+    policy_lang --primary "$lang" --languages "$lang"
+    [ "$status" -eq 0 ] && overlays="$overlays $output"
+  done
+  [ "$overlays" = " python java swift" ]
+}
+
+@test "#3661: the primary decides among several languages, and an only language needs no primary" {
+  assert_policy java "python java" java
+  assert_policy "" swift swift
+  assert_policy kubernetes python python
+  # a type without a policy gets none, whatever its auxiliaries
+  assert_policy go "go python" ""
+  assert_policy "" "java python" ""
+  assert_policy "" "" ""
+}
+
+@test "#3661: a claude-plugin repo has no policy to render, whatever its languages" {
+  assert_policy claude-plugin "" ""
+  assert_policy claude-plugin python ""
+}
+
+@test "#3661: the policy script is told nothing about approval and refuses to be" {
+  policy_lang --primary python --languages python --claude-approver false
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  contains "$stderr" 'unknown argument: --claude-approver'
+  policy_lang --primary python
+  [ "$status" -eq 2 ]
+  contains "$stderr" '--primary and --languages are required'
+  policy_lang --languages
+  [ "$status" -eq 2 ]
+  contains "$stderr" '--languages needs a value'
+}
+
+@test "#3661: SKILL.md renders the policy on every repo bootstrap has one for, and none on a plugin repo" {
+  local s
+  s="$(skill_section '### 3e. Claude Approver artifacts')"
+  contains "$s" '**The Approver policy is rendered on every repo bootstrap has a policy for (#3661)**, on a fresh run and as a State D gap alike.'
+  contains "$s" 'Neither a recorded `approval:` value nor `--claude-approver` decides it.'
+  contains "$s" '"<skill-base-dir>/scripts/approver-policy-lang.zsh" --primary "<primary>" --languages "<a b c>"'
+  contains "$s" '**exit 1** → bootstrap has no policy for this repo: write none and continue.'
+  contains "$s" 'A plugin repo always ends here, whatever `approval:` records and whatever `--claude-approver` says'
+  s="$(tr -s '[:space:]' ' ' < "$SKILL")"
+  contains "$s" '`missing_artifacts` carries `.claude/approver-policy.md` on every repo bootstrap has a policy for and that lacks one, whatever `approval:` records'
+  contains "$s" 'Also run that script once this run has settled a primary `.maintenance.yml` did not record'
+  contains "$s" '**The `Will create:` list carries `.claude/approver-policy.md`** whenever §3e'"'"'s `approver-policy-lang.zsh` prints a language and the file is absent, whatever the `Approval:` line says (#3661).'
+  contains "$s" '**The report says what became of the Approver policy** (§3e, #3661)'
+}
+
+@test "#3661: SKILL.md's drive asks the helper on every repo type and nothing else" {
+  local s
+  s="$(skill_section '### 4f. Drive the approve → merge cycle')"
+  contains "$s" '**One helper decides whether the drive runs (#3661)**, on every repo type, a plugin repo included, and nothing else does: no recorded `approval:`, no `--claude-approver`, no repo kind.'
+  contains "$s" '"<skill-base-dir>/../../scripts/approval/approver-can-judge.zsh"'
+  [ -x "$REPO_ROOT/development/scripts/approval/approver-can-judge.zsh" ]
+  contains "$s" '**exit 0 with an exact `judge=approver` line** → run the drive below.'
+  contains "$s" '**exit 0 with `judge=human`** → **no drive**: the armed PR waits for a human.'
+  contains "$s" 'Report it in one line that names the `reason=` value: `AI approval: off (<reason>) — a human approves; armed auto-merge then merges.`'
+  contains "$s" 'A missing Approver App (`app-not-registered`, `app-not-installed`) is a supported setup, never an error or a warning.'
+  contains "$s" '**exit 1** → something is broken and a human approves: the same line, then the helper'"'"'s stderr, which names the fix.'
+  contains "$s" 'Never drive without a `judge=approver` line.'
+  contains "$s" 'hold the line back and ask once more when Step 4.5 ends or is skipped'
+  contains "$s" 'A `notice=` line about `approval:` needs no relay.'
+  contains "$s" '**No approving verdict** — the approve skill stopped without posting a review'
+  contains "$s" '`<repo_type>` is the `.repo_type` that `"<skill-base-dir>/../resolve-issue/scripts/review-dispatch.zsh" detect --repo .` prints'
+}
+
+@test "#3661: no step of SKILL.md still keys the policy or the drive on the approval model" {
+  local s
+  s="$(tr -s '[:space:]' ' ' < "$SKILL")"
+  lacks "$s" 'Approver-wired'
+  lacks "$s" 'human-only'
+  lacks "$s" '<APPROVER_LANG>:approve'
+  # the checklist and the deferred drive ask the same helper
+  contains "$s" 'key it on **Step 4f'"'"'s helper**, asked now unless it > already answered after Step 4.5. **`judge=human`**: "approve PR #N'
+  contains "$s" '**return to Step 4f**: ask its helper and, on `judge=approver`, run its await → approve → verify procedure'
+  contains "$s" '**Only when Step 4f'"'"'s helper answers `judge=approver`**'
+}
+
+@test "#3661: the bootstrap diagram and its page show the render and the drive, and ARCHITECTURE.md states them" {
+  local d a
+  d="$(cat "$REPO_ROOT/docs/explanation/diagrams/bootstrap.mmd")"
+  contains "$d" 'Approver policy where the repo type<br/>has one'
+  contains "$d" 'Step 4f: helper asked,<br/>can the Approver judge'
+  contains "$d" 'JUDGE -- no --> HUMAN'
+  lacks "$d" 'if wired'
+  a="$(tr -s '[:space:]' ' ' < "$REPO_ROOT/docs/explanation/workflow-bootstrap.md")"
+  contains "$a" 'whatever the approval model says; a Claude-plugin repository gets none'
+  contains "$a" 'Otherwise the armed PR waits for you, and the report names the reason in one line.'
+  a="$(tr -s '[:space:]' ' ' < "$REPO_ROOT/ARCHITECTURE.md")"
+  contains "$a" 'The value decides one thing, which Apps bootstrap installs (#3661)'
+  contains "$a" 'It renders the Approver policy on every repo whose type it has one for, on a fresh run and as a re-run gap, whatever `approval:` records and whatever `--claude-approver` says'
+  contains "$a" 'It writes none on a claude-plugin repo.'
+  contains "$a" 'Its approve → merge drive asks the helper on every repo type and runs exactly when the Approver can judge the repo'"'"'s PRs; otherwise the armed PR waits for a human and the report names the helper'"'"'s reason in one line.'
+  lacks "$a" 'renders no Approver policy, installs only the writer App'
+}

@@ -7,19 +7,22 @@
 # results. The approval model is now a DECLARATION in .maintenance.yml, next to
 # `primary:`, `gate:` and `tools:`:
 #
-#   approval: human      # the writer App opens the PR, a human approves,
-#                        # armed auto-merge then merges
-#   approval: approver   # the Claude Approver approves (Step 4f)
+#   approval: human      # the writer App only
+#   approval: approver   # the writer App and the Claude Approver
+#
+# The value decides which Apps bootstrap installs and nothing else (#3661): the
+# Approver policy follows approver-policy-lang.zsh, and Step 4f's approve → merge
+# drive follows approver-can-judge.zsh.
 #
 # Resolution: a RECORDED value wins on every re-run, else the CHOSEN value (the
 # --claude-approver flag: true → approver, false → human), else the DEFAULT,
 # which depends on --kind:
 #   language       approver when both Claude Apps are registered for the repo's
 #                  owner (claude-apps-owner.zsh status, #1683), else human
-#   claude-plugin  human, always: a plugin repo is human-only (no AI
-#   iac            auto-approval), and the §3l IaC path has no Approver-capable
-#                  language to wire. On both, a recorded `approval: approver` is
-#                  refused and --claude-approver true is ignored.
+#   claude-plugin  human, always: bootstrap installs only the writer App on a
+#   iac            plugin repo and on the §3l IaC path. On both, a recorded
+#                  `approval: approver` is refused and --claude-approver true is
+#                  ignored.
 # The probe runs only for a language repo with nothing recorded and no flag,
 # from the maintenance file's directory, so it asks about that repo's
 # owner. An absent key, `null`, `~` or a blank value records nothing, like
@@ -148,7 +151,7 @@ if [[ -f "$maintenance_file" ]]; then
 fi
 
 if [[ "$kind" == claude-plugin && "$recorded" == approver ]]; then
-	fail "approval: approver is not supported on a Claude plugin repository — a plugin repo is human-only (no AI auto-approval). Declare approval: human."
+	fail "approval: approver is not supported on a Claude plugin repository — bootstrap installs only the writer App there. Declare approval: human."
 fi
 if [[ "$kind" == iac && "$recorded" == approver ]]; then
 	fail "approval: approver is not supported on the IaC path — it has no Approver-capable language, so no Approver could ever be wired. Declare approval: human."
@@ -230,8 +233,8 @@ record_approval() {
 		{
 			# $(…) strips a trailing newline, so a non-empty last byte means it is missing
 			if [[ -n "$(tail -c 1 "$file")" ]]; then print; fi
-			print -r -- "# The approval model /development:bootstrap resolved (#1684). A recorded value wins on every"
-			print -r -- "# re-run: human (a human approves; armed auto-merge then merges) | approver (the Claude Approver)."
+			print -r -- "# The Claude Apps /development:bootstrap installs (#1684), and nothing else. A recorded value wins"
+			print -r -- "# on every re-run: human (the writer App only) | approver (the writer App and the Claude Approver)."
 			print -r -- "approval: $approval"
 		} >>"$record_tmp" || fail "could not record the approval model into $file"
 	else
