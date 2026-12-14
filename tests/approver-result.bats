@@ -66,9 +66,10 @@ assert_result() {
   local doc
   state --verdict APPROVE
   assert_result needs-human '"the PR was not checked for changes that always need a human"'
-  for doc in '' 'clear' '{}' '{"schema":"v2","result":"clear","hits":[],"reasons":[]}' \
-    '{"schema":"always-human-check/v1","result":"clear","hits":[{"entry":"x"}],"reasons":[]}' \
-    '{"schema":"always-human-check/v1","result":"clear","hits":[],"reasons":["x"]}' \
+  for doc in '' 'clear' '{}' \
+    '{"schema":"v2","result":"clear","head":"1111111111111111111111111111111111111111","hits":[],"reasons":[]}' \
+    '{"schema":"always-human-check/v1","result":"clear","head":"1111111111111111111111111111111111111111","hits":[{"entry":"x"}],"reasons":[]}' \
+    '{"schema":"always-human-check/v1","result":"clear","head":"1111111111111111111111111111111111111111","hits":[],"reasons":["x"]}' \
     '{"schema":"always-human-check/v1","result":"clear","head":null,"hits":[],"reasons":[]}' \
     '{"schema":"always-human-check/v1","result":"clear","head":"x","hits":[],"reasons":[]}' \
     '{"schema":"always-human-check/v1","result":"hit","hits":[],"reasons":[]}' \
