@@ -19,6 +19,8 @@ when you already know what you're looking for.
 - [Grafana hand-off contract](telemetry-grafana-handoff.md) — what the separate
   cross-repo reporting repo ingests: the shared directory, the glob, the closed
   `telemetry/v1` envelope, the join keys, and the reference dashboard.
+- [Product board](product-board.md) — the rule that derives each board card's
+  Status from issue state, and `sync-board.zsh`, which applies it.
 - [Repo scripts](repo-scripts.md) — the helper scripts under `scripts/`, and the
   scripts bootstrap emits into a target repository.
 - [`.maintenance.yml`](maintenance-yml.md) — the keys bootstrap records in a
