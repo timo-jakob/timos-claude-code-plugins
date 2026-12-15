@@ -409,7 +409,21 @@ _gate_clauses() {
     'composition|never green.**' \
     'composition|Do not run `run-gate.zsh` over it' \
     'composition|never report that half as green or as a pass' \
-    'composition|omit `--gate-attest` entirely'
+    'composition|omit `--gate-attest` entirely' \
+    'shell|and a git-ignored file' \
+    'shell|gitleaks dir --redact --no-banner' \
+    'shell|never count it as passed' \
+    'shell|shellcheck --severity=warning' \
+    'shell|ShellCheck does not parse zsh' \
+    'shell|hadolint --failure-threshold warning' \
+    'shell|bats reads a directory without descending into' \
+    'shell|run-gate.zsh --files-from' \
+    'shell|A missing tool makes the gate degraded, never green.' \
+    'shell|never report the gate as green or as a pass' \
+    'shell|Skipped tests are reported with their count.' \
+    'shell|report that count, `0` included' \
+    'shell|gives check 5 nothing to run, never a green' \
+    'shell|pass only `--findings-tree`'
 }
 
 # Every missing Gate clause, one per line. $1 overrides the repo root so the
@@ -524,6 +538,38 @@ _types_without_profile() {
     [ "$have" -eq 1 ] \
       || printf '%s (no development-%s/skills/resolve-profile/SKILL.md)\n' "$t" "$t"
   done < <(_emitted_types "${1:-$DISPATCH}")
+  return 0   # status-clean on a clean tree — see _panel_restatements
+}
+
+# The PENDING repo types (#3630): a type whose profile ships BEFORE the
+# review-dispatch.zsh arm that emits it, so the two can land as separate stories.
+# A pending type is the only exception to the profile->type check below; the
+# converse, that every type the dispatcher emits has a profile, takes none.
+# Hand-written on purpose — it is the list of a decision, not a derivation —
+# and held honest by `_pending_violations`: a pending type must ship its
+# profile, and must leave the list the moment the dispatcher emits it.
+_pending_types() {
+  printf '%s\n' shell
+}
+
+# Every way the pending list is wrong, one per line. $1 overrides the dispatch
+# script and $2 the row source, so the non-vacuity control drives THIS function
+# over a planted dispatcher and a planted list.
+_pending_violations() {
+  local dispatch="${1:-$DISPATCH}" rows="${2:-_pending_types}" t emitted roster
+  # Captured, then matched from a here-string, never piped into `grep -q`: an
+  # early-exit reader on a pipe can SIGPIPE its producer (#1797's guard).
+  emitted="$(_emitted_types "$dispatch")"
+  roster="$(_profiles)"
+  while IFS= read -r t; do
+    [ -n "$t" ] || continue
+    # `|| printf` rather than an `if`-less `&&`: see _panel_restatements
+    grep -qxF -- "development-$t/skills/resolve-profile/SKILL.md" <<< "$roster" \
+      || printf '%s: pending, but no development-%s/skills/resolve-profile/SKILL.md ships\n' "$t" "$t"
+    if grep -qxF -- "$t" <<< "$emitted"; then
+      printf '%s: review-dispatch.zsh already emits it, so it is no longer pending\n' "$t"
+    fi
+  done < <("$rows")
   return 0   # status-clean on a clean tree — see _panel_restatements
 }
 
@@ -802,8 +848,8 @@ _arch_order_violation() {
   # the same PR, which is what a derived sweep alone can never see.
   local n
   n="$(_profiles | grep -c . || true)"
-  [ "$n" -eq 8 ] || {
-    printf 'the repo ships %s profile(s), expected 8.\n' "$n" >&2
+  [ "$n" -eq 9 ] || {
+    printf 'the repo ships %s profile(s), expected 9.\n' "$n" >&2
     printf 'Adding one? THREE figures move together, in the same PR: this count,\n' >&2
     printf "the Resolve profile contract row in MAINTAINING.md's Invariants in force,\n" >&2
     printf "and ARCHITECTURE.md's 'Profiles populated today: **N**' sentence.\n" >&2
@@ -829,9 +875,13 @@ _arch_order_violation() {
   # Both directions go through `_emitted_types` (#1505), so neither can be
   # dodged by editing the header comment alone — the pairing test below holds
   # the comment and the code equal.
+  # A PENDING type (#3630) passes too: its profile ships ahead of the
+  # dispatcher arm that will emit it, and the tripwire below holds that list
+  # honest. No other exception exists.
   local types p seg bad=""
   types="$(_emitted_types)"
   [ -n "$types" ] || { echo "could not read the repo_type set out of $DISPATCH" >&2; return 1; }
+  types+=$'\n'"$(_pending_types)"
   while IFS= read -r p; do
     [ -n "$p" ] || continue
     seg="${p%%/*}"
@@ -844,6 +894,80 @@ _arch_order_violation() {
       "$types" "$bad" >&2
     return 1
   }
+}
+
+@test "#3630 the pending list holds exactly shell" {
+  # The one exception to the profile->type check, named so a second entry
+  # cannot slip in beside it without its own story.
+  [ "$(_pending_types)" = "shell" ] || {
+    printf 'the pending list is now:\n%s\n' "$(_pending_types)" >&2
+    return 1
+  }
+}
+
+@test "#3630 tripwire: every pending type ships a profile, and none is emitted yet" {
+  # Two ways the exception outlives its reason: a pending type whose profile was
+  # never shipped (the exception then covers nothing), and a pending type the
+  # dispatcher now emits (the exception then hides nothing, and the converse
+  # check below owns it). Either reds here.
+  [ "$(_emitted_types | grep -c . || true)" -ge 1 ] \
+    || { echo "could not derive the emitted repo_type set from $DISPATCH" >&2; return 1; }
+  local bad
+  bad="$(_pending_violations)"
+  [ -z "$bad" ] || { printf 'pending-type list is stale:\n%s\n' "$bad" >&2; return 1; }
+}
+
+@test "#3630 ARCHITECTURE.md's contract section states the pending-type rule" {
+  # The exception above is code; the contract section is where a reader learns
+  # it exists. Each needle carries one clause of the rule: what a pending type
+  # is, that it is the ONLY exception, that the converse takes none, and the
+  # tripwire's two arms.
+  local flat needle bad=""
+  flat="$(_arch_contract_flat "$ARCH" | tr -s ' ')"
+  [ -n "$flat" ] || { echo "no Resolve profile contract section in $ARCH" >&2; return 1; }
+  for needle in \
+    'A profile may ship before the dispatcher arm that emits its type — a *pending* type (#3630).' \
+    'a pending type is the **only** exception to the profile→type check' \
+    'The converse takes no exception' \
+    'it reds when a pending type ships no profile, and when the dispatcher already emits a pending type' \
+    'Today the list holds exactly `shell`.'; do
+    case "$flat" in *"$needle"*) : ;; *) bad+="$needle"$'\n' ;; esac
+  done
+  [ -z "$bad" ] || { printf 'the contract section lost:\n%s' "$bad" >&2; return 1; }
+}
+
+@test "#3630 non-vacuity: a pending type with no profile reds the tripwire" {
+  # Drives the REAL detector over a planted list, this file's control convention.
+  _planted_pending_rust() { printf '%s\n' rust; }
+  local out
+  out="$(_pending_violations "$DISPATCH" _planted_pending_rust)"
+  printf '%s\n' "$out" \
+    | grep -qxF -- 'rust: pending, but no development-rust/skills/resolve-profile/SKILL.md ships'
+  # ...and the real list still passes the same detector
+  [ -z "$(_pending_violations)" ]
+}
+
+@test "#3630 non-vacuity: a planted dispatcher that emits a pending type reds the tripwire" {
+  # awk, not sed — see the #1505 controls below for why.
+  local planted="$BATS_TEST_TMPDIR/dispatch-shell.zsh" emitted out
+  awk '
+    { print }
+    /^      repo_type="kubernetes"$/ {
+      print "    elif [[ \"$is_shell\" == true ]]; then"
+      print "      repo_type=\"shell\""
+    }
+  ' "$DISPATCH" > "$planted"
+  # the plant really took, measured through the same helper the detector uses
+  emitted="$(_emitted_types "$planted")"
+  printf '%s\n' "$emitted" | grep -qxF shell || {
+    echo "the plant did not take — _emitted_types found no shell arm" >&2; return 1; }
+  printf '%s\n' "$emitted" | grep -qxF kubernetes || {
+    echo "the plant dropped kubernetes — the fixture is not an ADDED arm" >&2; return 1; }
+  out="$(_pending_violations "$planted")"
+  printf '%s\n' "$out" \
+    | grep -qxF -- 'shell: review-dispatch.zsh already emits it, so it is no longer pending'
+  # ...and the real dispatcher still passes the same detector
+  [ -z "$(_pending_violations)" ]
 }
 
 @test "#1505 the header line documents exactly the repo types the code emits" {
@@ -1644,7 +1768,7 @@ _gate_pair_violations() {
   # ONE source for the figure: the assertion and its diagnostic drifted
   # apart once already (#1561), and the message is the only thing carrying
   # the table's admission argument to whoever trips it.
-  local -r want_rows=182
+  local -r want_rows=196
   n="$(_gate_clauses | grep -c . || true)"
   local uniq
   uniq="$(_gate_clauses | LC_ALL=C sort -u | grep -c . || true)"
@@ -1673,7 +1797,7 @@ _gate_pair_violations() {
   # `#1505 the gate-pair rows carry the exact token count recorded` records its
   # own figure, and DERIVED from the table rather than counted by hand.
   local want row t got bad=""
-  local -a expect=( 'python 9' 'java 8' 'go 51' 'javascript 11' 'swift 8' 'kubernetes 88' 'composition 7' )
+  local -a expect=( 'python 9' 'java 8' 'go 51' 'javascript 11' 'swift 8' 'kubernetes 88' 'composition 7' 'shell 14' )
   for row in "${expect[@]}"; do
     t="${row%% *}"; want="${row##* }"
     got="$(_gate_clauses | cut -d'|' -f1 | grep -cxF -- "$t" || true)"

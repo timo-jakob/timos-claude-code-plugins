@@ -110,8 +110,13 @@ panel_rows() {
   run -0 grep -rn -e 'development-claude-plugin' -e 'claude-plugin-' -- "$tmp"
 }
 
-@test "the plugin ships no resolve profile, so the repo-type set is untouched (#3628)" {
-  [ ! -e "$PLUGIN_DIR/skills/resolve-profile" ]
+@test "the plugin's skills are the review panel and the resolve profile (#3628, #3630)" {
+  # #3628 shipped the panel alone; #3630 added the resolve profile, whose
+  # contract tests/resolve-profile-contract.bats sweeps. A third skill would be
+  # a scope no story of epic #3626 decided.
+  local names
+  names="$(cd "$PLUGIN_DIR/skills" && LC_ALL=C ls -A | LC_ALL=C sort | tr '\n' ' ')"
+  [ "$names" = "resolve-profile review " ]
 }
 
 # --- the agents --------------------------------------------------------------
@@ -766,4 +771,61 @@ panel_rows() {
   contains "$s" 'Preserve every finding: do not drop the duplicates you merged in the prose'
   contains "$s" '`review-findings-round-<round>.json` when none is given (default `round` 1 when the panel runs standalone)'
   contains "$s" 'as one fenced `json` block under a `## Findings (JSON)` heading'
+}
+
+# --- the resolve profile (#3630) ---------------------------------------------
+#
+# tests/resolve-profile-contract.bats sweeps the profile's CONTRACT (headings,
+# frontmatter, Panel ban, the Gate's pinned clauses). These pin the rest of the
+# Gate's rules, each by the sentence that carries its instruction, so a reword
+# that drops the instruction reds here.
+
+@test "the resolve profile's Gate states its file set and its five checks in order (#3630)" {
+  local p="$PLUGIN_DIR/skills/resolve-profile/SKILL.md" s
+  s="$(section_of "$p" 'Gate')"
+  [ -n "$s" ]
+  contains "$s" 'Its file set is what `git -C <worktree_root> ls-files --cached --others --exclude-standard` prints'
+  contains "$s" '**Five checks, run in this order over that set, and every one must pass:**'
+  contains "$s" 'A finding turns the gate red, and so does any other non-zero exit: a scan that could not finish proved nothing;'
+  contains "$s" 'each script is parsed with the shell its shebang names — `zsh -n`, `sh -n` or `bash -n`.'
+  contains "$s" 'A script is a file of the set whose first line is a shebang naming `zsh`, `sh` or `bash`, directly (`#!/bin/sh`) or through `env` (`#!/usr/bin/env zsh`).'
+  contains "$s" 'on the sh and bash scripts only, because ShellCheck does not parse zsh'
+  contains "$s" 'on every `Dockerfile` and `Containerfile` of the set (a name such as `Containerfile.dev` included), whatever the builder'
+  contains "$s" 'When every one of them sits directly in `tests/`, the call is `run-gate.zsh --tests-dir tests`.'
+  contains "$s" 'Its summary then reads `"scope":"selected"` although the list is the whole suite; say so where the gate is reported.'
+  # ...and the order is the stated one: secret scan first, the suite last
+  local flat="${s#*Five checks}"
+  [ "$flat" != "$s" ]
+  matches "$flat" 'secret scan.*syntax check.*ShellCheck.*hadolint.*the whole bats suite, run once'
+}
+
+@test "the resolve profile's Gate is one script that stops at the first red or degraded check (#3630)" {
+  local s
+  s="$(section_of "$PLUGIN_DIR/skills/resolve-profile/SKILL.md" 'Gate')"
+  [ -n "$s" ]
+  contains "$s" 'write the five checks, in that order, into one zsh script in the run'"'"'s scratch directory, outside the work tree.'
+  contains "$s" 'It stops at the first check that is red or degraded and exits non-zero, so a secret never spends a suite run.'
+}
+
+@test "the resolve profile's Gate states the missing-tool, skipped-test and no-suite rules (#3630)" {
+  local s
+  s="$(section_of "$PLUGIN_DIR/skills/resolve-profile/SKILL.md" 'Gate')"
+  [ -n "$s" ]
+  contains "$s" 'Name the check that did not run and its tool, in the round'"'"'s narration and in the PR'"'"'s Test plan'
+  contains "$s" 'A degraded gate blocks consolidation and the commit exactly as a red one does: install the tool, or report the missing tool and stop.'
+  contains "$s" 'A tool is needed only when its check has files to read: a repo with no container file needs no `hadolint`'
+  contains "$s" 'Count the `ok … # skip` lines in the TAP file the summary'"'"'s `tap` field names'
+  contains "$s" 'say *no bats suite — nothing to gate* in those words'
+  contains "$s" 'The `<full gate>` of that round is then checks 1 to 4, and the report says the change is proven by them and nothing else.'
+  contains "$s" 'once a fix pass adds the first `*.bats` file, check 5 runs for every later round, the closing sweep and E4.'
+  contains "$s" '**Epic verification (§E4) runs the same five checks** over the merged epic'"'"'s tree, with the same missing-tool, skipped-test and no-bats-suite rules.'
+}
+
+@test "the resolve profile's Version bump is none, for a repo with no plugin content (#3630)" {
+  local s
+  s="$(section_of "$PLUGIN_DIR/skills/resolve-profile/SKILL.md" 'Version bump')"
+  [ -n "$s" ]
+  contains "$s" '**none** — a shell repo ships no installable plugin content, so §4'"'"'s subject does not exist here and the step is a no-op.'
+  contains "$s" 'A repo that does carry plugin content is a `claude-plugin` repo, whose profile owns §4'"'"'s bump.'
+  contains "$s" 'is a property of the change being made, decided in the change itself, never a bump this step performs on the side.'
 }

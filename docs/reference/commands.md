@@ -111,6 +111,7 @@ For the narrative overview of what each plugin is for, see the
 
 | Command | Description |
 | --- | --- |
+| `/development-shell:resolve-profile` | Loaded by /development:resolve-issue — not for direct use. The shell repo type's driver rules for the resolve-issue conductor: which gate a change to a shell repo must pass (a gitleaks secret scan, a syntax check by each script's shebang, ShellCheck on sh and bash, hadolint on container files, and the whole bats suite through run-gate.zsh), what §4's version bump means here, and which review panel applies. The conductor detects the repo type at §1b and loads the matching `development-<repo_type>:resolve-profile` by name; a type with no profile keeps the conductor's generic behaviour. |
 | `/development-shell:review` | Perform a shell review using three specialized parallel agents — script logic and the shell policy, security, and bats test quality. The panel for a shell repo, one whose content is shell scripts, container files and bats tests. |
 
 ## development-spring

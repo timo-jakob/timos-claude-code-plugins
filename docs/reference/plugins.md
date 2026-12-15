@@ -1115,13 +1115,16 @@ review enforces one shell policy:
 - **No secret is ever written into a script.** A hardcoded credential is always
   the most serious finding the panel raises.
 
-**What's built (v0.1):** the review panel
-([#3628](https://github.com/timo-jakob/timos-claude-code-plugins/issues/3628)),
-child 2 of epic
+**What's built (v0.2):** the review panel
+([#3628](https://github.com/timo-jakob/timos-claude-code-plugins/issues/3628))
+in v0.1 and the resolve profile
+([#3630](https://github.com/timo-jakob/timos-claude-code-plugins/issues/3630))
+in v0.2, children of epic
 [#3626](https://github.com/timo-jakob/timos-claude-code-plugins/issues/3626).
-The resolve profile and `review-dispatch.zsh`'s `shell` repo type come next, so
-`/development:resolve-issue` does not select this panel on its own yet;
-mechanical lint (shellcheck, hadolint) will be that profile's gate.
+`review-dispatch.zsh`'s `shell` repo type comes next, so
+`/development:resolve-issue` does not detect a shell repo yet, and neither
+loads the profile nor selects this panel on its own; mechanical lint
+(gitleaks, shellcheck, hadolint) is that profile's gate, never a reviewer's.
 
 | Piece | What it is |
 | --- | --- |
@@ -1129,6 +1132,7 @@ mechanical lint (shellcheck, hadolint) will be that profile's gate.
 | `shell-script-reviewer` | `script_quality`: what a script does on the paths its author did not think about, judged against the shell its shebang names, plus the shell policy |
 | `shell-security-reviewer` | `security`: written and run-time secret leaks, command injection, unverified downloads, weakened isolation or permission boundaries, and secrets baked into the image layers of a changed `Dockerfile` or `Containerfile` |
 | `shell-tests-reviewer` | `tests`: bats coverage of the changed scripts, weak assertions, untested failure branches, and tests that pass because they were skipped |
+| Resolve profile | `/development-shell:resolve-profile` (not invoked by hand — loaded by name by `/development:resolve-issue` at its §1b step) — the shell repo type's driver rules for the resolve-issue conductor: six contract headings (named once in the *Resolve profile contract* in ARCHITECTURE.md, not restated here) holding a compound gate over the repo's files — a gitleaks secret scan, a syntax check by each script's shebang (`zsh -n`, `sh -n`, `bash -n`), ShellCheck on sh and bash only, hadolint on every `Dockerfile` and `Containerfile`, then the whole bats suite, nested directories included, once through `run-gate.zsh` (a missing tool makes the gate degraded, never green; skipped tests are reported with their count; no bats suite is *nothing to gate*, never green), `--gate-attest: not applicable`, a `none` version bump (a shell repo ships no installable plugin content), and the panel pointer. Not for direct use |
 
 The plugin owns all three agents and depends on no other plugin of the family
 but `development`.
