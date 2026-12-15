@@ -105,6 +105,19 @@ Every plugin's agents. Generated from each agent `.md`'s frontmatter
 | `java-test-reviewer` | `opus` | Read, Grep, Glob | Java testing specialist that identifies coverage gaps, weak assertions, flaky tests, and test quality issues. The tests dimension of /development-java:review; also a risk-register lens for java-approver (#449). |
 | `java-versioning-advisor` | `opus` | Read, Edit, Bash, Grep | Audit a Java/Gradle project's versioning discipline — flag a hardcoded `version = "..."` (a Semantic-Versioning risk) and recommend build-driven versioning via nebula-release, where the version is derived from git tags and the release bump is derived from Conventional Commits. Used by development-java:maintenance. |
 
+## development-javascript
+
+| Agent | Model | Tools | Description |
+| --- | --- | --- | --- |
+| `js-bug-hunter` | `fable` | Read, Grep, Glob | Expert JavaScript/TypeScript bug hunter that finds logic errors, null/undefined crashes, unawaited promises, async races, and stability issues in JS/TS code. The bugs dimension of /development-javascript:review. |
+| `js-ci-fixer` | `opus` | Bash, Read, Edit, Grep | Triage and fix a failing CI run on an open JavaScript/TypeScript PR. Reads `gh pr checks` output, identifies the failing check(s), edits the worktree to fix the root cause, runs the project's test/typecheck locally to confirm (and lint only when the failing check is itself a lint check), commits, and pushes. Used by the development:maintenance orchestrator's per-group PR cycle, up to 3 invocations per PR before the orchestrator escalates. |
+| `js-code-quality` | `opus` | Read, Grep, Glob | JavaScript/TypeScript code quality and design specialist that evaluates naming, structure, readability, type safety, module boundaries, and API design. The code-quality dimension of /development-javascript:review. |
+| `js-format-lint-fixer` | `haiku` | Bash, Read, Edit | Apply Prettier formatting and ESLint autofixable rules to a JavaScript/TypeScript project, report what changed. Mechanical; no judgment required. Used by development-javascript:maintenance. |
+| `js-performance-reviewer` | `opus` | Read, Grep, Glob | JavaScript/TypeScript performance specialist that identifies event-loop blocking, N+1 I/O, sequential awaits, unbounded memory growth, and needless re-renders and bundle weight. The performance dimension of /development-javascript:review. |
+| `js-resilience-reviewer` | `opus` | Read, Grep, Glob | JavaScript/TypeScript (Node) resilience specialist that flags outbound dependency calls with no breaker/timeout/registered fallback, unbounded or un-backed-off retries, paths where a lost dependency hangs or crashes the service (a blocked event loop, an unhandled promise rejection that ends the process), and hard/soft dependency misdeclarations. The resilience dimension of /development-javascript:review, checking the six-mandate policy (#965) on a diff. |
+| `js-security-reviewer` | `fable` | Read, Grep, Glob | JavaScript/TypeScript security specialist that identifies injection and XSS risks, prototype pollution, unsafe deserialization, SSRF, and secret leaks in Node services and browser code. The security dimension of /development-javascript:review. |
+| `js-test-reviewer` | `opus` | Read, Grep, Glob | JavaScript/TypeScript testing specialist that identifies coverage gaps, weak assertions, flaky async tests, and test quality issues across Vitest, Jest, Testing Library, and Playwright. The tests dimension of /development-javascript:review. |
+
 ## development-kubernetes
 
 | Agent | Model | Tools | Description |
@@ -154,6 +167,14 @@ Every plugin's agents. Generated from each agent `.md`'s frontmatter
 | `react-idioms-reviewer` | `opus` | Read, Grep, Glob | React idioms specialist that checks a diff for Rules of Hooks violations and the stale closures they cause, and server state fetched outside TanStack Query (ad-hoc useEffect fetching or an alternative server-state library). The react_idioms dimension of /development-react:review, a topic panel that runs beside /development-javascript:review on a React repo. |
 | `react-styleguide-reviewer` | `opus` | Read, Grep, Glob | React styleguide specialist that checks a UI diff against the `[review]` items of the platform styleguide's checklist (`styleguide/CHECKLIST.md`, read on every run, no item hard-coded) and against WCAG 2.2 AA, reporting only what it can show in the source with file and line. The react_styleguide dimension of /development-react:review, a topic panel that runs beside /development-javascript:review on a React repo. |
 | `react-webui-quality-advisor` | `opus` | Read, Edit, Bash, Grep | For each a11y or lighthouse_budget finding (a React repo missing the axe package or its toHaveNoViolations matcher, or a lighthouserc.json whose byte budgets are missing, not blocking or too loose, whose timing assertions gate, or which carries a preset), apply the edit only where it is mechanical and leaves the repo valid — a setup-file import, a jq edit to lighthouserc.json — and escalate the rest, since adding a dependency, writing a Lighthouse config or dropping a preset's assertions needs npm, CI or human judgment. Never runs npm, a browser or Lighthouse. Used by development-react:maintenance. |
+
+## development-shell
+
+| Agent | Model | Tools | Description |
+| --- | --- | --- | --- |
+| `shell-script-reviewer` | `fable` | Read, Grep, Glob | Shell-script logic reviewer for a shell repo — whether each script does what it claims and fails safely (exit codes, quoting, error paths), judged against the shell its shebang names, plus the family's shell policy (zsh preferred, sh strictly POSIX, a new bash script is a finding, bats exempt). Logic review, not a shellcheck re-run. The script_quality dimension of /development-shell:review. |
+| `shell-security-reviewer` | `opus` | Read, Grep, Glob | Security reviewer for a shell repo — a secret written into a script (always the highest severity), secrets leaking at run time, command injection, downloaded code executed unverified, weakened isolation or permission boundaries, and secrets baked into the image layers of a changed Dockerfile or Containerfile. The security dimension of /development-shell:review, the dimension that matters most on these repos. |
+| `shell-tests-reviewer` | `opus` | Read, Grep, Glob | Testing specialist for a shell repo — bats coverage of the changed scripts, weak assertions, untested failure branches, and tests that pass because they were skipped. The tests dimension of /development-shell:review; severity is bounded by a named mutation, so the review loop converges instead of regressing on assertion strength. |
 
 ## development-spring
 
