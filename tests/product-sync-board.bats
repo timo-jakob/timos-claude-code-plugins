@@ -315,7 +315,7 @@ q_status() { echo "api graphql -f query=<status> -f p=PVT_1 -f i=$1 -f f=F_1 -f 
 
 @test "--repo stays as typed when the lookup gives no spelling, or one that is another repository (#3621)" {
   run -5 "$SCRIPT" --repo ACME/Widgets --issue 7
-  [ "$output" = "sync-board.zsh: no open project titled 'Widgets board' is linked to ACME/Widgets; bootstrap will create it (#3622); until then create it by hand and link it to the repository" ]
+  [ "$output" = "sync-board.zsh: no open project titled 'Widgets board' is linked to ACME/Widgets; create it with the development plugin's create-board.zsh --repo ACME/Widgets" ]
   jq '.data.repository.nameWithOwner = "acme/gadgets"' "$FIX/projects.json" > "$FIX/p" && mv "$FIX/p" "$FIX/projects.json"
   : > "$GH_DIR/log"
   run "$SCRIPT" --repo acme/widgets --issue 7
@@ -363,7 +363,7 @@ q_status() { echo "api graphql -f query=<status> -f p=PVT_1 -f i=$1 -f f=F_1 -f 
 @test "exit 5: no open '<name> board' linked to the repository names bootstrap (#3621)" {
   jq '.data.repository.projectsV2.nodes |= map(select(.id != "PVT_1"))' "$FIX/projects.json" > "$FIX/p" && mv "$FIX/p" "$FIX/projects.json"
   run -5 "$SCRIPT" --repo acme/widgets --issue 7
-  [ "$output" = "sync-board.zsh: no open project titled 'widgets board' is linked to acme/widgets; bootstrap will create it (#3622); until then create it by hand and link it to the repository" ]
+  [ "$output" = "sync-board.zsh: no open project titled 'widgets board' is linked to acme/widgets; create it with the development plugin's create-board.zsh --repo acme/widgets" ]
   [ "$(wc -l < "$GH_DIR/log")" -eq 1 ]
   echo '{"data":{"repository":{"projectsV2":{"nodes":[]}}}}' > "$FIX/projects.json"
   run -5 "$SCRIPT" --repo acme/widgets --all

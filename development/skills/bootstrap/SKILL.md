@@ -1242,7 +1242,8 @@ Bootstrap plan:
                     any other option removed; views Ideas inbox, Backlog and
                     Epics; every open issue synced (Step 4b.5). Confirming the
                     plan authorizes it. (Omit this line when no GitHub repo
-                    will exist.)
+                    will exist, and on a State D run, which does not create
+                    the board: Step 4b.5 says how such a repo gets it.)
   Finish:           commit the delta → open a bot-authored PR, squash auto-merge
                     armed. On an Approver-wired repo bootstrap then runs the
                     local approve and merges in-session (Step 4f); on a
@@ -7203,9 +7204,10 @@ form the user customised — is shown as a diff with **skip** as the default.
 A State D run never reaches Step 3 for a form already on disk, and makes the
 same offer from its step 4's issue-forms paragraph.
 
-**Then the product board (#3622).** After the type-labels call, whatever its
-exit, give the repo its product board (ARCHITECTURE.md,
-*Product board*) — the project the views filter by those labels:
+**Then the product board (#3622).** Except on a State D run, after the
+type-labels call, whatever its exit, give the repo its product board
+(ARCHITECTURE.md, *Product board*) — the project the views filter by those
+labels:
 
 ```bash
 git -C "<repo-path>" fetch origin
@@ -7246,6 +7248,13 @@ inbox, Backlog and Epics — and sets its filter; then runs
 When no GitHub repo exists at this point, there is no repo to give a board: do
 not run the script, and report it in Step 5 as a TODO to run the command once
 the GitHub repo exists — the same rule as the labels above.
+
+A State D run never runs this board call, not even after the type-labels call
+its issue-forms gap-fill runs, and its plan shows no Product board line. A repo
+bootstrapped before the board existed gets it by running the same command by
+hand, as
+[Set up the product board](https://timo-jakob.github.io/timos-claude-code-plugins/how-to/set-up-the-product-board/)
+says.
 
 ### 4c (Java). Build script — enforce Kotlin DSL, then wire Java build plugins (Java only)
 

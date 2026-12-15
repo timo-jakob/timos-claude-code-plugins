@@ -69,7 +69,7 @@ from GitHub, so the board it looks for is `<name> board` in that spelling.
 | 2 | usage error |
 | 3 | the sync cannot complete: a `gh` call failed or gave an answer it cannot read, the issue does not exist, the board has no Status field or no option the rule named, the rule refused the facts, the Defined check could not complete, or `gh`, `jq` or a sibling script is missing |
 | 4 | the `gh` token lacks the `project` scope: run `gh auth refresh -h github.com -s project` |
-| 5 | no board is linked to the repository. Its message still says bootstrap will create it (#3622) and, until then, to create it by hand and link it: run `create-board.zsh` instead, or create it by hand as [The board](#the-board) says |
+| 5 | no board is linked to the repository: stderr names `create-board.zsh` of the `development` plugin, which creates it, or create it by hand as [The board](#the-board) says |
 
 It uses your own `gh auth` with the `project` scope. Nothing is stored, and no App or workflow token is involved.
 `/product:capture-idea` runs it for each Idea it files; a failed sync there is one warning line, and the Idea is still
