@@ -19,6 +19,16 @@ setup() {
   mkdir -p "$GH_DIR"
   export GH_DIR
   stub_gh
+  stub_sync 0
+}
+
+# sync-board.zsh: PRODUCT_SYNC_BOARD names a stub that logs its argv to
+# $GH_DIR/sync, prints the real sync's stdout line, writes $SYNC_ERR to stderr
+# and exits <exit> (#3621).
+stub_sync() {
+  printf '#!/bin/sh\necho "$@" >> "$GH_DIR/sync"\necho "#42 To analyse"\n[ -z "${SYNC_ERR:-}" ] || printf "%%s\\n" "$SYNC_ERR" >&2\nexit %s\n' "$1" \
+    > "$BATS_TEST_TMPDIR/sync-board.zsh"
+  export PRODUCT_SYNC_BOARD="$BATS_TEST_TMPDIR/sync-board.zsh"
 }
 
 # gh: each call's argv goes to $GH_DIR/call-<n>, one argument a line, and its
@@ -416,6 +426,23 @@ issue_count() {
   contains "$p" 'There is no interview, no clarifying question, no readiness gate and no `story-spec/v1` block.'
 }
 
+@test "the how-to page states what a board that cannot be synced means (#3621)" {
+  local p
+  p="$(tr -s '[:space:]' ' ' < "$REPO_ROOT/docs/how-to/capture-an-idea.md")"
+  contains "$p" 'the idea is still filed, and the skill prints one warning line saying why. Run `gh auth refresh -h github.com -s project` for the first.'
+  contains "$p" 'For the second, bootstrap will create the board (#3622); until then, create it by hand as [Product board](../reference/product-board.md) describes.'
+}
+
+@test "the script header, the skill and the how-to say the capture's sync passes no --repo-dir and needs no checkout (#3621)" {
+  local h s p
+  h="$(sed -n '/^# Then it puts the issue/,/^# Exit codes:/p' "$SCRIPT" | sed 's/^# *//' | tr -s '[:space:]' ' ')"
+  contains "$h" 'It passes no --repo-dir: the sync reads that checkout only for an open `type:feature`, and an issue filed here carries `type:idea` alone, so --repo may name a repository with no checkout here.'
+  s="$(tr -s '[:space:]' ' ' < "$SKILL")"
+  contains "$s" 'It passes no `--repo-dir`: the sync reads that checkout only for an open `type:feature`, and the idea carries `type:idea` alone, so `--repo` needs no checkout of the repository it names.'
+  p="$(tr -s '[:space:]' ' ' < "$REPO_ROOT/docs/how-to/capture-an-idea.md")"
+  contains "$p" 'You need no checkout of that repository: a new idea is never a `type:feature`, so its board sync reads no checkout.'
+}
+
 @test "plugins.md and README name the skill and link the how-to (#3620)" {
   local plugins readme
   plugins="$(sed -n '/^## product$/,/^## /p' "$REPO_ROOT/docs/reference/plugins.md" | tr -s '[:space:]' ' ')"
@@ -440,4 +467,67 @@ issue_count() {
   contains "$s" 'Without `--repo` the idea goes to the current repository.'
   contains "$s" '## What this skill never does'
   contains "$s" '**Exit 3** — a `gh` call failed.'
+}
+
+# --- the board (#3621) --------------------------------------------------------
+
+@test "after filing, the issue is synced onto the board with --repo and --issue <N>, silently on success (#3621)" {
+  run --separate-stderr "$SCRIPT" --repo acme/widgets --text 'An idea.'
+  [ "$status" -eq 0 ]
+  [ "$output" = 'https://github.com/acme/widgets/issues/42' ]
+  [ -z "$stderr" ]
+  [ "$(cat "$GH_DIR/sync")" = '--repo acme/widgets --issue 42' ]
+}
+
+@test "sync exit 4 or 5 is one warning line, the URL still printed and the capture exit 0 (#3621)" {
+  stub_sync 4
+  SYNC_ERR="$(printf 'sync-board.zsh: the gh token lacks the project scope; run: gh auth refresh -h github.com -s project\nsecond line')" \
+    run --separate-stderr "$SCRIPT" --repo acme/widgets --text 'An idea.'
+  [ "$status" -eq 0 ]
+  [ "$output" = 'https://github.com/acme/widgets/issues/42' ]
+  [ "$stderr" = 'warning: the board was not synced: sync-board.zsh: the gh token lacks the project scope; run: gh auth refresh -h github.com -s project' ]
+  stub_sync 5
+  SYNC_ERR="sync-board.zsh: no open project titled 'widgets board' is linked to acme/widgets; bootstrap will create it (#3622); until then create it by hand and link it to the repository" \
+    run --separate-stderr "$SCRIPT" --repo acme/widgets --text 'An idea.'
+  [ "$status" -eq 0 ]
+  [ "$output" = 'https://github.com/acme/widgets/issues/42' ]
+  [ "$stderr" = "warning: the board was not synced: sync-board.zsh: no open project titled 'widgets board' is linked to acme/widgets; bootstrap will create it (#3622); until then create it by hand and link it to the repository" ]
+}
+
+@test "any other failed sync, even a silent one, is one warning and exit 0 (#3621)" {
+  stub_sync 3
+  run --separate-stderr "$SCRIPT" --repo acme/widgets --text 'An idea.'
+  [ "$status" -eq 0 ]
+  [ "$stderr" = 'warning: the board was not synced: sync-board.zsh exited 3' ]
+}
+
+@test "a URL with no issue number is one warning and no sync (#3621)" {
+  sed -i.bak 's|issues/42|issues/new|' "$BATS_TEST_TMPDIR/bin/gh"
+  run --separate-stderr "$SCRIPT" --repo acme/widgets --text 'An idea.'
+  [ "$status" -eq 0 ]
+  [ "$stderr" = 'warning: the board was not synced: no issue number in the URL https://github.com/acme/widgets/issues/new' ]
+  [ ! -e "$GH_DIR/sync" ]
+}
+
+@test "a failed capture never syncs (#3621)" {
+  GH_FAIL=issue run -3 "$SCRIPT" --repo acme/widgets --text 'An idea.'
+  [ ! -e "$GH_DIR/sync" ]
+}
+
+@test "with no PRODUCT_SYNC_BOARD the script calls product/scripts/sync-board.zsh (#3621)" {
+  [ -x "$(dirname "$SCRIPT")/../../../scripts/sync-board.zsh" ]
+  unset PRODUCT_SYNC_BOARD
+  run --separate-stderr "$SCRIPT" --repo acme/widgets --text 'An idea.'
+  [ "$status" -eq 0 ]
+  # the real sync reached the stub gh, which knows no GraphQL: one warning line
+  starts_with "$stderr" 'warning: the board was not synced: sync-board.zsh: '
+  [ "${#stderr_lines[@]}" -eq 1 ]
+}
+
+@test "the skill relays a failed board sync once, as a warning (#3621)" {
+  local s
+  s="$(tr -s '[:space:]' ' ' < "$SKILL")"
+  contains "$s" 'The script then syncs the issue onto the repository'"'"'s board with `sync-board.zsh --issue <N>` (#3621).'
+  contains "$s" 'When that sync fails — exit 4, the gh token lacks the `project` scope; exit 5, the repository has no board; or any other — the script prints one line beginning `warning: the board was not synced:` on stderr and still exits 0.'
+  contains "$s" 'Relay that line once, as a warning, and nothing more: the capture succeeded.'
 }

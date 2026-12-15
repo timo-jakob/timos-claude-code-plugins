@@ -28,8 +28,18 @@
 #
 # Prints the new issue's URL.
 #
+# Then it puts the issue on the repository's board (#3621):
+# `product/scripts/sync-board.zsh --repo <owner/name> --issue <N>`, or the
+# script PRODUCT_SYNC_BOARD names. When the sync exits non-zero — 4 no
+# `project` scope, 5 no board, or any other — it prints one warning line on
+# stderr, `warning: the board was not synced: <the sync's first stderr line>`,
+# and the capture still exits 0: the issue is filed. It passes no --repo-dir:
+# the sync reads that checkout only for an open `type:feature`, and an issue
+# filed here carries `type:idea` alone, so --repo may name a repository with no
+# checkout here.
+#
 # Exit codes:
-#   0 — the issue was filed
+#   0 — the issue was filed, whether or not the board was synced
 #   2 — usage error: no text, text that is only whitespace, an unreadable
 #       --text-file, both or neither of --text and --text-file, an unknown flag;
 #       nothing is filed
@@ -151,4 +161,16 @@ if ! url="$(printf '## Idea\n\n%s' "$text" \
   print -r -u2 -- "$me: gh issue create failed for $repo: $url"
   exit 3
 fi
-print -r -- "${url##*$'\n'}"
+url="${url##*$'\n'}"
+print -r -- "$url"
+
+# The board: a failed sync is one warning, never a failed capture.
+sync="${PRODUCT_SYNC_BOARD:-${0:A:h}/../../../scripts/sync-board.zsh}"
+if [[ "$url" != */issues/[1-9][0-9]# ]]; then
+  print -r -u2 -- "warning: the board was not synced: no issue number in the URL $url"
+else
+  integer sync_rc=0
+  sync_err="$(zsh "$sync" --repo "$repo" --issue "${url##*/}" 2>&1 >/dev/null)" || sync_rc=$?
+  (( sync_rc == 0 )) || print -r -u2 -- "warning: the board was not synced: ${${sync_err%%$'\n'*}:-sync-board.zsh exited $sync_rc}"
+fi
+exit 0
