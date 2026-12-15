@@ -54,11 +54,6 @@ setup() {
   # every marketplace plugin name, read once so jq's status is observable
   PLUGIN_NAMES="$(jq -r '.plugins[].name' "$MARKETPLACE")"
 
-  # development-javascript predates the registry invariants below; tracked in
-  # #1168. The exemption is SELF-EXPIRING: each sweep asserts the plugin is
-  # genuinely still absent, so the PR that closes #1168 must delete the skip.
-  DEFERRED_PLUGIN="development-javascript"
-
   REVIEW_SKILL="$PLUGIN_DIR/skills/review/SKILL.md"
 }
 
@@ -1098,15 +1093,8 @@ rstep() {
   [ -n "$block" ]
 
   while read -r name; do
-    if [ "$name" = "$DEFERRED_PLUGIN" ]; then
-      continue
-    fi
     contains "$block" "\"$name\""
   done <<< "$PLUGIN_NAMES"
-
-  # self-expiring exemption: registering the deferred plugin (i.e. closing
-  # #1168) reds this line, forcing the skip above to be deleted in that same PR
-  lacks "$block" "\"$DEFERRED_PLUGIN\""
 }
 
 @test "every marketplace plugin has a row in the README plugin table (#1151)" {
@@ -1119,13 +1107,8 @@ rstep() {
   [ -n "$table" ]
 
   while read -r name; do
-    if [ "$name" = "$DEFERRED_PLUGIN" ]; then
-      continue
-    fi
     contains "$table" "**$name**"
   done <<< "$PLUGIN_NAMES"
-
-  lacks "$table" "**$DEFERRED_PLUGIN**"
 
   # the row's time-bounded claim, pinned like every other restatement site, so
   # the child that lands the dispatcher must retire it deliberately
@@ -1150,9 +1133,8 @@ rstep() {
   headings="$(grep -E '^## development' "$REPO_ROOT/docs/reference/plugins.md")"
   [ -n "$headings" ]
 
-  # No DEFERRED_PLUGIN skip here: #1071 gave development-javascript its
-  # plugins.md section (its resolve-profile needs a row there), retiring this
-  # third of the #1104 deferral. The generator and README thirds still defer.
+  # No plugin is exempt: #1071 gave development-javascript its plugins.md
+  # section, and #1168 registered it in the generator and the README table.
   while read -r name; do
     # whole-line, not substring: "## development" is otherwise satisfied by
     # "## development-swift", so the generic plugin's section would be ungated

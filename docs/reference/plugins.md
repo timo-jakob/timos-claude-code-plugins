@@ -1098,6 +1098,41 @@ alternative.
 | `go-grpc-advisor` | opus | buf `generate` with pinned protoc-gen-go + protoc-gen-go-grpc, `buf lint` / `buf breaking` gating the contract in CI, and generated sources excluded from coverage |
 | `go-api-contract-advisor` | opus | Proto-first REST: buf wiring, `google.api.http` completeness on external RPCs, grpc-gateway mux registration, and the OpenAPI 2.0→3.0 spec pipeline. Opt-in — an unconfigured repo is reported informationally, never pushed toward REST |
 
+## development-shell
+
+Topic plugin for the **shell repo type**: a repo whose content is shell
+scripts, the container files they build or drive, and the bats tests that test
+them, with no application language of its own. It is opinionated, and its
+review enforces one shell policy:
+
+- **zsh is the preferred shell**, for anything that runs on a developer machine
+  or a host.
+- **sh is for basic scripts that must run everywhere**, and an sh script is
+  strictly POSIX: it must run under dash and busybox ash.
+- **bash is not wanted**, because its versions differ too much between systems
+  (3.2 on macOS, 4 and later elsewhere). A new bash script is a finding; bats
+  files and their helpers are exempt.
+- **No secret is ever written into a script.** A hardcoded credential is always
+  the most serious finding the panel raises.
+
+**What's built (v0.1):** the review panel
+([#3628](https://github.com/timo-jakob/timos-claude-code-plugins/issues/3628)),
+child 2 of epic
+[#3626](https://github.com/timo-jakob/timos-claude-code-plugins/issues/3626).
+The resolve profile and `review-dispatch.zsh`'s `shell` repo type come next, so
+`/development:resolve-issue` does not select this panel on its own yet;
+mechanical lint (shellcheck, hadolint) will be that profile's gate.
+
+| Piece | What it is |
+| --- | --- |
+| `/development-shell:review` | the review panel: three agents in parallel, one per dimension; a scope with no shell script, bats file or container file is reported NOT APPLICABLE, never clean |
+| `shell-script-reviewer` | `script_quality`: what a script does on the paths its author did not think about, judged against the shell its shebang names, plus the shell policy |
+| `shell-security-reviewer` | `security`: written and run-time secret leaks, command injection, unverified downloads, weakened isolation or permission boundaries, and secrets baked into the image layers of a changed `Dockerfile` or `Containerfile` |
+| `shell-tests-reviewer` | `tests`: bats coverage of the changed scripts, weak assertions, untested failure branches, and tests that pass because they were skipped |
+
+The plugin owns all three agents and depends on no other plugin of the family
+but `development`.
+
 ## product
 
 The product side of the family: the **product charter**, the **persona

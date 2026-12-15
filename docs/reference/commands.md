@@ -67,6 +67,14 @@ For the narrative overview of what each plugin is for, see the
 | `/development-java:resolve-profile` | Loaded by /development:resolve-issue — not for direct use. The java repo type's driver rules for the resolve-issue conductor: which test gate is blessed and how to run it, what §4's version bump means here, and which review panel applies. The conductor detects the repo type at §1b and loads the matching `development-<repo_type>:resolve-profile` by name; a type with no profile keeps the conductor's generic behaviour. |
 | `/development-java:review` | Perform a comprehensive Java code review using 6 specialized parallel agents |
 
+## development-javascript
+
+| Command | Description |
+| --- | --- |
+| `/development-javascript:maintenance` | JavaScript/TypeScript project maintenance dispatcher. Receives findings from /development:maintenance (or equivalent JSON input), validates the payload, and returns a PR-grouped plan for the format_lint group. The per-group work agents are the orchestrator's job, not the dispatcher's. Pure function of its JSON input; does not run its own detection. Mirrors development-go / development-python. Tool universe so far (#683 slice 1, #729): format_lint (ESLint --fix + Prettier --write). The maintenance-planner, sonarcloud, code_scanning, and coverage arrive in slice 4; the contract-consumer machinery is slice 2 (#727). See ARCHITECTURE.md for the schema and dispatch contract. |
+| `/development-javascript:resolve-profile` | Loaded by /development:resolve-issue — not for direct use. The javascript repo type's driver rules for the resolve-issue conductor: which test gate is blessed and how to judge its result, what §4's version bump means here, and which review panel applies. The conductor detects the repo type at §1b and loads the matching `development-<repo_type>:resolve-profile` by name; a type with no profile keeps the conductor's generic behaviour. |
+| `/development-javascript:review` | Perform a comprehensive JavaScript/TypeScript code review using 6 specialized parallel agents |
+
 ## development-kubernetes
 
 | Command | Description |
@@ -98,6 +106,12 @@ For the narrative overview of what each plugin is for, see the
 | --- | --- |
 | `/development-react:maintenance` | React-topic maintenance dispatcher. Receives a v2 maintenance payload (a file path in $ARGUMENTS) that /development:maintenance built from the React topic gather (gather-react-findings.zsh), validates it, and returns a plan routing each finding group to a React agent. A TOPIC plugin: it composes alongside development-javascript, not instead of it, triggered by the React marker (`react` in the runtime dependencies of any package.json) and only when javascript is also detected. Two tools are routed, one group each, both to react-webui-quality-advisor: a11y (the axe package and toHaveNoViolations matcher) and lighthouse_budget (the lighthouserc.json byte budgets and timing gates). The routing is the executable scripts/plan-dispatch.zsh, whose stdout is returned verbatim. CI remediation reuses development-javascript's js-ci-fixer. A single invocation returns the plan. The per-group work agents are the orchestrator's job, not the dispatcher's. Pure function of its JSON input; does not run its own detection or gather — it validates the payload envelope only. See ARCHITECTURE.md for the schema and dispatch contract. |
 | `/development-react:review` | Perform a React idioms review — Rules of Hooks and TanStack Query as the one server-state default — with one specialized agent, plus a styleguide review against the `[review]` items of `styleguide/CHECKLIST.md` and WCAG 2.2 AA with a second agent when the repo carries the checklist. A topic panel — on a React repo the resolve-issue review loop runs it beside /development-javascript:review, never instead of it. |
+
+## development-shell
+
+| Command | Description |
+| --- | --- |
+| `/development-shell:review` | Perform a shell review using three specialized parallel agents — script logic and the shell policy, security, and bats test quality. The panel for a shell repo, one whose content is shell scripts, container files and bats tests. |
 
 ## development-spring
 
