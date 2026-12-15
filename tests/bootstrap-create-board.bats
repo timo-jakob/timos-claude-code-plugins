@@ -62,7 +62,8 @@ stub_sync() {
 # saved to $GH_DIR/input-options. It answers $FIX/<kind>.json (a view's
 # creation answers its id, V_<name with _ for spaces>; a filter answers
 # $FIX/filter-<view id>.json), else {"data":{}}. GH_FAIL=<kind> fails that
-# call; GH_SCOPE=<kind> refuses it for want of the project scope;
+# call; GH_SCOPE=<kind> refuses it for want of the project scope, printing
+# $GH_SCOPE_OUT (when set) on stdout and $GH_SCOPE_ERR (default: gh's message);
 # GH_NO_VIEW_ID=1 makes a view's creation answer with no id.
 stub_gh() {
   cat > "$BIN/gh" <<'EOF'
@@ -91,7 +92,8 @@ for a in "$@"; do
 done
 echo "$line" >> "$GH_DIR/log"
 [ "${GH_SCOPE:-}" != "$kind" ] || {
-  echo "GraphQL: Your token has not been granted the required scopes to execute this query. The 'projectsV2' field requires one of the following scopes: ['read:project'], but your token has only been granted the: ['repo'] scopes." >&2
+  [ -z "${GH_SCOPE_OUT:-}" ] || printf '%s\n' "$GH_SCOPE_OUT"
+  printf '%s\n' "${GH_SCOPE_ERR-GraphQL: Your token has not been granted the required scopes to execute this query. The 'projectsV2' field requires one of the following scopes: ['read:project'], but your token has only been granted the: ['repo'] scopes.}" >&2
   exit 1
 }
 [ "${GH_FAIL:-}" != "$kind" ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
@@ -280,6 +282,11 @@ complete_board() {
 @test "exit 4 from a later call, and from sync-board.zsh, is exit 4 too (#3622)" {
   GH_SCOPE=create run "$SCRIPT" --repo acme/widgets
   [ "$status" -eq 4 ]
+  GH_SCOPE=create GH_SCOPE_OUT='{"errors":[{"type":"INSUFFICIENT_SCOPES"}]}' GH_SCOPE_ERR='gh: exit status 1' run "$SCRIPT" --repo acme/widgets
+  [ "$status" -eq 4 ]
+  GH_SCOPE=create GH_SCOPE_OUT='{"data":{"body":"needs read:project"},"errors":[{"type":"NOT_FOUND"}]}' GH_SCOPE_ERR='HTTP 404: Not Found' run --separate-stderr "$SCRIPT" --repo acme/widgets
+  [ "$status" -eq 3 ]
+  [ "$stderr" = "create-board.zsh: gh project creation failed for acme/widgets: HTTP 404: Not Found" ]
   stub_sync 4
   complete_board
   run "$SCRIPT" --repo acme/widgets
@@ -495,7 +502,7 @@ SKILL_BLOCK() { sed -n '/^\*\*Then the product board (#3622)\.\*\*/,/^### 4c/p' 
   contains "$b" '"<skill-base-dir>/../../scripts/board/create-board.zsh" --repo "<owner>/<repo>" --repo-dir "<repo-path>"'
   [ -x "$REPO_ROOT/development/skills/bootstrap/../../scripts/board/create-board.zsh" ]
   contains "$b" 'Except on a State D run, after the type-labels call, whatever its exit, give the repo its product board (ARCHITECTURE.md, *Product board*) — the project the views filter by those labels:'
-  contains "$b" 'A State D run never runs this board call, not even after the type-labels call its issue-forms gap-fill runs, and its plan shows no Product board line. A repo bootstrapped before the board existed gets it by running the same command by hand, as [Set up the product board](https://timo-jakob.github.io/timos-claude-code-plugins/how-to/set-up-the-product-board/) says.'
+  contains "$b" 'A State D run never runs this board call, not even after the type-labels call its issue-forms gap-fill runs, and its plan shows no Product board line. That holds for a repo'"'"'s first bootstrap too, when its GitHub repo already existed. Every State D run reports this one line in Step 5 instead, as a note and not a TODO: ```text product board: this run did not set it up; if the repo has no board, run create-board.zsh --repo <owner>/<repo> as https://timo-jakob.github.io/timos-claude-code-plugins/how-to/set-up-the-product-board/ describes ```'
   contains "$b" 'Through the GraphQL API, with no template copy, the script finds the open project titled `<repo> board` linked to the repo, or creates one under the repo'"'"'s owner and links it; sets the Status options to To analyse, Defined, Ready, In progress, In test and Done, in that order, removing any other option the project has; creates any missing view — Ideas inbox, Backlog and Epics — and sets its filter; then runs `sync-board.zsh --all`. A re-run creates nothing twice. Relay its output lines.'
   contains "$b" '**Exit 0** — the board is set up and synced.'
   contains "$b" '**Exit 4** — the `gh` token lacks the `project` scope, whether the first call or a later one met it, so the board may be absent or only partly set up. Print exactly this one warning line, and complete the rest of the run: ```text warning: the product board was not set up: the gh token lacks the project scope; run gh auth refresh -h github.com -s project, then re-run create-board.zsh ``` '
@@ -534,8 +541,8 @@ PAGE() { tr -s '[:space:]' ' ' < "$REPO_ROOT/docs/how-to/set-up-the-product-boar
   [ "$output" = 1 ]
   run grep -cxF -- '      - Set up the product board: how-to/set-up-the-product-board.md' "$REPO_ROOT/mkdocs.yml"
   [ "$output" = 1 ]
-  contains "$p" 'Every product has one board: a GitHub Project linked to the repository, where each issue'"'"'s Status is worked out from the issue itself ([Product board](../reference/product-board.md)). Bootstrap creates the board in its Step 4.'
-  contains "$p" 'This page covers running the same script yourself, to set up the board on a repository bootstrapped before the board existed, or to repair one.'
+  contains "$p" 'Every product has one board: a GitHub Project linked to the repository, where each issue'"'"'s Status is worked out from the issue itself ([Product board](../reference/product-board.md)). Bootstrap creates the board in its Step 4 when the run itself creates the GitHub repository.'
+  contains "$p" 'This page covers running the same script yourself, to set up the board on a repository that was already on GitHub when bootstrap ran, or to repair one.'
   contains "$p" 'A GitHub Project needs the `project` scope, which `gh auth login` does not grant by default:'
   contains "$p" 'gh auth refresh -h github.com -s project'
   contains "$p" 'Without that scope the script exits 4 and prints the same command. Bootstrap then prints one warning line naming it, and finishes the rest of its run without the board.'
@@ -570,13 +577,13 @@ PAGE() { tr -s '[:space:]' ' ' < "$REPO_ROOT/docs/how-to/set-up-the-product-boar
   contains "$h" "'Epics|BOARD_LAYOUT|is:open label:epic'"
 }
 
-@test "ARCHITECTURE.md and the reference page say bootstrap creates the board with create-board.zsh (#3622)" {
+@test "ARCHITECTURE.md and the reference page say when bootstrap creates the board with create-board.zsh (#3622)" {
   local a r
   a="$(sed -n '/^## Product board (#3621)/,/^## /p' "$REPO_ROOT/ARCHITECTURE.md" | tr -s '[:space:]' ' ')"
-  contains "$a" 'Bootstrap creates it, its Status options and its views with `development/scripts/board/create-board.zsh` (#3622), which then runs `sync-board.zsh --all`.'
+  contains "$a" 'When the run itself creates the GitHub repository, bootstrap creates it, its Status options and its views with `development/scripts/board/create-board.zsh` (#3622), which then runs `sync-board.zsh --all`.'
   lacks "$a" 'until then it is created by hand'
   r="$(tr -s '[:space:]' ' ' < "$REPO_ROOT/docs/reference/product-board.md")"
-  contains "$r" 'Bootstrap creates it with `development/scripts/board/create-board.zsh` (#3622): [Set up the product board](../how-to/set-up-the-product-board.md).'
+  contains "$r" 'When the run itself creates the GitHub repository, bootstrap creates it with `development/scripts/board/create-board.zsh` (#3622); otherwise, run that script as [Set up the product board](../how-to/set-up-the-product-board.md) says.'
 }
 
 @test "bootstrap fetches before the board call, passes the checkout, and its plan names the board (#3622)" {

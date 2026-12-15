@@ -7,8 +7,9 @@ a card by hand. The `product` plugin ships the rule and the script that applies 
 ## The board
 
 The board is the open project linked to the repository whose title is `<name> board`, where `<name>` is the
-repository's name. Bootstrap creates it with `development/scripts/board/create-board.zsh` (#3622):
-[Set up the product board](../how-to/set-up-the-product-board.md). Its Status field has six options,
+repository's name. When the run itself creates the GitHub repository, bootstrap creates it with
+`development/scripts/board/create-board.zsh` (#3622); otherwise, run that script as
+[Set up the product board](../how-to/set-up-the-product-board.md) says. Its Status field has six options,
 in this order: To analyse, Defined, Ready, In progress, In test and Done. To create the board by hand instead, give
 it that title, link it to the repository, and set those six options in that order.
 

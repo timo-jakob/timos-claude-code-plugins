@@ -1,9 +1,9 @@
 # Set up the product board
 
 Every product has one board: a GitHub Project linked to the repository, where each issue's Status is worked out from
-the issue itself ([Product board](../reference/product-board.md)). Bootstrap creates the board in its Step 4. This page
-covers running the same script yourself, to set up the board on a repository bootstrapped before the board existed, or
-to repair one.
+the issue itself ([Product board](../reference/product-board.md)). Bootstrap creates the board in its Step 4 when the
+run itself creates the GitHub repository. This page covers running the same script yourself, to set up the board on a
+repository that was already on GitHub when bootstrap ran, or to repair one.
 
 ## Give `gh` the project scope
 

@@ -7250,11 +7250,14 @@ not run the script, and report it in Step 5 as a TODO to run the command once
 the GitHub repo exists — the same rule as the labels above.
 
 A State D run never runs this board call, not even after the type-labels call
-its issue-forms gap-fill runs, and its plan shows no Product board line. A repo
-bootstrapped before the board existed gets it by running the same command by
-hand, as
-[Set up the product board](https://timo-jakob.github.io/timos-claude-code-plugins/how-to/set-up-the-product-board/)
-says.
+its issue-forms gap-fill runs, and its plan shows no Product board line. That
+holds for a repo's first bootstrap too, when its GitHub repo already existed.
+Every State D run reports this one line in Step 5 instead, as a note and not a
+TODO:
+
+```text
+product board: this run did not set it up; if the repo has no board, run create-board.zsh --repo <owner>/<repo> as https://timo-jakob.github.io/timos-claude-code-plugins/how-to/set-up-the-product-board/ describes
+```
 
 ### 4c (Java). Build script — enforce Kotlin DSL, then wire Java build plugins (Java only)
 

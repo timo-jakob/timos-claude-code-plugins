@@ -113,7 +113,8 @@ gh_call() {
   REPLY="$(gh "$@" 2>"$tmp/err")" || rc=$?
   (( rc == 0 )) && return 0
   local err="$(<"$tmp/err")"
-  if [[ "$REPLY$err" == *(INSUFFICIENT_SCOPES|required scopes|read:project)* ]]; then
+  if [[ "$err" == *(INSUFFICIENT_SCOPES|required scopes|read:project)* ]] \
+    || print -r -- "$REPLY" | jq -e 'any(.errors[]?; .type == "INSUFFICIENT_SCOPES")' >/dev/null 2>&1; then
     print -r -u2 -- "$me: the gh token lacks the project scope; run: gh auth refresh -h github.com -s project"
     exit 4
   fi
