@@ -242,7 +242,7 @@ arch_section() {
     grep -qE "^\| \`$f\` \|" "$page"
   done
   grep -qF '| 4 | the `gh` token lacks the `project` scope: run `gh auth refresh -h github.com -s project` |' "$page"
-  grep -qF '| 5 | no board is linked to the repository: bootstrap creates it, or run `create-board.zsh` (#3622) |' "$page"
+  grep -qF '| 5 | no board is linked to the repository. Its message still says bootstrap will create it (#3622) and, until then, to create it by hand and link it: run `create-board.zsh` instead, or create it by hand as [The board](#the-board) says |' "$page"
   contains "$(tr -s '[:space:]' ' ' < "$page")" 'Bootstrap creates it with `development/scripts/board/create-board.zsh` (#3622): [Set up the product board](../how-to/set-up-the-product-board.md).'
   grep -qF '| 3 | the sync cannot complete: a `gh` call failed or gave an answer it cannot read, the issue does not exist, the board has no Status field or no option the rule named, the rule refused the facts, the Defined check could not complete, or `gh`, `jq` or a sibling script is missing |' "$page"
   contains "$(tr -s '[:space:]' ' ' < "$page")" '`#<N> <status>`, `#<N> archive`, or `#<N> not on the board` for a closed issue the board does not hold.'

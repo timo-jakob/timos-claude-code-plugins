@@ -1236,6 +1236,13 @@ Bootstrap plan:
     - <list of files that exist but differ from template>
   Linked docs:      <url> → linked-docs/ at its newest version tag, and the
                     CLAUDE.md section "## Linked reference documents"   # --docs-repo only (§3a.1)
+  Product board:    create or reuse the "<repo> board" GitHub Project under
+                    <owner>, linked to the repo: Status options set to To
+                    analyse, Defined, Ready, In progress, In test and Done,
+                    any other option removed; views Ideas inbox, Backlog and
+                    Epics; every open issue synced (Step 4b.5). Confirming the
+                    plan authorizes it. (Omit this line when no GitHub repo
+                    will exist.)
   Finish:           commit the delta → open a bot-authored PR, squash auto-merge
                     armed. On an Approver-wired repo bootstrap then runs the
                     local approve and merges in-session (Step 4f); on a
@@ -7196,33 +7203,45 @@ form the user customised — is shown as a diff with **skip** as the default.
 A State D run never reaches Step 3 for a form already on disk, and makes the
 same offer from its step 4's issue-forms paragraph.
 
-**Then the product board (#3622).** Once the type labels exist, give the repo
-its product board (ARCHITECTURE.md,
+**Then the product board (#3622).** After the type-labels call, whatever its
+exit, give the repo its product board (ARCHITECTURE.md,
 *Product board*) — the project the views filter by those labels:
 
 ```bash
-"<skill-base-dir>/../../scripts/board/create-board.zsh" --repo "<owner>/<repo>"
+git -C "<repo-path>" fetch origin
+"<skill-base-dir>/../../scripts/board/create-board.zsh" --repo "<owner>/<repo>" --repo-dir "<repo-path>"
 ```
 
-Through the GraphQL API, with no template copy, it finds the open project
+The fetch is there because the sync reads `origin/HEAD` of `<repo-path>` to
+decide whether a Feature is Defined. Skip it for a repo Q1 just created; when
+it fails, run the board command all the same.
+
+Through the GraphQL API, with no template copy, the script finds the open project
 titled `<repo> board` linked to the repo, or creates one under the repo's owner
 and links it; sets the Status options to To analyse, Defined, Ready,
-In progress, In test and Done, in that order; creates any missing view — Ideas
+In progress, In test and Done, in that order, removing any other option the
+project has; creates any missing view — Ideas
 inbox, Backlog and Epics — and sets its filter; then runs
 `sync-board.zsh --all`. A re-run creates nothing twice. Relay its output lines.
 
 - **Exit 0** — the board is set up and synced.
-- **Exit 4** — the `gh` token lacks the `project` scope. Print exactly this
-  one warning line, and complete the rest of the run:
+- **Exit 4** — the `gh` token lacks the `project` scope, whether the first
+  call or a later one met it, so the board may be absent or only partly set
+  up. Print exactly this one warning line, and complete the rest of the run:
 
   ```text
-  warning: the product board was not created: the gh token lacks the project scope; run gh auth refresh -h github.com -s project, then re-run create-board.zsh
+  warning: the product board was not set up: the gh token lacks the project scope; run gh auth refresh -h github.com -s project, then re-run create-board.zsh
   ```
 
-- **Exit 3** — a `gh` failure, a read-back that does not match, or a failed
-  sync (stderr names it): do not retry; report it in Step 5 as a TODO to re-run
-  the command.
+- **Exit 3** — a `gh` call that failed or gave an answer the script cannot
+  read, a project with no Status field, a read-back that does not match, a
+  failed sync, or a missing `gh`, `jq` or `sync-board.zsh` (stderr names it):
+  do not retry; report it in Step 5 as a TODO to re-run the command. When
+  stderr names `origin/HEAD`, the TODO is
+  `git -C "<repo-path>" remote set-head origin --auto` first, then the re-run.
 - **Exit 2** — your own malformed call: fix it and re-run once.
+- **Any other exit** — the script did not run to its end: do not retry; report
+  it in Step 5 as a TODO naming the exit, to re-run the command.
 
 When no GitHub repo exists at this point, there is no repo to give a board: do
 not run the script, and report it in Step 5 as a TODO to run the command once

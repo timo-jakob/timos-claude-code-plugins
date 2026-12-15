@@ -26,7 +26,9 @@ From a checkout of the repository, with the `development` plugin installed:
 ```
 
 `<development-plugin-dir>` is the installed `development` plugin's directory. `--repo-dir <dir>` names the checkout that
-the sync reads to decide whether a Feature is Defined. It defaults to `.`.
+the sync reads to decide whether a Feature is Defined. It defaults to `.`. The sync reads that checkout's
+`origin/HEAD`, so run `git fetch origin` there first. When `origin/HEAD` is not set and the repository has an open
+`type:feature` issue, the sync fails, its message names `git remote set-head origin --auto`, and the script exits 3.
 
 The script does four things, in order:
 

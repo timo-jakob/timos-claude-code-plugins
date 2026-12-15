@@ -62,7 +62,8 @@ stub_sync() {
 # saved to $GH_DIR/input-options. It answers $FIX/<kind>.json (a view's
 # creation answers its id, V_<name with _ for spaces>; a filter answers
 # $FIX/filter-<view id>.json), else {"data":{}}. GH_FAIL=<kind> fails that
-# call; GH_SCOPE=<kind> refuses it for want of the project scope.
+# call; GH_SCOPE=<kind> refuses it for want of the project scope;
+# GH_NO_VIEW_ID=1 makes a view's creation answer with no id.
 stub_gh() {
   cat > "$BIN/gh" <<'EOF'
 #!/bin/sh
@@ -94,6 +95,10 @@ echo "$line" >> "$GH_DIR/log"
   exit 1
 }
 [ "${GH_FAIL:-}" != "$kind" ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
+if [ "$kind" = view ] && [ -n "${GH_NO_VIEW_ID:-}" ]; then
+  echo '{"data":{"createProjectV2View":null}}'
+  exit 0
+fi
 if [ "$kind" = view ]; then
   printf '{"data":{"createProjectV2View":{"projectV2View":{"id":"V_%s"}}}}\n' "$(printf '%s' "$vname" | tr ' ' _)"
   exit 0
@@ -324,6 +329,103 @@ complete_board() {
   [ ! -e "$GH_DIR/log" ]
 }
 
+@test "the title is matched exactly: an open 'Widgets Board' is another project, so 'widgets board' is created (#3622)" {
+  jq '.data.repository.projectsV2.nodes += [{id: "PVT_c", title: "Widgets Board", closed: false}, {id: "PVT_s", title: "widgets board ", closed: false}]' \
+    "$FIX/lookup.json" > "$FIX/l2" && mv "$FIX/l2" "$FIX/lookup.json"
+  run "$SCRIPT" --repo acme/widgets
+  [ "$status" -eq 0 ]
+  starts_with "$output" 'project created widgets board'
+  [ "$(sed -n 2p "$GH_DIR/log")" = 'api graphql -f query=<create> -f o=U_1 -f r=R_1 -f t=widgets board' ]
+  [ "$(sed -n 3p "$GH_DIR/log")" = "$(q_read PVT_new)" ]
+}
+
+@test "views are matched by exact name: a 'backlog' view is another view, so Backlog is created (#3622)" {
+  complete_board
+  jq '(.data.node.views.nodes[] | select(.name == "Backlog")) |= (.name = "backlog")' "$FIX/read.json" > "$FIX/r2" && mv "$FIX/r2" "$FIX/read.json"
+  run "$SCRIPT" --repo acme/widgets
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf '%s\n' 'project present widgets board' 'status options present' \
+    'view present Ideas inbox' 'view created Backlog' 'view present Epics' '#7 To analyse')" ]
+  [ "$(calls)" = "$(printf '%s\n' "$LOOKUP" "$(q_read PVT_1)" \
+    "$(q_view PVT_1 Backlog BOARD_LAYOUT)" "$(q_filter V_Backlog 'is:open -label:"type:idea"')")" ]
+}
+
+@test "exit 3: a lookup with no repository id or no owner id creates nothing (#3622)" {
+  local drop
+  for drop in '.data.repository.id = null' '.data.repository.owner = null'; do
+    jq "$drop" "$FIX/lookup.json" > "$FIX/l2"
+    mv "$FIX/l2" "$FIX/lookup.json"
+    : > "$GH_DIR/log"
+    run --separate-stderr "$SCRIPT" --repo acme/widgets
+    [ "$status" -eq 3 ]
+    [ "$output" = "" ]
+    [ "$stderr" = "create-board.zsh: gh project lookup answered with no repository or owner id for acme/widgets" ]
+    [ "$(calls)" = "$LOOKUP" ]
+    [ ! -e "$GH_DIR/sync" ]
+  done
+}
+
+@test "exit 3: a project read with no view list sets no option and creates no view (#3622)" {
+  jq '.data.node.views = null' "$FIX/read.json" > "$FIX/r2" && mv "$FIX/r2" "$FIX/read.json"
+  run --separate-stderr "$SCRIPT" --repo acme/widgets
+  [ "$status" -eq 3 ]
+  [ "$output" = 'project created widgets board' ]
+  [ "$stderr" = "create-board.zsh: gh project read answered with no view list for 'widgets board'" ]
+  [ "$(tail -n 1 "$GH_DIR/log")" = "$(q_read PVT_new)" ]
+  [ ! -e "$GH_DIR/sync" ]
+}
+
+@test "exit 3: the Status options call failing, or answering with no single object, creates no view (#3622)" {
+  GH_FAIL=options run --separate-stderr "$SCRIPT" --repo acme/widgets
+  [ "$status" -eq 3 ]
+  [ "$stderr" = "create-board.zsh: gh Status options failed for acme/widgets: HTTP 502: Bad Gateway" ]
+  printf '{}\n{}\n' > "$FIX/options.json"
+  : > "$GH_DIR/log"
+  run --separate-stderr "$SCRIPT" --repo acme/widgets
+  [ "$status" -eq 3 ]
+  [ "$output" = 'project created widgets board' ]
+  [ "$stderr" = "create-board.zsh: gh Status options answered with no single JSON object" ]
+  [ "$(tail -n 1 "$GH_DIR/log")" = 'api graphql --input <options>' ]
+  [ ! -e "$GH_DIR/sync" ]
+}
+
+@test "exit 3: a view creation answering with no view id sets no filter (#3622)" {
+  GH_NO_VIEW_ID=1 run --separate-stderr "$SCRIPT" --repo acme/widgets
+  [ "$status" -eq 3 ]
+  [ "$stderr" = "create-board.zsh: gh creation of 'Ideas inbox' answered with no view id" ]
+  run grep -c '<filter>' "$GH_DIR/log"
+  [ "$output" = 0 ]
+  [ ! -e "$GH_DIR/sync" ]
+}
+
+@test "exit 3: a failed sync's own message reaches stderr ahead of the script's line naming its exit (#3622)" {
+  complete_board
+  printf '#!/bin/sh\necho "$@" >> "$GH_DIR/sync"\necho "sync-board.zsh: the Defined check for #9 could not complete (exit 3): feature-defined.zsh: the ref origin/HEAD does not resolve to a commit in . (for origin/HEAD: git remote set-head origin --auto)" >&2\nexit 3\n' > "$S/sync-board.zsh"
+  run --separate-stderr "$SCRIPT" --repo acme/widgets
+  [ "$status" -eq 3 ]
+  [ "$stderr" = "$(printf '%s\n' 'sync-board.zsh: the Defined check for #9 could not complete (exit 3): feature-defined.zsh: the ref origin/HEAD does not resolve to a commit in . (for origin/HEAD: git remote set-head origin --auto)' \
+    'create-board.zsh: sync-board.zsh --all failed (exit 3)')" ]
+}
+
+@test "exit 3: gh or jq not on PATH stops before any call (#3622)" {
+  local d="$BATS_TEST_TMPDIR/path" t
+  mkdir -p "$d"
+  for t in zsh mktemp rm; do ln -s "$(command -v "$t")" "$d/$t"; done
+  ln -s "$(command -v jq)" "$d/jq"
+  run --separate-stderr env PATH="$d" "$SCRIPT" --repo acme/widgets
+  [ "$status" -eq 3 ]
+  [ "$output" = "" ]
+  [ "$stderr" = "create-board.zsh: gh is not on PATH" ]
+  rm "$d/jq"
+  ln -s "$BIN/gh" "$d/gh"
+  run --separate-stderr env PATH="$d" "$SCRIPT" --repo acme/widgets
+  [ "$status" -eq 3 ]
+  [ "$output" = "" ]
+  [ "$stderr" = "create-board.zsh: jq is not on PATH" ]
+  [ ! -e "$GH_DIR/log" ]
+  [ ! -e "$GH_DIR/sync" ]
+}
+
 # --- the copies -----------------------------------------------------------------------
 
 @test "development's board and product scripts are byte-identical copies of product's, and executable (#3622)" {
@@ -378,15 +480,16 @@ SKILL_BLOCK() { sed -n '/^\*\*Then the product board (#3622)\.\*\*/,/^### 4c/p' 
   local b s
   b="$(SKILL_BLOCK)"
   starts_with "$b" '**Then the product board (#3622).**'
-  contains "$b" '"<skill-base-dir>/../../scripts/board/create-board.zsh" --repo "<owner>/<repo>"'
+  contains "$b" '"<skill-base-dir>/../../scripts/board/create-board.zsh" --repo "<owner>/<repo>" --repo-dir "<repo-path>"'
   [ -x "$REPO_ROOT/development/skills/bootstrap/../../scripts/board/create-board.zsh" ]
-  contains "$b" 'Once the type labels exist, give the repo its product board (ARCHITECTURE.md, *Product board*) — the project the views filter by those labels:'
-  contains "$b" 'Through the GraphQL API, with no template copy, it finds the open project titled `<repo> board` linked to the repo, or creates one under the repo'"'"'s owner and links it; sets the Status options to To analyse, Defined, Ready, In progress, In test and Done, in that order; creates any missing view — Ideas inbox, Backlog and Epics — and sets its filter; then runs `sync-board.zsh --all`. A re-run creates nothing twice. Relay its output lines.'
+  contains "$b" 'After the type-labels call, whatever its exit, give the repo its product board (ARCHITECTURE.md, *Product board*) — the project the views filter by those labels:'
+  contains "$b" 'Through the GraphQL API, with no template copy, the script finds the open project titled `<repo> board` linked to the repo, or creates one under the repo'"'"'s owner and links it; sets the Status options to To analyse, Defined, Ready, In progress, In test and Done, in that order, removing any other option the project has; creates any missing view — Ideas inbox, Backlog and Epics — and sets its filter; then runs `sync-board.zsh --all`. A re-run creates nothing twice. Relay its output lines.'
   contains "$b" '**Exit 0** — the board is set up and synced.'
-  contains "$b" '**Exit 4** — the `gh` token lacks the `project` scope.'
-  contains "$b" '**Exit 4** — the `gh` token lacks the `project` scope. Print exactly this one warning line, and complete the rest of the run: ```text warning: the product board was not created: the gh token lacks the project scope; run gh auth refresh -h github.com -s project, then re-run create-board.zsh ``` '
-  contains "$b" '**Exit 3** — a `gh` failure, a read-back that does not match, or a failed sync (stderr names it): do not retry; report it in Step 5 as a TODO to re-run the command.'
+  contains "$b" '**Exit 4** — the `gh` token lacks the `project` scope, whether the first call or a later one met it, so the board may be absent or only partly set up. Print exactly this one warning line, and complete the rest of the run: ```text warning: the product board was not set up: the gh token lacks the project scope; run gh auth refresh -h github.com -s project, then re-run create-board.zsh ``` '
+  contains "$b" '**Exit 3** — a `gh` call that failed or gave an answer the script cannot read, a project with no Status field, a read-back that does not match, a failed sync, or a missing `gh`, `jq` or `sync-board.zsh` (stderr names it): do not retry; report it in Step 5 as a TODO to re-run the command. When stderr names `origin/HEAD`, the TODO is `git -C "<repo-path>" remote set-head origin --auto` first, then the re-run.'
   contains "$b" '**Exit 2** — your own malformed call: fix it and re-run once.'
+  contains "$b" '**Any other exit** — the script did not run to its end: do not retry; report it in Step 5 as a TODO naming the exit, to re-run the command.'
+  lacks "$b" 'was not created'
   contains "$b" 'When no GitHub repo exists at this point, there is no repo to give a board: do not run the script, and report it in Step 5 as a TODO to run the command once the GitHub repo exists — the same rule as the labels above.'
   s="$(tr -s '[:space:]' ' ' < "$REPO_ROOT/development/skills/bootstrap/SKILL.md")"
   contains "$s" '**4b** branch protection, **4b.5** labels and the product board, and the **4d** commit.'
@@ -461,5 +564,32 @@ PAGE() { tr -s '[:space:]' ' ' < "$REPO_ROOT/docs/how-to/set-up-the-product-boar
   lacks "$a" 'until then it is created by hand'
   r="$(tr -s '[:space:]' ' ' < "$REPO_ROOT/docs/reference/product-board.md")"
   contains "$r" 'Bootstrap creates it with `development/scripts/board/create-board.zsh` (#3622): [Set up the product board](../how-to/set-up-the-product-board.md).'
-  contains "$r" '| 5 | no board is linked to the repository: bootstrap creates it, or run `create-board.zsh` (#3622) |'
+}
+
+@test "bootstrap fetches before the board call, passes the checkout, and its plan names the board (#3622)" {
+  local b s
+  b="$(SKILL_BLOCK)"
+  contains "$b" '```bash git -C "<repo-path>" fetch origin "<skill-base-dir>/../../scripts/board/create-board.zsh" --repo "<owner>/<repo>" --repo-dir "<repo-path>" ```'
+  contains "$b" 'The fetch is there because the sync reads `origin/HEAD` of `<repo-path>` to decide whether a Feature is Defined. Skip it for a repo Q1 just created; when it fails, run the board command all the same.'
+  s="$(tr -s '[:space:]' ' ' < "$REPO_ROOT/development/skills/bootstrap/SKILL.md")"
+  contains "$s" 'Product board: create or reuse the "<repo> board" GitHub Project under <owner>, linked to the repo: Status options set to To analyse, Defined, Ready, In progress, In test and Done, any other option removed; views Ideas inbox, Backlog and Epics; every open issue synced (Step 4b.5). Confirming the plan authorizes it. (Omit this line when no GitHub repo will exist.)'
+  # the sync's Defined check is what reads origin/HEAD, and names set-head when it cannot
+  contains "$(cat "$REPO_ROOT/development/scripts/product/feature-defined.zsh")" 'local repo="" issue="" ref="origin/HEAD"'
+  contains "$(cat "$REPO_ROOT/development/scripts/product/feature-defined.zsh")" '(for origin/HEAD: git remote set-head origin --auto)'
+}
+
+@test "the how-to page says the sync reads origin/HEAD and what happens when it is not set (#3622)" {
+  contains "$(PAGE)" 'The sync reads that checkout'"'"'s `origin/HEAD`, so run `git fetch origin` there first. When `origin/HEAD` is not set and the repository has an open `type:feature` issue, the sync fails, its message names `git remote set-head origin --auto`, and the script exits 3.'
+}
+
+@test "the reference page says how to create the board by hand, and its exit-5 row quotes the sync's message as it is (#3622)" {
+  local r m
+  r="$(tr -s '[:space:]' ' ' < "$REPO_ROOT/docs/reference/product-board.md")"
+  contains "$r" 'To create the board by hand instead, give it that title, link it to the repository, and set those six options in that order.'
+  contains "$r" '| 5 | no board is linked to the repository. Its message still says bootstrap will create it (#3622) and, until then, to create it by hand and link it: run `create-board.zsh` instead, or create it by hand as [The board](#the-board) says |'
+  run grep -cxF '## The board' "$REPO_ROOT/docs/reference/product-board.md"
+  [ "$output" = 1 ]
+  m="$(cat "$REPO_ROOT/development/scripts/board/sync-board.zsh")"
+  contains "$m" 'is linked to $repo; bootstrap will create it (#3622); until then create it by hand and link it to the repository"'
+  contains "$(tr -s '[:space:]' ' ' < "$REPO_ROOT/docs/how-to/capture-an-idea.md")" 'until then, create it by hand as [Product board](../reference/product-board.md) describes.'
 }
