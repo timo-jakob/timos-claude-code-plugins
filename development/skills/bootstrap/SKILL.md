@@ -421,11 +421,13 @@ flow. Stop and ask for input wherever marked; do not guess.
    can't be resolved after a successful login, fall through to the **shared
    questions** to ask visibility manually, with a clear one-line reason — that is
    the fallback, not the default path. On this unauthenticated continuation the
-   GitHub-side Step 4 actions (4b branch protection, 4b.5 labels, secret storage)
-   will fail without auth: degrade each to its `SETUP.md` manual instruction
-   (the 4b.5 type labels, which `SETUP.md` does not cover, to the Step 5 TODO
-   that step gives a `gh` failure) rather than re-prompting mid-run — the Step 4.5 preflight makes one more
-   `gh auth login` offer before the setup automation.
+   GitHub-side Step 4 actions (4b branch protection, 4b.5 labels and board,
+   secret storage) will fail without auth: degrade each to its `SETUP.md` manual
+   instruction (the 4b.5 type labels, which `SETUP.md` does not cover, to the
+   Step 5 TODO that step gives a `gh` failure) rather than re-prompting mid-run — the Step 4.5 preflight makes one more
+   `gh auth login` offer before the setup automation. The 4b.5 board, which `SETUP.md`
+   does not cover either, goes to the Step 5 TODO its own paragraph gives a
+   `gh` failure.
 
 #### State D: git repo with GitHub remote, `gh` authenticated
 
@@ -6838,7 +6840,8 @@ Once the Step 2 plan is approved, the pure-automation sub-steps below run
 **without a second confirmation** — the plan approval is their consent, the same
 one-gate model as the Step 4e/4f finishing flow and the Step 4.5 setup
 automation. That covers **4a** hook installation, **4a.5** normalization,
-**4b** branch protection, **4b.5** labels, and the **4d** commit.
+**4b** branch protection, **4b.5** labels and the product board, and the **4d**
+commit.
 
 A discrete confirmation is retained **only** where a real user asset or the
 user's machine is at stake (this list is authoritative — the Step 2 and Step 4.5
@@ -7192,6 +7195,38 @@ The four issue forms themselves (`.github/ISSUE_TEMPLATE/feature.yml`,
 form the user customised — is shown as a diff with **skip** as the default.
 A State D run never reaches Step 3 for a form already on disk, and makes the
 same offer from its step 4's issue-forms paragraph.
+
+**Then the product board (#3622).** Once the type labels exist, give the repo
+its product board (ARCHITECTURE.md,
+*Product board*) — the project the views filter by those labels:
+
+```bash
+"<skill-base-dir>/../../scripts/board/create-board.zsh" --repo "<owner>/<repo>"
+```
+
+Through the GraphQL API, with no template copy, it finds the open project
+titled `<repo> board` linked to the repo, or creates one under the repo's owner
+and links it; sets the Status options to To analyse, Defined, Ready,
+In progress, In test and Done, in that order; creates any missing view — Ideas
+inbox, Backlog and Epics — and sets its filter; then runs
+`sync-board.zsh --all`. A re-run creates nothing twice. Relay its output lines.
+
+- **Exit 0** — the board is set up and synced.
+- **Exit 4** — the `gh` token lacks the `project` scope. Print exactly this
+  one warning line, and complete the rest of the run:
+
+  ```text
+  warning: the product board was not created: the gh token lacks the project scope; run gh auth refresh -h github.com -s project, then re-run create-board.zsh
+  ```
+
+- **Exit 3** — a `gh` failure, a read-back that does not match, or a failed
+  sync (stderr names it): do not retry; report it in Step 5 as a TODO to re-run
+  the command.
+- **Exit 2** — your own malformed call: fix it and re-run once.
+
+When no GitHub repo exists at this point, there is no repo to give a board: do
+not run the script, and report it in Step 5 as a TODO to run the command once
+the GitHub repo exists — the same rule as the labels above.
 
 ### 4c (Java). Build script — enforce Kotlin DSL, then wire Java build plugins (Java only)
 

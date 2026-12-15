@@ -10220,8 +10220,9 @@ from there.
 
 Each product has one GitHub Project, its **board**: the open project linked to
 the repository whose title is `<name> board`, where `<name>` is the
-repository's name. Bootstrap will create it (#3622); until then it is created
-by hand. **The board is a view of issue state,
+repository's name. Bootstrap creates it, its Status options and its views
+with `development/scripts/board/create-board.zsh` (#3622), which then runs
+`sync-board.zsh --all`. **The board is a view of issue state,
 never a second source of truth: nobody moves a card by hand.** Its Status
 column has six options, in this order: To analyse, Defined, Ready,
 In progress, In test and Done.

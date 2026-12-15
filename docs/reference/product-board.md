@@ -7,7 +7,8 @@ a card by hand. The `product` plugin ships the rule and the script that applies 
 ## The board
 
 The board is the open project linked to the repository whose title is `<name> board`, where `<name>` is the
-repository's name. Bootstrap will create it (#3622); until then, create it by hand. Its Status field has six options,
+repository's name. Bootstrap creates it with `development/scripts/board/create-board.zsh` (#3622):
+[Set up the product board](../how-to/set-up-the-product-board.md). Its Status field has six options,
 in this order: To analyse, Defined, Ready, In progress, In test and Done.
 
 ## The rule
@@ -67,7 +68,7 @@ from GitHub, so the board it looks for is `<name> board` in that spelling.
 | 2 | usage error |
 | 3 | the sync cannot complete: a `gh` call failed or gave an answer it cannot read, the issue does not exist, the board has no Status field or no option the rule named, the rule refused the facts, the Defined check could not complete, or `gh`, `jq` or a sibling script is missing |
 | 4 | the `gh` token lacks the `project` scope: run `gh auth refresh -h github.com -s project` |
-| 5 | no board is linked to the repository: bootstrap will create it (#3622) |
+| 5 | no board is linked to the repository: bootstrap creates it, or run `create-board.zsh` (#3622) |
 
 It uses your own `gh auth` with the `project` scope. Nothing is stored, and no App or workflow token is involved.
 `/product:capture-idea` runs it for each Idea it files; a failed sync there is one warning line, and the Idea is still

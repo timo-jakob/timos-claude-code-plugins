@@ -214,7 +214,7 @@ arch_section() {
   local s
   s="$(arch_section | tr -s '[:space:]' ' ')"
   contains "$s" 'the open project linked to the repository whose title is `<name> board`'
-  contains "$s" 'Bootstrap will create it (#3622); until then it is created by hand.'
+  contains "$s" 'Bootstrap creates it, its Status options and its views with `development/scripts/board/create-board.zsh` (#3622), which then runs `sync-board.zsh --all`.'
   contains "$s" '**The board is a view of issue state, never a second source of truth: nobody moves a card by hand.**'
   contains "$s" 'Its Status column has six options, in this order: To analyse, Defined, Ready, In progress, In test and Done.'
   contains "$s" 'An epic with no sub-issues is never In test by its sub-issues: none closed of none is not all closed, so only a merged closing PR puts it there.'
@@ -242,8 +242,8 @@ arch_section() {
     grep -qE "^\| \`$f\` \|" "$page"
   done
   grep -qF '| 4 | the `gh` token lacks the `project` scope: run `gh auth refresh -h github.com -s project` |' "$page"
-  grep -qF '| 5 | no board is linked to the repository: bootstrap will create it (#3622) |' "$page"
-  contains "$(tr -s '[:space:]' ' ' < "$page")" 'Bootstrap will create it (#3622); until then, create it by hand.'
+  grep -qF '| 5 | no board is linked to the repository: bootstrap creates it, or run `create-board.zsh` (#3622) |' "$page"
+  contains "$(tr -s '[:space:]' ' ' < "$page")" 'Bootstrap creates it with `development/scripts/board/create-board.zsh` (#3622): [Set up the product board](../how-to/set-up-the-product-board.md).'
   grep -qF '| 3 | the sync cannot complete: a `gh` call failed or gave an answer it cannot read, the issue does not exist, the board has no Status field or no option the rule named, the rule refused the facts, the Defined check could not complete, or `gh`, `jq` or a sibling script is missing |' "$page"
   contains "$(tr -s '[:space:]' ' ' < "$page")" '`#<N> <status>`, `#<N> archive`, or `#<N> not on the board` for a closed issue the board does not hold.'
   contains "$(tr -s '[:space:]' ' ' < "$page")" '`--repo` is matched without regard to case: the sync takes the repository'"'"'s own spelling from GitHub, so the board it looks for is `<name> board` in that spelling.'
