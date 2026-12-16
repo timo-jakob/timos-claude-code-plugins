@@ -784,7 +784,7 @@ panel_rows() {
   local p="$PLUGIN_DIR/skills/resolve-profile/SKILL.md" s
   s="$(section_of "$p" 'Gate')"
   [ -n "$s" ]
-  contains "$s" 'Its file set is what `git -C <worktree_root> ls-files --cached --others --exclude-standard` prints, less every path `git -C <worktree_root> ls-files --deleted` prints'
+  contains "$s" 'Its file set is what `git -C <worktree_root> ls-files -z --cached --others --exclude-standard` prints, less every path `git -C <worktree_root> ls-files -z --deleted` prints, keeping only the paths that are regular files in the work tree'
   contains "$s" '**Five checks, run in this order over that set, and every one must pass:**'
   contains "$s" 'A finding turns the gate red, and so does any other non-zero exit: a scan that could not finish proved nothing;'
   contains "$s" 'each script is parsed with the shell its shebang names — `zsh -n`, `sh -n` or `bash -n`.'

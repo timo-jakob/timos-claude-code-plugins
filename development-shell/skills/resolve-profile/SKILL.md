@@ -30,10 +30,13 @@ These are the §3 rules for this repo type. The conductor's generic bullet says
 *the whole suite, never a subset*; what follows is how that is spelled here.
 
 - **The gate reads the repo's files, and only those.** Its file set is what
-  `git -C <worktree_root> ls-files --cached --others --exclude-standard`
-  prints, less every path `git -C <worktree_root> ls-files --deleted` prints:
-  every tracked file still in the work tree plus every new file git would
-  track, so a file the story adds is checked before it is committed,
+  `git -C <worktree_root> ls-files -z --cached --others --exclude-standard`
+  prints, less every path `git -C <worktree_root> ls-files -z --deleted`
+  prints, keeping only the paths that are regular files in the work tree
+  (`-z` because git otherwise prints some names quoted and escaped, and a
+  submodule is listed as a directory): every tracked file still in the work
+  tree plus every new file git would track, so a file the story adds is
+  checked before it is committed,
   and a git-ignored file — a local `.env`, the `.review/` directory — never
   is.
 - **Five checks, run in this order over that set, and every one must pass:**
@@ -70,9 +73,12 @@ These are the §3 rules for this repo type. The conductor's generic bullet says
 
   As one command — the `<full gate>` that §3 runs and the loop's `--test-cmd`
   repeats — write the five checks, in that order, into one zsh script in the
-  run's scratch directory, outside the work tree. It stops at the first check
-  that is red or degraded and exits non-zero, so a secret never spends a suite
-  run.
+  run's scratch directory, outside the work tree. On every run the script
+  itself changes to the worktree root, derives the file set again, picks the
+  check-5 call from where the `*.bats` files sit now and rewrites the
+  `--files-from` list: it never carries a file list written at an earlier
+  round. It stops at the first check that is red or degraded and exits
+  non-zero, so a secret never spends a suite run.
 - **A missing tool makes the gate degraded, never green.** A check whose tool
   is not installed — `gitleaks`, `shellcheck`, `hadolint` or `bats` — did not
   run, so the gate proves nothing about what that check reads. Name the check
