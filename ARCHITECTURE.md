@@ -10283,8 +10283,10 @@ from there.
 
 Each product has one GitHub Project, its **board**: the open project linked to
 the repository whose title is `<name> board`, where `<name>` is the
-repository's name. Bootstrap will create it (#3622); until then it is created
-by hand. **The board is a view of issue state,
+repository's name. When the run itself creates the GitHub repository,
+bootstrap creates it, its Status options and its views with
+`development/scripts/board/create-board.zsh` (#3622), which then runs
+`sync-board.zsh --all`. **The board is a view of issue state,
 never a second source of truth: nobody moves a card by hand.** Its Status
 column has six options, in this order: To analyse, Defined, Ready,
 In progress, In test and Done.
@@ -10325,7 +10327,7 @@ the rule named, facts the rule refuses, a Defined check that cannot complete,
 or a missing `gh`, `jq` or sibling script), 4 when the token lacks the
 `project` scope, with a stderr line naming
 `gh auth refresh -h github.com -s project`, and 5 when no board is linked, with
-a stderr line naming bootstrap.
+a stderr line naming the development plugin's `create-board.zsh`.
 
 **The credential** is the person's own `gh auth` with the `project` scope.
 Nothing is stored, and no App, workflow or repository secret is used.

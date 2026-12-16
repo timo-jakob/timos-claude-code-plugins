@@ -49,5 +49,5 @@ capturing an idea should cost less than forgetting it. An Idea stays out of the 
   the skill relays `gh`'s error. Fix the cause and run the same command again.
 - **The board cannot be synced** (most often, your `gh` token lacks the `project` scope, or the repository has no board
   yet): the idea is still filed, and the skill prints one warning line saying why. Run
-  `gh auth refresh -h github.com -s project` for the first. For the second, bootstrap will create the board (#3622);
-  until then, create it by hand as [Product board](../reference/product-board.md) describes.
+  `gh auth refresh -h github.com -s project` for the first. For the second, run the `development` plugin's
+  `create-board.zsh` as [Set up the product board](set-up-the-product-board.md) describes.

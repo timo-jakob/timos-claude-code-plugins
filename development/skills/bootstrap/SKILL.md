@@ -421,11 +421,13 @@ flow. Stop and ask for input wherever marked; do not guess.
    can't be resolved after a successful login, fall through to the **shared
    questions** to ask visibility manually, with a clear one-line reason — that is
    the fallback, not the default path. On this unauthenticated continuation the
-   GitHub-side Step 4 actions (4b branch protection, 4b.5 labels, secret storage)
-   will fail without auth: degrade each to its `SETUP.md` manual instruction
-   (the 4b.5 type labels, which `SETUP.md` does not cover, to the Step 5 TODO
-   that step gives a `gh` failure) rather than re-prompting mid-run — the Step 4.5 preflight makes one more
-   `gh auth login` offer before the setup automation.
+   GitHub-side Step 4 actions (4b branch protection, 4b.5 labels and board,
+   secret storage) will fail without auth: degrade each to its `SETUP.md` manual
+   instruction (the 4b.5 type labels, which `SETUP.md` does not cover, to the
+   Step 5 TODO that step gives a `gh` failure) rather than re-prompting mid-run — the Step 4.5 preflight makes one more
+   `gh auth login` offer before the setup automation. The 4b.5 board, which `SETUP.md`
+   does not cover either, goes to the Step 5 TODO its own paragraph gives a
+   `gh` failure.
 
 #### State D: git repo with GitHub remote, `gh` authenticated
 
@@ -1234,6 +1236,14 @@ Bootstrap plan:
     - <list of files that exist but differ from template>
   Linked docs:      <url> → linked-docs/ at its newest version tag, and the
                     CLAUDE.md section "## Linked reference documents"   # --docs-repo only (§3a.1)
+  Product board:    create or reuse the "<repo> board" GitHub Project under
+                    <owner>, linked to the repo: Status options set to To
+                    analyse, Defined, Ready, In progress, In test and Done,
+                    any other option removed; views Ideas inbox, Backlog and
+                    Epics; every open issue synced (Step 4b.5). Confirming the
+                    plan authorizes it. (Omit this line when no GitHub repo
+                    will exist, and on a State D run, which does not create
+                    the board: Step 4b.5 says how such a repo gets it.)
   Finish:           commit the delta → open a bot-authored PR, squash auto-merge
                     armed. On an Approver-wired repo bootstrap then runs the
                     local approve and merges in-session (Step 4f); on a
@@ -6838,7 +6848,8 @@ Once the Step 2 plan is approved, the pure-automation sub-steps below run
 **without a second confirmation** — the plan approval is their consent, the same
 one-gate model as the Step 4e/4f finishing flow and the Step 4.5 setup
 automation. That covers **4a** hook installation, **4a.5** normalization,
-**4b** branch protection, **4b.5** labels, and the **4d** commit.
+**4b** branch protection, **4b.5** labels and the product board, and the **4d**
+commit.
 
 A discrete confirmation is retained **only** where a real user asset or the
 user's machine is at stake (this list is authoritative — the Step 2 and Step 4.5
@@ -7192,6 +7203,61 @@ The four issue forms themselves (`.github/ISSUE_TEMPLATE/feature.yml`,
 form the user customised — is shown as a diff with **skip** as the default.
 A State D run never reaches Step 3 for a form already on disk, and makes the
 same offer from its step 4's issue-forms paragraph.
+
+**Then the product board (#3622).** Except on a State D run, after the
+type-labels call, whatever its exit, give the repo its product board
+(ARCHITECTURE.md, *Product board*) — the project the views filter by those
+labels:
+
+```bash
+git -C "<repo-path>" fetch origin
+"<skill-base-dir>/../../scripts/board/create-board.zsh" --repo "<owner>/<repo>" --repo-dir "<repo-path>"
+```
+
+The fetch is there because the sync reads `origin/HEAD` of `<repo-path>` to
+decide whether a Feature is Defined. Skip it for a repo Q1 just created; when
+it fails, run the board command all the same.
+
+Through the GraphQL API, with no template copy, the script finds the open project
+titled `<repo> board` linked to the repo, or creates one under the repo's owner
+and links it; sets the Status options to To analyse, Defined, Ready,
+In progress, In test and Done, in that order, removing any other option the
+project has; creates any missing view — Ideas
+inbox, Backlog and Epics — and sets its filter; then runs
+`sync-board.zsh --all`. A re-run creates nothing twice. Relay its output lines.
+
+- **Exit 0** — the board is set up and synced.
+- **Exit 4** — the `gh` token lacks the `project` scope, whether the first
+  call or a later one met it, so the board may be absent or only partly set
+  up. Print exactly this one warning line, and complete the rest of the run:
+
+  ```text
+  warning: the product board was not set up: the gh token lacks the project scope; run gh auth refresh -h github.com -s project, then re-run create-board.zsh
+  ```
+
+- **Exit 3** — a `gh` call that failed or gave an answer the script cannot
+  read, a project with no Status field, a read-back that does not match, a
+  failed sync, or a missing `gh`, `jq` or `sync-board.zsh` (stderr names it):
+  do not retry; report it in Step 5 as a TODO to re-run the command. When
+  stderr names `origin/HEAD`, the TODO is
+  `git -C "<repo-path>" remote set-head origin --auto` first, then the re-run.
+- **Exit 2** — your own malformed call: fix it and re-run once.
+- **Any other exit** — the script did not run to its end: do not retry; report
+  it in Step 5 as a TODO naming the exit, to re-run the command.
+
+When no GitHub repo exists at this point, there is no repo to give a board: do
+not run the script, and report it in Step 5 as a TODO to run the command once
+the GitHub repo exists — the same rule as the labels above.
+
+A State D run never runs this board call, not even after the type-labels call
+its issue-forms gap-fill runs, and its plan shows no Product board line. That
+holds for a repo's first bootstrap too, when its GitHub repo already existed.
+Every State D run reports this one line in Step 5 instead, as a note and not a
+TODO:
+
+```text
+product board: this run did not set it up; if the repo has no board, run create-board.zsh --repo <owner>/<repo> as https://timo-jakob.github.io/timos-claude-code-plugins/how-to/set-up-the-product-board/ describes
+```
 
 ### 4c (Java). Build script — enforce Kotlin DSL, then wire Java build plugins (Java only)
 
