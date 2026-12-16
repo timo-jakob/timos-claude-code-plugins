@@ -809,14 +809,15 @@ panel_rows() {
   s="$(section_of "$PLUGIN_DIR/skills/resolve-profile/SKILL.md" 'Gate')"
   [ -n "$s" ]
   # the gate's rule: the sourcer's shell first, the extension only as fallback
-  contains "$s" '**A library takes the shell of the script that sources it, and the shell its extension names only when no file of the set sources it** — the rule the review panel judges it by.'
-  contains "$s" 'A file of the set sources a library when one of its lines runs `.` or `source` on the library'"'"'s path, or, in a `*.bats` file, `load` on that path with or without its `.bash` suffix;'
+  contains "$s" '**A library takes the shell of the script that sources it, and the shell its extension names only when no sourcer lends it one** — the rule the review panel judges it by.'
+  contains "$s" 'Only a script, a `*.bats` file or a library lends a shell: a sourcing line in any other file of the set — a workflow, a Makefile, a container file — lends none.'
+  contains "$s" 'One of those three sources a library when one of its lines runs `.` or `source` on the library'"'"'s path, or, in a `*.bats` file, `load` on that path with or without its `.bash` suffix;'
   contains "$s" 'a path whose last segment is literal names, by that basename, every library of the set that carries it, even when an earlier segment is a variable'
-  contains "$s" 'A `*.bats` file sources as bash, and a library that sources another lends it the shell this rule gives the sourcing library;'
-  contains "$s" 'libraries that only source each other, in a loop, take the shells their extensions name.'
-  contains "$s" 'When files of more than one shell source a library, it is parsed once with each of those shells and every parse must pass.'
-  contains "$s" 'Only a library that no file of the set sources takes the shell its extension names: `.zsh` zsh, `.sh` sh and `.bash` bash.'
-  contains "$s" 'and so is a library sourced only by such scripts: checks 2 and 3 skip it'
+  contains "$s" 'A script lends the shell its shebang names, a `*.bats` file lends bash, and a library that sources another lends it the shell this rule gives the sourcing library;'
+  contains "$s" 'but when the `.` or `source` of such a line sits inside a command string handed to a named shell (`zsh -c "source lib/common.zsh"`), the line lends that shell, never the shell of the file it sits in.'
+  contains "$s" 'Libraries that only source each other, in a loop, take the shells their extensions name.'
+  contains "$s" 'When a library is lent more than one shell, it is parsed once with each of those shells and every parse must pass.'
+  contains "$s" 'A shebang naming any other shell is a script this gate cannot parse, and so is a library lent only such shells: checks 2 and 3 skip it, which turns the gate neither red nor degraded, and the report names it by path as unchecked — never count it as passed;'
   # ShellCheck follows the shell check 2 chose, never the extension alone
   contains "$s" 'the shell check 2 parsed it with, once for each such shell, and a library check 2 parsed only as zsh takes no ShellCheck run.'
   # the extension-only wording the panel disagrees with is gone

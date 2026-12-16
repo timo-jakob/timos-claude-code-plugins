@@ -53,21 +53,24 @@ These are the §3 rules for this repo type. The conductor's generic bullet says
      parsed with `sh -n`. A file of the set with no shebang whose name ends
      `.zsh`, `.sh` or `.bash` is a script too: a library that is only sourced.
      **A library takes the shell of the script that sources it, and the shell
-     its extension names only when no file of the set sources it** — the rule
-     the review panel judges it by. A file of the set sources a library when
-     one of its lines runs `.` or `source` on the library's path, or, in a
-     `*.bats` file, `load` on that path with or without its `.bash` suffix; a
-     path whose last segment is literal names, by that basename, every library
-     of the set that carries it, even when an earlier segment is a variable
-     (`. "$(dirname "$0")/lib.sh"`). A `*.bats` file sources as bash, and a
-     library that sources another lends it the shell this rule gives the
-     sourcing library; libraries that only source each other, in a loop, take
-     the shells their extensions name. When files of more
-     than one shell source a library, it is parsed once with each of those
-     shells and every parse must pass. Only a library that no file of the set
-     sources takes the shell its extension names: `.zsh` zsh, `.sh` sh and
-     `.bash` bash. A shebang naming any other shell is a script this gate
-     cannot parse, and so is a library sourced only by such scripts: checks 2
+     its extension names only when no sourcer lends it one** — the rule the
+     review panel judges it by. Only a script, a `*.bats` file or a library
+     lends a shell: a sourcing line in any other file of the set — a workflow,
+     a Makefile, a container file — lends none. One of those three sources a
+     library when one of its lines runs `.` or `source` on the library's path,
+     or, in a `*.bats` file, `load` on that path with or without its `.bash`
+     suffix; a path whose last segment is literal names, by that basename,
+     every library of the set that carries it, even when an earlier segment is
+     a variable (`. "$(dirname "$0")/lib.sh"`). A script lends the shell its
+     shebang names, a `*.bats` file lends bash, and a library that sources
+     another lends it the shell this rule gives the sourcing library; but when
+     the `.` or `source` of such a line sits inside a command string handed to
+     a named shell (`zsh -c "source lib/common.zsh"`), the line lends that
+     shell, never the shell of the file it sits in. Libraries that only source each other, in a
+     loop, take the shells their extensions name. When a library is lent more
+     than one shell, it is parsed once with each of those shells and every
+     parse must pass. A shebang naming any other shell is a script this gate
+     cannot parse, and so is a library lent only such shells: checks 2
      and 3 skip it, which turns the gate neither red nor degraded, and the
      report names it by path as unchecked — never count it as passed;
   3. **ShellCheck:** `shellcheck --severity=warning <file>` on the sh and bash
