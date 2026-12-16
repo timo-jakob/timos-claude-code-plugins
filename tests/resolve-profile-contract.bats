@@ -423,6 +423,7 @@ _gate_clauses() {
     'shell|Skipped tests are reported with their count.' \
     'shell|report that count, `0` included' \
     'shell|gives check 5 nothing to run, never a green' \
+    'shell|Omit `--gate-attest` entirely' \
     'shell|pass only `--findings-tree`'
 }
 
@@ -1768,7 +1769,7 @@ _gate_pair_violations() {
   # ONE source for the figure: the assertion and its diagnostic drifted
   # apart once already (#1561), and the message is the only thing carrying
   # the table's admission argument to whoever trips it.
-  local -r want_rows=196
+  local -r want_rows=197
   n="$(_gate_clauses | grep -c . || true)"
   local uniq
   uniq="$(_gate_clauses | LC_ALL=C sort -u | grep -c . || true)"
@@ -1797,7 +1798,7 @@ _gate_pair_violations() {
   # `#1505 the gate-pair rows carry the exact token count recorded` records its
   # own figure, and DERIVED from the table rather than counted by hand.
   local want row t got bad=""
-  local -a expect=( 'python 9' 'java 8' 'go 51' 'javascript 11' 'swift 8' 'kubernetes 88' 'composition 7' 'shell 14' )
+  local -a expect=( 'python 9' 'java 8' 'go 51' 'javascript 11' 'swift 8' 'kubernetes 88' 'composition 7' 'shell 15' )
   for row in "${expect[@]}"; do
     t="${row%% *}"; want="${row##* }"
     got="$(_gate_clauses | cut -d'|' -f1 | grep -cxF -- "$t" || true)"

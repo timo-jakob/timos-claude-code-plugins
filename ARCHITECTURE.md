@@ -4534,9 +4534,10 @@ registry row points at — a profile written to the list above alone would red:
   **both** manifests and says it **narrows** that floor rather than superseding
   it, because a detected language beats the `claude-plugin` fallback and such a
   repo would otherwise lose the bump entirely. A type that genuinely cannot
-  carry plugin content — `kubernetes` or `composition`, each of which the
-  fallback ordering reaches only when `is_claude_plugin` is false — states that
-  reason instead.
+  carry plugin content — `kubernetes`, `composition` or `shell`, each of which
+  the fallback ordering reaches only when `is_claude_plugin` is false (the
+  dispatcher arm that will emit the pending `shell` must be ordered so) — states
+  that reason instead.
 
 **A profile's Gate may NARROW the conductor's E4 disposition rule, by the same
 mechanism and under the same disclosure duty** (#1561). The conductor
@@ -4629,7 +4630,8 @@ compound like composition's: a gitleaks secret scan, a syntax check by each
 script's shebang, ShellCheck on the sh and bash scripts only, and hadolint on
 every `Dockerfile` and `Containerfile`, then the whole bats suite, nested
 directories included, through `run-gate.zsh` — `--tests-dir tests` when every
-bats file sits directly in `tests/`, else `--files-from` a list of them all. A
+bats file sits directly in `tests/`, else `--files-from` a list of them all
+with `--tests-dir .`. A
 missing tool makes its gate degraded, never green; skipped tests are reported
 with their count; a repo with no bats suite has *nothing to gate* in that check,
 never a green; and `--gate-attest` is omitted. It carries no `_gate_pairs` row:

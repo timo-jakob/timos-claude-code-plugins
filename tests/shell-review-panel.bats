@@ -784,7 +784,7 @@ panel_rows() {
   local p="$PLUGIN_DIR/skills/resolve-profile/SKILL.md" s
   s="$(section_of "$p" 'Gate')"
   [ -n "$s" ]
-  contains "$s" 'Its file set is what `git -C <worktree_root> ls-files --cached --others --exclude-standard` prints'
+  contains "$s" 'Its file set is what `git -C <worktree_root> ls-files --cached --others --exclude-standard` prints, less every path `git -C <worktree_root> ls-files --deleted` prints'
   contains "$s" '**Five checks, run in this order over that set, and every one must pass:**'
   contains "$s" 'A finding turns the gate red, and so does any other non-zero exit: a scan that could not finish proved nothing;'
   contains "$s" 'each script is parsed with the shell its shebang names — `zsh -n`, `sh -n` or `bash -n`.'
@@ -826,6 +826,6 @@ panel_rows() {
   s="$(section_of "$PLUGIN_DIR/skills/resolve-profile/SKILL.md" 'Version bump')"
   [ -n "$s" ]
   contains "$s" '**none** — a shell repo ships no installable plugin content, so §4'"'"'s subject does not exist here and the step is a no-op.'
-  contains "$s" 'A repo that does carry plugin content is a `claude-plugin` repo, whose profile owns §4'"'"'s bump.'
+  contains "$s" 'has the fallback ordering reach `shell` only when `is_claude_plugin` is false, so a repo that does carry plugin content loads the claude-plugin profile instead.'
   contains "$s" 'is a property of the change being made, decided in the change itself, never a bump this step performs on the side.'
 }

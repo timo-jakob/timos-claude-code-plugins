@@ -31,9 +31,11 @@ These are the §3 rules for this repo type. The conductor's generic bullet says
 
 - **The gate reads the repo's files, and only those.** Its file set is what
   `git -C <worktree_root> ls-files --cached --others --exclude-standard`
-  prints: every tracked file plus every new file git would track, so a file the
-  story adds is checked before it is committed, and a git-ignored file — a
-  local `.env`, the `.review/` directory — never is.
+  prints, less every path `git -C <worktree_root> ls-files --deleted` prints:
+  every tracked file still in the work tree plus every new file git would
+  track, so a file the story adds is checked before it is committed,
+  and a git-ignored file — a local `.env`, the `.review/` directory — never
+  is.
 - **Five checks, run in this order over that set, and every one must pass:**
   1. **the secret scan:** `gitleaks dir --redact --no-banner <file>` on each
      file of the set. A finding turns the gate red, and so does any other
@@ -42,8 +44,9 @@ These are the §3 rules for this repo type. The conductor's generic bullet says
      names — `zsh -n`, `sh -n` or `bash -n`. A script is a file of the set
      whose first line is a shebang naming `zsh`, `sh` or `bash`, directly
      (`#!/bin/sh`) or through `env` (`#!/usr/bin/env zsh`). A shebang naming
-     any other shell is a script this gate cannot parse: name it by path in the
-     report, never count it as passed;
+     any other shell is a script this gate cannot parse: checks 2 and 3 skip
+     it, which turns the gate neither red nor degraded, and the report names it
+     by path as unchecked — never count it as passed;
   3. **ShellCheck:** `shellcheck --severity=warning <file>` on the sh and bash
      scripts only, because ShellCheck does not parse zsh — a zsh script's only
      static check is the syntax check above;
@@ -58,9 +61,12 @@ These are the §3 rules for this repo type. The conductor's generic bullet says
      `run-gate.zsh --tests-dir tests`. When any sits deeper or elsewhere, that
      call would miss it, because bats reads a directory without descending into
      it: write the full list, one path per line, to a file in the run's scratch
-     directory outside the work tree and run `run-gate.zsh --files-from
-     <that file>`. Its summary then reads `"scope":"selected"` although the list
-     is the whole suite; say so where the gate is reported.
+     directory outside the work tree and run, from the worktree root,
+     `run-gate.zsh --files-from <that file> --tests-dir .` (`run-gate.zsh`
+     refuses a `--tests-dir` that does not exist, and a repo whose suite lives
+     elsewhere may have no `tests/`). Its summary then reads
+     `"scope":"selected"` although the list is the whole suite; say so where the
+     gate is reported.
 
   As one command — the `<full gate>` that §3 runs and the loop's `--test-cmd`
   repeats — write the five checks, in that order, into one zsh script in the
@@ -95,8 +101,8 @@ These are the §3 rules for this repo type. The conductor's generic bullet says
   every later round, the closing sweep and E4.
 - **`--gate-attest`: not applicable.** The `<full gate>` here is compound —
   four checks no `run-gate.zsh` runs, then `run-gate.zsh` — and a tree match
-  would let the loop skip the checks the attested run never executed. Omit
-  `--gate-attest` entirely and pass only `--findings-tree`. The round
+  would let the loop skip the checks the attested run never executed.
+  Omit `--gate-attest` entirely and pass only `--findings-tree`. The round
   boundary's compound arm states the ordering; this profile restates none of
   it.
 - **Relay a degraded suite run.** When `run-gate.zsh`'s summary reports
@@ -113,8 +119,10 @@ This is §4's procedure for this repo type. The conductor keeps the `### 4.`
 heading as the anchor its reference files cross-reference; the rule lives here.
 
 **none** — a shell repo ships no installable plugin content, so §4's subject
-does not exist here and the step is a no-op. A repo that does carry plugin
-content is a `claude-plugin` repo, whose profile owns §4's bump. This heading
+does not exist here and the step is a no-op. The contract (ARCHITECTURE.md,
+*Resolve profile contract*) has the fallback ordering reach `shell` only when
+`is_claude_plugin` is false, so a repo that does carry plugin content loads the
+claude-plugin profile instead. This heading
 supersedes the conductor's generic floor rather than narrowing it: that floor
 governs the no-profile case, where the conductor cannot know what kind of repo
 it is in. A version a shell repo records for itself — a `VERSION` file, a tag,
