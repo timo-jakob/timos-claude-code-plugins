@@ -41,22 +41,31 @@ These are the §3 rules for this repo type. The conductor's generic bullet says
   is.
 - **Five checks, run in this order over that set, and every one must pass:**
   1. **the secret scan:** `gitleaks dir --redact --no-banner <file>` on each
-     file of the set. A finding turns the gate red, and so does any other
+     file of the set, with `--config <worktree_root>/.gitleaks.toml` when that
+     file exists: gitleaks loads a repo's own config for a directory, never for
+     a single file. A finding turns the gate red, and so does any other
      non-zero exit: a scan that could not finish proved nothing;
   2. **the syntax check:** each script is parsed with the shell its shebang
      names — `zsh -n`, `sh -n` or `bash -n`. A script is a file of the set
      whose first line is a shebang naming `zsh`, `sh` or `bash`, directly
      (`#!/bin/sh`) or through `env` (`#!/usr/bin/env zsh`). A shebang naming
+     `dash` or `ash` names an sh script, as the review panel reads it, and is
+     parsed with `sh -n`. A file of the set with no shebang whose name ends `.zsh`, `.sh` or `.bash` is a script too,
+     of the shell its extension names. A shebang naming
      any other shell is a script this gate cannot parse: checks 2 and 3 skip
      it, which turns the gate neither red nor degraded, and the report names it
      by path as unchecked — never count it as passed;
   3. **ShellCheck:** `shellcheck --severity=warning <file>` on the sh and bash
      scripts only, because ShellCheck does not parse zsh — a zsh script's only
-     static check is the syntax check above;
+     static check is the syntax check above. A script with no shebang also
+     takes `--shell=sh` or `--shell=bash`, which ShellCheck cannot tell from a
+     `.sh` name, and a `dash` or `ash` script takes `--shell=sh`, so it is held
+     to POSIX sh whatever its shebang;
   4. **hadolint:** `hadolint --failure-threshold warning <file>` on every
-     `Dockerfile` and `Containerfile` of the set (a name such as
-     `Containerfile.dev` included), whatever the builder — Docker, Podman or
-     Apple's `container`;
+     container file of the set — a file whose basename matches `Dockerfile`,
+     `Containerfile`, `*.dockerfile`, `*.containerfile`, `Dockerfile.*` or
+     `Containerfile.*` — whatever the builder: Docker, Podman or Apple's
+     `container`;
   5. **the whole bats suite, run once:** every `*.bats` file of the set,
      nested directories included, through
      `<resolve-issue skill-base-dir>/scripts/run-gate.zsh` (#980's single-run

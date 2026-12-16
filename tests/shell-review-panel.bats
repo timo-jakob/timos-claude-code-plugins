@@ -790,7 +790,12 @@ panel_rows() {
   contains "$s" 'each script is parsed with the shell its shebang names — `zsh -n`, `sh -n` or `bash -n`.'
   contains "$s" 'A script is a file of the set whose first line is a shebang naming `zsh`, `sh` or `bash`, directly (`#!/bin/sh`) or through `env` (`#!/usr/bin/env zsh`).'
   contains "$s" 'on the sh and bash scripts only, because ShellCheck does not parse zsh'
-  contains "$s" 'on every `Dockerfile` and `Containerfile` of the set (a name such as `Containerfile.dev` included), whatever the builder'
+  contains "$s" 'on every container file of the set — a file whose basename matches `Dockerfile`, `Containerfile`, `*.dockerfile`, `*.containerfile`, `Dockerfile.*` or `Containerfile.*` — whatever the builder'
+  contains "$s" 'with `--config <worktree_root>/.gitleaks.toml` when that file exists'
+  contains "$s" 'A file of the set with no shebang whose name ends `.zsh`, `.sh` or `.bash` is a script too, of the shell its extension names.'
+  contains "$s" 'A script with no shebang also takes `--shell=sh` or `--shell=bash`'
+  contains "$s" 'A shebang naming `dash` or `ash` names an sh script, as the review panel reads it, and is parsed with `sh -n`.'
+  contains "$s" 'a `dash` or `ash` script takes `--shell=sh`'
   contains "$s" 'When every one of them sits directly in `tests/`, the call is `run-gate.zsh --tests-dir tests`.'
   contains "$s" 'Its summary then reads `"scope":"selected"` although the list is the whole suite; say so where the gate is reported.'
   # ...and the order is the stated one: secret scan first, the suite last

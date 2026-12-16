@@ -4628,7 +4628,7 @@ attests, so it is pinned to the maintenance gather that already runs it, and
 content. And **shell** (#3630), the one **pending** type (below), whose Gate is
 compound like composition's: a gitleaks secret scan, a syntax check by each
 script's shebang, ShellCheck on the sh and bash scripts only, and hadolint on
-every `Dockerfile` and `Containerfile`, then the whole bats suite, nested
+container files, then the whole bats suite, nested
 directories included, through `run-gate.zsh` — `--tests-dir tests` when every
 bats file sits directly in `tests/`, else `--files-from` a list of them all
 with `--tests-dir .`. A
