@@ -792,16 +792,39 @@ panel_rows() {
   contains "$s" 'on the sh and bash scripts only, because ShellCheck does not parse zsh'
   contains "$s" 'on every container file of the set — a file whose basename matches `Dockerfile`, `Containerfile`, `*.dockerfile`, `*.containerfile`, `Dockerfile.*` or `Containerfile.*` — whatever the builder'
   contains "$s" 'with `--config <worktree_root>/.gitleaks.toml` when that file exists'
-  contains "$s" 'A file of the set with no shebang whose name ends `.zsh`, `.sh` or `.bash` is a script too, of the shell its extension names.'
+  contains "$s" 'A file of the set with no shebang whose name ends `.zsh`, `.sh` or `.bash` is a script too: a library that is only sourced.'
   contains "$s" 'A script with no shebang also takes `--shell=sh` or `--shell=bash`'
   contains "$s" 'A shebang naming `dash` or `ash` names an sh script, as the review panel reads it, and is parsed with `sh -n`.'
-  contains "$s" 'a `dash` or `ash` script takes `--shell=sh`'
+  contains "$s" 'A `dash` or `ash` script takes `--shell=sh`, so it is held to POSIX sh whatever its shebang;'
   contains "$s" 'When every one of them sits directly in `tests/`, the call is `run-gate.zsh --tests-dir tests`.'
   contains "$s" 'Its summary then reads `"scope":"selected"` although the list is the whole suite; say so where the gate is reported.'
   # ...and the order is the stated one: secret scan first, the suite last
   local flat="${s#*Five checks}"
   [ "$flat" != "$s" ]
   matches "$flat" 'secret scan.*syntax check.*ShellCheck.*hadolint.*the whole bats suite, run once'
+}
+
+@test "the resolve profile's Gate gives a shebang-less library its sourcer's shell, as the panel does (#3630)" {
+  local s a
+  s="$(section_of "$PLUGIN_DIR/skills/resolve-profile/SKILL.md" 'Gate')"
+  [ -n "$s" ]
+  # the gate's rule: the sourcer's shell first, the extension only as fallback
+  contains "$s" '**A library takes the shell of the script that sources it, and the shell its extension names only when no file of the set sources it** — the rule the review panel judges it by.'
+  contains "$s" 'A file of the set sources a library when one of its lines runs `.` or `source` on the library'"'"'s path, or, in a `*.bats` file, `load` on that path with or without its `.bash` suffix;'
+  contains "$s" 'a path whose last segment is literal names, by that basename, every library of the set that carries it, even when an earlier segment is a variable'
+  contains "$s" 'A `*.bats` file sources as bash, and a library that sources another lends it the shell this rule gives the sourcing library;'
+  contains "$s" 'libraries that only source each other, in a loop, take the shells their extensions name.'
+  contains "$s" 'When files of more than one shell source a library, it is parsed once with each of those shells and every parse must pass.'
+  contains "$s" 'Only a library that no file of the set sources takes the shell its extension names: `.zsh` zsh, `.sh` sh and `.bash` bash.'
+  contains "$s" 'and so is a library sourced only by such scripts: checks 2 and 3 skip it'
+  # ShellCheck follows the shell check 2 chose, never the extension alone
+  contains "$s" 'the shell check 2 parsed it with, once for each such shell, and a library check 2 parsed only as zsh takes no ShellCheck run.'
+  # the extension-only wording the panel disagrees with is gone
+  run grep -F 'is a script too, of the shell its extension names' "$PLUGIN_DIR/skills/resolve-profile/SKILL.md"
+  [ "$status" -eq 1 ]
+  # and the panel's script agent still states the same rule the gate mirrors
+  a="$(tr -s '[:space:]' ' ' < "$PLUGIN_DIR/agents/shell-script-reviewer.md")"
+  contains "$a" 'A file with no shebang (a library that is only sourced) is judged against the shell of the script that sources it; when no script in the repo sources it, judge it against the shell its extension names.'
 }
 
 @test "the resolve profile's Gate is one script that stops at the first red or degraded check (#3630)" {

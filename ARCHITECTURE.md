@@ -3353,7 +3353,7 @@ depends on no other plugin of the family, `development` aside.
 
 Shipped (#3630): the resolve profile `development-shell:resolve-profile`, whose
 Gate runs the mechanical checks — a gitleaks secret scan, `zsh -n`, `sh -n` and
-`bash -n` by each script's shebang, shellcheck on sh and bash, hadolint on
+`bash -n` by each script's shell, shellcheck on sh and bash, hadolint on
 container files — then the whole bats suite through `run-gate.zsh`. Mechanical
 lint is that Gate's, never a reviewer's. It ships ahead of the dispatcher, as
 the *Resolve profile contract*'s one **pending** type.
@@ -4627,7 +4627,7 @@ attests, so it is pinned to the maintenance gather that already runs it, and
 `none` rests, like kubernetes', on a repo that ships no installable plugin
 content. And **shell** (#3630), the one **pending** type (below), whose Gate is
 compound like composition's: a gitleaks secret scan, a syntax check by each
-script's shebang, ShellCheck on the sh and bash scripts only, and hadolint on
+script's shell, ShellCheck on the sh and bash scripts only, and hadolint on
 container files, then the whole bats suite, nested
 directories included, through `run-gate.zsh` — `--tests-dir tests` when every
 bats file sits directly in `tests/`, else `--files-from` a list of them all

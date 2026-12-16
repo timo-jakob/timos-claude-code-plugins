@@ -4,7 +4,7 @@ description: >
   Loaded by /development:resolve-issue — not for direct use. The shell repo
   type's driver rules for the resolve-issue conductor: which gate a change to a
   shell repo must pass (a gitleaks secret scan, a syntax check by each script's
-  shebang, ShellCheck on sh and bash, hadolint on container files, and the whole
+  shell, ShellCheck on sh and bash, hadolint on container files, and the whole
   bats suite through run-gate.zsh), what §4's version bump means here, and which
   review panel applies. The conductor detects the repo type at §1b and loads the
   matching `development-<repo_type>:resolve-profile` by name; a type with no
@@ -50,17 +50,34 @@ These are the §3 rules for this repo type. The conductor's generic bullet says
      whose first line is a shebang naming `zsh`, `sh` or `bash`, directly
      (`#!/bin/sh`) or through `env` (`#!/usr/bin/env zsh`). A shebang naming
      `dash` or `ash` names an sh script, as the review panel reads it, and is
-     parsed with `sh -n`. A file of the set with no shebang whose name ends `.zsh`, `.sh` or `.bash` is a script too,
-     of the shell its extension names. A shebang naming
-     any other shell is a script this gate cannot parse: checks 2 and 3 skip
-     it, which turns the gate neither red nor degraded, and the report names it
-     by path as unchecked — never count it as passed;
+     parsed with `sh -n`. A file of the set with no shebang whose name ends
+     `.zsh`, `.sh` or `.bash` is a script too: a library that is only sourced.
+     **A library takes the shell of the script that sources it, and the shell
+     its extension names only when no file of the set sources it** — the rule
+     the review panel judges it by. A file of the set sources a library when
+     one of its lines runs `.` or `source` on the library's path, or, in a
+     `*.bats` file, `load` on that path with or without its `.bash` suffix; a
+     path whose last segment is literal names, by that basename, every library
+     of the set that carries it, even when an earlier segment is a variable
+     (`. "$(dirname "$0")/lib.sh"`). A `*.bats` file sources as bash, and a
+     library that sources another lends it the shell this rule gives the
+     sourcing library; libraries that only source each other, in a loop, take
+     the shells their extensions name. When files of more
+     than one shell source a library, it is parsed once with each of those
+     shells and every parse must pass. Only a library that no file of the set
+     sources takes the shell its extension names: `.zsh` zsh, `.sh` sh and
+     `.bash` bash. A shebang naming any other shell is a script this gate
+     cannot parse, and so is a library sourced only by such scripts: checks 2
+     and 3 skip it, which turns the gate neither red nor degraded, and the
+     report names it by path as unchecked — never count it as passed;
   3. **ShellCheck:** `shellcheck --severity=warning <file>` on the sh and bash
      scripts only, because ShellCheck does not parse zsh — a zsh script's only
      static check is the syntax check above. A script with no shebang also
      takes `--shell=sh` or `--shell=bash`, which ShellCheck cannot tell from a
-     `.sh` name, and a `dash` or `ash` script takes `--shell=sh`, so it is held
-     to POSIX sh whatever its shebang;
+     `.sh` name: the shell check 2 parsed it with, once for each such shell,
+     and a library check 2 parsed only as zsh takes no ShellCheck run. A `dash`
+     or `ash` script takes `--shell=sh`, so it is held to POSIX sh whatever its
+     shebang;
   4. **hadolint:** `hadolint --failure-threshold warning <file>` on every
      container file of the set — a file whose basename matches `Dockerfile`,
      `Containerfile`, `*.dockerfile`, `*.containerfile`, `Dockerfile.*` or
