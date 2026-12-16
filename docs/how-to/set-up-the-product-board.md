@@ -57,6 +57,32 @@ The script cannot set a board view's grouping or its column field, because the G
 board view takes GitHub's default columns. If Backlog or Epics does not show the six Status columns, open the view's
 menu and set **Column by** to **Status**.
 
+## What keeps it current
+
+Once the board exists, the skills that change an issue's state sync that issue's card themselves. The two
+`development` skills run the `development` plugin's copy of the sync,
+`scripts/board/sync-board.zsh --repo <owner/name> --issue <N>`, so the `product` plugin need not be installed;
+`/product:capture-idea` runs the `product` plugin's own:
+
+| Skill | When | Issues synced |
+| --- | --- | --- |
+| `/product:capture-idea` | after it files an Idea | the Idea |
+| `/development:refine-issue` | after Step 3 writes back the rewrite | the issue |
+| `/development:refine-issue` | after Step 5 removes `needs-refinement` | the issue |
+| `/development:refine-issue` | after `file-split-children.zsh` files a split | each filed child, then the parent |
+| `/development:resolve-issue` | after the readiness gate applies `needs-refinement` | the issue |
+| `/development:resolve-issue` | after opening the PR, and again after the merge when the run sees it | the issue |
+| `/development:resolve-issue` | after the epic pre-flight applies `needs-refinement` to an unready child | that child |
+| `/development:resolve-issue` | in an epic walk, after a child's PR opens | the child, then the epic |
+| `/development:resolve-issue` | in an epic walk, after a child's PR merges | the epic |
+
+`/development:refine-issue` applies `needs-refinement` only through `file-split-children.zsh`, so the split row covers
+it. A failed sync never stops a refinement or a build. The two development skills print one warning line and go on:
+on exit 4 it names `gh auth refresh -h github.com -s project`, on exit 5 it names the development plugin's
+`scripts/board/create-board.zsh --repo <owner/name>`, and on any other exit it carries the first line of the sync's
+stderr, or `sync-board.zsh exited <code>` when there is none. Running this page's command again re-syncs every
+issue.
+
 ## When it fails
 
 | Exit | Meaning |

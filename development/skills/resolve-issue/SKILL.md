@@ -342,6 +342,7 @@ see `reference/readiness-cache.md` § Step 0b — gate only a stamp miss
     2>/dev/null || true   # idempotent: ignore "already exists"
   gh issue comment <N> --body "<the refinement questions, plus a one-line why>"
   gh issue edit <N> --add-label needs-refinement
+  "<skill-base-dir>/../../scripts/board/sync-board.zsh" --repo "$REPO" --issue <N>   # board sync (#3623)
   ```
 
 Never guess past a `NEEDS_REFINEMENT` — escalating the ambiguity here is the
@@ -1002,6 +1003,9 @@ governs the *appended output*: an un-appended run may be discarded and re-run
 The residue Summary duty (#1435) went with its terminal (#2580): a run that
 opens its PR has no open blocker left to disclose.
 
+**Sync the board (#3623).** Once open-pr returns the PR number, run the board sync for the issue, and run it again
+when this step reads the PR `MERGED`; a run that ends before the merge syncs once.
+
 **Link parked follow-ups to the PR (#2581).** Once open-pr returns the PR number
 `<N>`, run `follow-up-origin.zsh parked-issues --progress <work-dir>/progress.md`
 (`<skill-base-dir>/scripts/`). Exit 1 means no finding was parked: nothing to do.
@@ -1426,7 +1430,8 @@ see `reference/epic-tree.md` § E1b — gate leaves only
   that child's PR when you resolve it.
 - **Any `NEEDS_REFINEMENT`** → the **epic is not ready; build nothing.** For
   each unready child, ensure the `needs-refinement` label and post its
-  refinement questions as a comment (exactly as Single-issue step 0b does). Then
+  refinement questions as a comment (exactly as Single-issue step 0b does),
+  then run the board sync for that child (#3623). Then
   post a **halt summary** on the epic — the checklist of which children are
   unready and why, plus any `skipped_self_ref` line an E1 backfill reported
   (quoting the body **lines**, not the array entry, named as a self-reference
@@ -1569,6 +1574,9 @@ branches only once §6 reads its predecessor `MERGED`. A child that ends on §6'
 human-only stop (any ending short of `MERGED`) stops there, and
 the children that depend on it are parked. On `override=off` (or a helper
 exit 1) the per-merge stop above is unchanged.
+
+**Sync the board in the walk (#3623).** When a child's PR opens (its run reaches §6, or its step returns `done`), run
+the board sync for the child, then for the epic. When E3 reads a child's PR merged, run it for the epic.
 
 **When a child escalates (typed exit from §#564), don't abort the epic.** Triage
 the rest against the escalated child:
@@ -1833,3 +1841,17 @@ is the epic truly done — report it closed, with the PR/verification table.
 - **Don't decide the user's issues for them** — if a single issue is ambiguous,
   the gate sends it back for refinement rather than guessing a large or
   contentious change into a PR.
+- **A board sync never stops the run (#3623).** Each board sync runs, from the repository root, the development
+  plugin's own copy: `"<skill-base-dir>/../../scripts/board/sync-board.zsh" --repo "$REPO" --issue <N>`, so the
+  product plugin need not be installed. Exit 0 needs no report. A failed sync prints one warning line: the first
+  below on exit 4, the second on exit 5, the third on any other non-zero exit, with `sync-board.zsh exited <code>`
+  in place of its stderr's first line when its stderr is empty:
+
+  ```text
+  warning: the board was not synced: the gh token lacks the project scope; run gh auth refresh -h github.com -s project
+  warning: the board was not synced: no board is linked to <owner/name>; bootstrap it with the development plugin's scripts/board/create-board.zsh --repo <owner/name>
+  warning: the board was not synced: <the first line of its stderr>
+  ```
+
+  Then go on exactly as after exit 0: a sync failure never stops a refinement or a build, never changes the run's
+  outcome or record, and is never retried.

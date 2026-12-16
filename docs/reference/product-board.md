@@ -74,4 +74,7 @@ from GitHub, so the board it looks for is `<name> board` in that spelling.
 
 It uses your own `gh auth` with the `project` scope. Nothing is stored, and no App or workflow token is involved.
 `/product:capture-idea` runs it for each Idea it files; a failed sync there is one warning line, and the Idea is still
-filed.
+filed. `/development:refine-issue` and `/development:resolve-issue` run the `development` plugin's copy,
+`development/scripts/board/sync-board.zsh`, at each step where they change an issue's state; a failed sync there is one
+warning line too, and the refinement or the build goes on.
+[Set up the product board](../how-to/set-up-the-product-board.md#what-keeps-it-current) lists each of those steps.

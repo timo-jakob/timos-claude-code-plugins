@@ -10306,7 +10306,11 @@ Nothing is stored, and no App, workflow or repository secret is used.
 **Skip with a warning.** A caller that syncs as a side effect of its own work,
 such as `/product:capture-idea` after it files an Idea, reports a failed sync as
 one warning line and still succeeds: a missing scope or a missing board never
-fails the work the board only shows.
+fails the work the board only shows. `/development:refine-issue` and
+`/development:resolve-issue` sync each issue whose state they change, with the
+development plugin's copy `development/scripts/board/sync-board.zsh` (#3623),
+and a failed sync there is one warning line that never stops a refinement or a
+build; each skill's Guardrails state the call sites' handling.
 
 ## Agent model selection
 

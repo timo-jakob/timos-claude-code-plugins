@@ -1152,6 +1152,10 @@ trail comment listing the children and their edges. Branch on its exit:
   for exit 0, with `children_filed` the length of the last report's `filed`
   list, and tell the human what is left to finish by hand.
 
+**Sync the board after the split (#3623).** Once `file-split-children.zsh` returns exit 0 or 5, run the board sync for
+each issue in its report's `filed[]` (each entry's `issue`), in order, then for its `parent`. The call lives here, not
+in the script, so the script does not depend on the board.
+
 ### Step 2 — the all-auto check (#2938)
 
 A refinement is **all-auto** when, across the whole run, every round's split
@@ -1454,6 +1458,8 @@ on to Step 4. Every mode runs this step the same way, without a prompt:
 the approval of the rewrite, the unattended follow-up mode's `accept` or a
 chained refinement's write-back covers it.
 
+**Then sync the board (#3623).** After that step, run the board sync for `<N>`, in every mode.
+
 ## Step 4 — re-gate
 
 **First, after Step 3's edit, save the issue's key to a file (#2956).** It is
@@ -1545,6 +1551,9 @@ re-states the child's literals from that file.
     echo "label removal failed, and its state is still set or unverifiable — see below"
   fi
   ```
+
+  **When that sets `STATE_OUTCOME="refined-ready"`, run the board sync for `<N>` (#3623).** This skill applies
+  `needs-refinement` only through `file-split-children.zsh`, whose sync follows *Filing the split*.
 
   **If both attempts fail and the label is still there:** tell the human it could
   not be removed, do
@@ -1861,3 +1870,17 @@ fi
   `needs-refinement` children with `scripts/list-refinement-children.zsh` and run
   each through the single-issue flow, then post an epic-level summary. Never
   refine the epic issue itself; a parked child doesn't halt the walk.
+- **A board sync never stops the run (#3623).** Each board sync runs, from the repository root, the development
+  plugin's own copy: `"<skill-base-dir>/../../scripts/board/sync-board.zsh" --repo "$REPO" --issue <N>`, so the
+  product plugin need not be installed. Exit 0 needs no report. A failed sync prints one warning line: the first
+  below on exit 4, the second on exit 5, the third on any other non-zero exit, with `sync-board.zsh exited <code>`
+  in place of its stderr's first line when its stderr is empty:
+
+  ```text
+  warning: the board was not synced: the gh token lacks the project scope; run gh auth refresh -h github.com -s project
+  warning: the board was not synced: no board is linked to <owner/name>; bootstrap it with the development plugin's scripts/board/create-board.zsh --repo <owner/name>
+  warning: the board was not synced: <the first line of its stderr>
+  ```
+
+  Then go on exactly as after exit 0: a sync failure never stops a refinement or a build, never changes the run's
+  outcome or record, and is never retried.
