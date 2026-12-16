@@ -84,8 +84,10 @@ These are the §3 rules for this repo type. The conductor's generic bullet says
   4. **hadolint:** `hadolint --failure-threshold warning <file>` on every
      container file of the set — a file whose basename matches `Dockerfile`,
      `Containerfile`, `*.dockerfile`, `*.containerfile`, `Dockerfile.*` or
-     `Containerfile.*` — whatever the builder: Docker, Podman or Apple's
-     `container`;
+     `Containerfile.*`, less a basename ending `.dockerignore`,
+     `.containerignore` or `.md`, which is not a container file — whatever the
+     builder: Docker, Podman or Apple's `container`. The review panel's
+     container-file list is this same list, so gate and panel agree;
   5. **the whole bats suite, run once:** every `*.bats` file of the set,
      nested directories included, through
      `<resolve-issue skill-base-dir>/scripts/run-gate.zsh` (#980's single-run

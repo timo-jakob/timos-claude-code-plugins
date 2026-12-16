@@ -173,7 +173,7 @@ panel_rows() {
   [ -n "$s" ]
   contains "$s" '**Read every container file the change touches**'
   contains "$s" 'a `Dockerfile`, a `Containerfile`'
-  contains "$s" '`*.containerfile`, `Dockerfile.*` and `Containerfile.*` variants'
+  contains "$s" '`*.containerfile`, `Dockerfile.*` and `Containerfile.*` variants, less a basename ending `.dockerignore`, `.containerignore` or `.md`, which is not a container file.'
   contains "$s" 'an `ARG` or `ENV` that carries a secret'
 }
 
@@ -380,11 +380,29 @@ panel_rows() {
   contains "$s" '**When you cannot tell whether those source lines fall inside an `added` range, keep full severity.**'
 }
 
+@test "check 4 and the panel leave out the same files that are not container files (#3630)" {
+  # The gate's hadolint check and the panel's container-file routing must name
+  # one list: an ignore file (Dockerfile.dockerignore, Containerfile.containerignore)
+  # or a document (Dockerfile.md) matches Dockerfile.* yet is no container file,
+  # and hadolint reds on ignore-file content. A drift in any copy reds here.
+  local exclusion='less a basename ending `.dockerignore`, `.containerignore` or `.md`, which is not a container file'
+  local p="$PLUGIN_DIR/skills/resolve-profile/SKILL.md" gate panel agent
+  gate="$(section_of "$p" 'Gate')"
+  [ -n "$gate" ]
+  contains "$gate" "\`Dockerfile.*\` or \`Containerfile.*\`, $exclusion"
+  panel="$(tr -s '[:space:]' ' ' < "$SKILL")"
+  contains "$panel" "\`Dockerfile.*\` and \`Containerfile.*\`, $exclusion |"
+  agent="$(section_of "$AGENTS/shell-security-reviewer.md" 'Container files')"
+  [ -n "$agent" ]
+  contains "$agent" "\`Dockerfile.*\` and \`Containerfile.*\` variants, $exclusion."
+  contains "$gate" "The review panel's container-file list is this same list, so gate and panel agree;"
+}
+
 # --- the review skill's routing and its delta-round prompt line --------------
 
 @test "the review skill's routing table states each reviewer's in-scope files (#3628)" {
   grep -qFx -- '| shell-script-reviewer | fable | script_quality | shell scripts: `*.sh`, `*.zsh`, `*.bash`, and extensionless files whose shebang names sh, dash, ash, bash or zsh |' "$SKILL"
-  grep -qFx -- '| shell-security-reviewer | opus | security | every shell script and `*.bats` file in scope, and every container file: `Dockerfile`, `Containerfile`, `*.dockerfile`, `*.containerfile`, `Dockerfile.*` and `Containerfile.*` |' "$SKILL"
+  grep -qFx -- '| shell-security-reviewer | opus | security | every shell script and `*.bats` file in scope, and every container file: `Dockerfile`, `Containerfile`, `*.dockerfile`, `*.containerfile`, `Dockerfile.*` and `Containerfile.*`, less a basename ending `.dockerignore`, `.containerignore` or `.md`, which is not a container file |' "$SKILL"
   grep -qFx -- '| shell-tests-reviewer | opus | tests | `*.bats` |' "$SKILL"
   local s
   s="$(tr -s '[:space:]' ' ' < "$SKILL")"
@@ -790,7 +808,7 @@ panel_rows() {
   contains "$s" 'each script is parsed with the shell its shebang names — `zsh -n`, `sh -n` or `bash -n`.'
   contains "$s" 'A script is a file of the set whose first line is a shebang naming `zsh`, `sh` or `bash`, directly (`#!/bin/sh`) or through `env` (`#!/usr/bin/env zsh`).'
   contains "$s" 'on the sh and bash scripts only, because ShellCheck does not parse zsh'
-  contains "$s" 'on every container file of the set — a file whose basename matches `Dockerfile`, `Containerfile`, `*.dockerfile`, `*.containerfile`, `Dockerfile.*` or `Containerfile.*` — whatever the builder'
+  contains "$s" 'on every container file of the set — a file whose basename matches `Dockerfile`, `Containerfile`, `*.dockerfile`, `*.containerfile`, `Dockerfile.*` or `Containerfile.*`, less a basename ending `.dockerignore`, `.containerignore` or `.md`, which is not a container file — whatever the builder'
   contains "$s" 'with `--config <worktree_root>/.gitleaks.toml` when that file exists'
   contains "$s" 'A file of the set with no shebang whose name ends `.zsh`, `.sh` or `.bash` is a script too: a library that is only sourced.'
   contains "$s" 'A script with no shebang also takes `--shell=sh` or `--shell=bash`'
