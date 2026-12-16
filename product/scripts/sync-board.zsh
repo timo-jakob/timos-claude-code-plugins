@@ -5,7 +5,8 @@
 #   sync-board.zsh --repo <owner/name> (--issue <N> | --all) [--repo-dir <dir>]
 #
 # It finds the open project linked to <owner/name> whose title is
-# `<name> board` (bootstrap will create it, #3622), then for each issue it syncs:
+# `<name> board` (the development plugin's create-board.zsh creates it), then
+# for each issue it syncs:
 #   - reads the facts with one `gh api graphql` call: state and close reason,
 #     labels, the closing PRs, the sub-issue counts, an open closing PR on a
 #     sub-issue, and whether the body holds a story-spec/v1 block (a
@@ -34,8 +35,7 @@
 # Nothing is stored, and no App or workflow token is used.
 #
 # board-status.zsh is read beside this script; feature-defined.zsh beside it or
-# in ../product/, so the copy #3622 will add under development/scripts/board/
-# finds it too.
+# in ../product/, so the copy under development/scripts/board/ finds it too.
 #
 # Prints one line per synced issue: `#<N> <status>` when it set Status,
 # `#<N> archive` when the board holds the item and the rule says `archive`, or
@@ -52,7 +52,7 @@
 #   4 — the gh token lacks the `project` scope; stderr names
 #       `gh auth refresh -h github.com -s project`
 #   5 — no open project titled `<name> board` is linked to the repository;
-#       stderr names bootstrap
+#       stderr names the development plugin's create-board.zsh
 
 emulate -L zsh
 setopt extended_glob
@@ -116,7 +116,8 @@ gh_call() {
   REPLY="$(gh "$@" 2>"$tmp/err")" || rc=$?
   (( rc == 0 )) && return 0
   local err="$(<"$tmp/err")"
-  if [[ "$REPLY$err" == *(INSUFFICIENT_SCOPES|required scopes|read:project)* ]]; then
+  if [[ "$err" == *(INSUFFICIENT_SCOPES|required scopes|read:project)* ]] \
+    || print -r -- "$REPLY" | jq -e 'any(.errors[]?; .type == "INSUFFICIENT_SCOPES")' >/dev/null 2>&1; then
     print -r -u2 -- "$me: the gh token lacks the project scope; run: gh auth refresh -h github.com -s project"
     exit 4
   fi
@@ -154,7 +155,7 @@ fi
 board="$(print -r -- "$REPLY" | jq -c --arg t "$board_title" \
   'first(.data.repository.projectsV2.nodes[] | select(.title == $t and (.closed | not))) // empty')"
 if [[ -z "$board" ]]; then
-  print -r -u2 -- "$me: no open project titled '$board_title' is linked to $repo; bootstrap will create it (#3622); until then create it by hand and link it to the repository"
+  print -r -u2 -- "$me: no open project titled '$board_title' is linked to $repo; create it with the development plugin's create-board.zsh --repo $repo"
   exit 5
 fi
 project_id="$(print -r -- "$board" | jq -r '.id')"

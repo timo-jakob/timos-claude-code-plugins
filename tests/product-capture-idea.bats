@@ -430,7 +430,7 @@ issue_count() {
   local p
   p="$(tr -s '[:space:]' ' ' < "$REPO_ROOT/docs/how-to/capture-an-idea.md")"
   contains "$p" 'the idea is still filed, and the skill prints one warning line saying why. Run `gh auth refresh -h github.com -s project` for the first.'
-  contains "$p" 'For the second, bootstrap will create the board (#3622); until then, create it by hand as [Product board](../reference/product-board.md) describes.'
+  contains "$p" 'For the second, run the `development` plugin'"'"'s `create-board.zsh` as [Set up the product board](set-up-the-product-board.md) describes.'
 }
 
 @test "the script header, the skill and the how-to say the capture's sync passes no --repo-dir and needs no checkout (#3621)" {
@@ -487,11 +487,11 @@ issue_count() {
   [ "$output" = 'https://github.com/acme/widgets/issues/42' ]
   [ "$stderr" = 'warning: the board was not synced: sync-board.zsh: the gh token lacks the project scope; run: gh auth refresh -h github.com -s project' ]
   stub_sync 5
-  SYNC_ERR="sync-board.zsh: no open project titled 'widgets board' is linked to acme/widgets; bootstrap will create it (#3622); until then create it by hand and link it to the repository" \
+  SYNC_ERR="sync-board.zsh: no open project titled 'widgets board' is linked to acme/widgets; create it with the development plugin's create-board.zsh --repo acme/widgets" \
     run --separate-stderr "$SCRIPT" --repo acme/widgets --text 'An idea.'
   [ "$status" -eq 0 ]
   [ "$output" = 'https://github.com/acme/widgets/issues/42' ]
-  [ "$stderr" = "warning: the board was not synced: sync-board.zsh: no open project titled 'widgets board' is linked to acme/widgets; bootstrap will create it (#3622); until then create it by hand and link it to the repository" ]
+  [ "$stderr" = "warning: the board was not synced: sync-board.zsh: no open project titled 'widgets board' is linked to acme/widgets; create it with the development plugin's create-board.zsh --repo acme/widgets" ]
 }
 
 @test "any other failed sync, even a silent one, is one warning and exit 0 (#3621)" {

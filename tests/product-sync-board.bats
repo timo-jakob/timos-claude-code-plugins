@@ -315,7 +315,7 @@ q_status() { echo "api graphql -f query=<status> -f p=PVT_1 -f i=$1 -f f=F_1 -f 
 
 @test "--repo stays as typed when the lookup gives no spelling, or one that is another repository (#3621)" {
   run -5 "$SCRIPT" --repo ACME/Widgets --issue 7
-  [ "$output" = "sync-board.zsh: no open project titled 'Widgets board' is linked to ACME/Widgets; bootstrap will create it (#3622); until then create it by hand and link it to the repository" ]
+  [ "$output" = "sync-board.zsh: no open project titled 'Widgets board' is linked to ACME/Widgets; create it with the development plugin's create-board.zsh --repo ACME/Widgets" ]
   jq '.data.repository.nameWithOwner = "acme/gadgets"' "$FIX/projects.json" > "$FIX/p" && mv "$FIX/p" "$FIX/projects.json"
   : > "$GH_DIR/log"
   run "$SCRIPT" --repo acme/widgets --issue 7
@@ -348,7 +348,7 @@ q_status() { echo "api graphql -f query=<status> -f p=PVT_1 -f i=$1 -f f=F_1 -f 
   ends_with "$output" "gh auth refresh -h github.com -s project"
 }
 
-@test "exit 4: each scope signal alone is recognised, the error type on stdout included (#3621)" {
+@test "exit 4: each scope signal alone is recognised, the error type on stdout included, a scope word in the reply's data not (#3621)" {
   GH_SCOPE=projects GH_SCOPE_OUT='{"errors":[{"type":"INSUFFICIENT_SCOPES"}]}' GH_SCOPE_ERR='gh: exit status 1' \
     run -4 "$SCRIPT" --repo acme/widgets --issue 7
   [ "$output" = "sync-board.zsh: the gh token lacks the project scope; run: gh auth refresh -h github.com -s project" ]
@@ -358,12 +358,15 @@ q_status() { echo "api graphql -f query=<status> -f p=PVT_1 -f i=$1 -f f=F_1 -f 
     run -4 "$SCRIPT" --repo acme/widgets --issue 7
   GH_SCOPE=projects GH_SCOPE_ERR='HTTP 403: Forbidden' run -3 "$SCRIPT" --repo acme/widgets --issue 7
   [ "$output" = "sync-board.zsh: gh project lookup failed for acme/widgets: HTTP 403: Forbidden" ]
+  GH_SCOPE=projects GH_SCOPE_OUT='{"data":{"body":"needs read:project"},"errors":[{"type":"NOT_FOUND"}]}' GH_SCOPE_ERR='HTTP 404: Not Found' \
+    run -3 "$SCRIPT" --repo acme/widgets --issue 7
+  [ "$output" = "sync-board.zsh: gh project lookup failed for acme/widgets: HTTP 404: Not Found" ]
 }
 
-@test "exit 5: no open '<name> board' linked to the repository names bootstrap (#3621)" {
+@test "exit 5: no open '<name> board' linked to the repository names create-board.zsh (#3621)" {
   jq '.data.repository.projectsV2.nodes |= map(select(.id != "PVT_1"))' "$FIX/projects.json" > "$FIX/p" && mv "$FIX/p" "$FIX/projects.json"
   run -5 "$SCRIPT" --repo acme/widgets --issue 7
-  [ "$output" = "sync-board.zsh: no open project titled 'widgets board' is linked to acme/widgets; bootstrap will create it (#3622); until then create it by hand and link it to the repository" ]
+  [ "$output" = "sync-board.zsh: no open project titled 'widgets board' is linked to acme/widgets; create it with the development plugin's create-board.zsh --repo acme/widgets" ]
   [ "$(wc -l < "$GH_DIR/log")" -eq 1 ]
   echo '{"data":{"repository":{"projectsV2":{"nodes":[]}}}}' > "$FIX/projects.json"
   run -5 "$SCRIPT" --repo acme/widgets --all
