@@ -16,9 +16,9 @@ bash by necessity and are exempt. No secret is ever written into a script. `shel
 policy for scripts and `shell-security-reviewer` the rule for secrets; this skill only routes files to them.
 
 **Mechanical lint is not reviewed here.** shellcheck, `zsh -n` and hadolint are the job of the gate the shell
-repo type's resolve profile runs. That profile is `development-shell:resolve-profile`, and its Gate runs
-them before every review round. A reviewer does not restate a lint rule, and it still reports a defect it can
-read in a file when a linter would also flag it.
+repo type's resolve profile will run. That profile is planned (epic #3626) and not yet shipped, so today no gate
+runs them. A reviewer does not restate a lint rule, and it still reports a defect it can read in a file when a
+linter would also flag it.
 
 **Scope:** $ARGUMENTS
 
