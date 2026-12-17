@@ -2,8 +2,8 @@
 #
 # The development skills keep the product board current (#3623, epic #3196).
 # refine-issue and resolve-issue sync an issue's card with the development
-# plugin's copy of sync-board.zsh at each step where they change the issue's
-# state, and a failed sync warns and never stops the run. These tests pin each
+# plugin's copy of sync-board.zsh at the call sites pinned below, and a failed
+# sync warns and never stops the run. These tests pin each
 # call site inside the section that makes it, the one warn-and-continue rule in
 # both SKILL.md files, and the how-to page that lists them.
 
@@ -89,10 +89,10 @@ GUARD_3='In every case continue unchanged: a sync failure never stops a refineme
   contains "$s" 'ensure the `needs-refinement` label and post its refinement questions as a comment (exactly as Single-issue step 0b does), then sync the board for that child (*Board sync*, Guardrails).'
 }
 
-@test "resolve-issue's epic walk syncs the child then the epic on a PR, and the epic on a close (#3623)" {
+@test "resolve-issue's epic walk syncs the child then its parent epic, on a PR and on a close (#3623)" {
   local s
   s="$(section "$RESOLVE" '### E3.' '### E4.')"
-  contains "$s" '**Sync the board in the walk (#3623).** Once a child'"'"'s PR is open, sync the board for the child, then for the epic; once a child closes, sync the board for the epic (*Board sync*, Guardrails).'
+  contains "$s" '**Sync the board in the walk (#3623).** Once a child'"'"'s PR is open, and again once the child closes, sync the board for the child, then for the epic — in a tree the leaf'"'"'s direct parent node, not the target (*Board sync*, Guardrails).'
 }
 
 @test "the how-to page says what keeps the board current, naming each call site (#3623)" {
@@ -106,6 +106,6 @@ GUARD_3='In every case continue unchanged: a sync failure never stops a refineme
   contains "$s" '- the issue, after the readiness gate applies `needs-refinement` to it;'
   contains "$s" '- each unready child, after the epic pre-flight applies `needs-refinement` to it;'
   contains "$s" '- the issue, after its PR opens, and again after the run sees the PR merged;'
-  contains "$s" '- in an epic walk, the child and then the epic after the child'"'"'s PR opens, and the epic after each child closes.'
+  contains "$s" '- in an epic walk, the child and then its parent epic, after the child'"'"'s PR opens and again after the child closes.'
   contains "$s" 'A sync that fails never stops the run.'
 }

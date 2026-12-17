@@ -1555,8 +1555,8 @@ see `reference/chain-steps.md` § The issue step (#2940)
 > conflicts beats throughput.** When in doubt, sequential — and off the *merged*
 > tip, never stacked (the version manifest alone would conflict).
 
-**Sync the board in the walk (#3623).** Once a child's PR is open, sync the board for the child, then for the epic;
-once a child closes, sync the board for the epic (*Board sync*, Guardrails).
+**Sync the board in the walk (#3623).** Once a child's PR is open, and again once the child closes, sync the board for
+the child, then for the epic — in a tree the leaf's direct parent node, not the target (*Board sync*, Guardrails).
 
 **Waiting for each merge.** In an **Approver** repo each bot PR auto-merges on
 green CI, so the loop advances the whole chain by itself: wait on the PR with the
