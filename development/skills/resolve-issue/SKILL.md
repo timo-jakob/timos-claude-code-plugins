@@ -342,6 +342,7 @@ see `reference/readiness-cache.md` § Step 0b — gate only a stamp miss
     2>/dev/null || true   # idempotent: ignore "already exists"
   gh issue comment <N> --body "<the refinement questions, plus a one-line why>"
   gh issue edit <N> --add-label needs-refinement
+  "<skill-base-dir>/../../scripts/board/sync-board.zsh" --repo "$REPO" --issue <N>  # sync the board (Board sync, #3623)
   ```
 
 Never guess past a `NEEDS_REFINEMENT` — escalating the ambiguity here is the
@@ -1002,6 +1003,9 @@ governs the *appended output*: an un-appended run may be discarded and re-run
 The residue Summary duty (#1435) went with its terminal (#2580): a run that
 opens its PR has no open blocker left to disclose.
 
+**Sync the board (#3623).** Once open-pr returns the PR number, sync the board for the issue, and again once this run
+reads the PR `MERGED` (*Board sync*, Guardrails).
+
 **Link parked follow-ups to the PR (#2581).** Once open-pr returns the PR number
 `<N>`, run `follow-up-origin.zsh parked-issues --progress <work-dir>/progress.md`
 (`<skill-base-dir>/scripts/`). Exit 1 means no finding was parked: nothing to do.
@@ -1168,7 +1172,7 @@ see `reference/epic-tree.md` § E1 — reading the tree
 > |---|---|---|---|
 > | `0` | `0` | Not decomposed — or not backfilled | **Never proceed as-is** (classify below) |
 > | `N` | `< N` | In progress | Resolve the open children |
-> | `N` | `N` | Genuinely done | Do no child work → **E4**, then **E5** — unless the body also holds inline slices, which each need a confirmed merged PR first |
+> | `N` | `N` | Genuinely done | Do no child work but E3's re-run board sync → **E4**, then **E5** — unless the body also holds inline slices, which each need a confirmed merged PR first |
 >
 > The `total: N, completed: N` row is the genuine terminal case — and the step
 > that's easy to miss: such an epic still sits OPEN until E5 closes it, because
@@ -1426,12 +1430,13 @@ see `reference/epic-tree.md` § E1b — gate leaves only
   that child's PR when you resolve it.
 - **Any `NEEDS_REFINEMENT`** → the **epic is not ready; build nothing.** For
   each unready child, ensure the `needs-refinement` label and post its
-  refinement questions as a comment (exactly as Single-issue step 0b does). Then
-  post a **halt summary** on the epic — the checklist of which children are
-  unready and why, plus any `skipped_self_ref` line an E1 backfill reported
-  (quoting the body **lines**, not the array entry, named as a self-reference
-  that was not migrated) — and **stop**. This halt runs *before* E3, so its
-  summary is the only comment the run posts: omitting the item loses it.
+  refinement questions as a comment (exactly as Single-issue step 0b does), then sync
+  the board for that child (*Board sync*, Guardrails). Then post a **halt summary**
+  on the epic — the checklist of which children are unready and why, plus any
+  `skipped_self_ref` line an E1 backfill reported (quoting the body **lines**,
+  not the array entry, named as a self-reference that was not migrated) — and
+  **stop**. This halt runs *before* E3, so its summary is the only comment the
+  run posts: omitting the item loses it.
   One unready child means the epic is not ready. That halt is a
   pipeline-started run's (#2940). In a human-started run (origin `human`,
   decided as §0a decides it), after labelling and
@@ -1550,6 +1555,10 @@ see `reference/chain-steps.md` § The issue step (#2940)
 > conflicts beats throughput.** When in doubt, sequential — and off the *merged*
 > tip, never stacked (the version manifest alone would conflict).
 
+**Sync the board in the walk (#3623).** Once a child's PR is open, and again once the child closes, sync the board for
+the child, then for the epic — in a tree the leaf's direct parent node, not the target (*Board sync*, Guardrails). A
+re-run does so first, for every leaf E1's `--tree` read shows closed: the leaf, then its direct parent node.
+
 **Waiting for each merge.** In an **Approver** repo each bot PR auto-merges on
 green CI, so the loop advances the whole chain by itself: wait on the PR with the
 blessed poller
@@ -1651,7 +1660,7 @@ legible at a glance. Then:
 
 - **All children merged** → proceed to **E4** (holistic verification) and **E5**
   (close the epic) — and, when the body also holds inline slices, only once
-  each slice's PR is confirmed merged. A re-run that finds **zero open children** does no child work
+  each slice's PR is confirmed merged. A re-run that finds **zero open children** does no child work but the board sync
   — but it goes to E4 + E5 **only** once E1 confirms the children were filed and
   merged (the table's `total == completed > 0` row — native children all
   closed), or every inline slice's PR is confirmed merged (case 2). **A body
@@ -1833,3 +1842,9 @@ is the epic truly done — report it closed, with the PR/verification table.
 - **Don't decide the user's issues for them** — if a single issue is ambiguous,
   the gate sends it back for refinement rather than guessing a large or
   contentious change into a PR.
+- **Board sync (#3623)** — to *sync the board for* an issue, run
+  `"<skill-base-dir>/../../scripts/board/sync-board.zsh" --repo "$REPO" --issue <N>`, the development plugin's copy,
+  so no product plugin is needed, and relay its line. On exit 4 print one warning line naming
+  `gh auth refresh -h github.com -s project`; on exit 5 one naming the fix, bootstrap the board with
+  `create-board.zsh`; on any other non-zero exit one warning line with the script's stderr. In every case continue
+  unchanged: a sync failure never stops a refinement or a build, and is never retried.

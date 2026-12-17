@@ -57,6 +57,28 @@ The script cannot set a board view's grouping or its column field, because the G
 board view takes GitHub's default columns. If Backlog or Epics does not show the six Status columns, open the view's
 menu and set **Column by** to **Status**.
 
+## What keeps it current
+
+Once the board exists, the development skills sync an issue's card at the steps listed here.
+Each sync runs the development plugin's `scripts/board/sync-board.zsh --repo <owner/name> --issue <N>`, so the product
+plugin need not be installed. `/development:refine-issue` syncs:
+
+- the issue, after its Step 3 write-back;
+- the issue, after it applies or removes `needs-refinement`;
+- after a split, each child it filed, then the parent.
+
+`/development:resolve-issue` syncs:
+
+- the issue, after the readiness gate applies `needs-refinement` to it;
+- each unready child, after the epic pre-flight applies `needs-refinement` to it;
+- the issue, after its PR opens, and again after the run sees the PR merged;
+- in an epic walk, the child and then its parent epic, after the child's PR opens and again after the child closes.
+
+A sync that fails never stops the run. Without the `project` scope the skill prints one warning line naming
+`gh auth refresh -h github.com -s project`. With no board linked to the repository it prints one warning line telling
+you to create the board, as above. Any other failure prints one warning line with the script's error. The next sync
+puts the card right, since each one works the card out again from the issue.
+
 ## When it fails
 
 | Exit | Meaning |
