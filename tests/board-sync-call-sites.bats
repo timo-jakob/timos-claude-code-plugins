@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 #
-# The development skills keep the product board current (#3623, epic #3196).
+# The development skills keep the product board current (#3623, #3723, epic #3196).
 # refine-issue and resolve-issue sync an issue's card with the development
 # plugin's copy of sync-board.zsh at the call sites pinned below, and a failed
 # sync warns and never stops the run. These tests pin each
@@ -93,20 +93,36 @@ GUARD_3='In every case continue unchanged: a sync failure never stops a refineme
   local s
   s="$(section "$RESOLVE" '### E3.' '### E4.')"
   contains "$s" '**Sync the board in the walk (#3623).** Once a child'"'"'s PR is open, and again once the child closes, sync the board for the child, then for the epic — in a tree the leaf'"'"'s direct parent node, not the target (*Board sync*, Guardrails).'
-  contains "$s" 'A re-run does so first, for every leaf E1'"'"'s `--tree` read shows closed: the leaf, then its direct parent node.'
+  contains "$s" 'A re-run does so first, for every leaf or inner node E1'"'"'s `--tree` read shows closed: the node, then its direct parent.'
+}
+
+@test "resolve-issue syncs the epic right after E5 closes it, each inner node of a tree included (#3723)" {
+  local s t
+  s="$(section "$RESOLVE" '### E5.' '## Guardrails')"
+  contains "$s" 'gh issue close <epic#> --comment "<closing summary>"'
+  contains "$s" '**Then sync the board (#3723).** Right after the close, sync the board for the epic, so its card reaches Done (*Board sync*, Guardrails); in a tree, each inner node'"'"'s E5 syncs that node, then its direct parent, after its close.'
+  # The sync comes after the close, never before it.
+  local before="${s%%'**Then sync the board (#3723).**'*}"
+  contains "$before" 'gh issue close <epic#>'
+  t="$(section "$REPO_ROOT/development/skills/resolve-issue/reference/epic-tree.md" '## E4 and E5 — bottom-up' '## The #2695 assumption')"
+  contains "$t" '- **An inner node'"'"'s E5 syncs the board for that node, then for its direct parent**, right after its close (#3723).'
 }
 
 @test "the how-to page says what keeps the board current, naming each call site (#3623)" {
-  local s
+  local s refine resolve
   s="$(section "$HOWTO" '## What keeps it current' '## When it fails')"
   [ -n "$s" ]
   contains "$s" 'Each sync runs the development plugin'"'"'s `scripts/board/sync-board.zsh --repo <owner/name> --issue <N>`, so the product plugin need not be installed.'
-  contains "$s" '- the issue, after its Step 3 write-back;'
-  contains "$s" '- the issue, after it applies or removes `needs-refinement`;'
-  contains "$s" '- after a split, each child it filed, then the parent.'
-  contains "$s" '- the issue, after the readiness gate applies `needs-refinement` to it;'
-  contains "$s" '- each unready child, after the epic pre-flight applies `needs-refinement` to it;'
-  contains "$s" '- the issue, after its PR opens, and again after the run sees the PR merged;'
-  contains "$s" '- in an epic walk, the child and then its parent epic, after the child'"'"'s PR opens and again after the child closes.'
+  # Each call site is pinned under its own skill's list header.
+  refine="$(section "$HOWTO" '## What keeps it current' '`/development:resolve-issue` syncs:')"
+  contains "$refine" '`/development:refine-issue` syncs: - the issue, after its Step 3 write-back;'
+  contains "$refine" '- the issue, after it applies or removes `needs-refinement`;'
+  contains "$refine" '- after a split, each child it filed, then the parent.'
+  resolve="$(section "$HOWTO" '`/development:resolve-issue` syncs:' 'A sync that fails')"
+  contains "$resolve" '`/development:resolve-issue` syncs: - the issue, after the readiness gate applies `needs-refinement` to it;'
+  contains "$resolve" '- each unready child, after the epic pre-flight applies `needs-refinement` to it;'
+  contains "$resolve" '- the issue, after its PR opens, and again after the run sees the PR merged;'
+  contains "$resolve" '- in an epic walk, the child and then its parent epic, after the child'"'"'s PR opens and again after the child closes;'
+  contains "$resolve" '- the epic, after E5 closes it, and in a tree walk each inner node and then its direct parent, after the node closes.'
   contains "$s" 'A sync that fails never stops the run.'
 }

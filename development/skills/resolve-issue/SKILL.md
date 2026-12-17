@@ -1557,7 +1557,7 @@ see `reference/chain-steps.md` § The issue step (#2940)
 
 **Sync the board in the walk (#3623).** Once a child's PR is open, and again once the child closes, sync the board for
 the child, then for the epic — in a tree the leaf's direct parent node, not the target (*Board sync*, Guardrails). A
-re-run does so first, for every leaf E1's `--tree` read shows closed: the leaf, then its direct parent node.
+re-run does so first, for every leaf or inner node E1's `--tree` read shows closed: the node, then its direct parent.
 
 **Waiting for each merge.** In an **Approver** repo each bot PR auto-merges on
 green CI, so the loop advances the whole chain by itself: wait on the PR with the
@@ -1744,23 +1744,22 @@ see `reference/epic-tree.md` § E4 and E5 — bottom-up
 
 ### E5. Close the epic (the step that gets missed)
 
-**Closing the epic is an explicit action — nothing does it for you.** Each child
-closed via its own PR's `Closes #N`, but the **epic issue has no PR of its own**,
-so no `Closes` trailer ever references it. A done epic therefore lingers OPEN
-unless you close it by hand. This is the single most common miss in this flow, so
-do it as the final, deliberate step — **only after E4 is green** (closed-after-
-final-testing, never before):
+**Closing the epic is an explicit action — nothing does it for you.** Each child closed via its own PR's `Closes #N`,
+but the **epic issue has no PR of its own**, so no `Closes` trailer ever references it. A done epic therefore lingers
+OPEN unless you close it by hand. This is the single most common miss in this flow, so do it as the final, deliberate
+step — **only after E4 is green** (closed-after-final-testing, never before):
 
 ```bash
 gh issue close <epic#> --comment "<closing summary>"
 ```
 
-The closing summary should carry the **completed checklist** (each child / slice
-→ its merged PR), the **E4 verification result** (what holistic test ran and
-that it passed), and any `skipped_self_ref` line an E1 backfill reported —
-quoting the body **lines**, not the array entry — so the closed epic is a
-self-contained record. Only after this
-is the epic truly done — report it closed, with the PR/verification table.
+The closing summary should carry the **completed checklist** (each child / slice → its merged PR), the **E4 verification
+result** (what holistic test ran and that it passed), and any `skipped_self_ref` line an E1 backfill reported — quoting
+the body **lines**, not the array entry — so the closed epic is a self-contained record. Only after this is the epic
+truly done — report it closed, with the PR/verification table.
+
+**Then sync the board (#3723).** Right after the close, sync the board for the epic, so its card reaches Done
+(*Board sync*, Guardrails); in a tree, each inner node's E5 syncs that node, then its direct parent, after its close.
 
 > **A child that ended in residue leaves the epic OPEN, and that is the correct
 > outcome (#1435).** Until #2580 retired the residue terminal, a child resolved

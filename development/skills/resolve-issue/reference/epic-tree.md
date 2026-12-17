@@ -147,6 +147,8 @@ target epic closes last**.
   to be regressed; a re-run resumes once the regression is handled.
 - **`detect`'s exit 1 and exit 3** at an inner node's E4 halt the run exactly as
   they do at the target's.
+- **An inner node's E5 syncs the board for that node, then for its direct
+  parent**, right after its close (#3723).
 
 A re-run reads the tree again: closed leaves and closed subtrees are listed and
 never descended into, so it continues from where the last run stopped.
