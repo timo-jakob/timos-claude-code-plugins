@@ -51,9 +51,9 @@ setup() {
   # it to exactly 1 810, and #2940 re-measured 1 833 after adding the run's
   # origin and the chained-refinement branches at §0b, §2, E1b and E3, each a
   # pointer into `reference/chain-steps.md`, then 1 838 once E1b and E3 pointed
-  # at that file too. #3623 re-measured 1 849 after adding the board-sync call
-  # sites at §0b, §6, E1b and E3 and their one *Board sync* guardrail, which the
-  # story requires to live in this file.
+  # at that file too. #3623 re-measured 1 850, the ceiling itself, after adding
+  # the board-sync call sites at §0b, §6, E1b and E3 and their one *Board sync*
+  # guardrail, which the story requires to live in this file.
   CEILING=1850
 
   VERIFY="$SKILL_DIR/scripts/verify-reference-move.zsh"
