@@ -1,0 +1,490 @@
+#!/usr/bin/env bats
+#
+# The technical stage for typed issues (#3601, task 4 of epic #3199).
+#
+# issue-path.zsh classifies an issue as legacy, feature, feature-story,
+# enabler or bug from its own type label and its native parent's
+# (ARCHITECTURE.md, *Issue types (#3619)*). `gh` is stubbed through the GH_BIN
+# seam: the stub answers the one GraphQL query from canned JSON per issue
+# number and logs its arguments. The rest of the file pins the prose the
+# conductor, the refiner and the gate follow on the new path, since an agent
+# cannot run under bats.
+
+bats_require_minimum_version 1.5.0
+
+load assertions
+
+setup() {
+  unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GITHUB_ACTIONS
+  REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
+  S="$REPO_ROOT/development/skills/refine-issue/scripts/issue-path.zsh"
+  SKILL="$REPO_ROOT/development/skills/refine-issue/SKILL.md"
+  STAGE="$REPO_ROOT/development/skills/refine-issue/reference/technical-stage.md"
+  GATE="$REPO_ROOT/development/agents/story-readiness.md"
+  REFINER="$REPO_ROOT/development/agents/issue-refiner.md"
+  ARCH="$REPO_ROOT/ARCHITECTURE.md"
+  STUB="$BATS_TEST_TMPDIR/stub"
+  mkdir -p "$STUB/answers"
+  # The stub gh: prints answers/<number>.json for `-F number=<n>`, or fails
+  # when answers/fail exists; every call's arguments go to $STUB/log.
+  printf '%s\n' '#!/usr/bin/env bash' \
+    'printf "%s\n" "$@" >> "$(dirname "$0")/log"' \
+    '[ -e "$(dirname "$0")/answers/fail" ] && { echo "gh: HTTP 502" >&2; exit 1; }' \
+    'n=""; for a in "$@"; do case "$a" in number=*) n="${a#number=}" ;; esac; done' \
+    'cat "$(dirname "$0")/answers/$n.json"' > "$STUB/gh"
+  chmod +x "$STUB/gh"
+}
+
+# answer <number> <own labels json array> [<parent json or null>]
+answer() {
+  local labels="$2" parent="${3:-null}"
+  jq -cn --argjson n "$1" --argjson l "$labels" --argjson p "$parent" \
+    '{data:{repository:{issue:{number:$n, labels:{nodes:($l|map({name:.}))}, parent:$p}}}}' \
+    > "$STUB/answers/$1.json"
+}
+
+# parent <number> <labels json array> [<owner/name>]
+parent() {
+  jq -cn --argjson n "$1" --argjson l "$2" --arg r "${3:-acme/widgets}" \
+    '{number:$n, repository:{nameWithOwner:$r}, labels:{nodes:($l|map({name:.}))}}'
+}
+
+classify() { run --separate-stderr env GH_BIN="$STUB/gh" zsh "$S" "$@"; }
+
+# --- issue-path.zsh: the five paths ---------------------------------------------------
+
+@test "an issue labelled type:feature is a feature" {
+  answer 12 '["type:feature","enhancement"]'
+  classify --repo acme/widgets --issue 12
+  [ "$status" -eq 0 ]
+  [ "$output" = "feature" ]
+  [ "$stderr" = "" ]
+}
+
+@test "an issue labelled type:enabler is an enabler" {
+  answer 13 '["type:enabler"]'
+  classify --repo acme/widgets --issue 13
+  [ "$status" -eq 0 ]
+  [ "$output" = "enabler" ]
+}
+
+@test "an issue labelled type:bug is a bug" {
+  answer 14 '["type:bug","bug"]'
+  classify --repo acme/widgets --issue 14
+  [ "$status" -eq 0 ]
+  [ "$output" = "bug" ]
+}
+
+@test "an untyped story whose native parent is a type:feature is a feature-story" {
+  answer 15 '["enhancement"]' "$(parent 12 '["type:feature","epic"]')"
+  classify --repo acme/widgets --issue 15
+  [ "$status" -eq 0 ]
+  [ "$output" = "feature-story" ]
+}
+
+@test "an untyped issue with no parent is legacy" {
+  answer 16 '["enhancement","needs-refinement"]'
+  classify --repo acme/widgets --issue 16
+  [ "$status" -eq 0 ]
+  [ "$output" = "legacy" ]
+}
+
+@test "an issue with no labels at all is legacy" {
+  answer 17 '[]'
+  classify --repo acme/widgets --issue 17
+  [ "$status" -eq 0 ]
+  [ "$output" = "legacy" ]
+}
+
+@test "a type:idea is legacy: an Idea never takes the technical stage" {
+  answer 18 '["type:idea"]'
+  classify --repo acme/widgets --issue 18
+  [ "$status" -eq 0 ]
+  [ "$output" = "legacy" ]
+}
+
+@test "an untyped story whose parent is no Feature is legacy" {
+  answer 19 '[]' "$(parent 30 '["epic","type:enabler"]')"
+  classify --repo acme/widgets --issue 19
+  [ "$status" -eq 0 ]
+  [ "$output" = "legacy" ]
+}
+
+@test "a Feature parent in another repository is not followed" {
+  answer 20 '[]' "$(parent 12 '["type:feature"]' acme/other)"
+  classify --repo acme/widgets --issue 20
+  [ "$status" -eq 0 ]
+  [ "$output" = "legacy" ]
+}
+
+@test "the repository comparison ignores case" {
+  answer 21 '[]' "$(parent 12 '["type:feature"]' Acme/Widgets)"
+  classify --repo acme/widgets --issue 21
+  [ "$status" -eq 0 ]
+  [ "$output" = "feature-story" ]
+}
+
+@test "its own type label decides before its parent's: a bug under a Feature is a bug" {
+  answer 22 '["type:bug"]' "$(parent 12 '["type:feature"]')"
+  classify --repo acme/widgets --issue 22
+  [ "$status" -eq 0 ]
+  [ "$output" = "bug" ]
+}
+
+@test "an enabler under a Feature is an enabler" {
+  answer 23 '["type:enabler"]' "$(parent 12 '["type:feature"]')"
+  classify --repo acme/widgets --issue 23
+  [ "$status" -eq 0 ]
+  [ "$output" = "enabler" ]
+}
+
+@test "with more than one type label, feature wins over enabler, and enabler over bug" {
+  answer 24 '["type:bug","type:enabler","type:feature"]'
+  classify --repo acme/widgets --issue 24
+  [ "$output" = "feature" ]
+  answer 25 '["type:bug","type:enabler"]'
+  classify --repo acme/widgets --issue 25
+  [ "$output" = "enabler" ]
+}
+
+@test "a label that only resembles a type label is not one" {
+  answer 26 '["type:features","Type:Feature","feature"]'
+  classify --repo acme/widgets --issue 26
+  [ "$status" -eq 0 ]
+  [ "$output" = "legacy" ]
+}
+
+# --- --json: the Feature the path reads ---------------------------------------------
+
+@test "--json names the issue itself as the Feature of a feature" {
+  answer 12 '["type:feature"]'
+  classify --repo acme/widgets --issue 12 --json
+  [ "$status" -eq 0 ]
+  [ "$output" = '{"path":"feature","feature":12}' ]
+}
+
+@test "--json names the parent as the Feature of a feature-story" {
+  answer 15 '[]' "$(parent 12 '["type:feature"]')"
+  classify --repo acme/widgets --issue 15 --json
+  [ "$status" -eq 0 ]
+  [ "$output" = '{"path":"feature-story","feature":12}' ]
+}
+
+@test "--json gives no Feature for legacy, enabler and bug" {
+  answer 16 '[]'
+  classify --repo acme/widgets --issue 16 --json
+  [ "$output" = '{"path":"legacy","feature":null}' ]
+  answer 13 '["type:enabler"]'
+  classify --repo acme/widgets --issue 13 --json
+  [ "$output" = '{"path":"enabler","feature":null}' ]
+  answer 14 '["type:bug"]'
+  classify --repo acme/widgets --issue 14 --json
+  [ "$output" = '{"path":"bug","feature":null}' ]
+}
+
+@test "the query asks the named repository for the named issue" {
+  answer 12 '["type:feature"]'
+  classify --repo acme/widgets --issue 12
+  [ "$status" -eq 0 ]
+  grep -qx 'owner=acme' "$STUB/log"
+  grep -qx 'name=widgets' "$STUB/log"
+  grep -qx 'number=12' "$STUB/log"
+}
+
+# --- exits 2 and 3 --------------------------------------------------------------------
+
+@test "a missing --repo is a usage error, and gh is never called" {
+  classify --issue 12
+  [ "$status" -eq 2 ]
+  [ "$output" = "" ]
+  starts_with "$stderr" 'issue-path.zsh: --repo must be owner/name'
+  [ ! -e "$STUB/log" ]
+}
+
+@test "a --repo that is not owner/name is a usage error" {
+  classify --repo widgets --issue 12
+  [ "$status" -eq 2 ]
+  classify --repo acme/widgets/x --issue 12
+  [ "$status" -eq 2 ]
+}
+
+@test "an --issue that is not a positive number is a usage error" {
+  classify --repo acme/widgets --issue 0
+  [ "$status" -eq 2 ]
+  starts_with "$stderr" 'issue-path.zsh: --issue must be a positive issue number'
+  classify --repo acme/widgets --issue '#12'
+  [ "$status" -eq 2 ]
+  classify --repo acme/widgets
+  [ "$status" -eq 2 ]
+}
+
+@test "a flag with no value, or an unknown argument, is a usage error" {
+  classify --repo acme/widgets --issue
+  [ "$status" -eq 2 ]
+  classify --repo acme/widgets --issue 12 --verbose
+  [ "$status" -eq 2 ]
+  starts_with "$stderr" 'issue-path.zsh: unknown argument: --verbose'
+}
+
+@test "a failing gh call is exit 3, and nothing is classified" {
+  touch "$STUB/answers/fail"
+  classify --repo acme/widgets --issue 12
+  [ "$status" -eq 3 ]
+  [ "$output" = "" ]
+  [ "$stderr" = "issue-path.zsh: gh api graphql failed for acme/widgets#12" ]
+}
+
+@test "an answer naming no such issue is exit 3" {
+  printf '{"data":{"repository":{"issue":null}}}\n' > "$STUB/answers/12.json"
+  classify --repo acme/widgets --issue 12
+  [ "$status" -eq 3 ]
+  [ "$output" = "" ]
+  [ "$stderr" = "issue-path.zsh: acme/widgets#12 not found, or the gh answer could not be read" ]
+}
+
+@test "an unreadable answer is exit 3, never a guessed legacy" {
+  printf 'not json\n' > "$STUB/answers/12.json"
+  classify --repo acme/widgets --issue 12
+  [ "$status" -eq 3 ]
+  [ "$output" = "" ]
+}
+
+@test "a gh that is not on PATH is exit 3" {
+  run --separate-stderr env GH_BIN="$BATS_TEST_TMPDIR/no-such-gh" zsh "$S" --repo acme/widgets --issue 12
+  [ "$status" -eq 3 ]
+  starts_with "$stderr" 'issue-path.zsh: gh is not on PATH'
+}
+
+# --- refine-issue: who takes the technical stage ------------------------------------
+
+@test "refine-issue classifies every single issue before Step 0" {
+  local s; s="$(cat "$SKILL")"
+  contains "$s" '**Which path an issue takes (#3601).** Before Step 0 of every single issue —'
+  contains "$s" '"<skill-base-dir>/scripts/issue-path.zsh" --repo "$REPO" --issue <N> --json'
+}
+
+@test "legacy, enabler and bug keep Steps 0-7 exactly as written" {
+  contains "$(cat "$SKILL")" '`legacy`, `enabler` and `bug` take Steps 0–7
+exactly as written.'
+  contains "$(cat "$STAGE")" '`legacy`, `enabler` and `bug` never read this file: Steps 0–7 run on them
+exactly as written, in every mode.'
+}
+
+@test "the classification precedes the skill's Step 0 heading and points at the technical stage" {
+  local cls step0
+  cls="$(grep -n 'Which path an issue takes (#3601)' "$SKILL" | cut -d: -f1)"
+  step0="$(grep -n '^## Step 0 — fetch, and check the precondition$' "$SKILL" | cut -d: -f1)"
+  [ "$cls" -lt "$step0" ]
+  grep -qxF 'see `reference/technical-stage.md` § 1. The Defined check — before Step 0'"'"'s precondition' "$SKILL"
+  grep -qxF "## 1. The Defined check — before Step 0's precondition" "$STAGE"
+}
+
+@test "a classification failure stops the run before Step 0 and writes nothing" {
+  contains "$(cat "$SKILL")" 'Exit 3, or a second
+2, stops the run before Step 0 with the script'"'"'s stderr: nothing is written to
+GitHub and no Step 7 record is emitted.'
+}
+
+# --- the technical stage --------------------------------------------------------------
+
+@test "a Feature that is not Defined stops with a pointer to /product:define-feature" {
+  local t; t="$(cat "$STAGE")"
+  contains "$t" '- **Exit 1** — not Defined. Stop, refine nothing, and post one comment on `<N>`:'
+  contains "$t" 'Define it with
+  /product:define-feature <F>, then run /development:refine-issue <N> again.`'
+}
+
+@test "the stage reads the definition through development's own copy, at the default branch" {
+  local t; t="$(cat "$STAGE")"
+  contains "$t" '"<skill-base-dir>/../../scripts/product/feature-defined.zsh" --repo-dir "$REPO_ROOT" --issue <F>'
+  contains "$t" 'git -C "$REPO_ROOT" show "origin/HEAD:<path>"'
+  lacks "$t" 'product/scripts/feature-defined.zsh'
+  # the path it names resolves, from the skill's base directory, to the copy
+  [ -x "$REPO_ROOT/development/skills/refine-issue/../../scripts/product/feature-defined.zsh" ]
+}
+
+@test "an intent question sets needs-definition with a comment naming what is missing" {
+  local t; t="$(cat "$STAGE")"
+  contains "$t" '- an entry of kind `intent`, or one with the reason `unrequested-scope`,
+    takes **stop 1** below'
+  contains "$t" 'gh issue edit <F> --add-label needs-definition'
+  contains "$t" 'The comment begins `technical stage: the definition of #<F> is missing`, then
+lists each `intent` or `unrequested-scope` entry as one bullet'
+}
+
+@test "an implementation question is decided and recorded, and nothing is relayed" {
+  local t; t="$(cat "$STAGE")"
+  contains "$t" 'Its `auto` entries are taken as
+  always, and every `implementation` entry among them is recorded under
+  **Decisions taken**. Its `ask` entries reach no one:'
+  contains "$t" 'A chained run never returns `questions-pending`'
+}
+
+@test "a gap is a stop naming it until the architect's filer lands" {
+  contains "$(cat "$STAGE")" 'post one comment on `<N>` that begins `technical stage: a gap stops this
+story`'
+}
+
+@test "a Feature that fits one story keeps its issue; a larger one becomes an epic" {
+  local t; t="$(cat "$STAGE")"
+  contains "$t" '- **A Feature that fits one story keeps its issue.**'
+  contains "$t" 'so the children
+  become native sub-issues of `<F>`, each a `feature-story`.'
+}
+
+@test "the stage records both stops as parked needs-decision" {
+  contains "$(cat "$STAGE")" 'Both stops emit Step 7'"'"'s record as `parked` with the park type
+`needs-decision`'
+}
+
+@test "the technical stage puts no question to anyone (no ask-pattern line)" {
+  run grep -i -E 'AskUserQuestion|ask the human|ask once|halt and ask|ask whether|offer to' "$STAGE"
+  [ "$status" -eq 1 ]
+}
+
+# --- the refiner ----------------------------------------------------------------------
+
+@test "the refiner takes the definition and traces every story criterion to an AC" {
+  local r; r="$(cat "$REFINER")"
+  contains "$r" '## The technical stage — a Defined Feature (#3601)'
+  contains "$r" '- **Every story criterion traces to a definition criterion.**'
+  contains "$r" 'copy `use_case` and `personas` from `definition.block`'
+  contains "$r" 'without `definition` in the input, emit none of the
+  three.'
+}
+
+# --- the gate -------------------------------------------------------------------------
+
+@test "story-readiness classifies the path first and leaves enabler, bug and legacy as they were" {
+  local g; g="$(cat "$GATE")"
+  contains "$g" '## Typed issues — the technical stage'"'"'s gate (#3601)'
+  contains "$g" '- **`legacy`, `enabler` or `bug`** — nothing in this section applies. Judge the
+  story exactly as the rest of this file says: a `type:enabler` or `type:bug`
+  story gets the verdict the same story would get with no type label.'
+}
+
+@test "story-readiness rejects a stale definition hash" {
+  contains "$(cat "$GATE")" '- **Stale.** The story'"'"'s `story-spec/v1` block is absent, carries no
+  `definition`, or its `definition.path` or `definition.sha256` differs from the
+  check'"'"'s.'
+}
+
+@test "story-readiness rejects an untraced story criterion and an unimplemented definition criterion" {
+  local g; g="$(cat "$GATE")"
+  contains "$g" '- **A story criterion with no trace.**'
+  contains "$g" '- **A definition criterion no story implements.**'
+  contains "$g" 'judge three things more under **check 4**,
+each a contradiction that names what it found:'
+}
+
+@test "story-readiness checks Defined through development's copy and points a not-Defined Feature home" {
+  local g; g="$(cat "$GATE")"
+  contains "$g" '(`development/*/scripts/product/feature-defined.zsh`, working-tree copy
+`development/scripts/product/feature-defined.zsh`)'
+  contains "$g" 'points at `/product:define-feature <F>`'
+}
+
+@test "the gate's typed section sits before its checks" {
+  local typed checks
+  typed="$(grep -n '^## Typed issues — the technical stage' "$GATE" | cut -d: -f1)"
+  checks="$(grep -n '^## The readiness checks$' "$GATE" | cut -d: -f1)"
+  [ "$typed" -lt "$checks" ]
+}
+
+# --- the contracts --------------------------------------------------------------------
+
+@test "ARCHITECTURE.md's Issue types section states the enabler and bug behaviour" {
+  local sec
+  sec="$(awk '/^## Issue types \(#3619\)$/ { f = 1; next } f && /^## / { exit } f' "$ARCH")"
+  contains "$sec" 'An issue labelled `type:enabler` or `type:bug` is reported by `issue-path.zsh`
+as `enabler` or `bug`, takes today'"'"'s attended refine-issue flow unchanged, and
+is judged by story-readiness exactly as a `legacy` story. #3602 moves the
+Enabler onto the unattended technical stage together with its grounding check.
+A Bug keeps today'"'"'s flow, because its `bug-spec/v1` is its definition.'
+  contains "$sec" '**The refinement path an issue takes (#3601).**'
+}
+
+@test "the story-spec contract gains the optional definition, components and mockup fields" {
+  local sec
+  sec="$(awk '/^## Story-spec contract/ { f = 1; next } f && /^## / { exit } f' "$ARCH")"
+  contains "$sec" '| `definition` | object | **Optional (#3601)** — written only on the technical stage'
+  contains "$sec" '| `components` | string[] | **Optional (#3601)**'
+  contains "$sec" '| `mockup` | object \| null | **Optional (#3601)**'
+}
+
+@test "resolve-issue is unchanged: none of its files names the technical stage" {
+  run grep -rl -e 'issue-path.zsh' -e 'technical-stage.md' "$REPO_ROOT/development/skills/resolve-issue"
+  [ "$status" -eq 1 ]
+}
+
+# --- every load-bearing rule sentence, pinned -----------------------------------------
+
+# flat <file> — the file's text on one line, runs of whitespace squeezed to one space
+flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
+
+@test "the technical stage's rule sentences are pinned" {
+  local t n; t="$(flat "$STAGE")"
+  for n in \
+    'A story a split filed under the Feature is one of these: it carries no type label of its own, and it never needs a definition of its own.' \
+    'A chained run returns `stopped` with that text as its reason.' \
+    'A chained run returns `stopped` with the reason `technical stage tooling stop: <stderr>`.' \
+    'Every stop in this section runs before any refinement, so it emits no Step 7 record, as an environment stop does.' \
+    'Every `issue-refiner` call carries `definition`: `{feature: <F>, path, sha256, block}`' \
+    'otherwise an entry of kind `gap` takes **stop 2** below.' \
+    'An epic walk writes a typed child back in phase A, never in the batch.' \
+    'once `ROUNDS` is at or past 3, the run stops with the reason "no convergence within the round cap".' \
+    'Each child'"'"'s body names the definition criteria (`AC-<n>`) it implements.' \
+    '`/product:define-feature <F> --reason "<the comment>"` reopens the definition from it.' \
+    'When `<N>` is not `<F>`, also post one line on `<N>`: `technical stage: sent back to the product stage, see #<F>`.' \
+    'A chained run returns `stopped` with the reason `needs-definition: <the questions, joined by "; ">`.' \
+    'A chained run returns `stopped` with the reason `architecture gap: <the questions, joined by "; ">`.' \
+    'This holds over *Chained refinement mode* step 10, which records its other stops `deferred`.' \
+    '`use_case` and `personas` are copied from the definition by reference, never reworded.' \
+    'maps each story criterion'"'"'s 0-based index in `acceptance_criteria`, as a string, to the `AC-<n>` it implements.'; do
+    contains "$t" "$n"
+  done
+}
+
+@test "the conductor's classification rule sentences are pinned" {
+  local s n; s="$(flat "$SKILL")"
+  for n in \
+    'It prints `{path, feature}`.' \
+    'A chained run then returns `stopped` with the reason `issue-path tooling stop: <stderr>`.' \
+    'Exit 2 is your own malformed call: fix it and re-run once.'; do
+    contains "$s" "$n"
+  done
+}
+
+@test "the refiner's technical-stage rule sentences are pinned" {
+  local r n; r="$(flat "$REFINER")"
+  for n in \
+    'Never add a behaviour the definition does not state; a story that needs one asks it as an `intent` question.' \
+    'A story kept as the Feature'"'"'s one story implements every `AC-<n>`.' \
+    'A criterion you cannot trace is not drafted: ask the missing piece as an `intent` question instead.' \
+    'Without `definition`, none of this applies and nothing above changes.' \
+    'What the Feature should do, for whom, and what is out of it is `intent`' \
+    'each child'"'"'s `body` names the `AC-<n>` it implements, and the children together implement every `AC-<n>`.'; do
+    contains "$r" "$n"
+  done
+}
+
+@test "the gate's technical-stage rule sentences are pinned" {
+  local g n; g="$(flat "$GATE")"
+  for n in \
+    'It is the one other verdict that carries `tooling_stop`.' \
+    'It reads the default branch, never the working tree.' \
+    '**Exit 1** means the Feature is not Defined: check 1 fails' \
+    'Exit 2 and exit 3 are handled as `issue-path.zsh`'"'"'s above.' \
+    'An `acceptance_criteria` entry whose 0-based index has no `definition.criteria` key, or whose `AC-<n>` the definition does not have.' \
+    'closed stories count as they stand, open ones only when their `definition.sha256` matches.' \
+    'While an open sibling carries no block with a `definition` yet, the Feature is still being refined, and this one check is not judged: say so in `summary`, and fail nothing on it.' \
+    'a story criterion that traces to an `AC-<n>` counts as testable for check 1, the persona-reference advisories are not raised, and a `use_case` and `personas` copied from the definition are never a contradiction.' \
+    'Every other check stands as written, check 5 included.' \
+    'Your proposed `story_spec` keeps the block'"'"'s `definition`, `components` and `mockup` as they stand.'; do
+    contains "$g" "$n"
+  done
+}
+
+@test "the story-spec contract keeps the new fields additive" {
+  contains "$(flat "$ARCH")" 'The three #3601 fields are additive: a consumer that ignores them stays correct, so `resolve-issue` and its scripts read the block as before.'
+}

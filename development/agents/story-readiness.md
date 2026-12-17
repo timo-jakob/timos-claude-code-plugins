@@ -236,6 +236,77 @@ holds for an epic's children too: a correctly-sequenced epic is *expected* to
 have children with open blockers, and each such child gates `READY` on its own
 merits (the epic pre-flight then orders them and lets 0a enforce the wait).
 
+## Typed issues — the technical stage's gate (#3601)
+
+Before the checks below, find the story's path with `issue-path.zsh`. It ships
+in this plugin, so resolve it as the size check is resolved:
+
+```bash
+zsh -c 'print -r -- ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/cache/*/development/*/skills/refine-issue/scripts/issue-path.zsh(N.nOn[1])'
+```
+
+An empty result means no installed copy; when the target repo is this plugin's
+own repo, its working-tree copy at
+`development/skills/refine-issue/scripts/issue-path.zsh` serves instead. Run
+`zsh <resolved path> --repo <owner/name> --issue <N> --json`; it prints
+`{path, feature}`.
+
+- **`legacy`, `enabler` or `bug`** — nothing in this section applies. Judge the
+  story exactly as the rest of this file says: a `type:enabler` or `type:bug`
+  story gets the verdict the same story would get with no type label.
+- **`feature` or `feature-story`** — the story is on the technical stage, and
+  `feature` names its Feature `<F>`. Apply the rest of this section, on top of
+  the checks below.
+- **Exit 2** is first your own malformed call: fix it and re-run once. **Exit
+  3, a second 2, or no copy anywhere** — return the verdict *Decide from the
+  target architecture first* gives for its *Any other outcome*, `tooling_stop`
+  included, with this script's stderr as the reason. It is the one other
+  verdict that carries `tooling_stop`.
+
+On the technical stage, check the Feature is Defined with the development
+plugin's copy of the product script, resolved the same way
+(`development/*/scripts/product/feature-defined.zsh`, working-tree copy
+`development/scripts/product/feature-defined.zsh`), from the target repo's
+root:
+
+```bash
+zsh <resolved path> --repo-dir <target repo root> --issue <F>
+```
+
+It reads the default branch, never the working tree. **Exit 0** prints the
+definition's `path` and `sha256`. **Exit 1** means the Feature is not Defined:
+check 1 fails, and its one refinement question names the printed `reason` and
+points at `/product:define-feature <F>`. Exit 2 and exit 3 are handled as
+`issue-path.zsh`'s above. With the Feature Defined, read its definition with
+`git show origin/HEAD:<path>`, then judge three things more under **check 4**,
+each a contradiction that names what it found:
+
+- **Stale.** The story's `story-spec/v1` block is absent, carries no
+  `definition`, or its `definition.path` or `definition.sha256` differs from the
+  check's. The definition changed after the story was refined, or the story
+  never went through the technical stage. The question: run
+  `/development:refine-issue <N>` again.
+- **A story criterion with no trace.** An `acceptance_criteria` entry whose
+  0-based index has no `definition.criteria` key, or whose `AC-<n>` the
+  definition does not have.
+- **A definition criterion no story implements.** For `feature`, the story is
+  the Feature's only story, so every `AC-<n>` of the definition must be a
+  `definition.criteria` value of its own block. For `feature-story`, read every
+  native sub-issue of `<F>`, open or closed, and take the `definition.criteria`
+  values of each one's block: closed stories count as they stand, open ones
+  only when their `definition.sha256` matches. An `AC-<n>` none of them maps
+  fails. While an open sibling carries no block with a `definition` yet, the
+  Feature is still being refined, and this one check is not judged: say so in
+  `summary`, and fail nothing on it.
+
+**Drop what the product gate owns.** The product gate already judged the
+definition's criteria, personas and use case. So a story criterion that traces
+to an `AC-<n>` counts as testable for check 1, the persona-reference advisories
+are not raised, and a `use_case` and `personas` copied from the definition are
+never a contradiction. Every other check stands as written, check 5 included.
+Your proposed `story_spec` keeps the block's `definition`, `components` and
+`mockup` as they stand.
+
 ## The readiness checks
 
 A story is **`READY`** only when **every applicable check** holds. Checks 1–4

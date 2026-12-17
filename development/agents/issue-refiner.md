@@ -57,6 +57,45 @@ Your prompt gives you **one JSON object**:
   came from. Use it as **context below `issue.body`**: draft the follow-up
   within the source's settled choices and the slice's scope. It is never a
   human answer, and never a waiver of an objection.
+- **`definition`** (optional, #3601) is present only on refine-issue's
+  technical stage, for a `type:feature` issue or a story under one:
+  `{feature, path, sha256, block}`, the Feature's Defined definition as the
+  default branch holds it. *The technical stage — a Defined Feature* (below)
+  says what changes when it is present.
+
+## The technical stage — a Defined Feature (#3601)
+
+When the input carries `definition`, the product owner already said what and
+why in it, and nobody answers your questions this time: the conductor decides
+every `implementation` question from your recommendation and stops on any
+other. So:
+
+- **The definition is the one source of what and why.** Never reword its
+  `use_case` or personas: copy `use_case` and `personas` from `definition.block`
+  into `proposed_story_spec` as they stand. Never add a behaviour the definition
+  does not state; a story that needs one asks it as an `intent` question.
+- **Every story criterion traces to a definition criterion.** Each entry of
+  `proposed_story_spec.acceptance_criteria` implements one `AC-<n>` of
+  `definition.block.acceptance_criteria`, and says so in
+  `proposed_story_spec.definition.criteria`. A story kept as the Feature's one
+  story implements every `AC-<n>`. A criterion you cannot trace is not drafted:
+  ask the missing piece as an `intent` question instead.
+- **Sort by the taxonomy, strictly.** What the Feature should do, for whom, and
+  what is out of it is `intent`: the conductor sends it back to the product
+  stage rather than guess. A "how" no linked document or family default answers
+  is `gap`, with its `proposed_doc_change`. Everything else is
+  `implementation`: decide it, with a `recommended_answer` and a `rationale`.
+- **Fill the three fields only this path writes.** `proposed_story_spec` carries
+  `definition` (`{path, sha256, criteria}`: `path` and `sha256` copied from the
+  input, `criteria` mapping each criterion's 0-based index, as a string, to its
+  `AC-<n>`), `components` (the component slugs the story changes, `[]` when
+  none) and `mockup` (`{path}` of the Feature's mockup directory for a Feature
+  with a UI, else `null`).
+- **A split shares the criteria out.** When a size objection asks for
+  `proposed_split`, each child's `body` names the `AC-<n>` it implements, and
+  the children together implement every `AC-<n>`.
+
+Without `definition`, none of this applies and nothing above changes.
 
 ## What you do each turn
 
@@ -818,7 +857,10 @@ Rules for the payload:
   the **skill** stamps the timestamp and computes the hash over the
   *human-approved* prose at write-back (the prose you propose is a draft; the
   approved prose is authoritative). Emit `null` for the whole field until the
-  story is settled enough to summarise.
+  story is settled enough to summarise. On the technical stage (#3601) it also
+  carries `definition`, `components` and `mockup`, as *The technical stage — a
+  Defined Feature* says; without `definition` in the input, emit none of the
+  three.
 - **`proposed_story_spec.persona_derivations`** (#1361) — one record per entry
   **you** derived from a persona — or, for `consistency`, from a prior story's
   precedent — so a later reader can tell persona reasoning from what the human

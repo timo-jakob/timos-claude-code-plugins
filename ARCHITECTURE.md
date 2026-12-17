@@ -8156,6 +8156,23 @@ creates it with the colour and description above, from its own copy in
 reaches into `development`; `tests/product-capture-idea.bats` keeps that copy
 equal to `ensure-type-labels.zsh`'s.
 
+**The refinement path an issue takes (#3601).**
+`development/skills/refine-issue/scripts/issue-path.zsh` reads an issue's type
+label and its native parent's, and reports one of five paths: `feature` (the
+issue carries `type:feature`), `feature-story` (its native parent in the same
+repository carries `type:feature`), `enabler`, `bug`, or `legacy` (anything
+else, a `type:idea` included). `refine-issue` and `story-readiness` both branch
+on it. A `feature` or `feature-story` issue takes the technical stage: it starts
+from the Feature's Defined definition (*The gate and Defined*), asks the product
+owner nothing, and its stories trace each criterion back to the definition. An
+untyped issue takes today's flow, unchanged.
+
+An issue labelled `type:enabler` or `type:bug` is reported by `issue-path.zsh`
+as `enabler` or `bug`, takes today's attended refine-issue flow unchanged, and
+is judged by story-readiness exactly as a `legacy` story. #3602 moves the
+Enabler onto the unattended technical stage together with its grounding check.
+A Bug keeps today's flow, because its `bug-spec/v1` is its definition.
+
 *Rationale:* GitHub's native issue types are not used. Labels and forms work
 identically on personal and organisation accounts. Native types do not: this
 repo's account offers only Task, Bug and Feature, with no Enabler or Idea, and
@@ -8818,6 +8835,12 @@ One fenced `json` object inside the `<details>`. Shape:
 | `test_cases` | object[] | outside-in cases: `id`, `kind` (`happy` \| `corner` \| `error`), `shape` (given/when/then or request→expected), `tooling` (`curl` \| `grpcurl` \| `playwright` \| `cli`), `issue` (the linked test-case issue number after spin-out #671, else `null`), and **optional (#3079)** `provisional` — `{ assumption }`, present when the expectation rests on third-party behaviour the refiner did not verify, naming that behaviour; absent or `null` when it was verified; and **optional (#3089)** `reconciled` — a string: the one-line `Reconciled before close: the build found <shipped behaviour>, not <the old expectation> (story #<N>).` note, which resolve-issue §6 writes when it reconciles the entry's `shape` to the shipped expectation. test-case-spinout.zsh renders it beneath the body's `## Shape` section, so the note survives every re-render. It is absent or `null` on an entry that was never reconciled |
 | `persona_derivations` | object[] | **Optional (#1361)** — which entries persona reasoning produced: `slice` (`corner-cases` \| `ux` \| `consistency`), `persona` (a `personas/v1` id, or `null`), `basis` (the persona field it came from, with the shape that made it a corner — e.g. `data_traits.site_name — unicode + ampersands`; for `ux`, the condition, e.g. `context — spotty 3G`; for `consistency`, the prior issues, e.g. `precedent — #1201, #1244`), `target` (`test_cases` \| `acceptance_criteria`), `ref` (a `test_cases[].id`, or the `acceptance_criteria` string verbatim). `[]` or absent when nothing was derived |
 | `provenance` | object | `{ generated_by, generated_at, prose_sha256 }` — as below |
+| `definition` | object | **Optional (#3601)** — written only on the technical stage, for a `type:feature` issue or a story under one: `{ path, sha256, criteria }`, the Feature definition's path, the `sha256` its Defined check reported, and `criteria`, which maps each `acceptance_criteria` entry's 0-based index, as a string, to the definition criterion (`AC-<n>`) it implements. `story-readiness` rejects a block whose `sha256` no longer matches (stale), a story criterion with no trace, and a definition criterion no story of the Feature implements. Absent on every other issue |
+| `components` | string[] | **Optional (#3601)** — the component slugs the story changes; written with `definition`, `[]` when none |
+| `mockup` | object \| null | **Optional (#3601)** — `{ path }` of the Feature's mockup directory for a Feature with a UI, else `null`; written with `definition` |
+
+The three #3601 fields are additive: a consumer that ignores them stays
+correct, so `resolve-issue` and its scripts read the block as before.
 
 **No `dependencies` field — deliberately (#583).** Dependencies live in
 GitHub-native `blockedBy` relationships, the single source of truth. A second
