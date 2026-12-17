@@ -157,22 +157,27 @@
 #       unavailable", never a render failure.
 #       `--max-rounds` is deliberately NOT a flag here: finality is the
 #       loop's rule, and duplicating the ceiling would mean two places to change.
-#       repo_type ∈ {swift, python, java, go, javascript, claude-plugin, composition, kubernetes};
+#       repo_type ∈ {swift, python, java, go, javascript, claude-plugin, composition, kubernetes, shell};
 #       review_skill is the
 #       review skill the orchestrator invokes (development-<repo_type>:review),
 #       passing changed_files as the review scope. claude-plugin (#809),
-#       composition (#3030) and kubernetes (#1153) are FALLBACK repo_types:
-#       selected only when no supported language matched and detect-stack
-#       reports is_claude_plugin / is_composition / is_kubernetes — a language
-#       always wins, and no fallback participates in the ambiguity tiebreak.
-#       They are ORDERED claude-plugin, then composition, then kubernetes: every
-#       pair of markers can fire together, and the earlier type is what such a
-#       repo is actually made of. composition, like claude-plugin, does not
+#       composition (#3030), kubernetes (#1153) and shell (#3631) are FALLBACK
+#       repo_types: selected only when no supported language matched and
+#       detect-stack reports is_claude_plugin / is_composition / is_kubernetes /
+#       is_shell — a language always wins, and no fallback participates in the
+#       ambiguity tiebreak. They are ORDERED claude-plugin, then composition,
+#       then kubernetes, then shell: every pair of markers can fire together,
+#       and the earlier type is what such a repo is actually made of. composition, like claude-plugin, does not
 #       require zero detected languages, because a root `.claude-workspace.yaml`
 #       defines what the repo is. kubernetes additionally requires NO detected
-#       language at all (not merely no supported one), so a Rust service
-#       shipping a Helm chart keeps the typed escalation instead of being
-#       reviewed by the manifest panel.
+#       language at all (not merely no supported one), so a service whose
+#       language detect-stack reports keeps the typed escalation instead of
+#       being reviewed by the manifest panel. shell carries the same condition
+#       and is tried LAST: shell scripts sit beside almost every other kind
+#       of repo, so the marker is the weakest of the four. KNOWN LIMIT of
+#       that condition, for both arms: detect-stack reports only the five
+#       panel languages, so a Rust service shipping a Helm chart is typed
+#       kubernetes (#3721); see the shell (#3631) comment in _repo_type.
 #       topic_review_skills (#1072) is the TOPIC-COMPOSITION seam: always
 #       present, directly after review_skill, an array of
 #       `development-<topic>:review` strings — `[]` when no topic applies. It
@@ -181,7 +186,7 @@
 #       `.is_<T>` true (a `-` in T read as `_`), and T is not the repo_type;
 #       table order, no duplicates. The markers are read from detect-stack's
 #       output, never re-derived here. Only some topics have a flag there today
-#       (is_opentofu, is_react beside the three fallbacks' own); a
+#       (is_opentofu, is_react beside the four fallbacks' own); a
 #       topic whose marker exists only as a maintenance SKILL.md *Topics* recipe
 #       (docs) must gain its detect-stack flag when it is registered, or its row
 #       never fires — the missing key reads as false. The one row today is
@@ -191,7 +196,7 @@
 #       exit 1, never read as false. A topic never
 #       rescues an `unsupported_repo_type` nor settles an `ambiguous_repo_type`:
 #       both exit 3 before any topic is read. The fallback repo_types
-#       (claude-plugin, composition, kubernetes) are NOT table rows, so they
+#       (claude-plugin, composition, kubernetes, shell) are NOT table rows, so they
 #       stay fallbacks — a Go repo carrying a Helm chart is reviewed exactly as
 #       before. Every
 #       listed panel runs in the same round against this same descriptor, and
@@ -237,7 +242,7 @@
 # Seams (for tests / non-PATH installs):
 #   DETECT_STACK_BIN  overrides the detect-stack.sh binary (must emit the same
 #                     JSON, at least the `.languages` array; `.is_claude_plugin`,
-#                     `.is_composition`, `.is_kubernetes` and, on `plan`, each
+#                     `.is_composition`, `.is_kubernetes`, `.is_shell` and, on `plan`, each
 #                     review-topic table row's `.is_<topic>` (#1072) are read
 #                     with a false default when absent).
 #   SELECT_CONTRACT_BIN  overrides select-contract-dimension.zsh (#2009), which
@@ -318,7 +323,7 @@ local select_bin="${SELECT_CONTRACT_BIN:-${self_dir}/select-contract-dimension.z
 # dispatch. Registering a topic follows ARCHITECTURE.md, *Review-panel invocation
 # contract*, *Registering a review topic* — the whole recipe lives there, not
 # here. `react` (#959): development-react:review, gated on detect-stack's
-# is_react. claude-plugin, composition and kubernetes are FALLBACK repo_types;
+# is_react. claude-plugin, composition, kubernetes and shell are FALLBACK repo_types;
 # docs has no review skill; opentofu (and kubernetes as a topic) is #1943's
 # decision, after #1806 — so none of them is a row.
 typeset -ga _RD_REVIEW_TOPICS=(react)
@@ -1027,6 +1032,11 @@ _repo_type() {
   local is_comp; is_comp=$(print -r -- "$detect_json" | jq -r '.is_composition // false') || {
     print -u2 -- "${ctx}: could not read .is_composition from the detect-stack output"; exit 1
   }
+  # same `// false` default, same reason (#3631): a detect-stack older than
+  # #3627 has no is_shell, and must still yield the typed unsupported_repo_type.
+  local is_shell; is_shell=$(print -r -- "$detect_json" | jq -r '.is_shell // false') || {
+    print -u2 -- "${ctx}: could not read .is_shell from the detect-stack output"; exit 1
+  }
 
   # supported review languages present, preserving nothing but membership
   local -a supported
@@ -1071,7 +1081,11 @@ _repo_type() {
     # panel for a story whose diff is Rust. That panel has no competence there: it
     # would converge finding-free and the loop would record a clean review that
     # never happened. Such a repo keeps the typed `unsupported_repo_type`
-    # escalation, which names the languages so a human can route it.
+    # escalation, which names the languages so a human can route it — but only
+    # when detect-stack REPORTS the language, and it reports only the five
+    # panel languages. A Rust (Ruby, C#) service shipping a Helm chart reports
+    # none, so it is typed kubernetes: the same KNOWN LIMIT as shell's below,
+    # tracked in #3721.
     #
     # claude-plugin deliberately does NOT carry that extra condition (#809): a
     # `.claude-plugin/plugin.json` is definitional for what the repo *is*, and
@@ -1085,6 +1099,20 @@ _repo_type() {
     # fire and its manifest — not its charts — is what the repo is. It comes
     # AFTER claude-plugin for the reason claude-plugin leads: a plugin repo that
     # also holds a workspace manifest is still made of plugin prose.
+    #
+    # shell (#3631) comes LAST and carries kubernetes' zero-language condition.
+    # Shell scripts ride along in nearly every repo — a plugin's helpers, a
+    # constellation's promotion scripts, a GitOps repo's render hooks — so
+    # is_shell fires beside each earlier marker, and in each case the earlier
+    # type is what the repo is made of.
+    #
+    # KNOWN LIMIT: the condition blocks only a language detect-stack REPORTS,
+    # and detect-stack reports only the five panel languages. So with the
+    # shipped detector the count is always 0 in this branch, and a repo in any
+    # other language (Rust, Ruby, C#, an OpenTofu-only repo) that carries one
+    # shell script IS typed shell. Its gate then runs only the shell profile's
+    # checks and its panel reads only shell, bats and container files: the
+    # rest of such a repo's diff is neither tested nor reviewed.
     #
     # NOT `local -i`, and the status IS checked — both deliberate. zsh
     # arithmetic-evaluates an empty string assigned to an integer-attributed
@@ -1107,6 +1135,8 @@ _repo_type() {
       repo_type="composition"
     elif [[ "$is_k8s" == "true" ]] && (( lang_count == 0 )); then
       repo_type="kubernetes"
+    elif [[ "$is_shell" == "true" ]] && (( lang_count == 0 )); then
+      repo_type="shell"
     else
       jq -nc --argjson langs "$langs_json" \
         '{error:"unsupported_repo_type", languages:$langs, supported:["swift","python","java","go","javascript"],

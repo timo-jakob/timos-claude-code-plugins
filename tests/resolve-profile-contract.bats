@@ -551,8 +551,10 @@ _types_without_profile() {
 # Hand-written on purpose — it is the list of a decision, not a derivation —
 # and held honest by `_pending_violations`: a pending type must ship its
 # profile, and must leave the list the moment the dispatcher emits it.
+# EMPTY since #3631: shell, the one pending type, left when review-dispatch.zsh
+# gained its arm. The next type that ships its profile first names itself here.
 _pending_types() {
-  printf '%s\n' shell
+  :
 }
 
 # Every way the pending list is wrong, one per line. $1 overrides the dispatch
@@ -899,10 +901,10 @@ _arch_order_violation() {
   }
 }
 
-@test "#3630 the pending list holds exactly shell" {
-  # The one exception to the profile->type check, named so a second entry
-  # cannot slip in beside it without its own story.
-  [ "$(_pending_types)" = "shell" ] || {
+@test "#3631 the pending list is empty" {
+  # The one exception to the profile->type check held only shell (#3630), and
+  # #3631's dispatcher arm ended that. A new entry needs its own story.
+  [ -z "$(_pending_types)" ] || {
     printf 'the pending list is now:\n%s\n' "$(_pending_types)" >&2
     return 1
   }
@@ -933,7 +935,7 @@ _arch_order_violation() {
     'a pending type is the **only** exception to the profile→type check' \
     'The converse takes no exception' \
     'it reds when a pending type ships no profile, and when the dispatcher already emits a pending type' \
-    'Today the list holds exactly `shell`.'; do
+    'Today the list is empty: `shell` left it in #3631, with the arm that emits it.'; do
     case "$flat" in *"$needle"*) : ;; *) bad+="$needle"$'\n' ;; esac
   done
   [ -z "$bad" ] || { printf 'the contract section lost:\n%s' "$bad" >&2; return 1; }
@@ -950,26 +952,20 @@ _arch_order_violation() {
   [ -z "$(_pending_violations)" ]
 }
 
-@test "#3630 non-vacuity: a planted dispatcher that emits a pending type reds the tripwire" {
-  # awk, not sed — see the #1505 controls below for why.
-  local planted="$BATS_TEST_TMPDIR/dispatch-shell.zsh" emitted out
-  awk '
-    { print }
-    /^      repo_type="kubernetes"$/ {
-      print "    elif [[ \"$is_shell\" == true ]]; then"
-      print "      repo_type=\"shell\""
-    }
-  ' "$DISPATCH" > "$planted"
-  # the plant really took, measured through the same helper the detector uses
-  emitted="$(_emitted_types "$planted")"
+@test "#3630 non-vacuity: a pending entry the dispatcher already emits reds the tripwire" {
+  # Since #3631 the REAL dispatcher emits shell, so the control plants the list,
+  # not the dispatcher: shell named as pending is exactly the stale entry #3631
+  # had to remove, and the detector must say so.
+  _planted_pending_shell() { printf '%s\n' shell; }
+  local emitted out
+  # the premise really holds, measured through the same helper the detector uses
+  emitted="$(_emitted_types "$DISPATCH")"
   printf '%s\n' "$emitted" | grep -qxF shell || {
-    echo "the plant did not take — _emitted_types found no shell arm" >&2; return 1; }
-  printf '%s\n' "$emitted" | grep -qxF kubernetes || {
-    echo "the plant dropped kubernetes — the fixture is not an ADDED arm" >&2; return 1; }
-  out="$(_pending_violations "$planted")"
+    echo "review-dispatch.zsh emits no shell arm — this control has no premise" >&2; return 1; }
+  out="$(_pending_violations "$DISPATCH" _planted_pending_shell)"
   printf '%s\n' "$out" \
     | grep -qxF -- 'shell: review-dispatch.zsh already emits it, so it is no longer pending'
-  # ...and the real dispatcher still passes the same detector
+  # ...and the real list still passes the same detector
   [ -z "$(_pending_violations)" ]
 }
 
@@ -1000,9 +996,9 @@ _arch_order_violation() {
   # a red that names its own remedy.
   local n
   n="$(_repo_type_assignment_sites)"
-  [ "$n" -eq 7 ] || {
-    printf 'review-dispatch.zsh has %s `repo_type=` site(s), expected 7.\n' "$n" >&2
-    printf 'Today: the `local repo_type=""` declaration, the three fallback\n' >&2
+  [ "$n" -eq 8 ] || {
+    printf 'review-dispatch.zsh has %s `repo_type=` site(s), expected 8.\n' "$n" >&2
+    printf 'Today: the `local repo_type=""` declaration, the four fallback\n' >&2
     printf 'literals, ${supported[1]}, $primary, and `local repo_type="$_RD_REPO_TYPE"`.\n' >&2
     printf 'A NEW site must be taught to _emitted_types in the same PR, or the\n' >&2
     printf 'set-equality below stops seeing the type it emits.\n' >&2
