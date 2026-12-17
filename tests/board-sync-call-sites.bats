@@ -109,17 +109,20 @@ GUARD_3='In every case continue unchanged: a sync failure never stops a refineme
 }
 
 @test "the how-to page says what keeps the board current, naming each call site (#3623)" {
-  local s
+  local s refine resolve
   s="$(section "$HOWTO" '## What keeps it current' '## When it fails')"
   [ -n "$s" ]
   contains "$s" 'Each sync runs the development plugin'"'"'s `scripts/board/sync-board.zsh --repo <owner/name> --issue <N>`, so the product plugin need not be installed.'
-  contains "$s" '- the issue, after its Step 3 write-back;'
-  contains "$s" '- the issue, after it applies or removes `needs-refinement`;'
-  contains "$s" '- after a split, each child it filed, then the parent.'
-  contains "$s" '- the issue, after the readiness gate applies `needs-refinement` to it;'
-  contains "$s" '- each unready child, after the epic pre-flight applies `needs-refinement` to it;'
-  contains "$s" '- the issue, after its PR opens, and again after the run sees the PR merged;'
-  contains "$s" '- in an epic walk, the child and then its parent epic, after the child'"'"'s PR opens and again after the child closes;'
-  contains "$s" '- the epic, after E5 closes it, and in a tree walk each inner node and then its direct parent, after the node closes.'
+  # Each call site is pinned under its own skill's list header.
+  refine="$(section "$HOWTO" '## What keeps it current' '`/development:resolve-issue` syncs:')"
+  contains "$refine" '`/development:refine-issue` syncs: - the issue, after its Step 3 write-back;'
+  contains "$refine" '- the issue, after it applies or removes `needs-refinement`;'
+  contains "$refine" '- after a split, each child it filed, then the parent.'
+  resolve="$(section "$HOWTO" '`/development:resolve-issue` syncs:' 'A sync that fails')"
+  contains "$resolve" '`/development:resolve-issue` syncs: - the issue, after the readiness gate applies `needs-refinement` to it;'
+  contains "$resolve" '- each unready child, after the epic pre-flight applies `needs-refinement` to it;'
+  contains "$resolve" '- the issue, after its PR opens, and again after the run sees the PR merged;'
+  contains "$resolve" '- in an epic walk, the child and then its parent epic, after the child'"'"'s PR opens and again after the child closes;'
+  contains "$resolve" '- the epic, after E5 closes it, and in a tree walk each inner node and then its direct parent, after the node closes.'
   contains "$s" 'A sync that fails never stops the run.'
 }
