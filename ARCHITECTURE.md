@@ -3355,12 +3355,14 @@ Shipped (#3630): the resolve profile `development-shell:resolve-profile`, whose
 Gate runs the mechanical checks — a gitleaks secret scan, `zsh -n`, `sh -n` and
 `bash -n` by each script's shell, shellcheck on sh and bash, hadolint on
 container files — then the whole bats suite through `run-gate.zsh`. Mechanical
-lint is that Gate's, never a reviewer's. It ships ahead of the dispatcher, as
-the *Resolve profile contract*'s one **pending** type.
+lint is that Gate's, never a reviewer's. It shipped ahead of the dispatcher, as
+the *Resolve profile contract*'s first **pending** type.
 
-Not yet shipped: `review-dispatch.zsh`'s `shell` fallback. Until it lands,
-`/development:resolve-issue` does not detect a shell repo, so it neither loads
-this profile nor selects this panel on its own.
+Shipped (#3631): `review-dispatch.zsh`'s `shell` fallback, read from
+`detect-stack.sh`'s `is_shell` (#3627). A repo with shell scripts and no
+detected language is now typed `shell`, so `/development:resolve-issue` loads
+this profile and selects this panel on its own; *Review-panel invocation
+contract* states where `shell` sits in the fallback order.
 
 ## Build policy — Gradle + Kotlin DSL only (Java/Spring)
 
@@ -4536,7 +4538,7 @@ registry row points at — a profile written to the list above alone would red:
   repo would otherwise lose the bump entirely. A type that genuinely cannot
   carry plugin content — `kubernetes`, `composition` or `shell`, each of which
   the fallback ordering reaches only when `is_claude_plugin` is false (the
-  dispatcher arm that will emit the pending `shell` must be ordered so) — states
+  dispatcher tries `shell` last, #3631) — states
   that reason instead.
 
 **A profile's Gate may NARROW the conductor's E4 disposition rule, by the same
@@ -4625,7 +4627,7 @@ its Gate names a runner: the validator half is a command no `run-gate.zsh`
 attests, so it is pinned to the maintenance gather that already runs it, and
 `--gate-attest` is omitted for it as for any compound gate. Its **Version bump**
 `none` rests, like kubernetes', on a repo that ships no installable plugin
-content. And **shell** (#3630), the one **pending** type (below), whose Gate is
+content. And **shell** (#3630; emitted since #3631), whose Gate is
 compound like composition's: a gitleaks secret scan, a syntax check by each
 script's shell, ShellCheck on the sh and bash scripts only, and hadolint on
 container files, then the whole bats suite, nested
@@ -4658,7 +4660,7 @@ still needs its profile. A tripwire holds the list honest: it reds when a
 pending type ships no profile, and when the dispatcher already emits a pending
 type, so the entry leaves the list in the same PR as the arm that emits it.
 Until then nothing reaches a pending type's profile through §1b's detection.
-Today the list holds exactly `shell`.
+Today the list is empty: `shell` left it in #3631, with the arm that emits it.
 
 ### Pre-review self-check (#2014)
 
@@ -4973,16 +4975,16 @@ cannot mint a second artifact path for the same round:
 - **Repo-type detection reuses the maintenance logic** — it runs
   `bootstrap/scripts/detect-stack.sh` and reads its `.languages`. Supported
   review types are `swift` | `python` | `java` | `go` | `javascript` |
-  `claude-plugin` | `composition` | `kubernetes` — the last three are no-language FALLBACKS, not
+  `claude-plugin` | `composition` | `kubernetes` | `shell` — the last four are no-language FALLBACKS, not
   `.languages` values — each mapping to that type's
   `:review` skill. When several apply, `.maintenance.yml`'s `primary`
   disambiguates.
-- **The three fallbacks are ordered, and a language beats all of them — but
+- **The four fallbacks are ordered, and a language beats all of them — but
   their triggers differ.** They are keyed on `detect-stack.sh`'s
-  `is_claude_plugin` / `is_composition` / `is_kubernetes` markers (#1153,
-  #3030). `claude-plugin` and `composition` are reached when `.languages`
-  contains no **supported** review language; `kubernetes` additionally requires
-  **no detected language at all**. The asymmetry is deliberate: a
+  `is_claude_plugin` / `is_composition` / `is_kubernetes` / `is_shell` markers
+  (#1153, #3030, #3631). `claude-plugin` and `composition` are reached when
+  `.languages` contains no **supported** review language; `kubernetes`
+  additionally requires **no detected language at all**, and so does `shell`. The asymmetry is deliberate: a
   `.claude-plugin/plugin.json` is definitional for what the repo *is*, so a
   plugin repo carrying one unsupported-language file is still a plugin repo —
   and so is a root `.claude-workspace.yaml` for a constellation repo —
@@ -5004,8 +5006,14 @@ cannot mint a second artifact path for the same round:
   second, before `kubernetes`, because a constellation repo routinely ships its
   own deploy charts, so both markers fire and the manifest is what the repo is;
   and after `claude-plugin`, because a plugin repo that also holds a workspace
-  manifest is still made of plugin prose. No fallback ever joins the ambiguity
-  tiebreak.
+  manifest is still made of plugin prose. `shell` is tried **last**, after
+  `kubernetes` (#3631): shell scripts ride along in nearly every repo — a
+  plugin's helpers, a constellation's promotion scripts, a GitOps repo's render
+  hooks — so `is_shell` fires beside each earlier marker, and the earlier type is
+  what such a repo is made of. Its zero-language condition is `kubernetes`' for
+  the same reason: a Rust service with a `build.sh` keeps the typed escalation.
+  A detect-stack output without `is_shell` still yields `unsupported_repo_type`.
+  No fallback ever joins the ambiguity tiebreak.
 - **Topic panels compose beside the language panel (#1072).** Maintenance
   dispatch composes — a repo can be `java` *and* `spring` — and review dispatch
   now has the same seam. `topic_review_skills` is **always present**, directly
@@ -5021,7 +5029,7 @@ cannot mint a second artifact path for the same round:
   repo with its panel silently missing. Entries follow table order with no duplicates. The markers
   are read from `detect-stack.sh`'s output, never re-derived in the dispatch —
   but only some topics have a flag there today (`is_opentofu`,
-  `is_react`, beside the three fallbacks' own). A topic whose
+  `is_react`, beside the four fallbacks' own). A topic whose
   marker exists only as a maintenance SKILL.md *Topics* recipe, as `docs` does
   today, has no `is_<topic>` flag yet: its row would never fire, since the
   missing key reads as false. A row lands **only in the PR that ships its
@@ -5034,7 +5042,7 @@ cannot mint a second artifact path for the same round:
   #1943's decision, sequenced after #1806. The fallback repo_types are **not**
   rows, so they stay fallbacks — a Go repo carrying a Helm chart or `*.tf` is
   reviewed exactly as before, and a
-  `kubernetes`-, `composition`- or `claude-plugin`-typed repo never lists its
+  `kubernetes`-, `composition`-, `shell`- or `claude-plugin`-typed repo never lists its
   own type; `docs` has no review skill and is never a row. A topic marker
   **never** rescues an `unsupported_repo_type` nor settles an
   `ambiguous_repo_type`: both exit 3 before any topic is read, and `detect`

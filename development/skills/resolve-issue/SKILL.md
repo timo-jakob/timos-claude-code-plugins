@@ -12,7 +12,7 @@ description: >
   rest sequentially off fresh main (each child independently tested), then run a
   holistic end-to-end test over the merged epic and explicitly close the epic
   issue (nothing auto-closes it). Repo-type-agnostic (Swift / Python / Java /
-  Go / JavaScript / Claude-plugin / Composition / Kubernetes). Composes
+  Go / JavaScript / Claude-plugin / Composition / Kubernetes / Shell). Composes
   git-branch-naming, commit, and open-pr; never pushes to the default branch. A `BUDGET_EXHAUSTED` /
   non-converging review-loop exit first takes the run's own grants, attended or
   not: the automatic grant and one grant per guidance rung, up to the critical

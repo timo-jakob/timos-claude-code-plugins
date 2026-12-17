@@ -434,13 +434,18 @@ panel_rows() {
   contains "$s" 'New files: {new_files} — the files of your scope that the change adds, or none.'
 }
 
-@test "lint belongs to the planned gate, and no reviewer skips a readable defect for it (#3628)" {
+@test "lint belongs to the profile's gate, and no reviewer skips a readable defect for it (#3628, #3631)" {
   local s
   s="$(tr -s '[:space:]' ' ' < "$SKILL")"
-  contains "$s" 'That profile is planned (epic #3626) and not yet shipped, so today no gate runs them.'
+  contains "$s" 'That profile is `development-shell:resolve-profile`, and its Gate runs them before every review round.'
+  lacks "$s" 'not yet shipped'
   s="$(tr -s '[:space:]' ' ' < "$AGENTS/shell-script-reviewer.md")"
-  contains "$s" 'That profile is planned (epic #3626) and not yet shipped, so today no gate runs it.'
+  contains "$s" 'That profile is `development-shell:resolve-profile`, and its Gate runs it before every review round.'
+  lacks "$s" 'not yet shipped'
   contains "$s" 'never leave out a defect you can read in the script because a linter would also flag it'
+  s="$(tr -s '[:space:]' ' ' < "$AGENTS/shell-security-reviewer.md")"
+  contains "$s" 'the job of the Gate of `development-shell:resolve-profile`'
+  lacks "$s" 'not yet shipped'
 }
 
 @test "a launched agent that fails twice fails the round, with no findings file (#3628)" {

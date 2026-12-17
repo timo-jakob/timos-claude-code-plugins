@@ -55,7 +55,7 @@ layer, and an image layer is published with the image:
 - a `RUN` that writes a secret into the filesystem, or passes one on its command line.
 
 The safe forms are a build secret mounted for one step (`RUN --mount=type=secret,…`) and a secret injected at
-run time. Their lint is hadolint's, the job of a gate that is planned (epic #3626) and not yet shipped: report
+run time. Their lint is hadolint's, the job of the Gate of `development-shell:resolve-profile`: report
 only the security defects above, never a lint rule.
 
 ## What NOT to report

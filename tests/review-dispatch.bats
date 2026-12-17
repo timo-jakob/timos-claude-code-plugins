@@ -1022,6 +1022,116 @@ real() {  # $1 = subcommand ; rest = extra flags
   [ "$(echo "$output" | jq -r .error)" = "ambiguous_repo_type" ]
 }
 
+# ---- shell fallback repo_type (#3631): a repo made of shell scripts detects no
+# language. It is the LAST fallback and carries kubernetes' zero-language rule.
+# The fixture cases run the REAL detect-stack, so detect-stack's `is_shell` key
+# (#3627) and the dispatcher's jq path are pinned together.
+
+# A shell-only fixture: one script, no language marker. $R is a git work tree,
+# so the script is added to the index — detect-stack counts only the files git
+# would commit.
+_shell_fixture() {
+  mkdir -p "$R/scripts"
+  printf '#!/bin/sh\necho "deploying"\n' > "$R/scripts/deploy.sh"
+  git -C "$R" add scripts/deploy.sh
+}
+
+@test "detect: #3631 shell scripts with no language marker are shell" {
+  _shell_fixture
+  real detect
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -c .)" = '{"repo_type":"shell"}' ]
+}
+
+@test "plan: #3631 a shell fixture plans development-shell:review" {
+  _shell_fixture
+  real plan --base main
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -r .repo_type)" = "shell" ]
+  [ "$(echo "$output" | jq -r .review_skill)" = "development-shell:review" ]
+  # shell is a fallback repo_type, not a topic row, so it never lists itself
+  [ "$(echo "$output" | jq -c .topic_review_skills)" = "[]" ]
+}
+
+@test "detect: #3631 the shell fixture plus a root package.json is javascript — a language wins" {
+  _shell_fixture
+  printf '{ "name": "ops" }\n' > "$R/package.json"
+  real detect
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -r .repo_type)" = "javascript" ]
+}
+
+@test "detect: #3631 claude-plugin wins over shell" {
+  _shell_fixture
+  mkdir -p "$R/.claude-plugin"
+  printf '{"name":"p"}\n' > "$R/.claude-plugin/plugin.json"
+  real detect
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -r .repo_type)" = "claude-plugin" ]
+}
+
+@test "detect: #3631 composition wins over shell" {
+  _shell_fixture
+  printf 'schema: claude-workspace/v1\n' > "$R/.claude-workspace.yaml"
+  real detect
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -r .repo_type)" = "composition" ]
+}
+
+@test "detect: #3631 kubernetes wins over shell when a Chart.yaml is present and no language" {
+  _shell_fixture
+  mkdir -p "$R/deploy/chart"
+  printf 'apiVersion: v2\nname: app\nversion: 0.1.0\n' > "$R/deploy/chart/Chart.yaml"
+  real detect
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -r .repo_type)" = "kubernetes" ]
+}
+
+@test "plan: #3631 the shell fallback is tried last, after every other fallback" {
+  # the stub drives every marker at once, so the order — not the fixture's
+  # detection — is what is pinned
+  plan '{"languages":[],"is_claude_plugin":true,"is_composition":true,"is_kubernetes":true,"is_shell":true}'
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -r .repo_type)" = "claude-plugin" ]
+  plan '{"languages":[],"is_composition":true,"is_kubernetes":true,"is_shell":true}'
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -r .repo_type)" = "composition" ]
+  plan '{"languages":[],"is_kubernetes":true,"is_shell":true}'
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -r .repo_type)" = "kubernetes" ]
+  plan '{"languages":[],"is_shell":true}'
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -r .repo_type)" = "shell" ]
+}
+
+@test "plan: #3631 an UNSUPPORTED language DOES block the shell fallback" {
+  # kubernetes' zero-language rule: a Rust service with a build.sh keeps the
+  # typed escalation, which names the language so a human can route it — the
+  # shell panel has no competence over the Rust half of its diff
+  plan '{"languages":["rust"],"is_shell":true}'
+  [ "$status" -eq 3 ]
+  [ "$(echo "$output" | jq -r .error)" = "unsupported_repo_type" ]
+  [ "$(echo "$output" | jq -e '.languages | index("rust") != null')" = "true" ]
+}
+
+@test "plan: #3631 a detect-stack output without is_shell stays the typed error" {
+  # a detect-stack older than #3627 omits the key; the `// false` default must
+  # fall through to the typed escalation, as the other fallbacks' absent keys do
+  plan '{"languages":[]}'
+  [ "$status" -eq 3 ]
+  [ "$(echo "$output" | jq -r .error)" = "unsupported_repo_type" ]
+  # ...and the same document WITH the marker is the fallback, so the key is read
+  plan '{"languages":[],"is_shell":true}'
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -r .repo_type)" = "shell" ]
+}
+
+@test "plan: #3631 the shell fallback does not defuse language ambiguity" {
+  plan '{"languages":["python","java"],"is_shell":true}'
+  [ "$status" -eq 3 ]
+  [ "$(echo "$output" | jq -r .error)" = "ambiguous_repo_type" ]
+}
+
 # ---- scope-findings: findings outside the story's diff do not appear
 
 @test "scope-findings: drops findings in untouched files, keeps in-diff ones" {
@@ -1279,6 +1389,15 @@ EOF
     zsh "$S" plan --repo "$R" --base main
   [ "$status" -eq 1 ]
   echo "$output" | grep -q 'is_composition'
+}
+
+@test "plan: #3631 a failing .is_shell read is exit 1, not the typed escalation" {
+  local shim; shim="$(jq_failing_on '.is_shell')"
+  run env PATH="$shim:$PATH" DETECT_STACK_BIN="$STUB" \
+    DETECT_LANGS_JSON='{"is_shell":true}' \
+    zsh "$S" plan --repo "$R" --base main
+  [ "$status" -eq 1 ]
+  echo "$output" | grep -q 'is_shell'
 }
 
 @test "plan: #1177 an UNREADABLE --repo is named as such, not blamed on detect-stack" {

@@ -1290,8 +1290,9 @@ rstep() {
   # starts later, so this bullet — the change's central new dispatch rule — had
   # one behavioural gate and zero prose gates.
   local fb
-  # #3030 made it three fallbacks; composition shares claude-plugin's trigger
-  fb="$(sed -n '/^- \*\*The three fallbacks are ordered/,/^- \*\*/p' "$ARCH" | tr -s '[:space:]' ' ')"
+  # #3030 made it three fallbacks and #3631 four; composition shares
+  # claude-plugin's trigger and shell kubernetes'
+  fb="$(sed -n '/^- \*\*The four fallbacks are ordered/,/^- \*\*/p' "$ARCH" | tr -s '[:space:]' ' ')"
   [ -n "$fb" ]
   # the superseded single-trigger phrasing must be GONE
   lacks "$fb" 'reached only when `.languages` contains no supported review language, and are keyed'
