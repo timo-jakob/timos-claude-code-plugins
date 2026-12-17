@@ -1152,6 +1152,10 @@ trail comment listing the children and their edges. Branch on its exit:
   for exit 0, with `children_filed` the length of the last report's `filed`
   list, and tell the human what is left to finish by hand.
 
+**Then sync the board (#3623).** After `file-split-children.zsh` returns a report (exit 0 or 5), sync the board for
+each issue in the report's `filed[]`, then for its `parent` (*Board sync*, Guardrails). The call is made here, in this
+file, and not in the script, so the script does not depend on the board.
+
 ### Step 2 — the all-auto check (#2938)
 
 A refinement is **all-auto** when, across the whole run, every round's split
@@ -1454,6 +1458,9 @@ on to Step 4. Every mode runs this step the same way, without a prompt:
 the approval of the rewrite, the unattended follow-up mode's `accept` or a
 chained refinement's write-back covers it.
 
+**Then sync the board (#3623).** Once the write-back and its edges are done, sync the board for `<N>` (*Board sync*,
+Guardrails).
+
 ## Step 4 — re-gate
 
 **First, after Step 3's edit, save the issue's key to a file (#2956).** It is
@@ -1508,6 +1515,10 @@ they can add or fix it and, optionally, re-run refine-issue to reference it.
 `PARK_TYPE` also writes both into the child's state file
 `/tmp/refine-issue-epic-<E>/<N>.json`, in the same invocation, since its Step 7
 re-states the child's literals from that file.
+
+**Sync the board after each label change (#3623).** Whenever this skill applies or removes `needs-refinement` on an
+issue, sync the board for that issue right after (*Board sync*, Guardrails): the `READY` branch below syncs `<N>` once
+its removal ends, whichever way it ends.
 
 - **`READY`** → remove the label; the story is buildable. Step 7 defines
   `refined-ready` as "the run ends with `needs-refinement` **removed**", so set
@@ -1861,3 +1872,9 @@ fi
   `needs-refinement` children with `scripts/list-refinement-children.zsh` and run
   each through the single-issue flow, then post an epic-level summary. Never
   refine the epic issue itself; a parked child doesn't halt the walk.
+- **Board sync (#3623)** — to *sync the board for* an issue, run
+  `"<skill-base-dir>/../../scripts/board/sync-board.zsh" --repo "$REPO" --issue <N>`, the development plugin's copy,
+  so no product plugin is needed, and relay its line. On exit 4 print one warning line naming
+  `gh auth refresh -h github.com -s project`; on exit 5 one naming the fix, bootstrap the board with
+  `create-board.zsh`; on any other non-zero exit one warning line with the script's stderr. In every case continue
+  unchanged: a sync failure never stops a refinement or a build, and is never retried.
