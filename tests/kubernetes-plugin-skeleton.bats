@@ -1299,7 +1299,8 @@ rstep() {
   # both triggers, stated separately
   contains "$fb" 'their triggers differ'
   contains "$fb" '`claude-plugin` and `composition` are reached when `.languages` contains no **supported** review'
-  contains "$fb" '`kubernetes` additionally requires **no detected language at all**'
+  contains "$fb" '`kubernetes` additionally requires **no detected language at all**, and so does `shell`'
+  contains "$fb" '`shell` is tried **last**, after `kubernetes`'
   # and the rationale, without which a later editor "harmonises" the two
   contains "$fb" 'definitional for what the repo *is*'
   contains "$fb" 'routinely incidental to an application repo'

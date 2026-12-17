@@ -841,14 +841,14 @@ EOF
   #
   # The language half is DERIVED from the script, so a seventh panel language
   # added there is swept automatically rather than leaving this test's title
-  # false — the very failure mode it exists to prevent one level down. The two
+  # false — the very failure mode it exists to prevent one level down. The
   # fallbacks stay literal: they are not in that loop, and naming them here is
   # what documents them as the complete fallback set.
   local langs t
   langs="$(sed -n 's/^  for l in \(.*\); do$/\1/p' "$S")"
   [ -n "$langs" ]
   [ "$(printf '%s\n' "$langs" | wc -w | tr -d ' ')" -eq 5 ]
-  for t in $langs claude-plugin composition kubernetes; do
+  for t in $langs claude-plugin composition kubernetes shell; do
     [ -f "$REPO_ROOT/development-$t/skills/review/SKILL.md" ]
     # and each panel's skill really is named `review`, or the synthesised
     # `development-<type>:review` resolves to nothing
@@ -1105,9 +1105,9 @@ _shell_fixture() {
 }
 
 @test "plan: #3631 an UNSUPPORTED language DOES block the shell fallback" {
-  # kubernetes' zero-language rule: a Rust service with a build.sh keeps the
-  # typed escalation, which names the language so a human can route it — the
-  # shell panel has no competence over the Rust half of its diff
+  # pins the STUB contract only: the shipped detect-stack reports only the
+  # five panel languages, so it cannot emit this payload, and a real Rust
+  # repo with a build.sh is typed shell (the KNOWN LIMIT in _repo_type)
   plan '{"languages":["rust"],"is_shell":true}'
   [ "$status" -eq 3 ]
   [ "$(echo "$output" | jq -r .error)" = "unsupported_repo_type" ]

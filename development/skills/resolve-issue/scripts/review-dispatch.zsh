@@ -172,10 +172,10 @@
 #       defines what the repo is. kubernetes additionally requires NO detected
 #       language at all (not merely no supported one), so a Rust service
 #       shipping a Helm chart keeps the typed escalation instead of being
-#       reviewed by the manifest panel. shell follows the same zero-language
-#       rule and is tried LAST: shell scripts sit beside almost every other
-#       kind of repo, so the marker is the weakest of the four, and a repo
-#       with any detected language keeps the typed escalation.
+#       reviewed by the manifest panel. shell carries the same condition
+#       and is tried LAST: shell scripts sit beside almost every other kind
+#       of repo, so the marker is the weakest of the four. KNOWN LIMIT of
+#       that condition: see the shell (#3631) comment in _repo_type.
 #       topic_review_skills (#1072) is the TOPIC-COMPOSITION seam: always
 #       present, directly after review_skill, an array of
 #       `development-<topic>:review` strings — `[]` when no topic applies. It
@@ -1098,9 +1098,15 @@ _repo_type() {
     # Shell scripts ride along in nearly every repo — a plugin's helpers, a
     # constellation's promotion scripts, a GitOps repo's render hooks — so
     # is_shell fires beside each earlier marker, and in each case the earlier
-    # type is what the repo is made of. A repo with a detected but unsupported
-    # language (Rust plus a build.sh) keeps the typed escalation: the shell
-    # panel has no competence over the Rust half of its diff.
+    # type is what the repo is made of.
+    #
+    # KNOWN LIMIT: the condition blocks only a language detect-stack REPORTS,
+    # and detect-stack reports only the five panel languages. So with the
+    # shipped detector the count is always 0 in this branch, and a repo in any
+    # other language (Rust, Ruby, C#, an OpenTofu-only repo) that carries one
+    # shell script IS typed shell. Its gate then runs only the shell profile's
+    # checks and its panel reads only shell, bats and container files: the
+    # rest of such a repo's diff is neither tested nor reviewed.
     #
     # NOT `local -i`, and the status IS checked — both deliberate. zsh
     # arithmetic-evaluates an empty string assigned to an integer-attributed

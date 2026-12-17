@@ -5010,8 +5010,13 @@ cannot mint a second artifact path for the same round:
   `kubernetes` (#3631): shell scripts ride along in nearly every repo — a
   plugin's helpers, a constellation's promotion scripts, a GitOps repo's render
   hooks — so `is_shell` fires beside each earlier marker, and the earlier type is
-  what such a repo is made of. Its zero-language condition is `kubernetes`' for
-  the same reason: a Rust service with a `build.sh` keeps the typed escalation.
+  what such a repo is made of. Known limit of its zero-language condition:
+  `detect-stack.sh` reports only the five supported languages, so the condition
+  cannot see any other one, and a repo in another language (Rust, Ruby, C#, an
+  OpenTofu-only repo) that carries one shell script is typed `shell`. Its gate
+  then runs only the shell profile's checks and its panel reads only shell, bats
+  and container files, so the rest of such a repo's diff is neither tested nor
+  reviewed.
   A detect-stack output without `is_shell` still yields `unsupported_repo_type`.
   No fallback ever joins the ambiguity tiebreak.
 - **Topic panels compose beside the language panel (#1072).** Maintenance
