@@ -1172,7 +1172,7 @@ see `reference/epic-tree.md` § E1 — reading the tree
 > |---|---|---|---|
 > | `0` | `0` | Not decomposed — or not backfilled | **Never proceed as-is** (classify below) |
 > | `N` | `< N` | In progress | Resolve the open children |
-> | `N` | `N` | Genuinely done | Do no child work → **E4**, then **E5** — unless the body also holds inline slices, which each need a confirmed merged PR first |
+> | `N` | `N` | Genuinely done | Do no child work but E3's re-run board sync → **E4**, then **E5** — unless the body also holds inline slices, which each need a confirmed merged PR first |
 >
 > The `total: N, completed: N` row is the genuine terminal case — and the step
 > that's easy to miss: such an epic still sits OPEN until E5 closes it, because
@@ -1660,7 +1660,7 @@ legible at a glance. Then:
 
 - **All children merged** → proceed to **E4** (holistic verification) and **E5**
   (close the epic) — and, when the body also holds inline slices, only once
-  each slice's PR is confirmed merged. A re-run that finds **zero open children** does no child work
+  each slice's PR is confirmed merged. A re-run that finds **zero open children** does no child work but the board sync
   — but it goes to E4 + E5 **only** once E1 confirms the children were filed and
   merged (the table's `total == completed > 0` row — native children all
   closed), or every inline slice's PR is confirmed merged (case 2). **A body
