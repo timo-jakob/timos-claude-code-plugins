@@ -110,7 +110,7 @@ write no findings file.
 | Agent | Model | Dimension | In-scope files |
 | --------------------- | ----- | -------------- | -------------- |
 | shell-script-reviewer | fable | script_quality | shell scripts: `*.sh`, `*.zsh`, `*.bash`, and extensionless files whose shebang names sh, dash, ash, bash or zsh |
-| shell-security-reviewer | opus | security | every shell script and `*.bats` file in scope, and every container file: `Dockerfile`, `Containerfile`, `*.dockerfile`, `*.containerfile`, `Dockerfile.*` and `Containerfile.*` |
+| shell-security-reviewer | opus | security | every shell script and `*.bats` file in scope, and every container file: `Dockerfile`, `Containerfile`, `*.dockerfile`, `*.containerfile`, `Dockerfile.*` and `Containerfile.*`, less a basename ending `.dockerignore`, `.containerignore` or `.md`, which is not a container file |
 | shell-tests-reviewer | opus | tests | `*.bats` |
 
 The test reviewer's `Review scope:` line also lists the round's in-scope shell scripts as coverage context, so it

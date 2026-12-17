@@ -3351,12 +3351,16 @@ because they were skipped). A round whose scope holds no shell script, bats
 file or container file is reported NOT APPLICABLE, never clean. The plugin
 depends on no other plugin of the family, `development` aside.
 
-Not yet shipped: the resolve profile `development-shell:resolve-profile` and
-`review-dispatch.zsh`'s `shell` fallback, which land together because
-`tests/resolve-profile-contract.bats` holds the emitted repo-type set and the
-profile set equal. Until they do, `/development:resolve-issue` does not select
-this panel on its own. Mechanical lint — shellcheck, `zsh -n`, hadolint — is
-that profile's gate, never a reviewer's.
+Shipped (#3630): the resolve profile `development-shell:resolve-profile`, whose
+Gate runs the mechanical checks — a gitleaks secret scan, `zsh -n`, `sh -n` and
+`bash -n` by each script's shell, shellcheck on sh and bash, hadolint on
+container files — then the whole bats suite through `run-gate.zsh`. Mechanical
+lint is that Gate's, never a reviewer's. It ships ahead of the dispatcher, as
+the *Resolve profile contract*'s one **pending** type.
+
+Not yet shipped: `review-dispatch.zsh`'s `shell` fallback. Until it lands,
+`/development:resolve-issue` does not detect a shell repo, so it neither loads
+this profile nor selects this panel on its own.
 
 ## Build policy — Gradle + Kotlin DSL only (Java/Spring)
 
@@ -4530,9 +4534,10 @@ registry row points at — a profile written to the list above alone would red:
   **both** manifests and says it **narrows** that floor rather than superseding
   it, because a detected language beats the `claude-plugin` fallback and such a
   repo would otherwise lose the bump entirely. A type that genuinely cannot
-  carry plugin content — `kubernetes` or `composition`, each of which the
-  fallback ordering reaches only when `is_claude_plugin` is false — states that
-  reason instead.
+  carry plugin content — `kubernetes`, `composition` or `shell`, each of which
+  the fallback ordering reaches only when `is_claude_plugin` is false (the
+  dispatcher arm that will emit the pending `shell` must be ordered so) — states
+  that reason instead.
 
 **A profile's Gate may NARROW the conductor's E4 disposition rule, by the same
 mechanism and under the same disclosure duty** (#1561). The conductor
@@ -4597,7 +4602,7 @@ reason above, and Residue because
 `development/skills/resolve-issue/reference/residue.md` is the same for every
 repo type, so no profile has a residue rule to state.
 
-Profiles populated today: **8** — **claude-plugin** (its blessed
+Profiles populated today: **9** — **claude-plugin** (its blessed
 `run-gate.zsh` gate and attestation capture, its degraded-mode relay, its epic
 verification command, §4's version-bump rule, the **Panel** pointer above, and
 the pin check its **Gate** and **Fix-pass rules** run, #3546),
@@ -4620,7 +4625,20 @@ its Gate names a runner: the validator half is a command no `run-gate.zsh`
 attests, so it is pinned to the maintenance gather that already runs it, and
 `--gate-attest` is omitted for it as for any compound gate. Its **Version bump**
 `none` rests, like kubernetes', on a repo that ships no installable plugin
-content. The plugin-only rules that sit
+content. And **shell** (#3630), the one **pending** type (below), whose Gate is
+compound like composition's: a gitleaks secret scan, a syntax check by each
+script's shell, ShellCheck on the sh and bash scripts only, and hadolint on
+container files, then the whole bats suite, nested
+directories included, through `run-gate.zsh` — `--tests-dir tests` when every
+bats file sits directly in `tests/`, else `--files-from` a list of them all
+with `--tests-dir .`. A
+missing tool makes its gate degraded, never green; skipped tests are reported
+with their count; a repo with no bats suite has *nothing to gate* in that check,
+never a green; and `--gate-attest` is omitted. It carries no `_gate_pairs` row:
+no artifact of this family runs those four commands yet, so there is no second
+side to pin them to, and its `_gate_clauses` rows pin the rules instead. Its
+**Version bump** `none` rests, like composition's, on a repo that ships no
+installable plugin content. The plugin-only rules that sit
 inside `development/skills/resolve-issue/reference/*.md` byte-frozen sentinel
 spans are **not** in it: extracting those is #1804.
 
@@ -4630,6 +4648,17 @@ paired with its converse: the two sets are equal, so **adding a `repo_type`
 without shipping its profile reds the suite** (#1505). That is a **build-time**
 requirement only — §1b's runtime behaviour is untouched, and a missing profile
 there remains notice-and-continue.
+
+**A profile may ship before the dispatcher arm that emits its type — a
+*pending* type (#3630).** The sweep's `_pending_types` list names each such
+type, and a pending type is the **only** exception to the profile→type check:
+its profile passes that check although `review-dispatch.zsh` does not emit its
+type yet. The converse takes no exception — every type the dispatcher emits
+still needs its profile. A tripwire holds the list honest: it reds when a
+pending type ships no profile, and when the dispatcher already emits a pending
+type, so the entry leaves the list in the same PR as the arm that emits it.
+Until then nothing reaches a pending type's profile through §1b's detection.
+Today the list holds exactly `shell`.
 
 ### Pre-review self-check (#2014)
 

@@ -110,8 +110,13 @@ panel_rows() {
   run -0 grep -rn -e 'development-claude-plugin' -e 'claude-plugin-' -- "$tmp"
 }
 
-@test "the plugin ships no resolve profile, so the repo-type set is untouched (#3628)" {
-  [ ! -e "$PLUGIN_DIR/skills/resolve-profile" ]
+@test "the plugin's skills are the review panel and the resolve profile (#3628, #3630)" {
+  # #3628 shipped the panel alone; #3630 added the resolve profile, whose
+  # contract tests/resolve-profile-contract.bats sweeps. A third skill would be
+  # a scope no story of epic #3626 decided.
+  local names
+  names="$(cd "$PLUGIN_DIR/skills" && LC_ALL=C ls -A | LC_ALL=C sort | tr '\n' ' ')"
+  [ "$names" = "resolve-profile review " ]
 }
 
 # --- the agents --------------------------------------------------------------
@@ -168,7 +173,7 @@ panel_rows() {
   [ -n "$s" ]
   contains "$s" '**Read every container file the change touches**'
   contains "$s" 'a `Dockerfile`, a `Containerfile`'
-  contains "$s" '`*.containerfile`, `Dockerfile.*` and `Containerfile.*` variants'
+  contains "$s" '`*.containerfile`, `Dockerfile.*` and `Containerfile.*` variants, less a basename ending `.dockerignore`, `.containerignore` or `.md`, which is not a container file.'
   contains "$s" 'an `ARG` or `ENV` that carries a secret'
 }
 
@@ -375,11 +380,29 @@ panel_rows() {
   contains "$s" '**When you cannot tell whether those source lines fall inside an `added` range, keep full severity.**'
 }
 
+@test "check 4 and the panel leave out the same files that are not container files (#3630)" {
+  # The gate's hadolint check and the panel's container-file routing must name
+  # one list: an ignore file (Dockerfile.dockerignore, Containerfile.containerignore)
+  # or a document (Dockerfile.md) matches Dockerfile.* yet is no container file,
+  # and hadolint reds on ignore-file content. A drift in any copy reds here.
+  local exclusion='less a basename ending `.dockerignore`, `.containerignore` or `.md`, which is not a container file'
+  local p="$PLUGIN_DIR/skills/resolve-profile/SKILL.md" gate panel agent
+  gate="$(section_of "$p" 'Gate')"
+  [ -n "$gate" ]
+  contains "$gate" "\`Dockerfile.*\` or \`Containerfile.*\`, $exclusion"
+  panel="$(tr -s '[:space:]' ' ' < "$SKILL")"
+  contains "$panel" "\`Dockerfile.*\` and \`Containerfile.*\`, $exclusion |"
+  agent="$(section_of "$AGENTS/shell-security-reviewer.md" 'Container files')"
+  [ -n "$agent" ]
+  contains "$agent" "\`Dockerfile.*\` and \`Containerfile.*\` variants, $exclusion."
+  contains "$gate" "The review panel's container-file list is this same list, so gate and panel agree;"
+}
+
 # --- the review skill's routing and its delta-round prompt line --------------
 
 @test "the review skill's routing table states each reviewer's in-scope files (#3628)" {
   grep -qFx -- '| shell-script-reviewer | fable | script_quality | shell scripts: `*.sh`, `*.zsh`, `*.bash`, and extensionless files whose shebang names sh, dash, ash, bash or zsh |' "$SKILL"
-  grep -qFx -- '| shell-security-reviewer | opus | security | every shell script and `*.bats` file in scope, and every container file: `Dockerfile`, `Containerfile`, `*.dockerfile`, `*.containerfile`, `Dockerfile.*` and `Containerfile.*` |' "$SKILL"
+  grep -qFx -- '| shell-security-reviewer | opus | security | every shell script and `*.bats` file in scope, and every container file: `Dockerfile`, `Containerfile`, `*.dockerfile`, `*.containerfile`, `Dockerfile.*` and `Containerfile.*`, less a basename ending `.dockerignore`, `.containerignore` or `.md`, which is not a container file |' "$SKILL"
   grep -qFx -- '| shell-tests-reviewer | opus | tests | `*.bats` |' "$SKILL"
   local s
   s="$(tr -s '[:space:]' ' ' < "$SKILL")"
@@ -766,4 +789,90 @@ panel_rows() {
   contains "$s" 'Preserve every finding: do not drop the duplicates you merged in the prose'
   contains "$s" '`review-findings-round-<round>.json` when none is given (default `round` 1 when the panel runs standalone)'
   contains "$s" 'as one fenced `json` block under a `## Findings (JSON)` heading'
+}
+
+# --- the resolve profile (#3630) ---------------------------------------------
+#
+# tests/resolve-profile-contract.bats sweeps the profile's CONTRACT (headings,
+# frontmatter, Panel ban, the Gate's pinned clauses). These pin the rest of the
+# Gate's rules, each by the sentence that carries its instruction, so a reword
+# that drops the instruction reds here.
+
+@test "the resolve profile's Gate states its file set and its five checks in order (#3630)" {
+  local p="$PLUGIN_DIR/skills/resolve-profile/SKILL.md" s
+  s="$(section_of "$p" 'Gate')"
+  [ -n "$s" ]
+  contains "$s" 'Its file set is what `git -C <worktree_root> ls-files -z --cached --others --exclude-standard` prints, less every path `git -C <worktree_root> ls-files -z --deleted` prints, keeping only the paths that are regular files in the work tree'
+  contains "$s" '**Five checks, run in this order over that set, and every one must pass:**'
+  contains "$s" 'A finding turns the gate red, and so does any other non-zero exit: a scan that could not finish proved nothing;'
+  contains "$s" 'each script is parsed with the shell its shebang names — `zsh -n`, `sh -n` or `bash -n`.'
+  contains "$s" 'A script is a file of the set whose first line is a shebang naming `zsh`, `sh` or `bash`, directly (`#!/bin/sh`) or through `env` (`#!/usr/bin/env zsh`).'
+  contains "$s" 'on the sh and bash scripts only, because ShellCheck does not parse zsh'
+  contains "$s" 'on every container file of the set — a file whose basename matches `Dockerfile`, `Containerfile`, `*.dockerfile`, `*.containerfile`, `Dockerfile.*` or `Containerfile.*`, less a basename ending `.dockerignore`, `.containerignore` or `.md`, which is not a container file — whatever the builder'
+  contains "$s" 'with `--config <worktree_root>/.gitleaks.toml` when that file exists'
+  contains "$s" 'A file of the set with no shebang whose name ends `.zsh`, `.sh` or `.bash` is a script too: a library that is only sourced.'
+  contains "$s" 'A script with no shebang also takes `--shell=sh` or `--shell=bash`'
+  contains "$s" 'A shebang naming `dash` or `ash` names an sh script, as the review panel reads it, and is parsed with `sh -n`.'
+  contains "$s" 'A `dash` or `ash` script takes `--shell=sh`, so it is held to POSIX sh whatever its shebang;'
+  contains "$s" 'When every one of them sits directly in `tests/`, the call is `run-gate.zsh --tests-dir tests`.'
+  contains "$s" 'Its summary then reads `"scope":"selected"` although the list is the whole suite; say so where the gate is reported.'
+  # ...and the order is the stated one: secret scan first, the suite last
+  local flat="${s#*Five checks}"
+  [ "$flat" != "$s" ]
+  matches "$flat" 'secret scan.*syntax check.*ShellCheck.*hadolint.*the whole bats suite, run once'
+}
+
+@test "the resolve profile's Gate gives a shebang-less library its sourcer's shell, as the panel does (#3630)" {
+  local s a
+  s="$(section_of "$PLUGIN_DIR/skills/resolve-profile/SKILL.md" 'Gate')"
+  [ -n "$s" ]
+  # the gate's rule: the sourcer's shell first, the extension only as fallback
+  contains "$s" '**A library takes the shell of the script that sources it, and the shell its extension names only when no sourcer lends it one** — the rule the review panel judges it by.'
+  contains "$s" 'Only a script, a `*.bats` file or a library lends a shell: a sourcing line in any other file of the set — a workflow, a Makefile, a container file — lends none.'
+  contains "$s" 'One of those three sources a library when one of its lines runs `.` or `source` on the library'"'"'s path, or, in a `*.bats` file, `load` on that path with or without its `.bash` suffix;'
+  contains "$s" 'a path whose last segment is literal names, by that basename, every library of the set that carries it, even when an earlier segment is a variable'
+  contains "$s" 'A script lends the shell its shebang names, a `*.bats` file lends bash, and a library that sources another lends it the shell this rule gives the sourcing library;'
+  contains "$s" 'but when the `.` or `source` of such a line sits inside a command string handed to a named shell (`zsh -c "source lib/common.zsh"`), the line lends that shell, never the shell of the file it sits in.'
+  contains "$s" 'Libraries that only source each other, in a loop, take the shells their extensions name.'
+  contains "$s" 'When a library is lent more than one shell, it is parsed once with each of those shells and every parse must pass.'
+  contains "$s" 'A shebang naming any other shell is a script this gate cannot parse, and so is a library lent only such shells: checks 2 and 3 skip it, which turns the gate neither red nor degraded, and the report names it by path as unchecked — never count it as passed;'
+  # ShellCheck follows the shell check 2 chose, never the extension alone
+  contains "$s" 'the shell check 2 parsed it with, once for each such shell, and a library check 2 parsed only as zsh takes no ShellCheck run.'
+  # the extension-only wording the panel disagrees with is gone
+  run grep -F 'is a script too, of the shell its extension names' "$PLUGIN_DIR/skills/resolve-profile/SKILL.md"
+  [ "$status" -eq 1 ]
+  # and the panel's script agent still states the same rule the gate mirrors
+  a="$(tr -s '[:space:]' ' ' < "$PLUGIN_DIR/agents/shell-script-reviewer.md")"
+  contains "$a" 'A file with no shebang (a library that is only sourced) is judged against the shell of the script that sources it; when no script in the repo sources it, judge it against the shell its extension names.'
+}
+
+@test "the resolve profile's Gate is one script that stops at the first red or degraded check (#3630)" {
+  local s
+  s="$(section_of "$PLUGIN_DIR/skills/resolve-profile/SKILL.md" 'Gate')"
+  [ -n "$s" ]
+  contains "$s" 'write the five checks, in that order, into one zsh script in the run'"'"'s scratch directory, outside the work tree.'
+  contains "$s" 'It stops at the first check that is red or degraded and exits non-zero, so a secret never spends a suite run.'
+}
+
+@test "the resolve profile's Gate states the missing-tool, skipped-test and no-suite rules (#3630)" {
+  local s
+  s="$(section_of "$PLUGIN_DIR/skills/resolve-profile/SKILL.md" 'Gate')"
+  [ -n "$s" ]
+  contains "$s" 'Name the check that did not run and its tool, in the round'"'"'s narration and in the PR'"'"'s Test plan'
+  contains "$s" 'A degraded gate blocks consolidation and the commit exactly as a red one does: install the tool, or report the missing tool and stop.'
+  contains "$s" 'A tool is needed only when its check has files to read: a repo with no container file needs no `hadolint`'
+  contains "$s" 'Count the `ok … # skip` lines in the TAP file the summary'"'"'s `tap` field names'
+  contains "$s" 'say *no bats suite — nothing to gate* in those words'
+  contains "$s" 'The `<full gate>` of that round is then checks 1 to 4, and the report says the change is proven by them and nothing else.'
+  contains "$s" 'once a fix pass adds the first `*.bats` file, check 5 runs for every later round, the closing sweep and E4.'
+  contains "$s" '**Epic verification (§E4) runs the same five checks** over the merged epic'"'"'s tree, with the same missing-tool, skipped-test and no-bats-suite rules.'
+}
+
+@test "the resolve profile's Version bump is none, for a repo with no plugin content (#3630)" {
+  local s
+  s="$(section_of "$PLUGIN_DIR/skills/resolve-profile/SKILL.md" 'Version bump')"
+  [ -n "$s" ]
+  contains "$s" '**none** — a shell repo ships no installable plugin content, so §4'"'"'s subject does not exist here and the step is a no-op.'
+  contains "$s" 'has the fallback ordering reach `shell` only when `is_claude_plugin` is false, so a repo that does carry plugin content loads the claude-plugin profile instead.'
+  contains "$s" 'is a property of the change being made, decided in the change itself, never a bump this step performs on the side.'
 }
