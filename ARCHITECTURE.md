@@ -4992,7 +4992,10 @@ cannot mint a second artifact path for the same round:
   handing a Rust service's diff to the manifest panel would converge
   finding-free and record a review that never happened. Such a repo keeps the
   typed `unsupported_repo_type` escalation, which names the languages so a human
-  can route it.
+  can route it, but only when `detect-stack.sh` reports its language, and it
+  reports only the five supported ones: a Rust service shipping a Helm chart
+  reports none and is typed `kubernetes`, the same known limit stated for
+  `shell` below (#3721).
   Since #1071 `javascript` is a supported language, so a `package.json` or
   `tsconfig.json` anywhere in a repo now counts: a plugin repo that also ships a
   Node hook or MCP server is reviewed by the JavaScript panel (language wins) —

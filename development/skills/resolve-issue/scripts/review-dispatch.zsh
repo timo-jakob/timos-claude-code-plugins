@@ -170,12 +170,14 @@
 #       and the earlier type is what such a repo is actually made of. composition, like claude-plugin, does not
 #       require zero detected languages, because a root `.claude-workspace.yaml`
 #       defines what the repo is. kubernetes additionally requires NO detected
-#       language at all (not merely no supported one), so a Rust service
-#       shipping a Helm chart keeps the typed escalation instead of being
-#       reviewed by the manifest panel. shell carries the same condition
+#       language at all (not merely no supported one), so a service whose
+#       language detect-stack reports keeps the typed escalation instead of
+#       being reviewed by the manifest panel. shell carries the same condition
 #       and is tried LAST: shell scripts sit beside almost every other kind
 #       of repo, so the marker is the weakest of the four. KNOWN LIMIT of
-#       that condition: see the shell (#3631) comment in _repo_type.
+#       that condition, for both arms: detect-stack reports only the five
+#       panel languages, so a Rust service shipping a Helm chart is typed
+#       kubernetes (#3721); see the shell (#3631) comment in _repo_type.
 #       topic_review_skills (#1072) is the TOPIC-COMPOSITION seam: always
 #       present, directly after review_skill, an array of
 #       `development-<topic>:review` strings — `[]` when no topic applies. It
@@ -1079,7 +1081,11 @@ _repo_type() {
     # panel for a story whose diff is Rust. That panel has no competence there: it
     # would converge finding-free and the loop would record a clean review that
     # never happened. Such a repo keeps the typed `unsupported_repo_type`
-    # escalation, which names the languages so a human can route it.
+    # escalation, which names the languages so a human can route it — but only
+    # when detect-stack REPORTS the language, and it reports only the five
+    # panel languages. A Rust (Ruby, C#) service shipping a Helm chart reports
+    # none, so it is typed kubernetes: the same KNOWN LIMIT as shell's below,
+    # tracked in #3721.
     #
     # claude-plugin deliberately does NOT carry that extra condition (#809): a
     # `.claude-plugin/plugin.json` is definitional for what the repo *is*, and
