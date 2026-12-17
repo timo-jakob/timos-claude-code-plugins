@@ -72,7 +72,8 @@ plugin need not be installed. `/development:refine-issue` syncs:
 - the issue, after the readiness gate applies `needs-refinement` to it;
 - each unready child, after the epic pre-flight applies `needs-refinement` to it;
 - the issue, after its PR opens, and again after the run sees the PR merged;
-- in an epic walk, the child and then its parent epic, after the child's PR opens and again after the child closes.
+- in an epic walk, the child and then its parent epic, after the child's PR opens and again after the child closes;
+- the epic, after E5 closes it, and in a tree walk each inner node after its own close.
 
 A sync that fails never stops the run. Without the `project` scope the skill prints one warning line naming
 `gh auth refresh -h github.com -s project`. With no board linked to the repository it prints one warning line telling
