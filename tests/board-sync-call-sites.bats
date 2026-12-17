@@ -93,6 +93,7 @@ GUARD_3='In every case continue unchanged: a sync failure never stops a refineme
   local s
   s="$(section "$RESOLVE" '### E3.' '### E4.')"
   contains "$s" '**Sync the board in the walk (#3623).** Once a child'"'"'s PR is open, and again once the child closes, sync the board for the child, then for the epic — in a tree the leaf'"'"'s direct parent node, not the target (*Board sync*, Guardrails).'
+  contains "$s" 'A re-run does so first, for the child whose PR the previous invocation left open and that it now finds closed.'
 }
 
 @test "the how-to page says what keeps the board current, naming each call site (#3623)" {
