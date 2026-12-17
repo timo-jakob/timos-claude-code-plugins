@@ -1557,7 +1557,7 @@ see `reference/chain-steps.md` § The issue step (#2940)
 
 **Sync the board in the walk (#3623).** Once a child's PR is open, and again once the child closes, sync the board for
 the child, then for the epic — in a tree the leaf's direct parent node, not the target (*Board sync*, Guardrails). A
-re-run does so first, for every leaf E1's `--tree` read shows closed: the leaf, then its direct parent node.
+re-run does so first, for every leaf or inner node E1's `--tree` read shows closed: the node, then its direct parent.
 
 **Waiting for each merge.** In an **Approver** repo each bot PR auto-merges on
 green CI, so the loop advances the whole chain by itself: wait on the PR with the
@@ -1759,7 +1759,7 @@ the body **lines**, not the array entry — so the closed epic is a self-contain
 truly done — report it closed, with the PR/verification table.
 
 **Then sync the board (#3723).** Right after the close, sync the board for the epic, so its card reaches Done
-(*Board sync*, Guardrails); in a tree, each inner node's E5 syncs that node right after its own close.
+(*Board sync*, Guardrails); in a tree, each inner node's E5 syncs that node, then its direct parent, after its close.
 
 > **A child that ended in residue leaves the epic OPEN, and that is the correct
 > outcome (#1435).** Until #2580 retired the residue terminal, a child resolved
