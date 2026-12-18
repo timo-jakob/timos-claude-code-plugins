@@ -125,7 +125,7 @@ stage, which asks the product owner nothing and starts from the Feature's Define
 definition, or for an Enabler from its grounding in the target architecture
 (#3602); a "how" nothing answers goes to the architect as an `architecture-gap`
 issue the story waits on:
-see `reference/technical-stage.md` § 1. The Defined check — before Step 0's precondition
+see `reference/technical-stage.md` § Which issues
 Exit 2 is your own malformed call: fix it and re-run once. Exit 3, or a second
 2, stops the run before Step 0 with the script's stderr: nothing is written to
 GitHub and no Step 7 record is emitted. A chained run then returns `stopped`

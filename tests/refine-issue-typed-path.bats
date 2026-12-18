@@ -287,8 +287,8 @@ exactly as written, in every mode.'
   cls="$(grep -n 'Which path an issue takes (#3601)' "$SKILL" | cut -d: -f1)"
   step0="$(grep -n '^## Step 0 — fetch, and check the precondition$' "$SKILL" | cut -d: -f1)"
   [ "$cls" -lt "$step0" ]
-  grep -qxF 'see `reference/technical-stage.md` § 1. The Defined check — before Step 0'"'"'s precondition' "$SKILL"
-  grep -qxF "## 1. The Defined check — before Step 0's precondition" "$STAGE"
+  grep -qxF 'see `reference/technical-stage.md` § Which issues' "$SKILL"
+  grep -qxF "## Which issues" "$STAGE"
 }
 
 @test "a classification failure stops the run before Step 0 and writes nothing" {

@@ -391,7 +391,7 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
     'A size stop on one takes the stop above, with the reason `an Enabler stops the size check, split it into Enablers that each name their clause`.' \
     '"<skill-base-dir>/scripts/file-architecture-gap.zsh" --repo "$REPO" --story <N> \ --gap <scratch>/gap-<i>.json' \
     'adds the native `blockedBy` edge from `<N>` to it, so `<N>` resumes by the ordinary dependency rule once the gap issue is closed.' \
-    'The same question asked again reuses the open gap issue, so a re-run files nothing new.' \
+    'The same question text asked again reuses the open gap issue, so a re-run with it files nothing new.' \
     '- **Exit 5** — a partial failure: the issue `gap_issue` was filed or reused, but the edge was not added' \
     'Report it as a partial failure, naming `#<gap_issue>`; never file the gap again for it.' \
     '`filed as #<G>`, `reused #<G>`, `filed as #<G>, but the blocked-by edge was not added: <edge_error>`, or `not filed: <stderr>`.' \
@@ -409,6 +409,15 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
     'An `enabler` runs this in place of section 1.' \
     '**Exit 0** — grounded: the printed `cites` name the clauses and changes it rests on.' \
     'A failed `gh issue view` is the exit-3 stop too.' \
+    'write the printed `gap` with `jq '"'"'.gap'"'"' <scratch>/grounding.json > <scratch>/gap-1.json`' \
+    '- **Exit 3, or a second 2** — the check could not complete: handled as section 1'"'"'s exit 3.' \
+    'An Enabler has no definition, so its calls carry none, and the refiner refines it as any story.' \
+    'its gap file is the entry with `kind` set to `gap` and a `proposed_doc_change` of `{"target": "docs/architecture/target-architecture.md", "section": "clauses", "wording": <its recommended_answer, else its question>}`.' \
+    'when Step 0 found a git work tree, first run Step 1'"'"'s `init-submodules.zsh` call, with its exit handling; Step 1 then runs it again and changes nothing.' \
+    '- **A story waiting on a gap is not refined again.** A reworded question has a new key, so before the first refiner call read `<N>`'"'"'s open blockers:' \
+    'gh api --paginate "repos/$REPO/issues/<N>/dependencies/blocked_by" \ --jq '"'"'.[] | select(.state == "open" and any(.labels[]; .name == "architecture-gap")) | .number'"'"'' \
+    'When it prints a number `<G>`, stop with no refiner call: post nothing, change no label, emit no Step 7 record, and report `waits on architecture gap #<G>`, which is a chained run'"'"'s `stopped` reason too.' \
+    'A round holding both takes stop 1 alone: its gaps are raised again once the Feature is defined again.' \
     'after Step 0'"'"'s state check and its `T0` and `REPO_ROOT` stamp and before its precondition.' \
     'exit 1'"'"'s stop 2 records Step 7 as stop 2 says, with `ROUNDS=0`, `RESOLVED=0` and `RAISED=1`' \
     'a plain-string question or an object whose `kind` is missing or unknown, is written as an object holding its `question` with `kind` set to `gap`, keeping a `proposed_doc_change` it carries and otherwise taking the Enabler rule'"'"'s above.' \

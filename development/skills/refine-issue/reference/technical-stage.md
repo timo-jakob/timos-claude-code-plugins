@@ -74,7 +74,10 @@ record, as an environment stop does.
 
 An `enabler` runs this in place of section 1. Its definition is the
 target-architecture clause or change-log entry that calls for it, which its
-body names. Read the body and run the check from the repo root:
+body names. The check reads the target architecture, so when Step 0 found a
+git work tree, first run Step 1's `init-submodules.zsh` call, with its exit
+handling; Step 1 then runs it again and changes nothing. Then read the body and
+run the check from the repo root:
 
 ```bash
 gh issue view <N> --repo "$REPO" --json body -q .body > <scratch>/enabler-body.md
@@ -112,6 +115,18 @@ coverage check reads the Feature's other stories, which no key covers. Step 2 ru
 with these differences, and every one of them overrides the rule it names for
 this issue only:
 
+- **A story waiting on a gap is not refined again.** A reworded question has a
+  new key, so before the first refiner call read `<N>`'s open blockers:
+
+  ```bash
+  gh api --paginate "repos/$REPO/issues/<N>/dependencies/blocked_by" \
+    --jq '.[] | select(.state == "open" and any(.labels[]; .name == "architecture-gap")) | .number'
+  ```
+
+  When it prints a number `<G>`, stop with no refiner call: post nothing, change
+  no label, emit no Step 7 record, and report `waits on architecture gap #<G>`,
+  which is a chained run's `stopped` reason too. A failed call is handled as
+  section 1's exit 3.
 - **The refiner gets the definition.** Every `issue-refiner` call carries
   `definition`: `{feature: <F>, path, sha256, block}`, the block being the
   definition's parsed JSON object. *The technical stage* in the refiner's
@@ -125,6 +140,8 @@ this issue only:
   - an entry of kind `intent`, or one with the reason `unrequested-scope`,
     takes **stop 1** below: the definition misses a piece the stories need;
   - otherwise an entry of kind `gap` takes **stop 2** below.
+  A round holding both takes stop 1 alone: its gaps are raised again once the
+  Feature is defined again.
   No `intent` or `gap` answer is auto-accepted on this stage, at any confidence.
   A chained run never returns `questions-pending`, and nothing is relayed to its
   caller.
@@ -209,8 +226,8 @@ Enabler rule's above. Then file it:
 It files one issue labelled `architecture-gap` carrying the question and the
 proposed document change, and adds the native `blockedBy` edge from `<N>` to
 it, so `<N>` resumes by the ordinary dependency rule once the gap issue is
-closed. The same question asked again reuses the open gap issue, so a re-run
-files nothing new.
+closed. The same question text asked again reuses the open gap issue, so a
+re-run with it files nothing new.
 
 - **Exit 0** — `gap_issue` is the gap issue, `reused` whether it was already
   open, and `<N>` is blocked by it.
