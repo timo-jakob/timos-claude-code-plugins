@@ -1523,6 +1523,7 @@ setup_wd() { WD="$BATS_TEST_TMPDIR/wd"; mkdir -p "$WD"; }
   echo "$output" | grep -qxF -- '   - Evidence: the case checks nothing'
   echo "$output" | grep -qxF -- '   - Suggested fix: Pin the exact output line.'
   echo "$output" | grep -qxF -- '   - Parked as #4242: re-judge the park before parking it again. Apply the suggested fix when an acceptance criterion of the story asks for this surface, or when the diff of the story removed behaviour that exists at its base; otherwise keep it parked and say why.'
+  echo "$output" | grep -qF -- "A second stuck verdict after this retry takes the reviewers' drafted fixes as guidance where they are not spent yet (#3731), and otherwise stops the run cleanly."
   # only carried blockers are guidance: the fresh one is not
   [ "$(echo "$output" | grep -c -- 'not carried')" -eq 0 ]
   # the cap can cut or refuse the grant, so the comment names no figure for it
