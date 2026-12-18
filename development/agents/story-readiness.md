@@ -252,9 +252,11 @@ own repo, its working-tree copy at
 `zsh <resolved path> --repo <owner/name> --issue <N> --json`; it prints
 `{path, feature}`.
 
-- **`legacy`, `enabler` or `bug`** — nothing in this section applies. Judge the
-  story exactly as the rest of this file says: a `type:enabler` or `type:bug`
+- **`legacy` or `bug`** — nothing in this section applies. Judge the
+  story exactly as the rest of this file says: a `type:bug`
   story gets the verdict the same story would get with no type label.
+- **`enabler`** — only *The Enabler grounding check* below applies, on top of
+  the checks below; nothing else in this section does.
 - **`feature` or `feature-story`** — the story is on the technical stage, and
   `feature` names its Feature `<F>`. Apply the rest of this section, on top of
   the checks below.
@@ -313,6 +315,28 @@ are not raised, and a `use_case` and `personas` copied from the definition are
 never a contradiction. Every other check stands as written, check 5 included.
 Your proposed `story_spec` keeps the block's `definition`, `components` and
 `mockup` as they stand.
+
+### The Enabler grounding check (#3602)
+
+An Enabler is work no user sees that keeps the product on its target
+architecture, so it is grounded only when its body names the target-architecture
+clause or change-log entry that calls for it. Write the issue body to a scratch
+file and run `enabler-grounding.zsh`, resolved as `issue-path.zsh` is
+(`development/*/skills/refine-issue/scripts/enabler-grounding.zsh`, working-tree
+copy `development/skills/refine-issue/scripts/enabler-grounding.zsh`), from the
+target repo's root:
+
+```bash
+zsh <resolved path> --repo-dir <target repo root> --issue <N> --body <body file>
+```
+
+**Exit 0** — grounded: judge the story as the checks below say. **Exit 1** —
+not grounded, for the printed `reason`: check 2 fails, since nothing bounds
+what the Enabler moves the system toward. Its one refinement question asks for
+the `TA-<n>` clause or `TC-<yyyy>-<mm>-<n>` change that calls for it, or for the
+Enabler to be dropped, and says `/development:refine-issue <N>` routes it to the
+architect as an `architecture-gap` issue. Never send an Enabler to the product
+stage. Exit 2 and exit 3 are handled as `issue-path.zsh`'s above.
 
 ## The readiness checks
 

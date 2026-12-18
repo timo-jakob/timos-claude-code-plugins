@@ -8191,11 +8191,31 @@ from the Feature's Defined definition (*The gate and Defined*), asks the product
 owner nothing, and its stories trace each criterion back to the definition. An
 untyped issue takes today's flow, unchanged.
 
-An issue labelled `type:enabler` or `type:bug` is reported by `issue-path.zsh`
-as `enabler` or `bug`, takes today's attended refine-issue flow unchanged, and
-is judged by story-readiness exactly as a `legacy` story. #3602 moves the
-Enabler onto the unattended technical stage together with its grounding check.
-A Bug keeps today's flow, because its `bug-spec/v1` is its definition.
+An issue labelled `type:bug` is reported by `issue-path.zsh` as `bug`, takes
+today's attended refine-issue flow unchanged, and is judged by story-readiness
+exactly as a `legacy` story: its `bug-spec/v1` is its definition.
+
+**Architecture gaps and the Enabler (#3602).** An issue labelled
+`type:enabler` is reported as `enabler` and takes the unattended technical
+stage too. It has no product stage: its definition is the target-architecture
+clause or change-log entry that calls for it (*Target architecture contract*).
+`development/skills/refine-issue/scripts/enabler-grounding.zsh` calls it
+**grounded** when its body names, as a word of its own, the `TA-<n>` id of an
+`active` clause or the `TC-<yyyy>-<mm>-<n>` id of a change the repo's target
+architecture holds; with no target architecture nothing grounds it.
+story-readiness fails check 2 on an ungrounded Enabler, and refine-issue never
+sends it to the product owner: it becomes an architecture gap asking the
+architect to ground it or drop it. A gap — a "how" that neither the linked
+documents nor a family default answers (*Decision rights*) — is filed by
+`development/skills/refine-issue/scripts/file-architecture-gap.zsh` as one
+issue labelled `architecture-gap`, carrying the question and its
+`proposed_doc_change`, and the story gets a native `blockedBy` edge to it, so
+it resumes by the ordinary dependency rule once the gap issue is closed. The
+same question, its whitespace squeezed, is one gap: a hidden
+`<!-- architecture-gap/v1 key=<sha256> -->` marker lets a re-run reuse the open
+gap issue instead of filing another. An issue filed whose edge was not added is
+reported as a partial failure naming the issue (exit 5). Nothing on this path
+asks anyone a question.
 
 *Rationale:* GitHub's native issue types are not used. Labels and forms work
 identically on personal and organisation accounts. Native types do not: this

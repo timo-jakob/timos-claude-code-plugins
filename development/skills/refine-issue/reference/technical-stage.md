@@ -1,17 +1,18 @@
 # refine-issue — the technical stage for typed issues (#3601)
 
 On-demand reference for `development/skills/refine-issue/SKILL.md`, read when
-its *Which path an issue takes (#3601)* section finds the path `feature` or
-`feature-story`. It is the second half of the refinement split (epic #3199): the
+its *Which path an issue takes (#3601)* section finds the path `feature`,
+`feature-story` or `enabler`. It is the second half of the refinement split (epic #3199): the
 product owner defined the Feature with `/product:define-feature`, and this stage
-turns that definition into ready stories with nobody asked. The issue types
+turns that definition into ready stories with nobody asked. An Enabler takes
+the same stage from its grounding in the target architecture. The issue types
 are ARCHITECTURE.md's *Issue types (#3619)*; the definition and Defined are its
 *Feature definition contract (`feature-definition/v1`)* and *The gate and
 Defined*. This file restates neither.
 
 ## Which issues
 
-`issue-path.zsh --json` prints `{path, feature}`. Only two paths reach this file:
+`issue-path.zsh --json` prints `{path, feature}`. Three paths reach this file:
 
 - **`feature`** — the issue carries `type:feature`. The Feature is the issue
   itself, `feature` is its number.
@@ -19,10 +20,13 @@ Defined*. This file restates neither.
   Feature is that parent, `feature` is its number. A story a split filed under
   the Feature is one of these: it carries no type label of its own, and it never
   needs a definition of its own.
+- **`enabler`** — the issue carries `type:enabler` (#3602). It has no product
+  stage and no definition: the target architecture is what it is judged
+  against, so section 1b's grounding check takes the place of section 1, and
+  `feature` is `null`.
 
-`legacy`, `enabler` and `bug` never read this file: Steps 0–7 run on them
-exactly as written, in every mode. #3602 moves the Enabler onto this stage with
-its grounding check; until it lands, an Enabler is refined as today.
+`legacy` and `bug` never read this file: Steps 0–7 run on them
+exactly as written, in every mode.
 
 Below, `<N>` is the issue being refined and `<F>` the Feature.
 
@@ -66,6 +70,39 @@ never the `product` plugin's:
 Every stop in this section runs before any refinement, so it emits no Step 7
 record, as an environment stop does.
 
+## 1b. The grounding check — an Enabler (#3602)
+
+An `enabler` runs this in place of section 1. Its definition is the
+target-architecture clause or change-log entry that calls for it, which its
+body names. The check reads the target architecture, so when Step 0 found a
+git work tree, first run Step 1's `init-submodules.zsh` call, with its exit
+handling; Step 1 then runs it again and changes nothing. Then read the body and
+run the check from the repo root:
+
+```bash
+gh issue view <N> --repo "$REPO" --json body -q .body > <scratch>/enabler-body.md
+"<skill-base-dir>/scripts/enabler-grounding.zsh" --repo-dir "$REPO_ROOT" --issue <N> \
+  --body <scratch>/enabler-body.md > <scratch>/grounding.json
+```
+
+- **Exit 0** — grounded: the printed `cites` name the clauses and changes it
+  rests on. Go on to section 2.
+- **Exit 1** — not grounded. An Enabler that names no clause is not a product
+  question, so it never goes to the product stage: write the printed `gap`
+  with `jq '.gap' <scratch>/grounding.json > <scratch>/gap-1.json` and take
+  **stop 2** with that one gap, which asks the architect to ground the Enabler
+  or drop it. Nothing is refined.
+- **Exit 2** — your own malformed call: fix it and re-run once.
+- **Exit 3, or a second 2** — the check could not complete: handled as
+  section 1's exit 3.
+
+A failed `gh issue view` is the exit-3 stop too. The check runs where section 1
+does, after Step 0's state check and its `T0` and `REPO_ROOT` stamp and before
+its precondition. These stops, exit 1's included, run before any refinement,
+but exit 1's stop 2 records Step 7 as stop 2 says, with `ROUNDS=0`,
+`RESOLVED=0` and `RAISED=1`: the missing grounding is the one objection raised,
+and no refiner call was made.
+
 ## 2. No human in the loop
 
 The technical stage asks the product owner nothing, in every mode: a direct
@@ -78,10 +115,25 @@ coverage check reads the Feature's other stories, which no key covers. Step 2 ru
 with these differences, and every one of them overrides the rule it names for
 this issue only:
 
+- **A story waiting on a gap is not refined again.** A reworded question has a
+  new key, so before the first refiner call, and on an Enabler before section
+  1b's check, read `<N>`'s open blockers:
+
+  ```bash
+  gh api --paginate "repos/$REPO/issues/<N>/dependencies/blocked_by" \
+    --jq '.[] | select(.state == "open" and any(.labels[]; .name == "architecture-gap")) | .number'
+  ```
+
+  When it prints a number `<G>`, stop with no refiner call: post nothing, change
+  no label, emit no Step 7 record, and report `waits on architecture gap #<G>`,
+  which is a chained run's `stopped` reason too. A failed call is handled as
+  section 1's exit 3.
 - **The refiner gets the definition.** Every `issue-refiner` call carries
   `definition`: `{feature: <F>, path, sha256, block}`, the block being the
   definition's parsed JSON object. *The technical stage* in the refiner's
-  prompt says what it does with it.
+  prompt says what it does with it. An Enabler has no definition, so its calls
+  carry section 1b's printed `cites` in its place, and the refiner refines it as
+  any story whose draft keeps each cited id verbatim.
 - **Every question is settled by its kind, never relayed.** Run
   `split-refiner-questions.zsh` as Step 2 says, then route each entry by its
   kind, whichever of `auto` and `ask` holds it:
@@ -90,9 +142,18 @@ this issue only:
   - an entry of kind `intent`, or one with the reason `unrequested-scope`,
     takes **stop 1** below: the definition misses a piece the stories need;
   - otherwise an entry of kind `gap` takes **stop 2** below.
+  A round holding both takes stop 1 alone: its gaps are raised again once the
+  Feature is defined again.
   No `intent` or `gap` answer is auto-accepted on this stage, at any confidence.
   A chained run never returns `questions-pending`, and nothing is relayed to its
   caller.
+- **An Enabler has no product stage.** On an `enabler`, an entry that would
+  take stop 1 takes stop 2 instead, its missing piece being the architect's,
+  and a round holding both takes stop 2 with every entry: its gap file is the
+  refiner turn's question object for it with `kind` set to `gap` and a
+  `proposed_doc_change` of
+  `{"target": "docs/architecture/target-architecture.md", "section": "clauses",
+  "wording": <its recommended_answer, else its question>}`.
 - **No approval and no park loop.** The approval prompt, the all-auto check,
   the typed parked exit and the epic walk's batch approval do not run. On
   convergence the size check runs as Step 2 says, and a draft it does not stop
@@ -121,6 +182,10 @@ this issue only:
   of `<N>`, which is no Feature, and would leave this stage. A size stop on one
   takes the stop above, with the reason `a feature-story stops the size check,
   re-split it at Feature #<F>`.
+- **An Enabler is never split on this stage either.** Its children would carry
+  no type label and leave the stage ungrounded. A size stop on one takes the
+  stop above, with the reason `an Enabler stops the size check, split it into
+  Enablers that each name their clause`.
 
 ## 3. Stop 1 — back to the product stage
 
@@ -145,12 +210,45 @@ joined by "; ">`.
 
 ## 4. Stop 2 — a gap for the architect
 
-A "how" that neither the linked documents nor a family default answers. Until
-the sibling story that files `architecture-gap` items lands, this is a plain
-stop: post one comment on `<N>` that begins `technical stage: a gap stops this
+A "how" that neither the linked documents nor a family default answers, or an
+Enabler section 1b finds ungrounded. The architect answers it, not the product
+owner, and nobody is asked here: each gap becomes its own issue, and the story
+waits on it. For each `gap` entry, write the refiner turn's question object for
+it as it stands, its `proposed_doc_change` included, to
+`<scratch>/gap-<i>.json` with the Write tool (section 1b and the Enabler rule
+above write theirs as they say). An entry the split routed as `gap` by its
+tie-break, a plain-string question or an object whose `kind` is missing or
+unknown, is written as an object holding its `question` with `kind` set to
+`gap`, keeping a `proposed_doc_change` it carries and otherwise taking the
+Enabler rule's above. Then file it:
+
+```bash
+"<skill-base-dir>/scripts/file-architecture-gap.zsh" --repo "$REPO" --story <N> \
+  --gap <scratch>/gap-<i>.json
+```
+
+It files one issue labelled `architecture-gap` carrying the question and the
+proposed document change, and adds the native `blockedBy` edge from `<N>` to
+it, so `<N>` resumes by the ordinary dependency rule once the gap issue is
+closed. The same question text asked again reuses the open gap issue, so a
+re-run with it files nothing new.
+
+- **Exit 0** — `gap_issue` is the gap issue, `reused` whether it was already
+  open, and `<N>` is blocked by it.
+- **Exit 5** — a partial failure: the issue `gap_issue` was filed or reused,
+  but the edge was not added, for the `edge_error` printed. Report it as a
+  partial failure, naming `#<gap_issue>`; never file the gap again for it.
+- **Exit 2** — your own malformed call: fix it and re-run once.
+- **Exit 3, or a second 2** — nothing was filed for that gap: report the
+  script's stderr for it.
+
+Then post one comment on `<N>` that begins `technical stage: a gap stops this
 story`, with one bullet per `gap` entry: its question and, when present, the
 turn's `proposed_doc_change` for that question as
-`<target>, under "<section>": <wording>`. No label
+`<target>, under "<section>": <wording>`, then what became of it:
+`filed as #<G>`, `reused #<G>`,
+`filed as #<G>, but the blocked-by edge was not added: <edge_error>`, or
+`not filed: <stderr>`. No label
 changes and nothing is written back. A chained run returns `stopped` with the
 reason `architecture gap: <the questions, joined by "; ">`.
 
@@ -171,6 +269,8 @@ only this path writes (ARCHITECTURE.md, *Story-spec contract*):
 - **`components`** — the component slugs the story changes, `[]` when none.
 - **`mockup`** — `{path}` of the Feature's mockup directory, for a Feature with
   a UI, else `null`.
+
+An Enabler's block carries none of the three: it has no definition.
 
 The refiner proposes all three, and Step 3 writes them as proposed. `personas`
 is copied from the definition as it stands. `use_case` takes the definition's
