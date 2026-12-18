@@ -409,6 +409,10 @@ def_doc() {
   DEF_SHA="$SHA_B" run_d check --repo owner/repo --issue 7
   [ "$status" -eq 0 ]
   [ "$(miss_reason)" = key_changed ]
+  echo "$PASS_VERDICT" > "$FIX/v.json"
+  DEF_SHA="$SHA_A" run_d write --repo owner/repo --issue 7 --verdict-file "$FIX/v.json"
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -r .key)" = "$(def_doc '[]' "\"$SHA_A\"")" ]
 }
 
 @test "definition: a Feature keys its own definition, and null when it is not Defined" {
