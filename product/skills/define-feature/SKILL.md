@@ -45,7 +45,12 @@ Feature's issue is filed.
 1. **The issue:** `gh issue view <issue> --json number,title,body,labels,state`.
    A failed call, or an issue that is not open, **stops the skill without
    writing anything**: report it. When the issue carries `type:idea`, it is an
-   Idea being promoted: take *Promoting an Idea* below before item 2.
+   Idea being promoted: take *Promoting an Idea* below before item 2. When it
+   carries `type:enabler` or `type:bug`, **stop without writing anything**: it
+   has no product definition, and an Enabler is defined by the architect. When
+   the Enabler ending below relabelled the issue and its note failed, say the
+   note is still to post. An untyped or `type:feature` issue continues to
+   item 2.
 2. **The charter:**
    `"<skill-base-dir>/../../scripts/resolve-product-doc.zsh" --repo <repo root> docs/product/charter.md`.
    Its stdout is `<absolute path>` TAB `<origin>`. Branch on its exit:

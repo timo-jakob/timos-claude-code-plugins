@@ -139,6 +139,12 @@ idea() { awk '/^## Promoting an Idea/ { s = 1; next } s && /^## / { exit } s' "$
 # step4 — the `## Step 4` section alone, whitespace collapsed
 step4() { awk '/^## Step 4/ { s = 1; next } s && /^## / { exit } s' "$SKILL" | tr -s '[:space:]' ' '; }
 
+@test "an issue labelled type:enabler or type:bug stops before the charter, naming a note still to post" {
+  contains "$FLAT" 'When it carries `type:enabler` or `type:bug`, **stop without writing anything**: it has no product definition, and an Enabler is defined by the architect.'
+  contains "$FLAT" 'When the Enabler ending below relabelled the issue and its note failed, say the note is still to post.'
+  contains "$FLAT" 'An untyped or `type:feature` issue continues to item 2.'
+}
+
 @test "an issue labelled type:idea takes the promotion before the charter is read" {
   contains "$FLAT" 'When the issue carries `type:idea`, it is an Idea being promoted: take *Promoting an Idea* below before item 2.'
   section="$(idea)"
