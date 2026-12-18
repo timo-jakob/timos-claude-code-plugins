@@ -424,9 +424,12 @@ _unreached_reference_files() {
   #
   # FORTY-FOUR since #3548: the new reference/plugin-sync.md declares FOUR `##`
   # sections — the declared points, the check, the stop and the resume.
+  #
+  # FORTY-FIVE since #3731: the new reference/escalation/drafted-guidance.md
+  # carries *Drafted guidance (#3731)*, which reference/escalation.md points at.
   local n
   n="$(_ref_headings | grep -c .)"
-  [ "$n" -eq 44 ]
+  [ "$n" -eq 45 ]
 }
 
 # --- pointers resolve -------------------------------------------------------
@@ -499,9 +502,10 @@ _unreached_reference_files() {
   # chain-steps.md points at its round hand-off and step records shards (#3493),
   # and 44 since §3.5 points at reference/review-loop/workflow-round.md and that
   # shard points at round-handoff.md (#3449), and 45 since E3 points at
-  # reference/plugin-sync.md's declared points (#3548).
-  if [ "$rows" -ne 45 ]; then
-    printf 'the skill carries %s pointer(s), expected 45.\n' "$rows" >&2
+  # reference/plugin-sync.md's declared points (#3548), and 46 since
+  # reference/escalation.md points at reference/escalation/drafted-guidance.md (#3731).
+  if [ "$rows" -ne 46 ]; then
+    printf 'the skill carries %s pointer(s), expected 46.\n' "$rows" >&2
     printf 'A pointer was added or removed — update this count in the same PR,\n' >&2
     printf 'and check the step that gained or lost one still reaches its procedure.\n' >&2
     _all_pointers >&2

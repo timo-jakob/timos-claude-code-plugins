@@ -14,7 +14,7 @@
 #
 # Usage:
 #   build-escalation.zsh --status FILE [--issue N] [--branch NAME] [--compare-url URL]
-#                        [--format comment|summary|verdict|clean-stop|guidance] [--grants N]
+#                        [--format comment|summary|verdict|clean-stop|guidance|drafted-guidance] [--grants N]
 #                        [--cap-reached] [--work-dir DIR]
 #     --status       the loop's status JSON (required)
 #     --issue        issue number (for the header, optional)
@@ -38,6 +38,11 @@
 #                    self-guided retry (below): the carried blockers' own
 #                    suggested_fix and evidence, tagged as automatic. It needs
 #                    --work-dir and refuses (exit 2) unless the retry is eligible.
+#                    `drafted-guidance` (#3731) is the comment of the
+#                    drafted-guidance grant (below): the carried blockers that
+#                    are not parked, each with its own suggested_fix and
+#                    evidence, tagged as drafted. It needs --work-dir and
+#                    refuses (exit 2) unless that grant is eligible.
 #     --cap-reached  clean-stop and summary: the automatic grant was refused
 #                    for want of headroom (record-grant.zsh exit 3). clean-stop
 #                    names `cap`; summary (#3541) says the critical line is
@@ -114,6 +119,28 @@
 #   critical-line  the critical line is reached: there is no headroom to buy
 #   no-work-dir    no --work-dir, so the ledger cannot say what is spent
 #
+# The drafted-guidance grant (#3731): the verdict also carries
+#   "drafted_grant": {"eligible": bool, "refusals": [...], "blockers": [KEY, ...],
+#                     "spent": [KEY, ...]|null}
+# where a KEY is "<file>|<dimension>|<title>". `blockers` are the carried
+# blockers that are not parked (the ones `stuck` counts, less any stamped
+# `parked_issue`), `spent` the keys the grant ledger's `drafted` lines already
+# name (null without --work-dir). The reviewers drafted a fix for every one of
+# them, so the run takes those fixes as its own guidance. An open or carried
+# Critical does not bar it. It is eligible (`refusals: []`) only when all of
+# these hold, each failing one named in `refusals`, in this order:
+#   status            the status is not BUDGET_EXHAUSTED or ESCALATE_NO_CONVERGENCE
+#   passing           the verdict passes — the automatic grant applies instead
+#   unstamped         the last round is unstamped, so its carried set is unknown
+#   no-carried        no carried blocker is left once parked ones and possible
+#                     false trips are set aside
+#   no-suggested-fix  a carried blocker that is not parked has no non-blank
+#                     suggested_fix
+#   already-guided    the ledger already names a carried blocker, by its own key
+#                     or its matched prior's: the grant is once per blocker
+#   critical-line     the critical line is reached: no grant crosses it
+#   no-work-dir       no --work-dir, so the ledger cannot say what was guided
+#
 # Settled parks (#3560): a park a human settled is not a carried blocker. The
 # consolidator lists an exact re-raise of one below Critical under the last
 # changelist's `parked`, so no count, verdict or guidance entry here sees it;
@@ -156,20 +183,22 @@ while [[ $# -gt 0 ]]; do
   --grants) _need_val "$1" $# "${2:-}"; grants="$2"; shift 2 ;;
   --cap-reached) cap=1; shift ;;
   --work-dir) _need_val "$1" $# "${2:-}"; kept_wd="$2"; shift 2 ;;
-  -h|--help) print -r -- "usage: build-escalation.zsh --status FILE [--issue N] [--branch NAME] [--compare-url URL] [--format comment|summary|verdict|clean-stop|guidance] [--grants N] [--cap-reached] [--work-dir DIR]"; exit 0 ;;
+  -h|--help) print -r -- "usage: build-escalation.zsh --status FILE [--issue N] [--branch NAME] [--compare-url URL] [--format comment|summary|verdict|clean-stop|guidance|drafted-guidance] [--grants N] [--cap-reached] [--work-dir DIR]"; exit 0 ;;
   -*) print -u2 -- "unknown flag: $1"; exit 2 ;;
   *) print -u2 -- "unexpected argument: $1"; exit 2 ;;
   esac
 done
-[[ -n "$status_file" ]] || { print -u2 -- "usage: build-escalation.zsh --status FILE [--issue N] [--branch NAME] [--compare-url URL] [--format comment|summary|verdict|clean-stop|guidance] [--grants N] [--cap-reached] [--work-dir DIR]"; exit 2 }
-[[ "$fmt" == "comment" || "$fmt" == "summary" || "$fmt" == "verdict" || "$fmt" == "clean-stop" || "$fmt" == "guidance" ]] || {
-  print -u2 -- "build-escalation: --format must be 'comment', 'summary', 'verdict', 'clean-stop' or 'guidance'"; exit 2 }
+[[ -n "$status_file" ]] || { print -u2 -- "usage: build-escalation.zsh --status FILE [--issue N] [--branch NAME] [--compare-url URL] [--format comment|summary|verdict|clean-stop|guidance|drafted-guidance] [--grants N] [--cap-reached] [--work-dir DIR]"; exit 2 }
+[[ "$fmt" == "comment" || "$fmt" == "summary" || "$fmt" == "verdict" || "$fmt" == "clean-stop" || "$fmt" == "guidance" || "$fmt" == "drafted-guidance" ]] || {
+  print -u2 -- "build-escalation: --format must be 'comment', 'summary', 'verdict', 'clean-stop', 'guidance' or 'drafted-guidance'"; exit 2 }
 [[ "$fmt" == "clean-stop" || "$fmt" == "summary" || $cap -eq 0 ]] || {
   print -u2 -- "build-escalation: --cap-reached is for --format clean-stop or summary only"; exit 2 }
-[[ "$fmt" == "clean-stop" || "$fmt" == "verdict" || "$fmt" == "guidance" || "$fmt" == "summary" || -z "$kept_wd" ]] || {
-  print -u2 -- "build-escalation: --work-dir is for --format clean-stop, verdict, guidance or summary only"; exit 2 }
+[[ "$fmt" == "clean-stop" || "$fmt" == "verdict" || "$fmt" == "guidance" || "$fmt" == "drafted-guidance" || "$fmt" == "summary" || -z "$kept_wd" ]] || {
+  print -u2 -- "build-escalation: --work-dir is for --format clean-stop, verdict, guidance, drafted-guidance or summary only"; exit 2 }
 [[ "$fmt" != "guidance" || -n "$kept_wd" ]] || {
   print -u2 -- "build-escalation: --format guidance needs --work-dir (its grant ledger proves the retry is the run's first)"; exit 2 }
+[[ "$fmt" != "drafted-guidance" || -n "$kept_wd" ]] || {
+  print -u2 -- "build-escalation: --format drafted-guidance needs --work-dir (its grant ledger proves no carried blocker was guided before)"; exit 2 }
 [[ -z "$grants" || "$grants" == <-> ]] || {
   print -u2 -- "build-escalation: --grants must be a non-negative integer (got: $grants)"; exit 2 }
 [[ -z "$issue" || "$issue" == <-> ]] || {
@@ -466,11 +495,17 @@ assessment=$(jq -r --arg st "$st" '
 # unreadable ledger line counts as nothing, the fail-quiet direction
 # record-grant.zsh and the loop take with the same file; with no --work-dir the
 # count is null and the retry refuses as `no-work-dir`.
-local guided_used="null" parked_json="{}" spent_rungs="null" ledger_orig="null" sidecar_ceil="null"
+local guided_used="null" parked_json="{}" spent_rungs="null" ledger_orig="null" sidecar_ceil="null" drafted_spent="null"
 if [[ -n "$kept_wd" ]]; then
   guided_used=0
   spent_rungs="[]"
+  drafted_spent="[]"
   if [[ -s "$kept_wd/grants.jsonl" ]]; then
+    # the carried blockers a drafted-guidance grant already guided (#3731), read
+    # as the guided count is: a line whose `drafted` is not an array names none
+    drafted_spent=$(jq -R 'fromjson? | select(type == "object" and (.drafted | type) == "array") | .drafted[] | strings' \
+      "$kept_wd/grants.jsonl" 2>/dev/null | jq -sc 'unique' 2>/dev/null) || drafted_spent="[]"
+    [[ "$drafted_spent" == \[* ]] || drafted_spent="[]"
     guided_used=$(jq -R 'fromjson? | select(type == "object" and .guided == true)' \
       "$kept_wd/grants.jsonl" 2>/dev/null | jq -s 'length' 2>/dev/null) || guided_used=0
     [[ "$guided_used" == <-> ]] || guided_used=0
@@ -505,7 +540,8 @@ rung_in_force=$("${0:A:h}/guidance-rung.zsh" --status "$status_file" 2>/dev/null
 
 local verdict=""
 verdict=$(jq -c --argjson used "$guided_used" --argjson rung "$rung_in_force" --argjson spent "$spent_rungs" \
-  --argjson lorig "$ledger_orig" --argjson sidecar "$sidecar_ceil" --argjson wd "$([[ -n "$kept_wd" ]] && print true || print false)" '
+  --argjson lorig "$ledger_orig" --argjson sidecar "$sidecar_ceil" --argjson wd "$([[ -n "$kept_wd" ]] && print true || print false)" \
+  --argjson dspent "$drafted_spent" --arg st "$st" '
   (.round_changelists // []) as $rs
   | ([ $rs[] | ((.blocking // []) | length) ]) as $series
   | (if ($rs | length) == 0 then [] else ($rs[-1].blocking // []) end) as $lastblk
@@ -551,11 +587,29 @@ verdict=$(jq -c --argjson used "$guided_used" --argjson rung "$rung_in_force" --
        then "spent" else empty end),
       (if $at_line then "critical-line" else empty end),
       (if $wd | not then "no-work-dir" else empty end) ] as $rrefusals
+  # the drafted-guidance grant (#3731): the carried blockers that are not parked
+  # all hold a reviewer fix, so the run takes those fixes as its guidance, once
+  # per carried blocker. A Critical does not bar it; the critical line does.
+  | [ $stuckblk[] | select((.parked_issue | type) != "number") ] as $dblk
+  | [ $dblk[] | "\(.file)|\(.dimension)|\(.title)" ] as $dkeys
+  | [ $dblk[] | select((.matched_prior.title // null) != null)
+      | "\(.file)|\(.dimension)|\(.matched_prior.title)" ] as $dprior
+  | [ (if ($st != "BUDGET_EXHAUSTED") and ($st != "ESCALATE_NO_CONVERGENCE") then "status" else empty end),
+      (if ($f | length) == 0 then "passing" else empty end),
+      (if $carried == null then "unstamped" else empty end),
+      (if ($carried != null) and (($dblk | length) == 0) then "no-carried" else empty end),
+      (if [ $dblk[] | select(((.suggested_fix // "") | tostring | test("\\S")) | not) ] | length > 0
+       then "no-suggested-fix" else empty end),
+      (if ($dspent != null) and ([ ($dkeys + $dprior)[] | select(. as $k | ($dspent | index($k)) != null) ] | length > 0)
+       then "already-guided" else empty end),
+      (if $at_line then "critical-line" else empty end),
+      (if $wd | not then "no-work-dir" else empty end) ] as $drefusals
   | {converging: ($f | length == 0), failures: $f, series: $series, trend: $trend,
      carried: $carried, false_trips: $ftrips, critical: $crit,
      self_guided: {eligible: ($refusals | length == 0), refusals: $refusals, used: $used},
      critical_line: {line: $line, ceiling: $ceil, reached: $at_line},
-     rung_grant: {eligible: ($rrefusals | length == 0), rung: $rung, refusals: $rrefusals, spent: $spent}}' "$status_file") || {
+     rung_grant: {eligible: ($rrefusals | length == 0), rung: $rung, refusals: $rrefusals, spent: $spent},
+     drafted_grant: {eligible: ($drefusals | length == 0), refusals: $drefusals, blockers: $dkeys, spent: $dspent}}' "$status_file") || {
   print -u2 -- "build-escalation: could not build the convergence verdict from $status_file"; exit 1 }
 
 if [[ "$fmt" == "verdict" ]]; then
@@ -600,11 +654,49 @@ if [[ "$fmt" == "guidance" ]]; then
     print -r -- "<!-- review-loop-guidance-source: automatic -->"
     print -r -- "## 🤖 Automatic guidance — self-guided retry"
     print -r --
-    print -r -- "_Posted by the pipeline, not by a human._ This unattended run's review loop exited \`${st}\` at round ${rounds} with its blockers falling ($(jq -r '.series | map(tostring) | join(" → ")' <<< "$verdict")), no Critical open, and every carried blocker holding a reviewer's suggested fix. So it grants itself more rounds **once per run**, guided by the reviewers' own fixes below. A second stuck verdict after this retry stops the run cleanly."
+    print -r -- "_Posted by the pipeline, not by a human._ This unattended run's review loop exited \`${st}\` at round ${rounds} with its blockers falling ($(jq -r '.series | map(tostring) | join(" → ")' <<< "$verdict")), no Critical open, and every carried blocker holding a reviewer's suggested fix. So it grants itself more rounds **once per run**, guided by the reviewers' own fixes below. A second stuck verdict after this retry takes the reviewers' drafted fixes as guidance where they are not spent yet (#3731), and otherwise stops the run cleanly."
     print -r --
     print -r -- "**Carried blockers**"
     print -r --
     print -r -- "$items"
+  }
+  exit 0
+fi
+
+# --- drafted-guidance render (#3731): the reviewers drafted a fix for every
+# carried blocker that is not parked, so the run takes those fixes as its own
+# guidance instead of asking a human to confirm them. Posted on the issue as
+# review-loop guidance, exactly as a human's is. A parked blocker never enters
+# it; a park the fix passes wrote to progress.md gets its re-judge line, as the
+# self-guided retry's guidance does.
+if [[ "$fmt" == "drafted-guidance" ]]; then
+  [[ "$(jq -r '.drafted_grant.eligible' <<< "$verdict")" == "true" ]] || {
+    print -u2 -- "build-escalation: the drafted-guidance grant is refused ($(jq -r '.drafted_grant.refusals | join(", ")' <<< "$verdict")), so there is no drafted guidance to post"; exit 2 }
+  local ditems=""
+  ditems=$(jq -r --argjson parked "$parked_json" '
+    def sevword: if .=="Critical" then "Critical" elif .=="High" then "Warning" else "Suggestion" end;
+    def safe(n): tostring | gsub("[\r\n]"; " ") | gsub("`"; "'"'"'") | .[0:n];
+    [ (.round_changelists[-1].blocking // [])[]
+      | select((.non_converging == true) and (.possible_false_trip != true) and ((.parked_issue | type) != "number")) ]
+    | to_entries[]
+    | (.key + 1) as $i | .value as $b
+    | "\($i). `\($b.file | safe(200))\(if ($b.line | type) == "number" then ":\($b.line)" else "" end)` [\($b.dimension | safe(80))/\(($b.priority // "High") | sevword)] \($b.title | safe(200))"
+      + "\n   - Evidence: \(($b.description // "") | safe(600) | if . == "" then "_(the reviewer gave none)_" else . end)"
+      + "\n   - Suggested fix: \($b.suggested_fix | safe(600))"
+      + (if ($parked[$b.title // ""] // null) != null then
+          "\n   - Parked as #\($parked[$b.title]): re-judge the park before parking it again. Apply the suggested fix when an acceptance criterion of the story asks for this surface, or when the diff of the story removed behaviour that exists at its base; otherwise keep it parked and say why."
+         else "" end)' "$status_file") || {
+    print -u2 -- "build-escalation: could not render the drafted guidance from $status_file"; exit 1 }
+  {
+    print -r -- "<!-- review-loop-guidance -->"
+    print -r -- "<!-- review-loop-guidance-source: drafted -->"
+    print -r -- "## 🤖 Drafted guidance — the reviewers' own fixes"
+    print -r --
+    print -r -- "_Posted by the pipeline, not by a human._ This run's review loop exited \`${st}\` at round ${rounds} with blockers carried across rounds, and the reviewers drafted a fix for every one of them. So the run takes those fixes as its own guidance and grants itself more rounds, asking no one. It does so **once per carried blocker**: a blocker carried again after this round takes the usual path, a question to a human when one is present and a clean stop when not."
+    print -r --
+    print -r -- "**Carried blockers**"
+    print -r --
+    print -r -- "$ditems"
   }
   exit 0
 fi

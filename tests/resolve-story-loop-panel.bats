@@ -476,7 +476,7 @@ fallback_review() {
   clean_loop
   [ "$status" -eq 0 ]
   [ "$(echo "$output" | jq -r 'keys_unsorted | join(",")')" = \
-    "status,rounds,max_rounds,effective_max_rounds,max_rounds_source,grants,grant_log,auto_guided_retry,closing_sweep_granted,possible_false_trip_auto_continues,carry_unconfirmed,repo_type,review_skill,topic_review_skills,escalation_reasons,residue_replaced_reasons,history,round_changelists,final_changelist,next_ref" ]
+    "status,rounds,max_rounds,effective_max_rounds,max_rounds_source,grants,grant_log,auto_guided_retry,drafted_grants,closing_sweep_granted,possible_false_trip_auto_continues,carry_unconfirmed,repo_type,review_skill,topic_review_skills,escalation_reasons,residue_replaced_reasons,history,round_changelists,final_changelist,next_ref" ]
 }
 
 @test "#1072 a plan whose topic_review_skills is missing or not an array of strings is an internal error, never exported" {

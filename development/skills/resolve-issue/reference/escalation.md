@@ -59,10 +59,11 @@ again. Hand its `guidance`, when not null, to the fix pass as the leading
 `record-grant.zsh`'s exit 5 (the rung already bought its grant) is
 read as a refusal, and its exit 3 as the critical line, as above. A refused
 rung-bought grant leaves the failing verdict to the paragraphs below: the
-self-guided retry or the clean stop on an unattended run, and on an attended
-run the interactive extension, which recommends guidance or stop. Below the
-critical line those two cases, no unspent rung in force and an open or carried
-Critical, are the only ones in which an attended human is asked for rounds.
+self-guided retry, the drafted guidance or the clean stop on an unattended run,
+and on an attended run the drafted guidance, then the interactive extension,
+which recommends guidance or stop. Below the critical line an attended human is
+asked for rounds only when no unspent rung is in force or a Critical is open or
+carried, and the drafted guidance is refused too.
 
 **A stuck run with a falling trend gets one self-guided retry (#3076).** When
 an unattended run's verdict fails, the rung-bought grant above is refused and
@@ -82,19 +83,25 @@ Instead:
    `record-grant.zsh --work-dir <work-dir> --status <status.json> --add 3
    --source automatic --guided`. Its exit 3 takes the clean stop with
    `--cap-reached`, and its exit 4 (the ledger already holds a guided grant)
-   takes the clean stop. Either way the guidance is never posted.
+   reads the drafted guidance below. Either way the guidance is never posted.
 3. On its exit 0, post the file on the issue with `gh issue comment <N>
    --body-file`, as a human's guidance is posted (step 4 in
    `reference/interactive/extension.md`). Apply one fix pass with that comment
    as fix context, then resume exactly as the automatic grant above does.
 
 The retry is once per run. A second `stuck` after it finds the guided line in
-the ledger and is refused as `already-retried`, so the run takes the clean stop
-below as it always did. Every review-loop record the run emits after the retry
-carries `auto_guided_retry: true`, and its `outcome` is the retry's outcome.
+the ledger and is refused as `already-retried`, so the run reads the drafted
+guidance below and, when that is refused too, takes the clean stop. Every
+review-loop record the run emits after the retry carries
+`auto_guided_retry: true`, and its `outcome` is the retry's outcome.
+
+**The reviewers' drafted fixes buy a grant (#3731).** A failing verdict no grant
+above buys reads its `drafted_grant` next, in either mode, an open Critical
+included:
+see `reference/escalation/drafted-guidance.md` § Drafted guidance (#3731)
 
 **An unattended run that cannot converge stops cleanly (#2579).** When none of
-the automatic grants is taken — the verdict fails with no unspent rung in force
+the automatic grants is taken, the drafted guidance included — the verdict fails with no unspent rung in force
 and no self-guided retry left to take, a Critical is open or carried, or the
 critical line is reached (the verdict's `critical_line.reached`, or
 `record-grant.zsh` exits 3) — a `BUDGET_EXHAUSTED` or `ESCALATE_NO_CONVERGENCE`
@@ -133,10 +140,10 @@ It ships nothing and keeps the run resumable:
    `convergence_failures` (`reference/telemetry.md` step 4), then stop.
 
 **A chain step's clean stop goes up to its root (#3077).** In a human-started
-run the step takes the automatic and rung-bought grants itself, exactly as
-above, and sends a stop up to its root only when neither is taken: a failing
-boundary with no unspent rung in force and no self-guided retry left, an open
-or carried Critical, or the critical line (#3541). It then takes the same clean
+run the step takes the automatic, rung-bought and drafted-guidance grants
+itself, exactly as above, and sends a stop up to its root only when none is
+taken: a failing boundary with no unspent rung in force, no self-guided retry
+and no drafted guidance left, or the critical line (#3541). It then takes the same clean
 stop, and its `stopped` verdict also carries
 the `escalation` payload (ARCHITECTURE.md, *Step verdict contract*). The step
 itself never asks: its root does, when the root is attended.
@@ -225,8 +232,8 @@ itself never asks: its root does, when the root is attended.
   reads the issue's comments, the next round's boundary, and the loop's
   `--resume` with the marker's `work_dir` and `status_file` and `--max-rounds`
   set to the ceiling in `<work_dir>/.max-rounds`. Its mode stays `unattended`
-  for everything after, so a second failure takes the automatic or rung-bought
-  grant or the clean stop again.
+  for everything after, so a second failure takes the automatic grants above
+  or the clean stop again.
 
 `ESCALATE_CONFLICT` and `ESCALATE_AMBIGUOUS` on an unattended run, and every
 escalation on an attended run that the automatic grants and the interactive

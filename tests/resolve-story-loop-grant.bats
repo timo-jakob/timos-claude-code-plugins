@@ -614,6 +614,8 @@ teardown() { loop_fixture_teardown; }
   [ "$status" -eq 0 ]
   [ "$(echo "$output" | jq -r '.status')" = "CONVERGED" ]
   [ "$(echo "$output" | jq -r '.auto_guided_retry')" = "true" ]
+  # a guided grant is not a drafted one
+  [ "$(echo "$output" | jq -r '.drafted_grants')" = "0" ]
   # the loop's record carries it, with the retry's outcome
   local rec
   rec=$(tail -n 1 "$DEFAULT_SINK")
@@ -624,6 +626,50 @@ teardown() { loop_fixture_teardown; }
   local arch
   arch="$(tr '\n' ' ' < "$REPO_ROOT/ARCHITECTURE.md" | tr -s ' ')"
   contains "$arch" '`auto_guided_retry` (#3076) is an **always-present** boolean, `true` once the ledger holds a line `record-grant.zsh --guided` wrote (the run'"'"'s one self-guided retry), so every status after that retry says it ran'
+}
+
+@test "#3731 END-TO-END: a carried Critical with a drafted fix takes its own guidance, converges, and its record counts the grant" {
+  WD="$BATS_TEST_TMPDIR/wd-drafted"
+  local ST="$BATS_TEST_TMPDIR/drafted-status.json" CNT="$BATS_TEST_TMPDIR/drafted-round"
+  # round 1: three blockers; round 2: the Critical again, so it is carried
+  local THREE='[{"severity":"CRITICAL","dimension":"bugs","file":"app.py","line":7,"title":"index race","description":"two writers","suggested_fix":"guard the index","reviewer":"r"},{"severity":"WARNING","dimension":"bugs","file":"app.py","line":200,"title":"b","description":"d","reviewer":"r"},{"severity":"WARNING","dimension":"bugs","file":"app.py","line":300,"title":"c","description":"d","reviewer":"r"}]'
+  local ONE='[{"severity":"CRITICAL","dimension":"bugs","file":"app.py","line":7,"title":"index race","description":"two writers","suggested_fix":"guard the index","reviewer":"r"}]'
+  local REV="$BATS_TEST_TMPDIR/drafted-review.sh"
+  printf '%s\n' '#!/usr/bin/env bash' \
+    "c=\$(cat '$CNT' 2>/dev/null || echo 0); c=\$((c + 1)); echo \"\$c\" > '$CNT'" \
+    "if [ \"\$c\" -eq 1 ]; then printf '%s' '$THREE' > \"\$REVIEW_FINDINGS\"; else printf '%s' '$ONE' > \"\$REVIEW_FINDINGS\"; fi" > "$REV"
+  chmod +x "$REV"
+  run env DETECT_STACK_BIN="$STUB" DETECT_LANGS_JSON='{"languages":["python"]}' \
+    zsh "$S" --repo "$R" --base main --work-dir "$WD" --max-rounds 5 --status-file "$ST" \
+    --review-cmd "$REV" --fix-cmd 'true'
+  [ "$status" -eq 12 ] || { echo "status=$status"; echo "$output" | jq -c '{status, h: [.history[] | {blocking, non_converging}]}'; return 1; }
+  [ "$(jq -r '.drafted_grants' "$ST")" = "0" ]
+
+  local BE="$REPO_ROOT/development/skills/resolve-issue/scripts/build-escalation.zsh" V="$BATS_TEST_TMPDIR/drafted-verdict.json"
+  run --separate-stderr zsh "$BE" --status "$ST" --format verdict --work-dir "$WD"
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" > "$V"
+  # every other automatic grant refuses the carried Critical; the drafted one takes it
+  [ "$(jq -c '{failures, sg: .self_guided.eligible, rg: .rung_grant.eligible, dg: .drafted_grant.eligible}' "$V")" = '{"failures":["stuck","critical"],"sg":false,"rg":false,"dg":true}' ]
+  run --separate-stderr zsh "$BE" --status "$ST" --format drafted-guidance --work-dir "$WD"
+  [ "$status" -eq 0 ]
+  contains "$output" '<!-- review-loop-guidance-source: drafted -->'
+
+  local RG="$REPO_ROOT/development/skills/resolve-issue/scripts/record-grant.zsh"
+  run --separate-stderr zsh "$RG" --work-dir "$WD" --status "$ST" --add 3 --source automatic --drafted "$V"
+  [ "$status" -eq 0 ]
+  [ "$output" = "8" ]
+
+  resume_clean "$WD" 5
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -r '.status')" = "CONVERGED" ]
+  [ "$(echo "$output" | jq -c '{drafted_grants, grants}')" = '{"drafted_grants":1,"grants":{"human":0,"automatic":1}}' ]
+  local rec
+  rec=$(tail -n 1 "$DEFAULT_SINK")
+  [ "$(jq -c '{outcome, d: .payload.drafted_grants}' <<<"$rec")" = '{"outcome":"success","d":1}' ]
+  # the blocker ran under its own drafted guidance: the same status refuses a second one
+  run zsh "$BE" --status "$ST" --format verdict --work-dir "$WD"
+  [ "$(jq -c '.drafted_grant.refusals' <<<"$output")" = '["already-guided"]' ]
 }
 
 # ---- residue-shaped runs reach #2576's verdict, never a PR (#2580) ------------

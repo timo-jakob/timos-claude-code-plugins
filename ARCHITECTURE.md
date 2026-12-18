@@ -5717,7 +5717,7 @@ mode's non-terminal
 11 conflict; 12 no-convergence; 13 budget; 2 usage; 1 operational — e.g. a red
 gate after a fix, which emits status `ERROR`) alongside a machine-readable
 status JSON (`{status, rounds, max_rounds, effective_max_rounds,
-max_rounds_source, grants, grant_log, auto_guided_retry,
+max_rounds_source, grants, grant_log, auto_guided_retry, drafted_grants,
 closing_sweep_granted, possible_false_trip_auto_continues, carry_unconfirmed, repo_type,
 review_skill, topic_review_skills, escalation_reasons, residue_replaced_reasons, history,
 round_changelists, final_changelist, next_ref}`), where `next_ref` (#2055) is
@@ -5746,8 +5746,11 @@ sidecar on a fresh run and `{0, 0}` on a run with no grant. Each ledger line is
 status JSON's `rounds` when the grant was recorded, plus `"guided": true` on
 the self-guided retry and `"rung": 1|2` on a grant the guidance rung in force
 bought (`record-grant.zsh --rung`, which exits 5 and writes nothing when the
-ledger already names that rung). `grant_log` (#3541) is an **always-present**
-array of one `{source, round, rung}` per ledger line, in ledger order, `round`
+ledger already names that rung). A drafted-guidance grant (#3731,
+`record-grant.zsh --drafted <verdict>`) adds `"drafted": [KEY, ...]`, each KEY a
+guided carried blocker's `<file>|<dimension>|<title>`; it exits 6 and writes
+nothing when a `drafted` line already names one of them. `grant_log` (#3541)
+is an **always-present** array of one `{source, round, rung}` per ledger line, in ledger order, `round`
 and `rung` `null` where the line names none, and `[]` with no ledger. An
 automatic grant, a rung-bought one included,
 never takes the ceiling past 2 × the run's original `--max-rounds`, and is cut
@@ -5757,6 +5760,8 @@ grants only: the one closing-sweep round the loop grants beyond its ceiling
 `auto_guided_retry` (#3076) is an **always-present** boolean, `true` once the
 ledger holds a line `record-grant.zsh --guided` wrote (the run's one
 self-guided retry), so every status after that retry says it ran — and
+`drafted_grants` (#3731) is an **always-present** integer, how many ledger
+lines carry `drafted`, `0` with no ledger — and
 `possible_false_trip_auto_continues` (#1498) is an
 **always-present** integer — how many rounds the run took on the all-ambiguous
 auto-continue above, `0` on every run that never did, counting *continuations*
@@ -6996,7 +7001,10 @@ source and the round it was recorded in are counted, and a rung-bought grant
 names its rung; `[]` when the status has none), `auto_guided_retry` (#3076:
 copied from the status JSON, `false` when it has none; `true` on every record
 emitted after the run's self-guided retry, so that record's `outcome` is the
-retry's outcome), `possible_false_trip_auto_continues`, `findings_by_round`,
+retry's outcome), `drafted_grants` (#3731: copied from the status JSON, `0`
+when it has none: the grants the run took on the reviewers' drafted fixes, so
+the share of stops avoided is counted), `possible_false_trip_auto_continues`,
+`findings_by_round`,
 `gate_by_round`, `step_wall_s_by_round`, `skipped_dimensions_by_round`,
 `convergence_assessment`, `guidance_rung`, and `fixed`
 (blockers found and cleared) vs `waived` (distinct Low items logged: since
@@ -7249,8 +7257,15 @@ fails only on `trend`, `stuck` or both, no Critical is open or carried, the
 guidance rung in force is 1 or 2 and no ledger line names it, and the critical
 line, 2 × the original `--max-rounds`, is not reached) buys `record-grant.zsh
 --add 3 --source automatic --rung <rung>`, in either mode. The verdict also
-carries `critical_line: {line, ceiling, reached}`. An attended run reaches the
-interactive extension only when neither grant is taken; at the critical line
+carries `critical_line: {line, ceiling, reached}`. A failing verdict neither
+of those buys, nor the self-guided retry below, reads `drafted_grant` (#3731):
+eligible when every carried blocker that is not parked has a `suggested_fix`,
+no ledger `drafted` line names one of them and the critical line is not
+reached, an open or carried Critical included, it buys `record-grant.zsh --add
+3 --source automatic --drafted <verdict>` in either mode and posts
+`build-escalation.zsh --format drafted-guidance`'s comment, once per carried
+blocker. An attended run reaches the
+interactive extension only when no grant is taken; at the critical line
 its summary says the line is reached and recommends stopping, and a chain
 step's escalation payload recommends `stop`.
 
@@ -7266,8 +7281,8 @@ automatic --guided` and, only once that exits 0, posts `build-escalation.zsh
 --format guidance`'s comment (the carried blockers' own fixes and evidence,
 tagged automatic), rendered before the grant. The ledger's
 guided line makes it once per run: a second `stuck` is refused as
-`already-retried` (and `record-grant.zsh --guided` exits 4), and the run stops
-cleanly. It
+`already-retried` (and `record-grant.zsh --guided` exits 4), and the run reads
+`drafted_grant` (#3731) and, when that is refused too, stops cleanly. It
 pushes its branch, and keeps its review-loop state in a durable directory any
 later session can derive, `$HOME/.claude/resolve-issue/<repo-slug>/<N>/`
 (`work-dir/`, `status.json` and the `clean-stop.json` marker), keyed by the

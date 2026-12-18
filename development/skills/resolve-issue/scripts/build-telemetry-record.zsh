@@ -126,6 +126,11 @@ jq -c --argjson guidance_rung "$guidance_rung" '
       # after the run took it, so the record outcome is the retry outcome. An
       # older status JSON with no such key reads false.
       auto_guided_retry: ($s.auto_guided_retry // false),
+      # the drafted-guidance grants (#3731): how many grants the run took on
+      # the reviewers own drafted fixes in place of a question or a clean stop,
+      # copied from the status JSON, so the share of stops avoided is counted.
+      # An older status JSON with no such key reads 0.
+      drafted_grants: ($s.drafted_grants // 0),
       # No promotion_phase and no per-round promoted count (#3132): the
       # suggestion-promotion phase is retired, so a status JSON that still
       # carries promotion_phase builds the same payload as one without it.

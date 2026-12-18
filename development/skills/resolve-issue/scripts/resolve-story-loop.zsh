@@ -933,6 +933,16 @@ emit_and_exit() {
       "$work_dir/grants.jsonl" 2>/dev/null | jq -s 'length > 0' 2>/dev/null) || auto_guided="false"
     [[ "$auto_guided" == true ]] || auto_guided="false"
   fi
+  # drafted_grants (#3731) is ALWAYS present: how many of the ledger's grants
+  # were drafted-guidance grants (a line record-grant.zsh --drafted wrote, its
+  # `drafted` an array), the stops a run avoided by taking the reviewers' own
+  # fixes as its guidance. An absent or unreadable ledger reads 0.
+  local drafted_grants=0
+  if [[ -s "$work_dir/grants.jsonl" ]]; then
+    drafted_grants=$(jq -R 'fromjson? | select(type == "object" and (.drafted | type) == "array")' \
+      "$work_dir/grants.jsonl" 2>/dev/null | jq -s 'length' 2>/dev/null) || drafted_grants=0
+    [[ "$drafted_grants" == <-> ]] || drafted_grants=0
+  fi
   # grant_log (#3541) is ALWAYS present: one {source, round, rung} entry per
   # ledger line, in ledger order — the round the grant was recorded in and the
   # guidance rung that bought it, each null when its line names none (a human
@@ -961,10 +971,10 @@ emit_and_exit() {
     --argjson granted "$granted_json" --argjson residue_replaced "$residue_replaced" \
     --argjson pftc "$pft_continues" --argjson cu "$carry_unconfirmed_json" \
     --argjson topics "$topic_review_skills" --argjson grants "$grants_json" \
-    --argjson guided "$auto_guided" --argjson grant_log "$grant_log" \
+    --argjson guided "$auto_guided" --argjson grant_log "$grant_log" --argjson drafted "$drafted_grants" \
     '{status:$status, rounds:$rounds, max_rounds:$max,
       effective_max_rounds:$effmax, max_rounds_source:$maxsrc, grants:$grants,
-      grant_log:$grant_log, auto_guided_retry:$guided,
+      grant_log:$grant_log, auto_guided_retry:$guided, drafted_grants:$drafted,
       closing_sweep_granted:$granted,
       possible_false_trip_auto_continues:$pftc,
       carry_unconfirmed:$cu,

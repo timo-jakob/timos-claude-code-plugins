@@ -354,6 +354,11 @@ three more rounds, attended or not, and asks nobody for them:
   that has not bought a grant yet. Each rung buys one grant, whenever it was
   reached, and only the highest rung reached buys: once the second rung is
   reached, the first buys nothing more.
+- **When the reviewers drafted the fix.** A blocker is carried, a Critical
+  included, but the reviewers wrote a suggested fix for every carried blocker
+  that is not parked. The run posts those fixes on the issue as its own
+  guidance and goes on. It does so once per carried blocker: a blocker carried
+  again after the round that ran under its drafted fix is not guided twice.
 
 No grant the run takes itself ever crosses the critical line, twice the
 original budget. The grant ledger records each grant with the round it was
@@ -361,11 +366,12 @@ taken in and the rung that bought it, and the run's telemetry carries both.
 
 Below the line, an attended human is asked for rounds in two cases only: a
 failing round with no unspent rung left to buy a grant, and an open or carried
-Critical. The interactive extension then recommends guidance or a stop, never
-bare rounds. At the critical line an attended human is asked once, told the
-line is reached and shown the blocker series, with stopping recommended. An
-unattended run, a step of a chain included, takes the clean stop in each of
-those cases.
+Critical, and in each only when a carried blocker has no drafted fix or was
+already guided by one. The interactive extension then recommends guidance or
+a stop, never bare rounds. At the critical line an attended human is asked
+once, told the line is reached and shown the blocker series, with stopping
+recommended. An unattended run, a step of a chain included, takes the clean
+stop in each of those cases.
 
 ### Why the residue ending was retired
 
