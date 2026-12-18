@@ -127,7 +127,8 @@ see `reference/technical-stage.md` § 1. The Defined check — before Step 0's p
 Exit 2 is your own malformed call: fix it and re-run once. Exit 3, or a second
 2, stops the run before Step 0 with the script's stderr: nothing is written to
 GitHub and no Step 7 record is emitted. A chained run then returns `stopped`
-with the reason `issue-path tooling stop: <stderr>`.
+with the reason `issue-path tooling stop: <stderr>`. It passes that reason
+through a file, as *Chained refinement mode* step 2 does.
 
 ## Epic walk — refine every needs-refinement child (#580)
 

@@ -11,8 +11,8 @@
 #   feature        the issue carries `type:feature`
 #   enabler        the issue carries `type:enabler`
 #   bug            the issue carries `type:bug`
-#   feature-story  the issue carries none of the three, and its native parent,
-#                  in the same repository, carries `type:feature`
+#   feature-story  the issue carries no type label of its own, and its native
+#                  parent, in the same repository, carries `type:feature`
 #   legacy         anything else: an untyped issue, a `type:idea`, or a story
 #                  whose parent is no Feature
 #
@@ -79,6 +79,7 @@ result="$(print -r -- "$raw" | jq -ce --arg repo "$repo" '
   | if ($own | index("type:feature")) != null then {path: "feature", feature: .number}
     elif ($own | index("type:enabler")) != null then {path: "enabler", feature: null}
     elif ($own | index("type:bug")) != null then {path: "bug", feature: null}
+    elif ($own | index("type:idea")) != null then {path: "legacy", feature: null}
     elif $feature_parent then {path: "feature-story", feature: $p.number}
     else {path: "legacy", feature: null} end' 2>/dev/null)" || {
   print -u2 -r -- "$me: $repo#$issue not found, or the gh answer could not be read"; exit 3

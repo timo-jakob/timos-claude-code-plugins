@@ -103,6 +103,13 @@ classify() { run --separate-stderr env GH_BIN="$STUB/gh" zsh "$S" "$@"; }
   [ "$output" = "legacy" ]
 }
 
+@test "a type:idea under a Feature parent is legacy too" {
+  answer 27 '["type:idea"]' "$(parent 12 '["type:feature"]')"
+  classify --repo acme/widgets --issue 27 --json
+  [ "$status" -eq 0 ]
+  [ "$output" = '{"path":"legacy","feature":null}' ]
+}
+
 @test "an untyped story whose parent is no Feature is legacy" {
   answer 19 '[]' "$(parent 30 '["epic","type:enabler"]')"
   classify --repo acme/widgets --issue 19
@@ -189,6 +196,10 @@ classify() { run --separate-stderr env GH_BIN="$STUB/gh" zsh "$S" "$@"; }
   grep -qx 'owner=acme' "$STUB/log"
   grep -qx 'name=widgets' "$STUB/log"
   grep -qx 'number=12' "$STUB/log"
+  grep -qF 'parent{number repository{nameWithOwner} labels(first:100){nodes{name}}}' "$STUB/log"
+  grep -qF 'labels(first:100){nodes{name}}' "$STUB/log"
+  contains "$(cat "$STUB/log")" $'-F\nnumber=12'
+  contains "$(cat "$STUB/log")" $'api\ngraphql'
 }
 
 # --- exits 2 and 3 --------------------------------------------------------------------
@@ -314,9 +325,9 @@ lists each `intent` or `unrequested-scope` entry as one bullet'
 
 @test "an implementation question is decided and recorded, and nothing is relayed" {
   local t; t="$(cat "$STAGE")"
-  contains "$t" 'Its `auto` entries are taken as
-  always, and every `implementation` entry among them is recorded under
-  **Decisions taken**. Its `ask` entries reach no one:'
+  contains "$t" '- an `implementation` entry in `auto` is taken, and recorded under
+    **Decisions taken**;'
+  contains "$t" 'No `intent` or `gap` answer is auto-accepted on this stage, at any confidence.'
   contains "$t" 'A chained run never returns `questions-pending`'
 }
 
@@ -328,8 +339,7 @@ story`'
 @test "a Feature that fits one story keeps its issue; a larger one becomes an epic" {
   local t; t="$(cat "$STAGE")"
   contains "$t" '- **A Feature that fits one story keeps its issue.**'
-  contains "$t" 'so the children
-  become native sub-issues of `<F>`, each a `feature-story`.'
+  contains "$t" 'so the children become native sub-issues of `<F>`, each a `feature-story`.'
 }
 
 @test "the stage records both stops as parked needs-decision" {
@@ -348,7 +358,9 @@ story`'
   local r; r="$(cat "$REFINER")"
   contains "$r" '## The technical stage — a Defined Feature (#3601)'
   contains "$r" '- **Every story criterion traces to a definition criterion.**'
-  contains "$r" 'copy `use_case` and `personas` from `definition.block`'
+  contains "$r" 'copy `personas`, and `use_case`'"'"'s `actor` and `goal`,
+  from `definition.block` into `proposed_story_spec` as they stand, and draft
+  `use_case.data_sketch` from the definition'"'"'s `scenario`'
   contains "$r" 'without `definition` in the input, emit none of the
   three.'
 }
@@ -382,6 +394,10 @@ each a contradiction that names what it found:'
   contains "$g" '(`development/*/scripts/product/feature-defined.zsh`, working-tree copy
 `development/scripts/product/feature-defined.zsh`)'
   contains "$g" 'points at `/product:define-feature <F>`'
+}
+
+@test "the gate's working-tree copy of issue-path.zsh exists" {
+  [ -f "$REPO_ROOT/development/skills/refine-issue/scripts/issue-path.zsh" ]
 }
 
 @test "the gate's typed section sits before its checks" {
@@ -439,7 +455,18 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
     'A chained run returns `stopped` with the reason `needs-definition: <the questions, joined by "; ">`.' \
     'A chained run returns `stopped` with the reason `architecture gap: <the questions, joined by "; ">`.' \
     'This holds over *Chained refinement mode* step 10, which records its other stops `deferred`.' \
-    '`use_case` and `personas` are copied from the definition by reference, never reworded.' \
+    '`use_case` takes the definition'"'"'s `actor` and `goal` as they stand and a `data_sketch` the refiner drafts from its `scenario`' \
+    'Step 1 runs with no stamp reuse: the stamp'"'"'s key holds nothing of the definition, so skip the stamp check and always spawn the gate, and Step 4 writes no stamp.' \
+    'git -C "$REPO_ROOT" fetch --quiet origin' \
+    'A failed fetch is the exit-3 stop below, never a `missing` verdict.' \
+    'Every chained `stopped` this file returns passes its reason through a file written with the Write tool, as `--reason "$(< <file>)"`, never typed into the command' \
+    'The approval prompt, the all-auto check, the typed parked exit and the epic walk'"'"'s batch approval do not run.' \
+    'a draft it does not stop is written back at once: Steps 2.5 and 3, then Steps 4 to 6.' \
+    'Stop, write nothing to GitHub, and report the script'"'"'s stderr.' \
+    'No label changes. A chained run returns `stopped` with that text as its reason.' \
+    'Each posts one comment on `<N>`, `technical stage: stopped, <reason>`, changes no label and records Step 7 as `parked` with `deferred`; a chained run returns `stopped` with that reason.' \
+    'A size stop on one takes the stop above, with the reason `a feature-story stops the size check, re-split it at Feature #<F>`.' \
+    'its question and, when present, the turn'"'"'s `proposed_doc_change` for that question' \
     'maps each story criterion'"'"'s 0-based index in `acceptance_criteria`, as a string, to the `AC-<n>` it implements.'; do
     contains "$t" "$n"
   done
@@ -450,6 +477,7 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   for n in \
     'It prints `{path, feature}`.' \
     'A chained run then returns `stopped` with the reason `issue-path tooling stop: <stderr>`.' \
+    'It passes that reason through a file, as *Chained refinement mode* step 2 does.' \
     'Exit 2 is your own malformed call: fix it and re-run once.'; do
     contains "$s" "$n"
   done
@@ -463,6 +491,10 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
     'A criterion you cannot trace is not drafted: ask the missing piece as an `intent` question instead.' \
     'Without `definition`, none of this applies and nothing above changes.' \
     'What the Feature should do, for whom, and what is out of it is `intent`' \
+    'A "how" no linked document or family default answers is `gap`, with its `proposed_doc_change`: the conductor stops on it, whatever its confidence.' \
+    'Everything else is `implementation`: decide it, with a `recommended_answer` and a `rationale`.' \
+    '`definition` (`{path, sha256, criteria}`: `path` and `sha256` copied from the input, `criteria` mapping each criterion'"'"'s 0-based index, as a string, to its `AC-<n>`)' \
+    'no gap is answered on this stage, so no draft carries a `Record in …` criterion, and a consequence you derive that implements no `AC-<n>` is an `intent` question, never a criterion.' \
     'each child'"'"'s `body` names the `AC-<n>` it implements, and the children together implement every `AC-<n>`.'; do
     contains "$r" "$n"
   done
@@ -471,13 +503,26 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
 @test "the gate's technical-stage rule sentences are pinned" {
   local g n; g="$(flat "$GATE")"
   for n in \
-    'It is the one other verdict that carries `tooling_stop`.' \
+    'It is that same verdict, which lists this stop among its outcomes.' \
+    'or no copy of either script, and equally a tooling stop of *Typed issues* (above): return no `READY` verdict.' \
+    'plugins/cache/*/development/*/skills/refine-issue/scripts/issue-path.zsh(N.nOn[1])' \
+    'its working-tree copy at `development/skills/refine-issue/scripts/issue-path.zsh` serves instead.' \
+    'Run `zsh <resolved path> --repo <owner/name> --issue <N> --json`; it prints `{path, feature}`.' \
+    '**Exit 2** is first your own malformed call: fix it and re-run once.' \
+    '3, a second 2, or no copy anywhere** — return the verdict *Decide from the target architecture first* gives for its *Any other outcome*, `tooling_stop` included, with this script'"'"'s stderr as the reason.' \
+    '`git -C <target repo root> fetch --quiet origin`. A failed fetch is handled as `issue-path.zsh`'"'"'s exit 3 above.' \
+    'An **absent** block never fails this check, except on the technical stage (*Typed issues*, **Stale**).' \
+    'The one exception is a story on the technical stage (*Typed issues*, **Stale**).' \
+    'every `AC-<n>` of the definition must be a `definition.criteria` value of its own block.' \
+    'read every native sub-issue of `<F>`, open or closed, that carries no `type:` label of its own and no `epic` label' \
+    'An `AC-<n>` none of them maps fails.' \
+    'The question: run `/development:refine-issue <N>` again.' \
     'It reads the default branch, never the working tree.' \
     '**Exit 1** means the Feature is not Defined: check 1 fails' \
     'Exit 2 and exit 3 are handled as `issue-path.zsh`'"'"'s above.' \
     'An `acceptance_criteria` entry whose 0-based index has no `definition.criteria` key, or whose `AC-<n>` the definition does not have.' \
-    'closed stories count as they stand, open ones only when their `definition.sha256` matches.' \
-    'While an open sibling carries no block with a `definition` yet, the Feature is still being refined, and this one check is not judged: say so in `summary`, and fail nothing on it.' \
+    'While an open one of them carries no `definition`, or one whose `definition.sha256` differs from the check'"'"'s, the Feature is still being refined, and this one check is not judged: say so in `summary`, and fail nothing on it.' \
+    'Otherwise take the `definition.criteria` values of each one'"'"'s block, a closed story'"'"'s as it stands.' \
     'a story criterion that traces to an `AC-<n>` counts as testable for check 1, the persona-reference advisories are not raised, and a `use_case` and `personas` copied from the definition are never a contradiction.' \
     'Every other check stands as written, check 5 included.' \
     'Your proposed `story_spec` keeps the block'"'"'s `definition`, `components` and `mockup` as they stand.'; do

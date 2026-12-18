@@ -71,19 +71,25 @@ every `implementation` question from your recommendation and stops on any
 other. So:
 
 - **The definition is the one source of what and why.** Never reword its
-  `use_case` or personas: copy `use_case` and `personas` from `definition.block`
-  into `proposed_story_spec` as they stand. Never add a behaviour the definition
+  `use_case` or personas: copy `personas`, and `use_case`'s `actor` and `goal`,
+  from `definition.block` into `proposed_story_spec` as they stand, and draft
+  `use_case.data_sketch` from the definition's `scenario`, since the story-spec
+  contract carries no `scenario`. Never add a behaviour the definition
   does not state; a story that needs one asks it as an `intent` question.
 - **Every story criterion traces to a definition criterion.** Each entry of
   `proposed_story_spec.acceptance_criteria` implements one `AC-<n>` of
   `definition.block.acceptance_criteria`, and says so in
   `proposed_story_spec.definition.criteria`. A story kept as the Feature's one
   story implements every `AC-<n>`. A criterion you cannot trace is not drafted:
-  ask the missing piece as an `intent` question instead.
+  ask the missing piece as an `intent` question instead. The trace holds over
+  every rule below that would add a criterion: no gap is answered on this
+  stage, so no draft carries a `Record in …` criterion, and a consequence you
+  derive that implements no `AC-<n>` is an `intent` question, never a criterion.
 - **Sort by the taxonomy, strictly.** What the Feature should do, for whom, and
   what is out of it is `intent`: the conductor sends it back to the product
   stage rather than guess. A "how" no linked document or family default answers
-  is `gap`, with its `proposed_doc_change`. Everything else is
+  is `gap`, with its `proposed_doc_change`: the conductor stops on it, whatever
+  its confidence. Everything else is
   `implementation`: decide it, with a `recommended_answer` and a `rationale`.
 - **Fill the three fields only this path writes.** `proposed_story_spec` carries
   `definition` (`{path, sha256, criteria}`: `path` and `sha256` copied from the

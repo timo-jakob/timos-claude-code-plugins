@@ -85,7 +85,8 @@ gh issue view <N> --repo <owner/name> --json number,title,body,state,labels,url
   A **stale or contradictory** block fails check 4 (below) and is a concrete
   refinement reason. An **absent** block is **not** a failure — most issues have
   never been refined; you simply *propose* one in your output (`story_spec`
-  below) rather than demanding it.
+  below) rather than demanding it. The one exception is a story on the
+  technical stage (*Typed issues*, **Stale**).
 - **Validate persona references — advisory, never a hard fail** (#668). If the
   story-spec block references persona ids (a non-empty `personas` array),
   find the target repo's `personas/v1` registry with the lookup below, validate
@@ -260,10 +261,13 @@ own repo, its working-tree copy at
 - **Exit 2** is first your own malformed call: fix it and re-run once. **Exit
   3, a second 2, or no copy anywhere** — return the verdict *Decide from the
   target architecture first* gives for its *Any other outcome*, `tooling_stop`
-  included, with this script's stderr as the reason. It is the one other
-  verdict that carries `tooling_stop`.
+  included, with this script's stderr as the reason. It is that same verdict,
+  which lists this stop among its outcomes.
 
-On the technical stage, check the Feature is Defined with the development
+On the technical stage, first fetch the default branch, since the Defined check
+reads the local `origin/HEAD`: `git -C <target repo root> fetch --quiet origin`.
+A failed fetch is handled as `issue-path.zsh`'s exit 3 above. Then check the
+Feature is Defined with the development
 plugin's copy of the product script, resolved the same way
 (`development/*/scripts/product/feature-defined.zsh`, working-tree copy
 `development/scripts/product/feature-defined.zsh`), from the target repo's
@@ -292,12 +296,13 @@ each a contradiction that names what it found:
 - **A definition criterion no story implements.** For `feature`, the story is
   the Feature's only story, so every `AC-<n>` of the definition must be a
   `definition.criteria` value of its own block. For `feature-story`, read every
-  native sub-issue of `<F>`, open or closed, and take the `definition.criteria`
-  values of each one's block: closed stories count as they stand, open ones
-  only when their `definition.sha256` matches. An `AC-<n>` none of them maps
-  fails. While an open sibling carries no block with a `definition` yet, the
-  Feature is still being refined, and this one check is not judged: say so in
-  `summary`, and fail nothing on it.
+  native sub-issue of `<F>`, open or closed, that carries no `type:` label of
+  its own and no `epic` label: those are the Feature's stories. While an open
+  one of them carries no `definition`, or one whose `definition.sha256` differs
+  from the check's, the Feature is still being refined, and this one check is
+  not judged: say so in `summary`, and fail nothing on it. Otherwise take the
+  `definition.criteria` values of each one's block, a closed story's as it
+  stands. An `AC-<n>` none of them maps fails.
 
 **Drop what the product gate owns.** The product gate already judged the
 definition's criteria, personas and use case. So a story criterion that traces
@@ -360,7 +365,8 @@ that would unblock it.
    also fails when an **existing** `story-spec/v1` block is **stale** (provenance
    mismatch) or **contradicts** the prose (#574): the machine block must agree
    with the human-authoritative prose, or it can't be trusted. An **absent**
-   block never fails this check. **Three things are exempt.** **Persona-reference
+   block never fails this check, except on the technical stage (*Typed issues*,
+   **Stale**). **Three things are exempt.** **Persona-reference
    problems** — an unknown id or a stale *persona* registry is an **advisory**,
    not a contradiction, and never fails this check (see the persona-validation
    bullet above, #668). And **`persona_derivations[]`** (#1361): it is an audit
@@ -496,7 +502,8 @@ instead. Each outcome has one behaviour:
 - **The lookup's exit 3** — the repo has no target architecture: sort and judge
   exactly as before. Only exit 3 means there is no target architecture.
 - **Any other outcome** — the lookup's exit 1, 2, 4, 5 or 6, the validator's
-  exit 1 or 2, or no copy of either script: return no `READY` verdict. An
+  exit 1 or 2, or no copy of either script, and equally a tooling stop of
+  *Typed issues* (above): return no `READY` verdict. An
   exit 2 is first your own malformed call: fix it and re-run once, and only a
   second 2 is this outcome. The
   verdict is `NEEDS_REFINEMENT` with `acceptance_testable` `false`, and its
