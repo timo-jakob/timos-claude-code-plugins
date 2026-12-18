@@ -72,7 +72,9 @@ The technical stage asks the product owner nothing, in every mode: a direct
 run, an epic walk's child and a chained refinement alike. Step 0 runs as
 written. Step 1's stamp reuse and Step 4's stamp run as written: the stamp's
 key holds the Feature's Defined `sha256` (ARCHITECTURE.md, *Readiness stamp
-contract*), so a re-defined Feature is a miss and the gate runs. Step 2 runs
+contract*), so a re-defined Feature is a miss and the gate runs. On a
+`feature-story`, a Step 1 stamp hit is a miss and the gate is spawned: its
+coverage check reads the Feature's other stories, which no key covers. Step 2 runs
 with these differences, and every one of them overrides the rule it names for
 this issue only:
 

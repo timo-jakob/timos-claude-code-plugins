@@ -457,6 +457,9 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
     'This holds over *Chained refinement mode* step 10, which records its other stops `deferred`.' \
     '`use_case` takes the definition'"'"'s `actor` and `goal` as they stand and a `data_sketch` the refiner drafts from its `scenario`' \
     'Step 1'"'"'s stamp reuse and Step 4'"'"'s stamp run as written: the stamp'"'"'s key holds the Feature'"'"'s Defined `sha256` (ARCHITECTURE.md, *Readiness stamp contract*), so a re-defined Feature is a miss and the gate runs.' \
+    'On a `feature-story`, a Step 1 stamp hit is a miss and the gate is spawned: its coverage check reads the Feature'"'"'s other stories, which no key covers.' \
+    'Where Step 2 would put a question to the human, present the parked exit or relay questions as they are, the stage stops instead: a size stop whose split names no children (a `null` `proposed_split`, or a child with an empty `files`), a `file-split-children.zsh` exit 3, a second `split-refiner-questions.zsh` exit 2, and the round cap.' \
+    'What Step 3 already wrote back stays, and Step 6'"'"'s trail is then posted too.' \
     'git -C "$REPO_ROOT" fetch --quiet origin' \
     'A failed fetch is the exit-3 stop below, never a `missing` verdict.' \
     'Every chained `stopped` this file returns passes its reason through a file written with the Write tool, as `--reason "$(< <file>)"`, never typed into the command' \
@@ -489,6 +492,7 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
     'Never add a behaviour the definition does not state; a story that needs one asks it as an `intent` question.' \
     'A story kept as the Feature'"'"'s one story implements every `AC-<n>`.' \
     'A criterion you cannot trace is not drafted: ask the missing piece as an `intent` question instead.' \
+    'A `non_functional` target the story must meet is stated inside the criterion of the `AC-<n>` it bounds and traced to that `AC-<n>`; it is never a criterion of its own and never an `intent` question.' \
     'Without `definition`, none of this applies and nothing above changes.' \
     'What the Feature should do, for whom, and what is out of it is `intent`' \
     'A "how" no linked document or family default answers is `gap`, with its `proposed_doc_change`: the conductor stops on it, whatever its confidence.' \

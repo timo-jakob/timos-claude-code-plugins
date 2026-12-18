@@ -81,7 +81,10 @@ other. So:
   `definition.block.acceptance_criteria`, and says so in
   `proposed_story_spec.definition.criteria`. A story kept as the Feature's one
   story implements every `AC-<n>`. A criterion you cannot trace is not drafted:
-  ask the missing piece as an `intent` question instead. The trace holds over
+  ask the missing piece as an `intent` question instead. A `non_functional`
+  target the story must meet is stated inside the criterion of the `AC-<n>` it
+  bounds and traced to that `AC-<n>`; it is never a criterion of its own and
+  never an `intent` question. The trace holds over
   every rule below that would add a criterion: no gap is answered on this
   stage, so no draft carries a `Record in …` criterion, and a consequence you
   derive that implements no `AC-<n>` is an `intent` question, never a criterion.

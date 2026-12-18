@@ -9364,13 +9364,18 @@ No stamp is written, so the next `check` misses and gates fresh. Without
   miss. The key covers only its declared input set: the title, the body, the
   issue's own `blockedBy`, its labels minus `needs-refinement` and `blocked`, the
   repo's target architecture (`target_architecture`), and
-  `gate_version`. The gate also reads two inputs that are deliberately **not** key
-  inputs: the repo code a story references, and the state of its linked issues,
+  `gate_version`. The gate also reads inputs that are deliberately **not** key
+  inputs: the repo code a story references, the state of its linked issues,
   such as whether a linked test-case issue is still open and labelled
-  `test-case`. A change to either moves no key, and a hit never re-checks them.
-  A caller that needs them judged fresh treats the hit as a miss. After fixing a
-  `NEEDS_REFINEMENT` whose cause was one of them, for example by reopening a
-  linked test-case issue, delete the stamp comment, or the old stop keeps
+  `test-case`, and, for a story under a Feature, the `story-spec/v1` blocks of
+  the Feature's other stories, which the gate's coverage check reads
+  (`story-readiness`, *A definition criterion no story implements*). A change
+  to any of them moves no key, and a hit never re-checks them.
+  A caller that needs them judged fresh treats the hit as a miss, as
+  `refine-issue`'s technical stage does for a story under a Feature. After
+  fixing a `NEEDS_REFINEMENT` whose cause was one of them, for example by
+  reopening a linked test-case issue or by refining the sibling story that left
+  an `AC-<n>` unmapped, delete the stamp comment, or the old stop keeps
   returning as a hit. On the technical stage the declared set also holds the
   Feature's definition (`definition`, above).
 - **A stamp problem is never an error.** Exit codes are 0 ok, 2 usage (an

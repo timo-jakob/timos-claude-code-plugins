@@ -849,10 +849,11 @@ $b")]"
   grep -qF -- '- **A hit is only as fresh as its key.** A hit returns exactly the verdict a' "$arch"
   grep -qF 'gate produced for the same key and the same `gate_version`. Anything else is a' "$arch"
   grep -qF 'miss. The key covers only its declared input set: the title, the body, the' "$arch"
-  grep -qF '`gate_version`. The gate also reads two inputs that are deliberately **not** key' "$arch"
-  grep -qF 'inputs: the repo code a story references, and the state of its linked issues,' "$arch"
-  grep -qF '`test-case`. A change to either moves no key, and a hit never re-checks them.' "$arch"
-  grep -qF 'linked test-case issue, delete the stamp comment, or the old stop keeps' "$arch"
+  grep -qF '`gate_version`. The gate also reads inputs that are deliberately **not** key' "$arch"
+  grep -qF 'inputs: the repo code a story references, the state of its linked issues,' "$arch"
+  grep -qF '`test-case`, and, for a story under a Feature, the `story-spec/v1` blocks of' "$arch"
+  grep -qF 'to any of them moves no key, and a hit never re-checks them.' "$arch"
+  grep -qF 'an `AC-<n>` unmapped, delete the stamp comment, or the old stop keeps' "$arch"
   lacks "$(cat "$arch")" 'Never a weaker gate'
   lacks "$(cat "$arch")" 'function of the inventory alone'
 }
