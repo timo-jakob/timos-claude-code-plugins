@@ -119,10 +119,12 @@ is read — classify it:
 "<skill-base-dir>/scripts/issue-path.zsh" --repo "$REPO" --issue <N> --json
 ```
 
-It prints `{path, feature}`. `legacy`, `enabler` and `bug` take Steps 0–7
-exactly as written. `feature` and `feature-story` take the technical stage,
-which asks the product owner nothing and starts from the Feature's Defined
-definition:
+It prints `{path, feature}`. `legacy` and `bug` take Steps 0–7
+exactly as written. `feature`, `feature-story` and `enabler` take the technical
+stage, which asks the product owner nothing and starts from the Feature's Defined
+definition, or for an Enabler from its grounding in the target architecture
+(#3602); a "how" nothing answers goes to the architect as an `architecture-gap`
+issue the story waits on:
 see `reference/technical-stage.md` § 1. The Defined check — before Step 0's precondition
 Exit 2 is your own malformed call: fix it and re-run once. Exit 3, or a second
 2, stops the run before Step 0 with the script's stderr: nothing is written to

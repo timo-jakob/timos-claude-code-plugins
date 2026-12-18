@@ -274,10 +274,11 @@ classify() { run --separate-stderr env GH_BIN="$STUB/gh" zsh "$S" "$@"; }
   contains "$s" '"<skill-base-dir>/scripts/issue-path.zsh" --repo "$REPO" --issue <N> --json'
 }
 
-@test "legacy, enabler and bug keep Steps 0-7 exactly as written" {
-  contains "$(cat "$SKILL")" '`legacy`, `enabler` and `bug` take Steps 0–7
-exactly as written.'
-  contains "$(cat "$STAGE")" '`legacy`, `enabler` and `bug` never read this file: Steps 0–7 run on them
+@test "legacy and bug keep Steps 0-7 exactly as written; an enabler takes the technical stage" {
+  contains "$(cat "$SKILL")" '`legacy` and `bug` take Steps 0–7
+exactly as written. `feature`, `feature-story` and `enabler` take the technical
+stage'
+  contains "$(cat "$STAGE")" '`legacy` and `bug` never read this file: Steps 0–7 run on them
 exactly as written, in every mode.'
 }
 
@@ -331,8 +332,8 @@ lists each `intent` or `unrequested-scope` entry as one bullet'
   contains "$t" 'A chained run never returns `questions-pending`'
 }
 
-@test "a gap is a stop naming it until the architect's filer lands" {
-  contains "$(cat "$STAGE")" 'post one comment on `<N>` that begins `technical stage: a gap stops this
+@test "a gap is filed for the architect and the story stops naming it" {
+  contains "$(cat "$STAGE")" 'Then post one comment on `<N>` that begins `technical stage: a gap stops this
 story`'
 }
 
@@ -367,11 +368,11 @@ story`'
 
 # --- the gate -------------------------------------------------------------------------
 
-@test "story-readiness classifies the path first and leaves enabler, bug and legacy as they were" {
+@test "story-readiness classifies the path first and leaves bug and legacy as they were" {
   local g; g="$(cat "$GATE")"
   contains "$g" '## Typed issues — the technical stage'"'"'s gate (#3601)'
-  contains "$g" '- **`legacy`, `enabler` or `bug`** — nothing in this section applies. Judge the
-  story exactly as the rest of this file says: a `type:enabler` or `type:bug`
+  contains "$g" '- **`legacy` or `bug`** — nothing in this section applies. Judge the
+  story exactly as the rest of this file says: a `type:bug`
   story gets the verdict the same story would get with no type label.'
 }
 
@@ -409,14 +410,12 @@ each a contradiction that names what it found:'
 
 # --- the contracts --------------------------------------------------------------------
 
-@test "ARCHITECTURE.md's Issue types section states the enabler and bug behaviour" {
+@test "ARCHITECTURE.md's Issue types section states the bug behaviour" {
   local sec
   sec="$(awk '/^## Issue types \(#3619\)$/ { f = 1; next } f && /^## / { exit } f' "$ARCH")"
-  contains "$sec" 'An issue labelled `type:enabler` or `type:bug` is reported by `issue-path.zsh`
-as `enabler` or `bug`, takes today'"'"'s attended refine-issue flow unchanged, and
-is judged by story-readiness exactly as a `legacy` story. #3602 moves the
-Enabler onto the unattended technical stage together with its grounding check.
-A Bug keeps today'"'"'s flow, because its `bug-spec/v1` is its definition.'
+  contains "$sec" 'An issue labelled `type:bug` is reported by `issue-path.zsh` as `bug`, takes
+today'\''s attended refine-issue flow unchanged, and is judged by story-readiness
+exactly as a `legacy` story: its `bug-spec/v1` is its definition.'
   contains "$sec" '**The refinement path an issue takes (#3601).**'
 }
 
