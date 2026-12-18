@@ -82,7 +82,7 @@ EOF
   done
   # ...and exactly the payload keys it does own
   [ "$(echo "$output" | jq -c 'keys_unsorted | sort')" = \
-    '["auto_guided_retry","convergence_assessment","escalation","findings_by_round","fixed","gate_by_round","grant_log","grants","guidance_rung","max_rounds","possible_false_trip_auto_continues","rounds","skipped_dimensions_by_round","status","step_wall_s_by_round","waived"]' ]
+    '["auto_guided_retry","convergence_assessment","drafted_grants","escalation","findings_by_round","fixed","gate_by_round","grant_log","grants","guidance_rung","max_rounds","possible_false_trip_auto_continues","rounds","skipped_dimensions_by_round","status","step_wall_s_by_round","waived"]' ]
 }
 
 @test "#2197 step_wall_s_by_round is read from history[]: a timed round, and a pre-key line reads null" {
@@ -780,6 +780,20 @@ EOF
   local arch
   arch="$(tr '\n' ' ' < "$REPO_ROOT/ARCHITECTURE.md" | tr -s ' ')"
   contains "$arch" '`auto_guided_retry` (#3076: copied from the status JSON, `false` when it has none; `true` on every record emitted after the run'"'"'s self-guided retry, so that record'"'"'s `outcome` is the retry'"'"'s outcome)'
+}
+
+@test "#3731 drafted_grants is copied from the status JSON, and an older status with no such key reads 0" {
+  printf '%s\n' '{"status":"CONVERGED","rounds":7,"max_rounds":5,"drafted_grants":2}' > "$ST"
+  run zsh "$S" --status "$ST"
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -c '.drafted_grants')" = '2' ]
+  printf '%s\n' '{"status":"CONVERGED","rounds":2,"max_rounds":5}' > "$ST"
+  run zsh "$S" --status "$ST"
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -c '.drafted_grants')" = '0' ]
+  local arch
+  arch="$(tr '\n' ' ' < "$REPO_ROOT/ARCHITECTURE.md" | tr -s ' ')"
+  contains "$arch" '`drafted_grants` (#3731: copied from the status JSON, `0` when it has none: the grants the run took on the reviewers'"'"' drafted fixes, so the share of stops avoided is counted)'
 }
 
 @test "#3613 the payload carries the guidance rung per round and the round each rung was reached in" {

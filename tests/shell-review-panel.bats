@@ -815,7 +815,7 @@ panel_rows() {
   contains "$s" 'A shebang naming `dash` or `ash` names an sh script, as the review panel reads it, and is parsed with `sh -n`.'
   contains "$s" 'A `dash` or `ash` script takes `--shell=sh`, so it is held to POSIX sh whatever its shebang;'
   contains "$s" 'When every one of them sits directly in `tests/`, the call is `run-gate.zsh --tests-dir tests`.'
-  contains "$s" 'Its summary then reads `"scope":"selected"` although the list is the whole suite; say so where the gate is reported.'
+  contains "$s" 'Its summary then reads `"scope":"full"`, since the list holds every bats file of the set; a `"scope":"selected"` there means the list fell short, and that gate is never reported as the whole suite.'
   # ...and the order is the stated one: secret scan first, the suite last
   local flat="${s#*Five checks}"
   [ "$flat" != "$s" ]

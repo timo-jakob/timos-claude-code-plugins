@@ -603,3 +603,74 @@ rgrant() {
   [ ! -e "$W/.max-rounds" ]
   [ ! -e "$W/grants.jsonl" ]
 }
+
+# --- #3731: the drafted-guidance grant's ledger line ---------------------------
+
+# dverdict <eligible> <keys-json> — the verdict file --drafted reads
+dverdict() {
+  V="$BATS_TEST_TMPDIR/drafted-verdict.json"
+  jq -nc --argjson e "$1" --argjson k "$2" \
+    '{converging:false, failures:["stuck","critical"], drafted_grant:{eligible:$e, refusals:(if $e then [] else ["no-suggested-fix"] end), blockers:$k, spent:[]}}' > "$V"
+}
+
+@test "#3731 --drafted names the guided carried blockers on the automatic grant's ledger line" {
+  seed_status 5 false
+  dverdict true '["b.zsh|tests|weak assert","a.zsh|bugs|race"]'
+  run --separate-stderr zsh "$S" --work-dir "$W" --status "$ST" --add 3 --source automatic --drafted "$V"
+  [ "$status" -eq 0 ]
+  [ "$output" = "8" ]
+  [ "$(jq -c . "$W/grants.jsonl")" = '{"source":"automatic","add":3,"ceiling":8,"original_max_rounds":5,"round":5,"drafted":["a.zsh|bugs|race","b.zsh|tests|weak assert"]}' ]
+}
+
+@test "#3731 a second --drafted grant naming a guided blocker is refused with exit 6 and writes nothing" {
+  seed_status 5 false
+  dverdict true '["b.zsh|tests|weak assert"]'
+  run --separate-stderr zsh "$S" --work-dir "$W" --status "$ST" --add 3 --source automatic --drafted "$V"
+  [ "$status" -eq 0 ]
+  dverdict true '["c.zsh|bugs|new","b.zsh|tests|weak assert"]'
+  run --separate-stderr zsh "$S" --work-dir "$W" --status "$ST" --add 3 --source automatic --drafted "$V"
+  [ "$status" -eq 6 ]
+  [ -z "$output" ]
+  contains "$stderr" "no drafted-guidance grant — a carried blocker it names already ran under its own drafted guidance"
+  [ "$(grep -c '' "$W/grants.jsonl")" -eq 1 ]
+  [ "$(cat "$W/.max-rounds")" = "8" ]
+  # a wholly new carried set buys again, under the cap
+  dverdict true '["c.zsh|bugs|new"]'
+  run --separate-stderr zsh "$S" --work-dir "$W" --status "$ST" --add 3 --source automatic --drafted "$V"
+  [ "$status" -eq 0 ]
+  [ "$output" = "10" ]
+}
+
+@test "#3731 --drafted refuses a verdict that refused the grant, a missing one, a human grant and a second grant kind" {
+  seed_status 5 false
+  dverdict false '["b.zsh|tests|weak assert"]'
+  run --separate-stderr zsh "$S" --work-dir "$W" --status "$ST" --add 3 --source automatic --drafted "$V"
+  [ "$status" -eq 2 ]
+  contains "$stderr" "--drafted needs a verdict whose drafted_grant is eligible and names its carried blockers"
+  dverdict true '[]'
+  run --separate-stderr zsh "$S" --work-dir "$W" --status "$ST" --add 3 --source automatic --drafted "$V"
+  [ "$status" -eq 2 ]
+  run --separate-stderr zsh "$S" --work-dir "$W" --status "$ST" --add 3 --source automatic --drafted "$BATS_TEST_TMPDIR/none.json"
+  [ "$status" -eq 2 ]
+  contains "$stderr" "--drafted verdict file missing or empty"
+  dverdict true '["b.zsh|tests|weak assert"]'
+  run --separate-stderr zsh "$S" --work-dir "$W" --status "$ST" --add 3 --drafted "$V"
+  [ "$status" -eq 2 ]
+  contains "$stderr" "--drafted is for --source automatic only"
+  run --separate-stderr zsh "$S" --work-dir "$W" --status "$ST" --add 3 --source automatic --drafted "$V" --guided
+  [ "$status" -eq 2 ]
+  contains "$stderr" "--drafted, --guided and --rung are different grants; pass one"
+  run --separate-stderr zsh "$S" --work-dir "$W" --status "$ST" --add 3 --source automatic --drafted "$V" --rung 1
+  [ "$status" -eq 2 ]
+  [ ! -e "$W/.max-rounds" ]
+  [ ! -e "$W/grants.jsonl" ]
+}
+
+@test "#3731 --drafted at the critical line exits 3 and writes nothing" {
+  printf '{"status":"ESCALATE_NO_CONVERGENCE","rounds":10,"max_rounds":5,"effective_max_rounds":10,"closing_sweep_granted":false}\n' > "$ST"
+  dverdict true '["b.zsh|tests|weak assert"]'
+  run --separate-stderr zsh "$S" --work-dir "$W" --status "$ST" --add 3 --source automatic --drafted "$V"
+  [ "$status" -eq 3 ]
+  [ -z "$output" ]
+  [ ! -e "$W/grants.jsonl" ]
+}

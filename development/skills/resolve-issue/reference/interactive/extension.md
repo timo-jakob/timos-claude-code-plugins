@@ -30,6 +30,14 @@ critical line (2 × the original `--max-rounds`). The intro below predates
 this; where it says the extension is offered first, read it as first after
 those grants.
 
+**A drafted fix is not asked about (#3731).** Below the critical line, an
+attended run whose verdict fails takes the drafted guidance too, before step 1,
+when every carried blocker that is not parked has a reviewer's `suggested_fix`
+and none of them ran under its own drafted guidance yet, an open or carried
+Critical included (`reference/escalation/drafted-guidance.md`). So of the cases
+above, a failing boundary and an open or carried Critical come here only when
+a carried blocker has no drafted fix or was already guided once.
+
 **Entered from `--resume` (#2579).** An attended `/development:resolve-issue
 <N> --resume` comes here directly, with the stopped run's status: the marker
 `clean-stop.zsh read` printed (§0a) names its `status_file` and `work_dir`. Start
