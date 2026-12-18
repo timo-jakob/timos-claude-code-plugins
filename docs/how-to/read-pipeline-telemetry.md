@@ -139,6 +139,7 @@ sections of `ARCHITECTURE.md` named under each table.
 | `grants` | object | `human` and `automatic`: how many round grants the run took from each source |
 | `grant_log` | array | one `{source, round, rung}` per grant, in order: who granted it, the round it was recorded in, and the guidance rung that bought it (`null` for none) |
 | `auto_guided_retry` | boolean | `true` when the record was emitted after the run's one self-guided retry, so its `outcome` is that retry's |
+| `drafted_grants` | integer | how many grants the run took on the reviewers' own drafted fixes, in place of asking a human or stopping |
 | `possible_false_trip_auto_continues` | integer | how often the loop auto-continued past a probable false trip |
 | `findings_by_round` | array of objects | per round: `round`, `by_severity` (`Critical` / `Warning` / `Suggestion`; since #3169 `Suggestion` counts only the `decides:` and `follow-up:` lanes plus risk-demoted items, and is `0` for a round with none; on a record written before #3169 it counts every reviewer-emitted Low, so cut before/after comparisons on the record's `ts`), `by_dimension`, `by_class`, `new`, `carried`, `fixed_from_prev`, `false_trips` |
 | `gate_by_round` | array of objects | per round: `round` and its test gate (`scope`, `attested`, `wall_s`, `slowest`, `jobs`), or `null` |

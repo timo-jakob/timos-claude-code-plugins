@@ -22,7 +22,7 @@
 #
 # Usage:
 #   record-grant.zsh --work-dir DIR --status FILE --add N [--source human|automatic]
-#                    [--guided | --rung 1|2]
+#                    [--guided | --rung 1|2 | --drafted VERDICT]
 #     --work-dir  the loop's work-dir — the granted ceiling is written to
 #                 <work-dir>/.max-rounds
 #     --status    the loop's status JSON, read for the BASE ceiling
@@ -55,6 +55,16 @@
 #                 --guided. The ledger line carries `"rung": N`. A ledger that
 #                 already holds a line naming that rung refuses a second one
 #                 with exit 5 and writes nothing: a rung buys one grant.
+#     --drafted   (#3731) the automatic grant is the drafted-guidance grant:
+#                 VERDICT is the file holding build-escalation.zsh --format
+#                 verdict's output, whose `drafted_grant` must be eligible
+#                 (exit 2 otherwise). Automatic grants only, and never with
+#                 --guided or --rung. The ledger line carries `"drafted":
+#                 [KEY, ...]`, the verdict's `drafted_grant.blockers`, which is
+#                 how the verdict and the loop know which carried blockers ran
+#                 under their own drafted guidance. A ledger whose `drafted`
+#                 lines already name one of those keys refuses with exit 6 and
+#                 writes nothing: the grant is once per carried blocker.
 #
 # The automatic cap (#2576): an AUTOMATIC grant, a rung-bought one included
 # (#3541), never takes the ceiling past
@@ -85,12 +95,15 @@
 #             under its cap (nothing written) · 4 a second self-guided retry
 #             (--guided on a ledger that already holds one; nothing written) ·
 #             5 a second grant bought by one rung (--rung N on a ledger that
-#             already holds a line naming rung N; nothing written)
+#             already holds a line naming rung N; nothing written) ·
+#             6 a second drafted-guidance grant for a carried blocker
+#             (--drafted on a ledger whose drafted lines already name one of
+#             its keys; nothing written)
 
 emulate -L zsh
 setopt nounset pipefail
 
-local work_dir="" status_file="" add="" source="human" guided=0 rung=
+local work_dir="" status_file="" add="" source="human" guided=0 rung= drafted_file=""
 # A DANGLING value flag (`--add` as the last word — the shape a caller produces
 # from an unquoted empty variable) must not reach `shift 2`: zsh refuses the
 # shift, returns 1 and leaves the positional parameters UNCHANGED, so with no
@@ -116,15 +129,16 @@ while [[ $# -gt 0 ]]; do
   --source) _need_val "$1" $# "${2:-}"; source="$2"; shift 2 ;;
   --guided) guided=1; shift ;;
   --rung) _need_val "$1" $# "${2:-}"; rung="$2"; shift 2 ;;
+  --drafted) _need_val "$1" $# "${2:-}"; drafted_file="$2"; shift 2 ;;
   -h|--help)
-    print -r -- "usage: record-grant.zsh --work-dir DIR --status FILE --add N [--source human|automatic] [--guided | --rung 1|2]"
+    print -r -- "usage: record-grant.zsh --work-dir DIR --status FILE --add N [--source human|automatic] [--guided | --rung 1|2 | --drafted VERDICT]"
     exit 0 ;;
   -*) print -u2 -- "unknown flag: $1"; exit 2 ;;
   *) print -u2 -- "unexpected argument: $1"; exit 2 ;;
   esac
 done
 
-local usage="usage: record-grant.zsh --work-dir DIR --status FILE --add N [--source human|automatic] [--guided | --rung 1|2]"
+local usage="usage: record-grant.zsh --work-dir DIR --status FILE --add N [--source human|automatic] [--guided | --rung 1|2 | --drafted VERDICT]"
 [[ -n "$work_dir" ]] || { print -u2 -- "record-grant: --work-dir is required
 $usage"; exit 2 }
 [[ -n "$status_file" ]] || { print -u2 -- "record-grant: --status is required
@@ -146,10 +160,28 @@ $usage"; exit 2 }
   print -u2 -- "record-grant: --rung is for --source automatic only (the rung-bought grant, #3541)"; exit 2 }
 [[ -z "$rung" ]] || (( ! guided )) || {
   print -u2 -- "record-grant: --rung and --guided are two different grants; pass one"; exit 2 }
+[[ -z "$drafted_file" ]] || [[ "$source" == automatic ]] || {
+  print -u2 -- "record-grant: --drafted is for --source automatic only (the drafted-guidance grant, #3731)"; exit 2 }
+[[ -z "$drafted_file" ]] || { (( ! guided )) && [[ -z "$rung" ]] } || {
+  print -u2 -- "record-grant: --drafted, --guided and --rung are different grants; pass one"; exit 2 }
 [[ -d "$work_dir" ]] || { print -u2 -- "record-grant: --work-dir is not a directory: $work_dir"; exit 2 }
 [[ -s "$status_file" ]] || { print -u2 -- "record-grant: status file missing or empty: $status_file"; exit 1 }
 
 whence -p jq >/dev/null 2>&1 || { print -u2 -- "record-grant: jq is required"; exit 1 }
+
+# The drafted-guidance grant (#3731) records the carried blockers it guides,
+# read from the verdict that judged it eligible. A verdict that is not one, or
+# that refused the grant, is the caller's mistake: nothing is written.
+local drafted_keys="null"
+if [[ -n "$drafted_file" ]]; then
+  [[ -s "$drafted_file" ]] || { print -u2 -- "record-grant: --drafted verdict file missing or empty: $drafted_file"; exit 2 }
+  drafted_keys=$(jq -c 'if (.drafted_grant.eligible == true)
+      and ((.drafted_grant.blockers | type) == "array") and ((.drafted_grant.blockers | length) > 0)
+      and (.drafted_grant.blockers | all(type == "string" and test("\\S")))
+    then (.drafted_grant.blockers | unique) else empty end' "$drafted_file" 2>/dev/null) || drafted_keys=""
+  [[ "$drafted_keys" == \[* ]] || {
+    print -u2 -- "record-grant: --drafted needs a verdict whose drafted_grant is eligible and names its carried blockers: $drafted_file"; exit 2 }
+fi
 
 add=$(( 10#$add ))
 
@@ -260,6 +292,19 @@ if [[ -n "$rung" && -s "$ledger" ]]; then
   fi
 fi
 
+# Once per carried blocker (#3731): a drafted line that already names one of
+# this grant's blockers refuses it before anything is written, read as the
+# guided line is.
+if [[ -n "$drafted_file" && -s "$ledger" ]]; then
+  local prior_drafted=""
+  prior_drafted=$(jq -R --argjson k "$drafted_keys" 'fromjson? | select(type == "object" and (.drafted | type) == "array")
+      | .drafted[] | select(. as $x | ($k | index($x)) != null)' "$ledger" 2>/dev/null | jq -s 'length' 2>/dev/null)
+  if [[ "$prior_drafted" == <-> ]] && (( prior_drafted > 0 )); then
+    print -u2 -- "record-grant: no drafted-guidance grant — a carried blocker it names already ran under its own drafted guidance (a drafted line in $ledger names it)"
+    exit 6
+  fi
+fi
+
 if [[ "$source" == automatic ]]; then
   local auto_cap=$(( 2 * original ))
   if (( base >= auto_cap )); then
@@ -324,10 +369,11 @@ mv -- "$tmp" "$max_rounds_file" || {
 # always one the loop can adopt. A ledger that cannot be appended to costs only
 # the source count in telemetry, never the grant: say so and carry on.
 jq -nc --arg src "$source" --argjson add "$(( new_max - base ))" --argjson ceil "$new_max" --argjson orig "$original" \
-  --argjson guided "$guided" --argjson round "$at_round" --arg rung "$rung" \
+  --argjson guided "$guided" --argjson round "$at_round" --arg rung "$rung" --argjson drafted "$drafted_keys" \
   '{source:$src, add:$add, ceiling:$ceil, original_max_rounds:$orig, round:$round}
    + (if $guided == 1 then {guided:true} else {} end)
-   + (if $rung == "" then {} else {rung:($rung | tonumber)} end)' \
+   + (if $rung == "" then {} else {rung:($rung | tonumber)} end)
+   + (if $drafted == null then {} else {drafted:$drafted} end)' \
   >> "$ledger" 2>/dev/null || \
   print -u2 -- "record-grant: could not append to $ledger — the grant is in force, but its source is not recorded"
 

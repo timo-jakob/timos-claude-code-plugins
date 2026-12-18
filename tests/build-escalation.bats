@@ -1271,7 +1271,7 @@ verdict() {
   run --separate-stderr zsh "$S" --status "$ST" --format json
   [ "$status" -eq 2 ]
   [ -z "$output" ]
-  contains "$stderr" "--format must be 'comment', 'summary', 'verdict', 'clean-stop' or 'guidance'"
+  contains "$stderr" "--format must be 'comment', 'summary', 'verdict', 'clean-stop', 'guidance' or 'drafted-guidance'"
 }
 
 @test "#2576 the extension recommends +3 only on a passing verdict, and the escalation shard grants automatically" {
@@ -1383,7 +1383,7 @@ verdict() {
   # summary takes --work-dir since #3541 (the critical line reads its ledger)
   run --separate-stderr zsh "$S" --status "$ST" --work-dir /tmp/x
   [ "$status" -eq 2 ]
-  contains "$stderr" "--work-dir is for --format clean-stop, verdict, guidance or summary only"
+  contains "$stderr" "--work-dir is for --format clean-stop, verdict, guidance, drafted-guidance or summary only"
 }
 
 @test "#2579 clean-stop never posts the expanded home directory: a path under HOME is printed as ~/" {
@@ -1918,7 +1918,7 @@ ledger_rung() {   # ledger_rung <rung> -> a ledger line a rung-bought grant wrot
   contains "$stderr" "--cap-reached is for --format clean-stop or summary only"
   run --separate-stderr zsh "$S" --status "$ST" --work-dir "$BATS_TEST_TMPDIR"
   [ "$status" -eq 2 ]
-  contains "$stderr" "--work-dir is for --format clean-stop, verdict, guidance or summary only"
+  contains "$stderr" "--work-dir is for --format clean-stop, verdict, guidance, drafted-guidance or summary only"
 }
 
 @test "#3541 an attended run with a passing verdict and headroom records an automatic grant and asks nothing" {
@@ -1954,14 +1954,14 @@ ledger_rung() {   # ledger_rung <rung> -> a ledger line a rung-bought grant wrot
   contains "$esc" 'and on its exit 0 run `post-rung-guidance.zsh --status <status.json> --work-dir <work-dir> --issue <N>` on this escalating status before the fix pass: a rung first reached at this boundary has no comment yet, and a rung already posted is not posted again.'
   contains "$esc" 'Hand its `guidance`, when not null, to the fix pass as the leading `fix.guidance` lines, then resume exactly as the automatic grant above does.'
   contains "$esc" '`record-grant.zsh`'"'"'s exit 5 (the rung already bought its grant) is read as a refusal, and its exit 3 as the critical line, as above.'
-  contains "$esc" 'A refused rung-bought grant leaves the failing verdict to the paragraphs below: the self-guided retry or the clean stop on an unattended run, and on an attended run the interactive extension, which recommends guidance or stop.'
-  contains "$esc" 'Below the critical line those two cases, no unspent rung in force and an open or carried Critical, are the only ones in which an attended human is asked for rounds.'
-  contains "$esc" 'In a human-started run the step takes the automatic and rung-bought grants itself, exactly as above, and sends a stop up to its root only when neither is taken: a failing boundary with no unspent rung in force and no self-guided retry left, an open or carried Critical, or the critical line (#3541).'
+  contains "$esc" 'A refused rung-bought grant leaves the failing verdict to the paragraphs below: the self-guided retry, the drafted guidance or the clean stop on an unattended run, and on an attended run the drafted guidance, then the interactive extension, which recommends guidance or stop.'
+  contains "$esc" 'Below the critical line an attended human is asked for rounds only when no unspent rung is in force or a Critical is open or carried, and the drafted guidance is refused too.'
+  contains "$esc" 'In a human-started run the step takes the automatic, rung-bought and drafted-guidance grants itself, exactly as above, and sends a stop up to its root only when none is taken: a failing boundary with no unspent rung in force, no self-guided retry and no drafted guidance left, or the critical line (#3541).'
   contains "$ext" '**At the critical line the human is asked once, and stopping is recommended (#3541).**'
   contains "$ext" 'In step 2, mark **Stop** recommended and no rounds option. A human grant given there still works under today'"'"'s rules: human grants are not capped.'
   contains "$doc" '| up to 5 | normal | nothing beyond the budget | | 6 to 7 | acceptable | grants itself rounds | | 8 to 9 | warning | continues under its automatic guidance | | 10 | critical line | stops: no round is granted past twice the budget |'
   contains "$doc" 'the run grants itself three more rounds, attended or not, and asks nobody for them:'
-  contains "$doc" 'Below the line, an attended human is asked for rounds in two cases only: a failing round with no unspent rung left to buy a grant, and an open or carried Critical.'
+  contains "$doc" 'Below the line, an attended human is asked for rounds in two cases only: a failing round with no unspent rung left to buy a grant, and an open or carried Critical, and in each only when a carried blocker has no drafted fix or was already guided by one.'
   contains "$esc" 'It is eligible only when the verdict fails on `trend`, on `stuck` or on both, no Critical is open or carried, the guidance rung in force (#3540) is 1 or 2, no line of the grant ledger already names that rung, and the critical line is not reached.'
   contains "$esc" 'When the verdict fails, read its `rung_grant`. It is eligible only when the verdict fails on `trend`, on `stuck` or on both, no Critical is open or carried, the guidance rung in force (#3540) is 1 or 2, no line of the grant ledger already names that rung, and the critical line is not reached.'
   contains "$esc" 'Pass `--cap-reached` exactly when `record-grant.zsh` exited 3, or the verdict'"'"'s `critical_line.reached` is `true` (#3541).'
@@ -1971,4 +1971,172 @@ ledger_rung() {   # ledger_rung <rung> -> a ledger line a rung-bought grant wrot
   contains "$arch" '`grant_log` (#3541) is an **always-present** array of one `{source, round, rung}` per ledger line, in ledger order,'
   contains "$arch" '`"rung": 1|2` on a grant the guidance rung in force bought (`record-grant.zsh --rung`, which exits 5 and writes nothing when the ledger already names that rung).'
   contains "$arch" '**The automatic grants, attended or not (#2576, #3541).** On `BUDGET_EXHAUSTED` or `ESCALATE_NO_CONVERGENCE`, an attended run takes the automatic grant exactly as an unattended one does, before the interactive extension and with no question asked:'
+}
+
+# --- #3731: the drafted-guidance grant -----------------------------------------
+#
+# A failing verdict whose carried blockers that are not parked all hold a
+# reviewer's suggested_fix buys one grant per carried blocker, a carried
+# Critical included, below the critical line. dg reads the verdict's
+# drafted_grant against the work-dir $WD.
+
+dg() {
+  sg
+  DG="$(jq -c '.drafted_grant' <<<"$output")"
+}
+
+@test "#3731 a carried Critical with a drafted fix is eligible where every other automatic grant refuses" {
+  setup_wd
+  vstat ESCALATE_NO_CONVERGENCE '[21,4]' "$(carried 'Guard the index.' Critical)"
+  jq '.round_changelists[-1].summary = {critical: 1}' "$ST" > "$ST.tmp" && mv "$ST.tmp" "$ST"
+  dg
+  [ "$DG" = '{"eligible":true,"refusals":[],"blockers":["b.zsh|tests|weak assert"],"spent":[]}' ]
+  [ "$(jq -c '.self_guided.refusals' <<<"$output")" = '["critical"]' ]
+  [ "$(jq -c '.rung_grant.refusals | index("critical") != null' <<<"$output")" = 'true' ]
+  # BUDGET_EXHAUSTED reads it the same way
+  jq '.status = "BUDGET_EXHAUSTED"' "$ST" > "$ST.tmp" && mv "$ST.tmp" "$ST"
+  dg
+  [ "$(jq -c '.eligible' <<<"$DG")" = 'true' ]
+}
+
+@test "#3731 the drafted grant refuses a carried blocker with no suggested_fix, a blank one included" {
+  setup_wd
+  vstat ESCALATE_NO_CONVERGENCE '[9,1]' "$(carried '' Critical)"
+  dg
+  [ "$DG" = '{"eligible":false,"refusals":["no-suggested-fix"],"blockers":["b.zsh|tests|weak assert"],"spent":[]}' ]
+  vstat ESCALATE_NO_CONVERGENCE '[9,1]' "$(carried '  ')"
+  dg
+  [ "$(jq -c '.refusals' <<<"$DG")" = '["no-suggested-fix"]' ]
+}
+
+@test "#3731 a possible false trip and a parked blocker are not carried here: only those left refuses as no-carried" {
+  setup_wd
+  # a false trip with no fix next to a carried blocker with one: still eligible
+  vstat ESCALATE_NO_CONVERGENCE '[9,2]' "$(jq -c '. + [{priority:"Warning",dimension:"bugs",file:"d.zsh",line:8,title:"other",non_converging:true,possible_false_trip:true}]' <<<"$(carried 'Pin it.')")"
+  dg
+  [ "$DG" = '{"eligible":true,"refusals":[],"blockers":["b.zsh|tests|weak assert"],"spent":[]}' ]
+  # only a false trip carried, on a flat series so the verdict still fails
+  vstat ESCALATE_NO_CONVERGENCE '[1,1]' '[{"priority":"Warning","dimension":"bugs","file":"d.zsh","line":8,"title":"other","non_converging":true,"possible_false_trip":true}]'
+  dg
+  [ "$(jq -c '.refusals' <<<"$DG")" = '["no-carried"]' ]
+  # a parked Critical a human settled, with no fix, is left out of the set
+  vstat ESCALATE_NO_CONVERGENCE '[9,2]' "$(jq -c '. + [{priority:"Critical",dimension:"bugs",file:"p.zsh",line:1,title:"parked one",non_converging:true,parked_issue:4300}]' <<<"$(carried 'Pin it.')")"
+  dg
+  [ "$DG" = '{"eligible":true,"refusals":[],"blockers":["b.zsh|tests|weak assert"],"spent":[]}' ]
+  vstat ESCALATE_NO_CONVERGENCE '[9,1]' '[{"priority":"Critical","dimension":"bugs","file":"p.zsh","line":1,"title":"parked one","non_converging":true,"parked_issue":4300}]'
+  dg
+  [ "$(jq -c '.refusals' <<<"$DG")" = '["no-carried"]' ]
+}
+
+@test "#3731 the drafted grant is once per carried blocker: a ledger drafted line naming it, or its matched prior, refuses" {
+  setup_wd
+  vstat ESCALATE_NO_CONVERGENCE '[9,1]' "$(carried 'Pin it.' Critical)"
+  # a drafted line naming another blocker spends nothing here
+  printf '%s\n' '{"source":"automatic","add":3,"ceiling":8,"original_max_rounds":5,"round":2,"drafted":["x.zsh|bugs|other"]}' > "$WD/grants.jsonl"
+  dg
+  [ "$DG" = '{"eligible":true,"refusals":[],"blockers":["b.zsh|tests|weak assert"],"spent":["x.zsh|bugs|other"]}' ]
+  printf '%s\n' '{"source":"automatic","add":3,"ceiling":11,"original_max_rounds":5,"round":5,"drafted":["b.zsh|tests|weak assert"]}' >> "$WD/grants.jsonl"
+  dg
+  [ "$(jq -c '{eligible, refusals}' <<<"$DG")" = '{"eligible":false,"refusals":["already-guided"]}' ]
+  # a carried blocker reworded since, matched to the guided one as its prior
+  : > "$WD/grants.jsonl"
+  printf '%s\n' '{"source":"automatic","add":3,"ceiling":8,"original_max_rounds":5,"round":2,"drafted":["b.zsh|tests|old title"]}' > "$WD/grants.jsonl"
+  vstat ESCALATE_NO_CONVERGENCE '[9,1]' "$(jq -c '.[0].matched_prior = {line:3, title:"old title"}' <<<"$(carried 'Pin it.')")"
+  dg
+  [ "$(jq -c '.refusals' <<<"$DG")" = '["already-guided"]' ]
+  # a human grant or a guided one is not a drafted one
+  printf '%s\n' '{"source":"human","add":3,"ceiling":8,"original_max_rounds":5}' '{"source":"automatic","add":3,"ceiling":11,"original_max_rounds":5,"guided":true}' > "$WD/grants.jsonl"
+  dg
+  [ "$(jq -c '{eligible, spent}' <<<"$DG")" = '{"eligible":true,"spent":[]}' ]
+}
+
+@test "#3731 the drafted grant never crosses the critical line, never reads a passing verdict, a CONFLICT or an AMBIGUOUS status" {
+  setup_wd
+  vstat ESCALATE_NO_CONVERGENCE '[9,1]' "$(carried 'Pin it.' Critical)"
+  jq '.effective_max_rounds = 10' "$ST" > "$ST.tmp" && mv "$ST.tmp" "$ST"
+  dg
+  [ "$(jq -c '.refusals' <<<"$DG")" = '["critical-line"]' ]
+  [ "$(jq -c '.critical_line.reached' <<<"$output")" = 'true' ]
+  vstat BUDGET_EXHAUSTED '[4,2]'
+  dg
+  [ "$(jq -c '.refusals' <<<"$DG")" = '["passing","no-carried"]' ]
+  for st in ESCALATE_CONFLICT ESCALATE_AMBIGUOUS; do
+    vstat "$st" '[9,1]' "$(carried 'Pin it.')"
+    dg
+    [ "$(jq -c '.refusals' <<<"$DG")" = '["status"]' ]
+  done
+}
+
+@test "#3731 the drafted grant refuses without --work-dir and on an unstamped round" {
+  vstat ESCALATE_NO_CONVERGENCE '[9,1]' "$(carried 'Pin it.')"
+  verdict
+  [ "$(jq -c '.drafted_grant' <<<"$output")" = '{"eligible":false,"refusals":["no-work-dir"],"blockers":["b.zsh|tests|weak assert"],"spent":null}' ]
+  setup_wd
+  vstat BUDGET_EXHAUSTED '[3,1]' '[{"priority":"Warning","dimension":"tests","file":"b.py","line":3,"title":"s","suggested_fix":"x"}]'
+  dg
+  [ "$(jq -c '.refusals' <<<"$DG")" = '["unstamped"]' ]
+}
+
+@test "#3731 the drafted guidance is the carried, unparked findings' own fixes, tagged drafted" {
+  setup_wd
+  vstat ESCALATE_NO_CONVERGENCE '[21,3]' "$(jq -c '. + [{priority:"Warning",dimension:"bugs",file:"e.zsh",line:2,title:"new one",suggested_fix:"not carried",non_converging:false},
+    {priority:"Critical",dimension:"bugs",file:"p.zsh",line:1,title:"parked one",suggested_fix:"never this",non_converging:true,parked_issue:4300}]' <<<"$(carried 'Guard the index.' Critical)")"
+  printf '%s\n' '- parked: weak assert -> #4242' > "$WD/progress.md"
+  run --separate-stderr zsh "$S" --status "$ST" --format drafted-guidance --work-dir "$WD"
+  [ "$status" -eq 0 ]
+  [ "$(sed -n 1p <<<"$output")" = '<!-- review-loop-guidance -->' ]
+  [ "$(sed -n 2p <<<"$output")" = '<!-- review-loop-guidance-source: drafted -->' ]
+  echo "$output" | grep -qxF -- '1. `b.zsh:3` [tests/Critical] weak assert'
+  echo "$output" | grep -qxF -- '   - Evidence: the case checks nothing'
+  echo "$output" | grep -qxF -- '   - Suggested fix: Guard the index.'
+  echo "$output" | grep -qF -- '   - Parked as #4242: re-judge the park before parking it again.'
+  contains "$output" 'It does so **once per carried blocker**: a blocker carried again after this round takes the usual path, a question to a human when one is present and a clean stop when not.'
+  # neither a fresh blocker nor a settled park is guidance
+  [ "$(echo "$output" | grep -c -- 'not carried')" -eq 0 ]
+  [ "$(echo "$output" | grep -c -- 'never this')" -eq 0 ]
+  [ "$(echo "$output" | grep -c -- '+3')" -eq 0 ]
+}
+
+@test "#3731 the drafted guidance refuses (exit 2) when the grant is not eligible, and without --work-dir" {
+  setup_wd
+  vstat ESCALATE_NO_CONVERGENCE '[9,1]' "$(carried '' Critical)"
+  run --separate-stderr zsh "$S" --status "$ST" --format drafted-guidance --work-dir "$WD"
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  contains "$stderr" "the drafted-guidance grant is refused (no-suggested-fix), so there is no drafted guidance to post"
+  run --separate-stderr zsh "$S" --status "$ST" --format drafted-guidance
+  [ "$status" -eq 2 ]
+  contains "$stderr" "--format drafted-guidance needs --work-dir"
+}
+
+@test "#3731 the drafted grant is stated in the escalation shards, the extension, the docs and ARCHITECTURE.md" {
+  local esc dgf ext doc arch tel
+  esc="$(tr '\n' ' ' < "$REPO_ROOT/development/skills/resolve-issue/reference/escalation.md" | tr -s ' ')"
+  dgf="$(tr '\n' ' ' < "$REPO_ROOT/development/skills/resolve-issue/reference/escalation/drafted-guidance.md" | tr -s ' ')"
+  ext="$(tr '\n' ' ' < "$REPO_ROOT/development/skills/resolve-issue/reference/interactive/extension.md" | tr -s ' ')"
+  doc="$(tr '\n' ' ' < "$REPO_ROOT/docs/explanation/review-loop.md" | tr -s ' ')"
+  arch="$(tr '\n' ' ' < "$REPO_ROOT/ARCHITECTURE.md" | tr -s ' ')"
+  tel="$(tr '\n' ' ' < "$REPO_ROOT/docs/how-to/read-pipeline-telemetry.md" | tr -s ' ')"
+  contains "$esc" '**The reviewers'"'"' drafted fixes buy a grant (#3731).** A failing verdict no grant above buys reads its `drafted_grant` next, in either mode, an open Critical included: see `reference/escalation/drafted-guidance.md` § Drafted guidance (#3731)'
+  contains "$dgf" '## Drafted guidance (#3731)'
+  contains "$dgf" 'This holds in mode `attended` as in mode `unattended`, on a direct run and on a chain step alike, and it asks no one.'
+  contains "$dgf" 'It is eligible only when every carried blocker that is not parked has a non-empty `suggested_fix`, at least one such blocker exists, no grant ledger line already names one of them, and the critical line is not reached. An open or carried Critical does not bar it.'
+  contains "$dgf" '`build-escalation.zsh --status <status.json> --format drafted-guidance --work-dir <work-dir>`'
+  contains "$dgf" '`record-grant.zsh --work-dir <work-dir> --status <status.json> --add 3 --source automatic --drafted <scratch>/drafted-verdict.json`'
+  contains "$dgf" 'Its exit 3 is the critical line and its exit 6 (a blocker it names was already guided) a refusal: either way the guidance is never posted, and the run takes the path a refused grant takes, below.'
+  contains "$dgf" 'Hand the file'"'"'s text to the fix pass as granted-round guidance, in `fix.guidance` on a chain step, apply one fix pass, then resume exactly as the automatic grant in `reference/escalation.md` does.'
+  contains "$dgf" 'A blocker carried again after the round that ran under its own drafted guidance finds its key in the ledger, so the verdict refuses the grant as `already-guided` and the run takes the path it takes today: the interactive extension when attended, the clean stop when unattended, and a chain step'"'"'s stop up to its root.'
+  contains "$dgf" 'The critical line still stops the run and still recommends **Stop**: no drafted grant crosses it. A carried blocker with no `suggested_fix` keeps today'"'"'s path, and so do `ESCALATE_CONFLICT` and `ESCALATE_AMBIGUOUS`.'
+  contains "$ext" '**A drafted fix is not asked about (#3731).** Below the critical line, an attended run whose verdict fails takes the drafted guidance too, before step 1,'
+  contains "$ext" 'So of the cases above, a failing boundary and an open or carried Critical come here only when a carried blocker has no drafted fix or was already guided once.'
+  contains "$doc" '**When the reviewers drafted the fix.** A blocker is carried, a Critical included, but the reviewers wrote a suggested fix for every carried blocker that is not parked.'
+  contains "$arch" 'A drafted-guidance grant (#3731, `record-grant.zsh --drafted <verdict>`) adds `"drafted": [KEY, ...]`, each KEY a guided carried blocker'"'"'s `<file>|<dimension>|<title>`; it exits 6 and writes nothing when a `drafted` line already names one of them.'
+  contains "$arch" '`drafted_grants` (#3731) is an **always-present** integer, how many ledger lines carry `drafted`, `0` with no ledger'
+  contains "$arch" 'A failing verdict neither of those buys, nor the self-guided retry below, reads `drafted_grant` (#3731):'
+  contains "$tel" '| `drafted_grants` | integer | how many grants the run took on the reviewers'"'"' own drafted fixes, in place of asking a human or stopping |'
+  contains "$esc" 'A failing verdict no grant above buys reads its `drafted_grant` next, in either mode, an open Critical included:'
+  contains "$dgf" 'Its ledger line names the guided blockers under `drafted`, which tells it apart from a human grant and from every other automatic one.'
+  contains "$dgf" 'It is eligible only when every carried blocker that is not parked has a non-empty `suggested_fix`, at least one such blocker exists, no grant ledger line already names one of them, and the critical line is not reached.'
+  contains "$dgf" 'Every status the loop writes after the grant counts it in `drafted_grants`, and the run'"'"'s review-loop records carry that count.'
+  contains "$ext" 'Below the critical line, an attended run whose verdict fails takes the drafted guidance too, before step 1, when every carried blocker that is not parked has a reviewer'"'"'s `suggested_fix` and none of them ran under its own drafted guidance yet, an open or carried Critical included (`reference/escalation/drafted-guidance.md`).'
 }
