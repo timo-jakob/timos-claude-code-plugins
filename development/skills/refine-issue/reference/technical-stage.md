@@ -70,10 +70,11 @@ record, as an environment stop does.
 
 The technical stage asks the product owner nothing, in every mode: a direct
 run, an epic walk's child and a chained refinement alike. Step 0 runs as
-written. Step 1 runs with no stamp reuse: the stamp's key holds nothing of the
-definition, so skip the stamp check and always spawn the gate, and Step 4
-writes no stamp. Step 2 runs with these differences, and every one of them
-overrides the rule it names for this issue only:
+written. Step 1's stamp reuse and Step 4's stamp run as written: the stamp's
+key holds the Feature's Defined `sha256` (ARCHITECTURE.md, *Readiness stamp
+contract*), so a re-defined Feature is a miss and the gate runs. Step 2 runs
+with these differences, and every one of them overrides the rule it names for
+this issue only:
 
 - **The refiner gets the definition.** Every `issue-refiner` call carries
   `definition`: `{feature: <F>, path, sha256, block}`, the block being the

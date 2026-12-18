@@ -428,7 +428,7 @@ A Bug keeps today'"'"'s flow, because its `bug-spec/v1` is its definition.'
   contains "$sec" '| `mockup` | object \| null | **Optional (#3601)**'
 }
 
-@test "resolve-issue is unchanged: none of its files names the technical stage" {
+@test "resolve-issue runs no technical stage: none of its files names its script or its reference" {
   run grep -rl -e 'issue-path.zsh' -e 'technical-stage.md' "$REPO_ROOT/development/skills/resolve-issue"
   [ "$status" -eq 1 ]
 }
@@ -456,7 +456,7 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
     'A chained run returns `stopped` with the reason `architecture gap: <the questions, joined by "; ">`.' \
     'This holds over *Chained refinement mode* step 10, which records its other stops `deferred`.' \
     '`use_case` takes the definition'"'"'s `actor` and `goal` as they stand and a `data_sketch` the refiner drafts from its `scenario`' \
-    'Step 1 runs with no stamp reuse: the stamp'"'"'s key holds nothing of the definition, so skip the stamp check and always spawn the gate, and Step 4 writes no stamp.' \
+    'Step 1'"'"'s stamp reuse and Step 4'"'"'s stamp run as written: the stamp'"'"'s key holds the Feature'"'"'s Defined `sha256` (ARCHITECTURE.md, *Readiness stamp contract*), so a re-defined Feature is a miss and the gate runs.' \
     'git -C "$REPO_ROOT" fetch --quiet origin' \
     'A failed fetch is the exit-3 stop below, never a `missing` verdict.' \
     'Every chained `stopped` this file returns passes its reason through a file written with the Write tool, as `--reason "$(< <file>)"`, never typed into the command' \
@@ -495,6 +495,10 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
     'Everything else is `implementation`: decide it, with a `recommended_answer` and a `rationale`.' \
     '`definition` (`{path, sha256, criteria}`: `path` and `sha256` copied from the input, `criteria` mapping each criterion'"'"'s 0-based index, as a string, to its `AC-<n>`)' \
     'no gap is answered on this stage, so no draft carries a `Record in …` criterion, and a consequence you derive that implements no `AC-<n>` is an `intent` question, never a criterion.' \
+    'No human turn ever arrives on this stage, so a `UI/UX:` or `Consistency:` objection is settled by `definition.block` alone.' \
+    'A condition or settled choice that one of its `acceptance_criteria` speaks to is addressed: report it `resolved: true`, the note naming that `AC-<n>`.' \
+    'One that an entry of its `out_of_scope` names is waived: report it `resolved: true`, that entry copied verbatim as the note.' \
+    'Only one the definition is silent on is an `intent` question' \
     'each child'"'"'s `body` names the `AC-<n>` it implements, and the children together implement every `AC-<n>`.'; do
     contains "$r" "$n"
   done
@@ -510,7 +514,7 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
     'Run `zsh <resolved path> --repo <owner/name> --issue <N> --json`; it prints `{path, feature}`.' \
     '**Exit 2** is first your own malformed call: fix it and re-run once.' \
     '3, a second 2, or no copy anywhere** — return the verdict *Decide from the target architecture first* gives for its *Any other outcome*, `tooling_stop` included, with this script'"'"'s stderr as the reason.' \
-    '`git -C <target repo root> fetch --quiet origin`. A failed fetch is handled as `issue-path.zsh`'"'"'s exit 3 above.' \
+    '`git -C <target repo root> fetch --quiet origin`. A failed fetch is run once more, since a gate running in parallel on the same checkout may have updated the same ref first; only a second failure is handled as `issue-path.zsh`'"'"'s exit 3 above.' \
     'An **absent** block never fails this check, except on the technical stage (*Typed issues*, **Stale**).' \
     'The one exception is a story on the technical stage (*Typed issues*, **Stale**).' \
     'every `AC-<n>` of the definition must be a `definition.criteria` value of its own block.' \

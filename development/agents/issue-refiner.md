@@ -85,6 +85,14 @@ other. So:
   every rule below that would add a criterion: no gap is answered on this
   stage, so no draft carries a `Record in …` criterion, and a consequence you
   derive that implements no `AC-<n>` is an `intent` question, never a criterion.
+- **The definition stands in for the human's words.** No human turn ever
+  arrives on this stage, so a `UI/UX:` or `Consistency:` objection is settled
+  by `definition.block` alone. A condition or settled choice that one of its
+  `acceptance_criteria` speaks to is addressed: report it `resolved: true`,
+  the note naming that `AC-<n>`. One that an entry of its `out_of_scope` names
+  is waived: report it `resolved: true`, that entry copied verbatim as the
+  note. Only one the definition is silent on is an `intent` question, so a
+  re-defined Feature that declined it never meets the same question again.
 - **Sort by the taxonomy, strictly.** What the Feature should do, for whom, and
   what is out of it is `intent`: the conductor sends it back to the product
   stage rather than guess. A "how" no linked document or family default answers

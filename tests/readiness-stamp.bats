@@ -341,12 +341,165 @@ $(fsha "$WORK/docs/api-styleguide.md")  docs/api-styleguide.md"
     {"id":"TA-3","status":"active","ref":{"path":"docs/../docs/api-styleguide.md"}}]'
   mk_issue 7 "T" "B" '[]' '[]'
   key_of 7
-  manifest="$(fsha "$WORK/docs/architecture/target-architecture.md")  docs/architecture/target-architecture.md
-absent  /etc/hosts
-absent  docs/../docs/api-styleguide.md
-absent  docs/missing.md"
+  manifest="$(printf '%s  %s\n' "$(fsha "$WORK/docs/architecture/target-architecture.md")" docs/architecture/target-architecture.md \
+    absent /etc/hosts absent docs/../docs/api-styleguide.md absent docs/missing.md)"
   fp="$(printf '%s\n' "$manifest" | shasum -a 256 | awk '{print $1}')"
   [ "$KEY" = "$(key_doc "\"$fp\"")" ]
+}
+
+# ---- the Feature definition (#3601) -----------------------------------------
+
+# The Defined check and git are stubbed through FEATURE_DEFINED_BIN and GIT_BIN.
+# The check prints DEF_SHA as Feature <F>'s sha256 (or exits DEF_RC) and logs
+# its --issue to defined.log; git logs each call to git.log and fails the first
+# GIT_FAILS of them.
+def_stubs() {
+  printf '%s\n' '#!/usr/bin/env zsh' \
+    'print -r -- "$*" >> "$FIX/defined.log"' \
+    'rc="${DEF_RC:-0}"' \
+    '(( rc == 0 )) || { print -u2 -r -- "defined stub failed"; exit $rc; }' \
+    'print -r -- "{\"defined\":true,\"path\":\"docs/product/features/5/definition.md\",\"sha256\":\"$DEF_SHA\"}"' \
+    > "$BATS_TEST_TMPDIR/defined.zsh"
+  printf '%s\n' '#!/usr/bin/env bash' \
+    'echo "$*" >> "$FIX/git.log"' \
+    'n=$(wc -l < "$FIX/git.log")' \
+    '[ "$n" -gt "${GIT_FAILS:-0}" ]' > "$BATS_TEST_TMPDIR/git-stub.sh"
+  chmod +x "$BATS_TEST_TMPDIR/git-stub.sh"
+}
+SHA_A="$(printf 'a%.0s' {1..64})"
+SHA_B="$(printf 'b%.0s' {1..64})"
+
+# run_d <args…> — run_s with the two stubs and DEF_SHA, DEF_RC, GIT_FAILS passed on
+run_d() {
+  run env GH_BIN="$STUB" FIX="$FIX" GIT_BIN="$BATS_TEST_TMPDIR/git-stub.sh" \
+    FEATURE_DEFINED_BIN="$BATS_TEST_TMPDIR/defined.zsh" DEF_SHA="${DEF_SHA:-$SHA_A}" \
+    DEF_RC="${DEF_RC:-0}" GIT_FAILS="${GIT_FAILS:-0}" \
+    bash -c 'cd "$1" && shift && zsh "$@"' _ "$WORK" "$S" "$@"
+}
+
+# with_parent <num> <parent> <parent-labels-json> [parent-repo] — give an issue
+# fixture a native parent, then rebuild the batch
+with_parent() {
+  jq --argjson p "$2" --argjson l "$3" --arg r "${4:-owner/repo}" \
+    '.parent = {number:$p, repository:{nameWithOwner:$r}, labels:{nodes:($l|map({name:.}))}}' \
+    "$FIX/issues/$1.json" > "$FIX/p.json" && mv "$FIX/p.json" "$FIX/issues/$1.json"
+  mk_batch
+}
+
+# def_doc <labels-json> [definition-json] — the key of issue 7 ("T", "B", no
+# edges); with no second argument the document has no definition member
+def_doc() {
+  local base='{gate_version:$g,title:"T",body:"B",blocked_by:[],labels:$l,target_architecture:null}'
+  local def='(if $n == 1 then {} else {definition:$d} end)'
+  jq -cnS --arg g "$(gate_now)" --argjson l "$1" --argjson n "$#" --argjson d "${2:-null}" "$base + $def" \
+    | shasum -a 256 | awk '{print $1}'
+}
+
+@test "definition: a feature-story keys its Feature's Defined sha256; a re-defined Feature is key_changed" {
+  def_stubs
+  mk_issue 7 "T" "B" '[]' '[]'; with_parent 7 5 '["type:feature"]'
+  DEF_SHA="$SHA_A" run_d key --repo owner/repo --issue 7
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(def_doc '[]' "\"$SHA_A\"")" ]
+  [ "$(cat "$FIX/defined.log")" = "--repo-dir $WORK --issue 5" ]
+  stamp7 "$output"; with_parent 7 5 '["type:feature"]'
+  DEF_SHA="$SHA_A" run_d check --repo owner/repo --issue 7
+  [ "$status" -eq 0 ]
+  [ "$(miss_reason)" = HIT ]
+  DEF_SHA="$SHA_B" run_d check --repo owner/repo --issue 7
+  [ "$status" -eq 0 ]
+  [ "$(miss_reason)" = key_changed ]
+}
+
+@test "definition: a Feature keys its own definition, and null when it is not Defined" {
+  def_stubs
+  mk_issue 7 "T" "B" '["type:feature"]' '[]'
+  run_d key --repo owner/repo --issue 7
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(def_doc '["type:feature"]' "\"$SHA_A\"")" ]
+  [ "$(cat "$FIX/defined.log")" = "--repo-dir $WORK --issue 7" ]
+  DEF_RC=1 run_d key --repo owner/repo --issue 7
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(def_doc '["type:feature"]' null)" ]
+}
+
+@test "definition: an untyped issue, a typed child of a Feature and a foreign parent key six members and fetch nothing" {
+  def_stubs
+  mk_issue 7 "T" "B" '[]' '[]'
+  run_d key --repo owner/repo --issue 7
+  [ "$output" = "$(def_doc '[]')" ]
+  mk_issue 7 "T" "B" '[]' '[]'; with_parent 7 5 '["enhancement"]'
+  run_d key --repo owner/repo --issue 7
+  [ "$output" = "$(def_doc '[]')" ]
+  for t in type:enabler type:bug type:idea; do
+    mk_issue 7 "T" "B" "[\"$t\"]" '[]'; with_parent 7 5 '["type:feature"]'
+    run_d key --repo owner/repo --issue 7
+    [ "$status" -eq 0 ]
+    [ "$output" = "$(def_doc "[\"$t\"]")" ]
+  done
+  mk_issue 7 "T" "B" '[]' '[]'; with_parent 7 5 '["type:feature"]' other/repo
+  run_d key --repo owner/repo --issue 7
+  [ "$output" = "$(def_doc '[]')" ]
+  [ ! -e "$FIX/git.log" ]
+  [ ! -e "$FIX/defined.log" ]
+}
+
+@test "definition: one fetch per invocation, a failed fetch is retried once, a second failure is exit 3" {
+  def_stubs
+  mk_issue 7 "T" "B" '[]' '[]'; with_parent 7 5 '["type:feature"]'
+  mk_issue 8 "T" "B" '[]' '[]'; with_parent 8 5 '["type:feature"]'
+  local n leaf kid
+  leaf='{number:$n,state:"OPEN",body:"",labels:{nodes:[]},subIssuesSummary:{total:0,completed:0},subIssues:{nodes:[]}}'
+  for n in 7 8; do
+    jq -n --argjson n "$n" "{data:{repository:{issue:$leaf}}}" > "$FIX/tree-$n.json"
+  done
+  kid='{number:.,state:"OPEN",repository:{nameWithOwner:"owner/repo"}}'
+  jq -n --argjson kids "$(jq -cn "[7,8 | $kid]")" \
+    '{data:{repository:{issue:{number:5,state:"OPEN",body:"",labels:{nodes:[{name:"type:feature"}]},subIssuesSummary:{total:2,completed:0},subIssues:{nodes:$kids}}}}}' \
+    > "$FIX/tree-5.json"
+  run_d check --repo owner/repo --epic 5
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | jq -c '[.misses[] | [.issue, .reason]] | sort')" = '[[7,"no_stamp"],[8,"no_stamp"]]' ]
+  [ "$(wc -l < "$FIX/defined.log" | tr -d ' ')" = 1 ]
+  [ "$(wc -l < "$FIX/git.log" | tr -d ' ')" = 1 ]
+  [ "$(cat "$FIX/git.log")" = "-C $WORK fetch --quiet origin" ]
+  rm -f "$FIX/git.log"
+  GIT_FAILS=1 run_d key --repo owner/repo --issue 7
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(def_doc '[]' "\"$SHA_A\"")" ]
+  [ "$(wc -l < "$FIX/git.log" | tr -d ' ')" = 2 ]
+  rm -f "$FIX/git.log"
+  GIT_FAILS=2 run_d key --repo owner/repo --issue 7
+  [ "$status" -eq 3 ]
+  contains "$output" "git fetch origin failed twice"
+  run env GH_BIN="$STUB" FIX="$FIX" GIT_BIN="$BATS_TEST_TMPDIR/git-stub.sh" GIT_FAILS=99 \
+    FEATURE_DEFINED_BIN="$BATS_TEST_TMPDIR/defined.zsh" \
+    bash -c 'cd "$1" && shift && zsh "$@" 2>/dev/null' _ "$WORK" "$S" key --repo owner/repo --issue 7
+  [ "$status" -eq 3 ]
+  [ -z "$output" ]
+}
+
+@test "definition: a Defined check exiting other than 0 or 1 makes key, check and write exit 3 with stdout empty" {
+  def_stubs
+  mk_issue 7 "T" "B" '[]' '[]'; with_parent 7 5 '["type:feature"]'
+  echo "$PASS_VERDICT" > "$FIX/v.json"
+  for args in "key --repo owner/repo --issue 7" "check --repo owner/repo --issue 7" \
+              "write --repo owner/repo --issue 7 --verdict-file $FIX/v.json"; do
+    run env GH_BIN="$STUB" FIX="$FIX" GIT_BIN="$BATS_TEST_TMPDIR/git-stub.sh" DEF_RC=3 \
+      FEATURE_DEFINED_BIN="$BATS_TEST_TMPDIR/defined.zsh" \
+      bash -c 'cd "$1" && shift && zsh "$@" 2>/dev/null' _ "$WORK" "$S" $args
+    [ "$status" -eq 3 ]
+    [ -z "$output" ]
+  done
+  [ ! -e "$FIX/calls.log" ] || ! grep -q -e '-X POST' -e '-X PATCH' "$FIX/calls.log"
+}
+
+@test "prose: ARCHITECTURE.md and the script header record the definition member (#3601)" {
+  local a
+  a="$(tr '\n' ' ' < "$REPO_ROOT/ARCHITECTURE.md" | tr -s ' ')"
+  contains "$a" 'A re-defined Feature is therefore a `key_changed` miss, for `resolve-issue` and `refine-issue` alike.'
+  grep -qF '# definition is a seventh member, present only for an issue whose story is' "$S"
+  grep -qF '#       document has no `definition` member, so its key is the six-member one.' "$S"
 }
 
 # ---- check: hits ------------------------------------------------------------

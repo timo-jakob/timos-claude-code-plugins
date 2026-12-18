@@ -9271,6 +9271,19 @@ lacks `verdict`, `size.verdict`, `size.triggers` or `size.inventory`.
   input existed misses once as `key_changed` and is gated fresh, in every repo.
   Adding a target architecture later turns `null` into a digest, so every stamp
   misses then too.
+- **`definition`** is a seventh member, present only for an issue on the
+  technical stage (#3601): one carrying `type:feature`, or one whose same-repo
+  native parent carries it while the issue carries none of `type:feature`,
+  `type:enabler`, `type:bug` and `type:idea` (*Issue types (#3619)*). It is the
+  `sha256` that `development/scripts/product/feature-defined.zsh` prints for
+  that Feature, read from `origin/HEAD` after one fetch per invocation, and
+  `null` when the Feature is not Defined. The gate's **Stale** check compares
+  the story's `definition.sha256` with exactly that value, so the key covers it.
+  A re-defined Feature is therefore a `key_changed` miss, for `resolve-issue` and
+  `refine-issue` alike. Every other issue's key document has no `definition`
+  member, so its key and its stamps are unchanged. A fetch that fails twice,
+  or a Defined check that exits other than 0 or 1, is a runtime error: `key`,
+  `check` and `write` exit 3, and the caller gates fresh.
 
 `updatedAt` is not an input, because any comment or label bumps it. Neither is the
 personas registry: its findings are advisories that never move the verdict
@@ -9358,7 +9371,8 @@ No stamp is written, so the next `check` misses and gates fresh. Without
   A caller that needs them judged fresh treats the hit as a miss. After fixing a
   `NEEDS_REFINEMENT` whose cause was one of them, for example by reopening a
   linked test-case issue, delete the stamp comment, or the old stop keeps
-  returning as a hit.
+  returning as a hit. On the technical stage the declared set also holds the
+  Feature's definition (`definition`, above).
 - **A stamp problem is never an error.** Exit codes are 0 ok, 2 usage (an
   unreadable or invalid `--verdict-file` included), and 3 runtime: a gh, GraphQL
   or jq failure, a missing issue, an unreadable sub-issue tree, or a failed

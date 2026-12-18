@@ -52,6 +52,19 @@
 #       key, check and write exit 3 with the lookup's stderr repeated and
 #       nothing on stdout, never read as "no target architecture".
 #
+# definition is a seventh member, present only for an issue whose story is
+#       refined from a Feature definition (#3601): one carrying `type:feature`
+#       (the Feature is the issue), or one with no `type:feature`,
+#       `type:enabler`, `type:bug` or `type:idea` label whose native parent in
+#       the same repository carries `type:feature` (the Feature is the parent).
+#       It is the `sha256` that scripts/product/feature-defined.zsh prints for
+#       that Feature, read from origin/HEAD after one `git fetch --quiet origin`
+#       per invocation (a failed fetch is retried once), or null when that
+#       script exits 1 (the Feature is not Defined). Any other issue's key
+#       document has no `definition` member, so its key is the six-member one.
+#       A second failed fetch, or a check exit other than 0 or 1, makes key,
+#       check and write exit 3 with nothing on stdout.
+#
 # check reads every target with one batched GraphQL query (100 targets per
 #       query; an issue's comments are paged past 100) and prints
 #         {"gate_version": G,
@@ -97,20 +110,25 @@
 # is not the plugin version, which bumps on almost every PR.
 #
 # Seams (for tests / non-PATH installs):
-#   GH_BIN  overrides the `gh` binary.
+#   GH_BIN               overrides the `gh` binary.
+#   GIT_BIN              overrides the `git` binary (the definition's fetch).
+#   FEATURE_DEFINED_BIN  overrides feature-defined.zsh (run with zsh).
 #
 # Exit codes:
 #   0  ok — a stamp problem, a failed size re-check included, is a miss, never
 #      an exit: the caller fails toward gating
 #   2  usage error, or an unreadable / invalid --verdict-file
 #   3  runtime error: gh, GraphQL or jq failed, an issue does not exist, the
-#      sub-issue tree could not be read, or the target-architecture lookup
+#      sub-issue tree could not be read, a Feature's definition could not be
+#      read (#3601: a second failed fetch, or feature-defined.zsh exiting other
+#      than 0 or 1), or the target-architecture lookup
 #      exited other than 0 or 3. Nothing on stdout.
 
 emulate -L zsh
 setopt nounset pipefail
 
 local -r gh_bin="${GH_BIN:-gh}"
+local -r git_bin="${GIT_BIN:-git}"
 local -r self_dir="${0:A:h}"
 local -r plugin_root="${self_dir:h:h:h}"
 local -r agent_file="$plugin_root/agents/story-readiness.md"
@@ -118,6 +136,7 @@ local -r size_check="$plugin_root/skills/refine-issue/scripts/size-check.zsh"
 local -r tree_reader="$self_dir/read-sub-issues.zsh"
 local -r ta_lookup="$plugin_root/scripts/reference-docs/resolve-reference-doc.zsh"
 local -r ta_rel="docs/architecture/target-architecture.md"
+local -r feature_defined="${FEATURE_DEFINED_BIN:-$plugin_root/scripts/product/feature-defined.zsh}"
 local -r marker_re='^<!-- readiness-stamp/v1 key=([0-9a-f]{64}) gate=([0-9a-f]{64}) at=([^ ]+) -->$'
 
 _usage() { print -u2 -r -- "readiness-stamp.zsh: $*"; exit 2; }
@@ -269,6 +288,7 @@ local -r target_architecture="$ta_fp"
 local -r issue_fields='number title body
   labels(first:100){nodes{name}}
   blockedBy(first:100){nodes{number repository{nameWithOwner}}}
+  parent{number repository{nameWithOwner} labels(first:100){nodes{name}}}
   comments(first:100){pageInfo{hasNextPage endCursor}
     nodes{databaseId body createdAt authorAssociation author{__typename login}}}'
 
@@ -322,9 +342,78 @@ _page_comments() {   # $1 = number, $2 = node JSON
   print -r -- "$node"
 }
 
-# The key of one issue node (stdin).
+# ---- the Feature definition (#3601) ------------------------------------------
+
+# The Feature whose definition an issue node is refined from, or `null`: the
+# issue itself when it carries `type:feature`; else, when it carries none of
+# `type:enabler`, `type:bug` and `type:idea`, its same-repo native parent when
+# that carries `type:feature`. A jq expression over one node.
+local -r feature_jq='[.labels.nodes[]?.name] as $own
+  | if ($own | index("type:feature")) != null then .number
+    elif ($own | index("type:enabler")) != null or ($own | index("type:bug")) != null
+         or ($own | index("type:idea")) != null then null
+    elif (.parent | type) == "object"
+         and ((.parent.repository.nameWithOwner // "") | ascii_downcase) == ($repo | ascii_downcase)
+         and ([.parent.labels.nodes[]?.name] | index("type:feature")) != null then .parent.number
+    else null end'
+
+typeset -A def_cache
+local -i fetched=0
+
+# Load Feature $1's `definition` member into def_cache: its Defined sha256, or
+# `null` when the Feature is not Defined. The first load fetches origin,
+# retrying a failed fetch once. Run it in the main shell (_prime_definitions),
+# so the fetch and the result are shared by every key the invocation computes.
+_load_definition() {
+  local f="$1"
+  [[ -n "${def_cache[$f]:-}" ]] && return 0
+  if (( ! fetched )); then
+    "$git_bin" -C "$PWD" fetch --quiet origin >/dev/null 2>&1 \
+      || "$git_bin" -C "$PWD" fetch --quiet origin >/dev/null 2>&1 \
+      || _fail "git fetch origin failed twice; the definition of Feature #$f cannot be read"
+    fetched=1
+  fi
+  [[ -r "$feature_defined" ]] || _fail "the Defined check is missing: $feature_defined"
+  local out err_file v
+  err_file="$(mktemp "${TMPDIR:-/tmp}/readiness-stamp-def.XXXXXX")" || _fail "mktemp failed"
+  local -i rc=0
+  out="$(zsh "$feature_defined" --repo-dir "$PWD" --issue "$f" 2>"$err_file")" || rc=$?
+  case $rc in
+    0) v="$(jq -er '.sha256 | select(type == "string" and test("^[0-9a-f]{64}$"))' <<<"$out" 2>/dev/null)" \
+         || { rm -f -- "$err_file"; _fail "the Defined check of Feature #$f printed no sha256: $out"; } ;;
+    1) v=null ;;
+    *) [[ -s "$err_file" ]] && cat -- "$err_file" >&2
+       rm -f -- "$err_file"
+       _fail "the Defined check of Feature #$f failed (exit $rc)" ;;
+  esac
+  rm -f -- "$err_file"
+  def_cache[$f]="$v"
+}
+
+# Load the definition of every Feature the issue nodes in JSON array $1 are
+# refined from.
+_prime_definitions() {
+  local f
+  for f in ${(f)"$(jq -r --arg repo "$repo" ".[] | $feature_jq" <<<"$1")"}; do
+    [[ "$f" == null ]] || _load_definition "$f"
+  done
+}
+
+# The key of one issue node (arg $1), its definition member included.
+_node_key() {
+  local node="$1" f def=""
+  f="$(jq -r --arg repo "$repo" "$feature_jq" <<<"$node")" || _fail "jq failed"
+  if [[ "$f" != null ]]; then
+    _load_definition "$f"
+    def="${def_cache[$f]}"
+  fi
+  _key_of "$def" <<<"$node" || _fail "could not compute the key"
+}
+
+# The key of one issue node (stdin); $1 is the definition member: empty for
+# none, `null`, or a sha256.
 _key_of() {
-  jq -cS --arg g "$gate_version" --arg repo "$repo" --arg ta "$target_architecture" '
+  jq -cS --arg g "$gate_version" --arg repo "$repo" --arg ta "$target_architecture" --arg def "${1:-}" '
     def norm: gsub("\r\n"; "\n") | split("\n") | map(sub("\\s+$"; ""))
               | until(length == 0 or .[-1] != ""; .[:-1]) | join("\n");
     { gate_version: $g,
@@ -335,7 +424,8 @@ _key_of() {
                       then .number
                       else "\(.repository.nameWithOwner)#\(.number)" end] | sort),
       labels: ([.labels.nodes[].name | select(. != "needs-refinement" and . != "blocked")] | sort),
-      target_architecture: (if $ta == "null" then null else $ta end) }' \
+      target_architecture: (if $ta == "null" then null else $ta end) }
+    + (if $def == "" then {} elif $def == "null" then {definition: null} else {definition: $def} end)' \
     | _sha256
 }
 
@@ -385,7 +475,7 @@ _judge() {
   if [[ "$stamp" == null ]]; then _miss untrusted_author; return; fi
   parsed=$(jq -r '.body' <<<"$stamp" | _parse_stamp 2>/dev/null) || { _miss malformed; return; }
   if [[ "$(jq -r '.gate' <<<"$parsed")" != "$gate_version" ]]; then _miss gate_changed; return; fi
-  fresh_key=$(_key_of <<<"$node") || _fail "could not compute the key of #$n"
+  fresh_key=$(_node_key "$node") || exit 3
   if [[ "$(jq -r '.key' <<<"$parsed")" != "$fresh_key" ]]; then _miss key_changed; return; fi
   inv=$(jq -c '{files: .verdict.size.inventory}' <<<"$parsed")
   size_out=$(print -r -- "$inv" | zsh "$size_check" 2>/dev/null)
@@ -405,7 +495,8 @@ case "$mode" in
   key)
     local one
     one=$(_read_issues "$issue") || exit 3
-    jq -c '.[0]' <<<"$one" | _key_of || _fail "could not compute the key of #$issue"
+    _prime_definitions "$one"
+    _node_key "$(jq -c '.[0]' <<<"$one")" || exit 3
     exit 0 ;;
 
   check)
@@ -425,6 +516,7 @@ case "$mode" in
     local hits='[]' misses='[]' nodes res
     if (( ${#targets} > 0 )); then
       nodes=$(_read_issues "${targets[@]}") || exit 3
+      _prime_definitions "$nodes"
       local i count
       count=$(jq 'length' <<<"$nodes")
       for (( i = 0; i < count; i++ )); do
@@ -454,8 +546,9 @@ case "$mode" in
       || _usage "--verdict-file is not a story-readiness verdict with size.verdict, size.triggers and size.inventory: $verdict_file"
     local node key stamps body at keep id
     node=$(_read_issues "$issue") || exit 3
+    _prime_definitions "$node"
     node=$(jq -c '.[0]' <<<"$node") || _fail "jq failed"
-    key=$(_key_of <<<"$node") || _fail "could not compute the key of #$issue"
+    key=$(_node_key "$node") || exit 3
     if [[ -n "$expect_key" && "$key" != "$expect_key" ]]; then
       jq -cn --argjson n "$issue" --arg k "$key" --arg e "$expect_key" --arg g "$gate_version" \
         '{issue: $n, key: $k, expected_key: $e, gate_version: $g, action: "skipped_stale"}'

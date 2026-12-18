@@ -266,7 +266,9 @@ own repo, its working-tree copy at
 
 On the technical stage, first fetch the default branch, since the Defined check
 reads the local `origin/HEAD`: `git -C <target repo root> fetch --quiet origin`.
-A failed fetch is handled as `issue-path.zsh`'s exit 3 above. Then check the
+A failed fetch is run once more, since a gate running in parallel on the same
+checkout may have updated the same ref first; only a second failure is handled
+as `issue-path.zsh`'s exit 3 above. Then check the
 Feature is Defined with the development
 plugin's copy of the product script, resolved the same way
 (`development/*/scripts/product/feature-defined.zsh`, working-tree copy
