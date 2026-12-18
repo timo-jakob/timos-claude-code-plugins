@@ -1005,6 +1005,17 @@ mk_nested_suite() {
   grep -qE 'tests/a\.bats lib/t/n\.bats tests/b\.bats$' "$ARGV"
 }
 
+@test "#3729 --files-from: every bats file under a --tests-dir narrower than the repo is scope full" {
+  mk_nested_suite
+  # lib/t/n.bats sits outside --tests-dir tests, so it is no part of that suite
+  printf 'tests/a.bats\ntests/b.bats\n' > "$BATS_TEST_TMPDIR/all"
+  cd "$proj"
+  local want; want="$(zsh "$REPO_ROOT/development/skills/resolve-issue/scripts/git-tree-id.zsh" .)"
+  files_gate --files-from "$BATS_TEST_TMPDIR/all"
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e --arg t "$want" '.scope == "full" and .tree == $t'
+}
+
 @test "#3729 --files-from: a list missing one bats file stays selected with a selected:<hex> tree" {
   mk_nested_suite
   local want; want="$(zsh "$REPO_ROOT/development/skills/resolve-issue/scripts/git-tree-id.zsh" "$proj")"
@@ -1072,6 +1083,8 @@ mk_nested_suite() {
 @test "#3729 ARCHITECTURE.md's selected-gate contract says a whole-suite --files-from list is a full run" {
   local arch; arch="$(tr '\n' ' ' < "$REPO_ROOT/ARCHITECTURE.md" | tr -s ' ')"
   contains "$arch" 'A `--files-from` list that holds the whole suite is a full run (#3729)'
+  contains "$arch" 'tracked files plus untracked files git does not ignore, less deleted paths, regular files only'
+  contains "$arch" 'the run reports `"scope":"full"` with a bare tree.'
 }
 
 # ---- the stderr start line and the count line's wall_s (#2196) --------------
