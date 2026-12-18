@@ -5929,7 +5929,16 @@ its merge-base side once the version fields are deleted maps to the tests of
 `check-manifests.zsh` instead, while any other edit, an unparseable side and an
 added or deleted manifest keep the path-only rule; a bats guard
 asserts every `tests/*.bats` file is mapped or always-run. A selected run
-reports `"scope":"selected"` and its tree as `selected:<hex>`. The loop strips
+reports `"scope":"selected"` and its tree as `selected:<hex>`; so does a
+`--files-from` run short of the whole suite, such as one leg of CI's sharded
+suite (#3084). A `--files-from` list that holds the whole suite is a full run (#3729):
+when it names every `*.bats` file under `--tests-dir` in git's view — tracked
+files plus untracked files git does not ignore, less deleted paths, regular
+files only, so a submodule's contents and ignored directories never count — the
+run reports `"scope":"full"` with a bare tree. That is how the shell profile's
+nested-suite gate (`--files-from <every bats file> --tests-dir .`) converges.
+Any run where the comparison cannot be computed, such as one outside a git work
+tree, stays selected: a subset is never reported as full. The loop strips
 the prefix and accepts it as `--gate-attest` **only** on a `--resume` into a
 delta round; on a `--resume` into the closing sweep it runs its own full gate —
 for the `selected:` value, and for a bare identity equal to a selected one it

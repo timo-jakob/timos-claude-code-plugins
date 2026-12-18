@@ -963,7 +963,7 @@ files_gate() {  # run-gate in $proj with --files-from LIST (plus extra args)
 
 @test "--files-from: a RED leg keeps the suite's exit and is unattestable" {
   mk_gitproj
-  touch "$proj/tests/a.bats"
+  touch "$proj/tests/a.bats" "$proj/tests/b.bats"
   printf 'tests/a.bats\n' > "$BATS_TEST_TMPDIR/leg"
   cd "$proj"
   run --separate-stderr env -u GATE_NPROC -u GATE_PARALLEL_BIN \
@@ -971,6 +971,107 @@ files_gate() {  # run-gate in $proj with --files-from LIST (plus extra args)
     zsh "$S" --tests-dir tests --files-from "$BATS_TEST_TMPDIR/leg"
   [ "$status" -eq 1 ]
   echo "$output" | jq -e '.scope == "selected" and .tree == "" and .exit == 1'
+}
+
+# ---- --files-from holding the whole suite is a full run (#3729) -------------
+# The shell resolve profile gates a nested suite as --files-from <every bats
+# file> --tests-dir . — a list that IS the whole suite in git's view (tracked
+# plus untracked-not-ignored, less deleted paths, regular files only) reports
+# "scope":"full" with a bare tree; anything short of it, or any run where the
+# comparison cannot be computed, stays "selected".
+
+# a nested suite: tracked tests/a.bats and lib/t/n.bats, untracked tests/b.bats
+mk_nested_suite() {
+  mk_gitproj
+  mkdir -p "$proj/lib/t"
+  touch "$proj/tests/a.bats" "$proj/lib/t/n.bats"
+  git -C "$proj" add -A && git -C "$proj" commit -qm suite
+  touch "$proj/tests/b.bats"
+}
+
+@test "#3729 --files-from: a list of every bats file, tracked and untracked, is scope full with a bare tree" {
+  mk_nested_suite
+  printf './tests/a.bats\nlib/t/n.bats\ntests/b.bats\n' > "$BATS_TEST_TMPDIR/all"
+  cd "$proj"
+  local want; want="$(zsh "$REPO_ROOT/development/skills/resolve-issue/scripts/git-tree-id.zsh" .)"
+  run --separate-stderr env -u GATE_NPROC -u GATE_PARALLEL_BIN \
+    GATE_BATS_BIN="$STUB" CALLS="$CALLS" ARGV="$ARGV" TAPFIX="$TAPFIX" \
+    zsh "$S" --tests-dir . --files-from "$BATS_TEST_TMPDIR/all"
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e --arg t "$want" '.scope == "full" and .tree == $t'
+  contains "$stderr" "the whole suite under ., a full run (#3729)"
+  contains "$stderr" "scope=full"
+  # it still runs exactly the listed files, never the --tests-dir
+  grep -qE 'tests/a\.bats lib/t/n\.bats tests/b\.bats$' "$ARGV"
+}
+
+@test "#3729 --files-from: a list missing one bats file stays selected with a selected:<hex> tree" {
+  mk_nested_suite
+  local want; want="$(zsh "$REPO_ROOT/development/skills/resolve-issue/scripts/git-tree-id.zsh" "$proj")"
+  local omit
+  for omit in tests/a.bats lib/t/n.bats tests/b.bats; do
+    printf 'tests/a.bats\nlib/t/n.bats\ntests/b.bats\n' | grep -vxF "$omit" > "$BATS_TEST_TMPDIR/part"
+    cd "$proj"
+    run --separate-stderr env -u GATE_NPROC -u GATE_PARALLEL_BIN \
+      GATE_BATS_BIN="$STUB" CALLS="$CALLS" ARGV="$ARGV" TAPFIX="$TAPFIX" \
+      zsh "$S" --tests-dir . --files-from "$BATS_TEST_TMPDIR/part"
+    [ "$status" -eq 0 ]
+    echo "$output" | jq -e --arg t "selected:$want" '.scope == "selected" and .tree == $t'
+  done
+}
+
+@test "#3729 --files-from: ignored, deleted, symlinked and submodule bats files never count toward the suite" {
+  mk_nested_suite
+  # ignored: a whole directory and a single file
+  mkdir -p "$proj/build"; touch "$proj/build/gen.bats" "$proj/tests/skip.bats"
+  printf 'build/\ntests/skip.bats\n' > "$proj/.gitignore"
+  # deleted: tracked, then removed from the working tree
+  touch "$proj/tests/gone.bats"; git -C "$proj" add tests/gone.bats .gitignore
+  git -C "$proj" commit -qm gone; rm "$proj/tests/gone.bats"
+  # not a regular file: a symlink named .bats
+  ln -s a.bats "$proj/tests/link.bats"
+  # a submodule's contents: an embedded repository holding its own bats file
+  mkdir -p "$proj/sub"; git -C "$proj/sub" init -q
+  git -C "$proj/sub" config user.email t@example.com; git -C "$proj/sub" config user.name tester
+  touch "$proj/sub/s.bats"; git -C "$proj/sub" add -A; git -C "$proj/sub" commit -qm sub
+  git -C "$proj" -c advice.addEmbeddedRepo=false add sub
+  printf 'tests/a.bats\nlib/t/n.bats\ntests/b.bats\n' > "$BATS_TEST_TMPDIR/all"
+  cd "$proj"
+  run --separate-stderr env -u GATE_NPROC -u GATE_PARALLEL_BIN \
+    GATE_BATS_BIN="$STUB" CALLS="$CALLS" ARGV="$ARGV" TAPFIX="$TAPFIX" \
+    zsh "$S" --tests-dir . --files-from "$BATS_TEST_TMPDIR/all"
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e '.scope == "full" and (.tree | test("^[0-9a-f]{40}$"))'
+}
+
+@test "#3729 --files-from: a tests dir whose every bats file is ignored is no suite — selected" {
+  mk_gitproj
+  touch "$proj/tests/a.bats"
+  printf 'tests/\n' > "$proj/.gitignore"
+  printf 'tests/a.bats\n' > "$BATS_TEST_TMPDIR/all"
+  cd "$proj"
+  files_gate --files-from "$BATS_TEST_TMPDIR/all"
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e '.scope == "selected" and (.tree | startswith("selected:"))'
+}
+
+@test "#3729 --files-from: outside a git work tree the comparison cannot be computed — selected" {
+  local proj="$BATS_TEST_TMPDIR/nonrepo"
+  mkdir -p "$proj/tests"; touch "$proj/tests/a.bats"
+  printf 'tests/a.bats\n' > "$BATS_TEST_TMPDIR/all"
+  cd "$proj"
+  run --separate-stderr env -u GATE_NPROC -u GATE_PARALLEL_BIN \
+    GIT_CEILING_DIRECTORIES="$BATS_TEST_TMPDIR" \
+    GATE_BATS_BIN="$STUB" CALLS="$CALLS" ARGV="$ARGV" TAPFIX="$TAPFIX" \
+    zsh "$S" --tests-dir tests --files-from "$BATS_TEST_TMPDIR/all"
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e '.scope == "selected" and .tree == ""'
+  contains "$stderr" "--files-from lists (#3084)"
+}
+
+@test "#3729 ARCHITECTURE.md's selected-gate contract says a whole-suite --files-from list is a full run" {
+  local arch; arch="$(tr '\n' ' ' < "$REPO_ROOT/ARCHITECTURE.md" | tr -s ' ')"
+  contains "$arch" 'A `--files-from` list that holds the whole suite is a full run (#3729)'
 }
 
 # ---- the stderr start line and the count line's wall_s (#2196) --------------
