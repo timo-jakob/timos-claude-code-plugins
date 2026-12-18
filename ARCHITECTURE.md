@@ -8180,6 +8180,23 @@ creates it with the colour and description above, from its own copy in
 reaches into `development`; `tests/product-capture-idea.bats` keeps that copy
 equal to `ensure-type-labels.zsh`'s.
 
+**The refinement path an issue takes (#3601).**
+`development/skills/refine-issue/scripts/issue-path.zsh` reads an issue's type
+label and its native parent's, and reports one of five paths: `feature` (the
+issue carries `type:feature`), `feature-story` (its native parent in the same
+repository carries `type:feature`), `enabler`, `bug`, or `legacy` (anything
+else, a `type:idea` included). `refine-issue` and `story-readiness` both branch
+on it. A `feature` or `feature-story` issue takes the technical stage: it starts
+from the Feature's Defined definition (*The gate and Defined*), asks the product
+owner nothing, and its stories trace each criterion back to the definition. An
+untyped issue takes today's flow, unchanged.
+
+An issue labelled `type:enabler` or `type:bug` is reported by `issue-path.zsh`
+as `enabler` or `bug`, takes today's attended refine-issue flow unchanged, and
+is judged by story-readiness exactly as a `legacy` story. #3602 moves the
+Enabler onto the unattended technical stage together with its grounding check.
+A Bug keeps today's flow, because its `bug-spec/v1` is its definition.
+
 *Rationale:* GitHub's native issue types are not used. Labels and forms work
 identically on personal and organisation accounts. Native types do not: this
 repo's account offers only Task, Bug and Feature, with no Enabler or Idea, and
@@ -8842,6 +8859,12 @@ One fenced `json` object inside the `<details>`. Shape:
 | `test_cases` | object[] | outside-in cases: `id`, `kind` (`happy` \| `corner` \| `error`), `shape` (given/when/then or request→expected), `tooling` (`curl` \| `grpcurl` \| `playwright` \| `cli`), `issue` (the linked test-case issue number after spin-out #671, else `null`), and **optional (#3079)** `provisional` — `{ assumption }`, present when the expectation rests on third-party behaviour the refiner did not verify, naming that behaviour; absent or `null` when it was verified; and **optional (#3089)** `reconciled` — a string: the one-line `Reconciled before close: the build found <shipped behaviour>, not <the old expectation> (story #<N>).` note, which resolve-issue §6 writes when it reconciles the entry's `shape` to the shipped expectation. test-case-spinout.zsh renders it beneath the body's `## Shape` section, so the note survives every re-render. It is absent or `null` on an entry that was never reconciled |
 | `persona_derivations` | object[] | **Optional (#1361)** — which entries persona reasoning produced: `slice` (`corner-cases` \| `ux` \| `consistency`), `persona` (a `personas/v1` id, or `null`), `basis` (the persona field it came from, with the shape that made it a corner — e.g. `data_traits.site_name — unicode + ampersands`; for `ux`, the condition, e.g. `context — spotty 3G`; for `consistency`, the prior issues, e.g. `precedent — #1201, #1244`), `target` (`test_cases` \| `acceptance_criteria`), `ref` (a `test_cases[].id`, or the `acceptance_criteria` string verbatim). `[]` or absent when nothing was derived |
 | `provenance` | object | `{ generated_by, generated_at, prose_sha256 }` — as below |
+| `definition` | object | **Optional (#3601)** — written only on the technical stage, for a `type:feature` issue or a story under one: `{ path, sha256, criteria }`, the Feature definition's path, the `sha256` its Defined check reported, and `criteria`, which maps each `acceptance_criteria` entry's 0-based index, as a string, to the definition criterion (`AC-<n>`) it implements. `story-readiness` rejects a block whose `sha256` no longer matches (stale), a story criterion with no trace, and a definition criterion no story of the Feature implements. Absent on every other issue |
+| `components` | string[] | **Optional (#3601)** — the component slugs the story changes; written with `definition`, `[]` when none |
+| `mockup` | object \| null | **Optional (#3601)** — `{ path }` of the Feature's mockup directory for a Feature with a UI, else `null`; written with `definition` |
+
+The three #3601 fields are additive: a consumer that ignores them stays
+correct, so `resolve-issue` and its scripts read the block as before.
 
 **No `dependencies` field — deliberately (#583).** Dependencies live in
 GitHub-native `blockedBy` relationships, the single source of truth. A second
@@ -9272,6 +9295,19 @@ lacks `verdict`, `size.verdict`, `size.triggers` or `size.inventory`.
   input existed misses once as `key_changed` and is gated fresh, in every repo.
   Adding a target architecture later turns `null` into a digest, so every stamp
   misses then too.
+- **`definition`** is a seventh member, present only for an issue on the
+  technical stage (#3601): one carrying `type:feature`, or one whose same-repo
+  native parent carries it while the issue carries none of `type:feature`,
+  `type:enabler`, `type:bug` and `type:idea` (*Issue types (#3619)*). It is the
+  `sha256` that `development/scripts/product/feature-defined.zsh` prints for
+  that Feature, read from `origin/HEAD` after one fetch per invocation, and
+  `null` when the Feature is not Defined. The gate's **Stale** check compares
+  the story's `definition.sha256` with exactly that value, so the key covers it.
+  A re-defined Feature is therefore a `key_changed` miss, for `resolve-issue` and
+  `refine-issue` alike. Every other issue's key document has no `definition`
+  member, so its key and its stamps are unchanged. A fetch that fails twice,
+  or a Defined check that exits other than 0 or 1, is a runtime error: `key`,
+  `check` and `write` exit 3, and the caller gates fresh.
 
 `updatedAt` is not an input, because any comment or label bumps it. Neither is the
 personas registry: its findings are advisories that never move the verdict
@@ -9352,14 +9388,20 @@ No stamp is written, so the next `check` misses and gates fresh. Without
   miss. The key covers only its declared input set: the title, the body, the
   issue's own `blockedBy`, its labels minus `needs-refinement` and `blocked`, the
   repo's target architecture (`target_architecture`), and
-  `gate_version`. The gate also reads two inputs that are deliberately **not** key
-  inputs: the repo code a story references, and the state of its linked issues,
+  `gate_version`. The gate also reads inputs that are deliberately **not** key
+  inputs: the repo code a story references, the state of its linked issues,
   such as whether a linked test-case issue is still open and labelled
-  `test-case`. A change to either moves no key, and a hit never re-checks them.
-  A caller that needs them judged fresh treats the hit as a miss. After fixing a
-  `NEEDS_REFINEMENT` whose cause was one of them, for example by reopening a
-  linked test-case issue, delete the stamp comment, or the old stop keeps
-  returning as a hit.
+  `test-case`, and, for a story under a Feature, the `story-spec/v1` blocks of
+  the Feature's other stories, which the gate's coverage check reads
+  (`story-readiness`, *A definition criterion no story implements*). A change
+  to any of them moves no key, and a hit never re-checks them.
+  A caller that needs them judged fresh treats the hit as a miss, as
+  `refine-issue`'s technical stage does for a story under a Feature. After
+  fixing a `NEEDS_REFINEMENT` whose cause was one of them, for example by
+  reopening a linked test-case issue or by refining the sibling story that left
+  an `AC-<n>` unmapped, delete the stamp comment, or the old stop keeps
+  returning as a hit. On the technical stage the declared set also holds the
+  Feature's definition (`definition`, above).
 - **A stamp problem is never an error.** Exit codes are 0 ok, 2 usage (an
   unreadable or invalid `--verdict-file` included), and 3 runtime: a gh, GraphQL
   or jq failure, a missing issue, an unreadable sub-issue tree, or a failed

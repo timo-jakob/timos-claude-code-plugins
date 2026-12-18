@@ -1,0 +1,180 @@
+# refine-issue — the technical stage for typed issues (#3601)
+
+On-demand reference for `development/skills/refine-issue/SKILL.md`, read when
+its *Which path an issue takes (#3601)* section finds the path `feature` or
+`feature-story`. It is the second half of the refinement split (epic #3199): the
+product owner defined the Feature with `/product:define-feature`, and this stage
+turns that definition into ready stories with nobody asked. The issue types
+are ARCHITECTURE.md's *Issue types (#3619)*; the definition and Defined are its
+*Feature definition contract (`feature-definition/v1`)* and *The gate and
+Defined*. This file restates neither.
+
+## Which issues
+
+`issue-path.zsh --json` prints `{path, feature}`. Only two paths reach this file:
+
+- **`feature`** — the issue carries `type:feature`. The Feature is the issue
+  itself, `feature` is its number.
+- **`feature-story`** — the issue's native parent carries `type:feature`. The
+  Feature is that parent, `feature` is its number. A story a split filed under
+  the Feature is one of these: it carries no type label of its own, and it never
+  needs a definition of its own.
+
+`legacy`, `enabler` and `bug` never read this file: Steps 0–7 run on them
+exactly as written, in every mode. #3602 moves the Enabler onto this stage with
+its grounding check; until it lands, an Enabler is refined as today.
+
+Below, `<N>` is the issue being refined and `<F>` the Feature.
+
+Every chained `stopped` this file returns passes its reason through a file
+written with the Write tool, as `--reason "$(< <file>)"`, never typed into the
+command, as *Chained refinement mode* step 2 does: a question's text can carry
+a backtick or a `$`.
+
+## 1. The Defined check — before Step 0's precondition
+
+The check reads the local `origin/HEAD`, and a definition lands only through a
+merged PR, so fetch first, from the repo root:
+
+```bash
+git -C "$REPO_ROOT" fetch --quiet origin
+```
+
+A failed fetch is the exit-3 stop below, never a `missing` verdict. Then run
+the check through the development plugin's own copy of the product script,
+never the `product` plugin's:
+
+```bash
+"<skill-base-dir>/../../scripts/product/feature-defined.zsh" --repo-dir "$REPO_ROOT" --issue <F> \
+  > <scratch>/feature-defined.json
+```
+
+- **Exit 0** — the Feature is Defined. Keep the printed `path` and `sha256`,
+  then read the definition as the default branch holds it, never the working
+  tree: `git -C "$REPO_ROOT" show "origin/HEAD:<path>" > <scratch>/definition.md`.
+  The `json` block inside its `<details>` is the definition's block.
+- **Exit 1** — not Defined. Stop, refine nothing, and post one comment on `<N>`:
+  `technical stage: Feature #<F> is not Defined (<reason>). Define it with
+  /product:define-feature <F>, then run /development:refine-issue <N> again.`,
+  with `<reason>` the printed `reason`. No label changes. A chained run returns
+  `stopped` with that text as its reason.
+- **Exit 2** — your own malformed call: fix it and re-run once.
+- **Exit 3, or a second 2** — the check could not complete. Stop, write nothing
+  to GitHub, and report the script's stderr. A chained run returns `stopped`
+  with the reason `technical stage tooling stop: <stderr>`.
+
+Every stop in this section runs before any refinement, so it emits no Step 7
+record, as an environment stop does.
+
+## 2. No human in the loop
+
+The technical stage asks the product owner nothing, in every mode: a direct
+run, an epic walk's child and a chained refinement alike. Step 0 runs as
+written. Step 1's stamp reuse and Step 4's stamp run as written: the stamp's
+key holds the Feature's Defined `sha256` (ARCHITECTURE.md, *Readiness stamp
+contract*), so a re-defined Feature is a miss and the gate runs. On a
+`feature-story`, a Step 1 stamp hit is a miss and the gate is spawned: its
+coverage check reads the Feature's other stories, which no key covers. Step 2 runs
+with these differences, and every one of them overrides the rule it names for
+this issue only:
+
+- **The refiner gets the definition.** Every `issue-refiner` call carries
+  `definition`: `{feature: <F>, path, sha256, block}`, the block being the
+  definition's parsed JSON object. *The technical stage* in the refiner's
+  prompt says what it does with it.
+- **Every question is settled by its kind, never relayed.** Run
+  `split-refiner-questions.zsh` as Step 2 says, then route each entry by its
+  kind, whichever of `auto` and `ask` holds it:
+  - an `implementation` entry in `auto` is taken, and recorded under
+    **Decisions taken**;
+  - an entry of kind `intent`, or one with the reason `unrequested-scope`,
+    takes **stop 1** below: the definition misses a piece the stories need;
+  - otherwise an entry of kind `gap` takes **stop 2** below.
+  No `intent` or `gap` answer is auto-accepted on this stage, at any confidence.
+  A chained run never returns `questions-pending`, and nothing is relayed to its
+  caller.
+- **No approval and no park loop.** The approval prompt, the all-auto check,
+  the typed parked exit and the epic walk's batch approval do not run. On
+  convergence the size check runs as Step 2 says, and a draft it does not stop
+  is written back at once: Steps 2.5 and 3, then Steps 4 to 6. An epic walk
+  writes a typed child back in phase A, never in the batch. The round cap of
+  *Chained refinement mode* step 6 holds in every mode: once `ROUNDS` is at or
+  past 3, the run stops with the reason "no convergence within the round cap".
+- **No other Step 2 prompt runs either.** Where Step 2 would put a question to
+  the human, present the parked exit or relay questions as they are, the stage
+  stops instead: a size stop whose split names no children (a `null`
+  `proposed_split`, or a child with an empty `files`), a
+  `file-split-children.zsh` exit 3, a second `split-refiner-questions.zsh`
+  exit 2, and the round cap. Each posts one comment on `<N>`,
+  `technical stage: stopped, <reason>`, changes no label and records Step 7 as
+  `parked` with `deferred`; a chained run returns `stopped` with that reason.
+  What Step 3 already wrote back stays, and Step 6's trail is then posted too.
+- **A Feature that fits one story keeps its issue.** It is refined in place,
+  its own story.
+- **A larger one becomes an epic.** A size-check stop on `<F>` itself whose
+  `proposed_split` names its children is filed without asking, as Step 2 says,
+  so the children become native sub-issues of `<F>`, each a `feature-story`.
+  Each child's body names the definition criteria (`AC-<n>`) it implements.
+  Every child is then refined through this file in turn; none needs a
+  definition of its own.
+- **A `feature-story` is never split again.** Its children would be sub-issues
+  of `<N>`, which is no Feature, and would leave this stage. A size stop on one
+  takes the stop above, with the reason `a feature-story stops the size check,
+  re-split it at Feature #<F>`.
+
+## 3. Stop 1 — back to the product stage
+
+The definition contradicts itself or the code's established behaviour, or
+misses a piece the stories need. Nothing is guessed and nothing is written back:
+
+```bash
+gh label create needs-definition --color c5def5 \
+  --description "Sent back by the technical stage — the Feature definition misses a piece" \
+  2>/dev/null || true   # idempotent: ignore "already exists"
+gh issue edit <F> --add-label needs-definition
+gh issue comment <F> --body-file <scratch>/needs-definition.md
+```
+
+The comment begins `technical stage: the definition of #<F> is missing`, then
+lists each `intent` or `unrequested-scope` entry as one bullet: its question,
+then its rationale. `/product:define-feature <F> --reason "<the comment>"`
+reopens the definition from it. When `<N>` is not `<F>`, also post one line on
+`<N>`: `technical stage: sent back to the product stage, see #<F>`. A chained
+run returns `stopped` with the reason `needs-definition: <the questions,
+joined by "; ">`.
+
+## 4. Stop 2 — a gap for the architect
+
+A "how" that neither the linked documents nor a family default answers. Until
+the sibling story that files `architecture-gap` items lands, this is a plain
+stop: post one comment on `<N>` that begins `technical stage: a gap stops this
+story`, with one bullet per `gap` entry: its question and, when present, the
+turn's `proposed_doc_change` for that question as
+`<target>, under "<section>": <wording>`. No label
+changes and nothing is written back. A chained run returns `stopped` with the
+reason `architecture gap: <the questions, joined by "; ">`.
+
+Both stops emit Step 7's record as `parked` with the park type
+`needs-decision`: the decision belongs to someone the stage does not ask, the
+product owner for stop 1 and the architect for stop 2. This holds over
+*Chained refinement mode* step 10, which records its other stops `deferred`.
+
+## 5. What the story spec carries
+
+The written `story-spec/v1` block is the contract's, plus three optional fields
+only this path writes (ARCHITECTURE.md, *Story-spec contract*):
+
+- **`definition`** — `{path, sha256, criteria}`: the definition's path and the
+  `sha256` section 1 printed, and `criteria`, which maps each story criterion's
+  0-based index in `acceptance_criteria`, as a string, to the `AC-<n>` it
+  implements.
+- **`components`** — the component slugs the story changes, `[]` when none.
+- **`mockup`** — `{path}` of the Feature's mockup directory, for a Feature with
+  a UI, else `null`.
+
+The refiner proposes all three, and Step 3 writes them as proposed. `personas`
+is copied from the definition as it stands. `use_case` takes the definition's
+`actor` and `goal` as they stand and a `data_sketch` the refiner drafts from
+its `scenario`, so the block keeps the contract's `{actor, goal, data_sketch}`
+shape. The re-gate at Step 4 then judges the trace both ways, as
+`story-readiness` says under *Typed issues — the technical stage's gate*.

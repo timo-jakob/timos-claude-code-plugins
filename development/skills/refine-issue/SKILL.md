@@ -111,6 +111,25 @@ single issue, and you'd refine the epic body itself — which the guardrails
 forbid). An epic → the **Epic walk** below; anything else → the single-issue
 flow (Steps 0–7).
 
+**Which path an issue takes (#3601).** Before Step 0 of every single issue —
+a direct run, an epic walk's child, or a chained refinement once its handoff
+is read — classify it:
+
+```bash
+"<skill-base-dir>/scripts/issue-path.zsh" --repo "$REPO" --issue <N> --json
+```
+
+It prints `{path, feature}`. `legacy`, `enabler` and `bug` take Steps 0–7
+exactly as written. `feature` and `feature-story` take the technical stage,
+which asks the product owner nothing and starts from the Feature's Defined
+definition:
+see `reference/technical-stage.md` § 1. The Defined check — before Step 0's precondition
+Exit 2 is your own malformed call: fix it and re-run once. Exit 3, or a second
+2, stops the run before Step 0 with the script's stderr: nothing is written to
+GitHub and no Step 7 record is emitted. A chained run then returns `stopped`
+with the reason `issue-path tooling stop: <stderr>`. It passes that reason
+through a file, as *Chained refinement mode* step 2 does.
+
 ## Epic walk — refine every needs-refinement child (#580)
 
 When pointed at an epic, you don't refine the epic itself — you **walk its
