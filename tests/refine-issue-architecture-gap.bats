@@ -409,6 +409,9 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
     'An `enabler` runs this in place of section 1.' \
     '**Exit 0** — grounded: the printed `cites` name the clauses and changes it rests on.' \
     'A failed `gh issue view` is the exit-3 stop too.' \
+    'after Step 0'"'"'s state check and its `T0` and `REPO_ROOT` stamp and before its precondition.' \
+    'exit 1'"'"'s stop 2 records Step 7 as stop 2 says, with `ROUNDS=0`, `RESOLVED=0` and `RAISED=1`' \
+    'a plain-string question or an object whose `kind` is missing or unknown, is written as an object holding its `question` with `kind` set to `gap`, keeping a `proposed_doc_change` it carries and otherwise taking the Enabler rule'"'"'s above.' \
     '**`enabler`** — the issue carries `type:enabler` (#3602).' \
     '`legacy` and `bug` never read this file: Steps 0–7 run on them exactly as written, in every mode.' \
     '**An Enabler is never split on this stage either.**' \

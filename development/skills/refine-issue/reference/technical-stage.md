@@ -93,9 +93,12 @@ gh issue view <N> --repo "$REPO" --json body -q .body > <scratch>/enabler-body.m
 - **Exit 3, or a second 2** — the check could not complete: handled as
   section 1's exit 3.
 
-A failed `gh issue view` is the exit-3 stop too. These stops, exit 1's
-included, run before any refinement, but exit 1's stop 2 records Step 7 as
-stop 2 says.
+A failed `gh issue view` is the exit-3 stop too. The check runs where section 1
+does, after Step 0's state check and its `T0` and `REPO_ROOT` stamp and before
+its precondition. These stops, exit 1's included, run before any refinement,
+but exit 1's stop 2 records Step 7 as stop 2 says, with `ROUNDS=0`,
+`RESOLVED=0` and `RAISED=1`: the missing grounding is the one objection raised,
+and no refiner call was made.
 
 ## 2. No human in the loop
 
@@ -192,7 +195,11 @@ owner, and nobody is asked here: each gap becomes its own issue, and the story
 waits on it. For each `gap` entry, write the refiner turn's question object for
 it as it stands, its `proposed_doc_change` included, to
 `<scratch>/gap-<i>.json` with the Write tool (section 1b and the Enabler rule
-above write theirs as they say), then file it:
+above write theirs as they say). An entry the split routed as `gap` by its
+tie-break, a plain-string question or an object whose `kind` is missing or
+unknown, is written as an object holding its `question` with `kind` set to
+`gap`, keeping a `proposed_doc_change` it carries and otherwise taking the
+Enabler rule's above. Then file it:
 
 ```bash
 "<skill-base-dir>/scripts/file-architecture-gap.zsh" --repo "$REPO" --story <N> \
