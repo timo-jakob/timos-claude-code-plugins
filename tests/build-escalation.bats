@@ -1546,17 +1546,17 @@ setup_wd() { WD="$BATS_TEST_TMPDIR/wd"; mkdir -p "$WD"; }
   contains "$stderr" "--format guidance needs --work-dir"
 }
 
-@test "#3076 the escalation shard grants the self-guided retry once, and a second stuck clean-stops" {
+@test "#3076 the escalation shard grants the self-guided retry once, and a second stuck reads the drafted guidance" {
   local esc
   esc="$(tr '\n' ' ' < "$REPO_ROOT/development/skills/resolve-issue/reference/escalation.md" | tr -s ' ')"
   contains "$esc" '**A stuck run with a falling trend gets one self-guided retry (#3076).** When an unattended run'"'"'s verdict fails, the rung-bought grant above is refused and its `self_guided.eligible` is `true`, the run does not stop.'
   contains "$esc" 'build-escalation.zsh --status <status.json> --format guidance --work-dir <work-dir>'
   contains "$esc" 'record-grant.zsh --work-dir <work-dir> --status <status.json> --add 3 --source automatic --guided'
-  contains "$esc" 'A second `stuck` after it finds the guided line in the ledger and is refused as `already-retried`, so the run takes the clean stop below as it always did.'
+  contains "$esc" 'A second `stuck` after it finds the guided line in the ledger and is refused as `already-retried`, so the run reads the drafted guidance below and, when that is refused too, takes the clean stop.'
   contains "$esc" 'run `build-escalation.zsh --status <status.json> --format verdict --work-dir <work-dir>` before any comment and before any question.'
   contains "$esc" 'the rung-bought grant above is refused and its `self_guided.eligible` is `true`, the run does not stop.'
   contains "$esc" 'That holds only when `stuck` is the one failure, the trend is falling, no Critical is open or carried, and every carried blocker has a `suggested_fix`.'
-  contains "$esc" 'Its exit 3 takes the clean stop with `--cap-reached`, and its exit 4 (the ledger already holds a guided grant) takes the clean stop.'
+  contains "$esc" 'Its exit 3 takes the clean stop with `--cap-reached`, and its exit 4 (the ledger already holds a guided grant) reads the drafted guidance below.'
   contains "$esc" 'Every review-loop record the run emits after the retry carries `auto_guided_retry: true`, and its `outcome` is the retry'"'"'s outcome.'
   contains "$esc" 'On `"converging": true`, run `record-grant.zsh --work-dir <work-dir> --status <status.json> --add 3 --source automatic`.'
   contains "$esc" 'It holds each carried blocker'"'"'s `suggested_fix` and evidence, tagged `<!-- review-loop-guidance-source: automatic -->`.'
@@ -1567,7 +1567,7 @@ setup_wd() { WD="$BATS_TEST_TMPDIR/wd"; mkdir -p "$WD"; }
   arch="$(tr '\n' ' ' < "$REPO_ROOT/ARCHITECTURE.md" | tr -s ' ')"
   contains "$arch" 'One failing verdict is still granted (#3076): when `stuck` is its only failure, the trend is falling, no Critical is open or carried and every carried blocker has a `suggested_fix`, the verdict'"'"'s `self_guided.eligible` is `true`, and the run takes one self-guided retry.'
   contains "$arch" 'It records `record-grant.zsh --add 3 --source automatic --guided` and, only once that exits 0, posts `build-escalation.zsh --format guidance`'"'"'s comment'
-  contains "$arch" 'a second `stuck` is refused as `already-retried` (and `record-grant.zsh --guided` exits 4), and the run stops cleanly.'
+  contains "$arch" 'a second `stuck` is refused as `already-retried` (and `record-grant.zsh --guided` exits 4), and the run reads `drafted_grant` (#3731) and, when that is refused too, stops cleanly.'
 }
 
 @test "#3134 a promoted stamp adds no Promoted column and no (promoted) suffix: the escalation is byte-identical to the unstamped one" {
@@ -2080,7 +2080,8 @@ dg() {
 @test "#3731 the drafted guidance is the carried, unparked findings' own fixes, tagged drafted" {
   setup_wd
   vstat ESCALATE_NO_CONVERGENCE '[21,3]' "$(jq -c '. + [{priority:"Warning",dimension:"bugs",file:"e.zsh",line:2,title:"new one",suggested_fix:"not carried",non_converging:false},
-    {priority:"Critical",dimension:"bugs",file:"p.zsh",line:1,title:"parked one",suggested_fix:"never this",non_converging:true,parked_issue:4300}]' <<<"$(carried 'Guard the index.' Critical)")"
+    {priority:"Critical",dimension:"bugs",file:"p.zsh",line:1,title:"parked one",suggested_fix:"never this",non_converging:true,parked_issue:4300},
+    {priority:"Warning",dimension:"bugs",file:"f.zsh",line:4,title:"maybe reworded",suggested_fix:"false trip fix",non_converging:true,possible_false_trip:true}]' <<<"$(carried 'Guard the index.' Critical)")"
   printf '%s\n' '- parked: weak assert -> #4242' > "$WD/progress.md"
   run --separate-stderr zsh "$S" --status "$ST" --format drafted-guidance --work-dir "$WD"
   [ "$status" -eq 0 ]
@@ -2094,6 +2095,7 @@ dg() {
   # neither a fresh blocker nor a settled park is guidance
   [ "$(echo "$output" | grep -c -- 'not carried')" -eq 0 ]
   [ "$(echo "$output" | grep -c -- 'never this')" -eq 0 ]
+  [ "$(echo "$output" | grep -c -- 'false trip fix')" -eq 0 ]
   [ "$(echo "$output" | grep -c -- '+3')" -eq 0 ]
 }
 
@@ -2119,6 +2121,8 @@ dg() {
   tel="$(tr '\n' ' ' < "$REPO_ROOT/docs/how-to/read-pipeline-telemetry.md" | tr -s ' ')"
   contains "$esc" '**The reviewers'"'"' drafted fixes buy a grant (#3731).** A failing verdict no grant above buys reads its `drafted_grant` next, in either mode, an open Critical included: see `reference/escalation/drafted-guidance.md` § Drafted guidance (#3731)'
   contains "$dgf" '## Drafted guidance (#3731)'
+  contains "$dgf" '**A carried blocker whose fix the reviewers drafted takes that fix as its own guidance.**'
+  contains "$dgf" 'When a `BUDGET_EXHAUSTED` or `ESCALATE_NO_CONVERGENCE` exit'"'"'s verdict fails, and neither the rung-bought grant nor, on an unattended run, the self-guided retry is taken, read the verdict'"'"'s `drafted_grant` before the clean stop and before the interactive extension.'
   contains "$dgf" 'This holds in mode `attended` as in mode `unattended`, on a direct run and on a chain step alike, and it asks no one.'
   contains "$dgf" 'It is eligible only when every carried blocker that is not parked has a non-empty `suggested_fix`, at least one such blocker exists, no grant ledger line already names one of them, and the critical line is not reached. An open or carried Critical does not bar it.'
   contains "$dgf" '`build-escalation.zsh --status <status.json> --format drafted-guidance --work-dir <work-dir>`'

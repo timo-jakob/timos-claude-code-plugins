@@ -614,6 +614,8 @@ teardown() { loop_fixture_teardown; }
   [ "$status" -eq 0 ]
   [ "$(echo "$output" | jq -r '.status')" = "CONVERGED" ]
   [ "$(echo "$output" | jq -r '.auto_guided_retry')" = "true" ]
+  # a guided grant is not a drafted one
+  [ "$(echo "$output" | jq -r '.drafted_grants')" = "0" ]
   # the loop's record carries it, with the retry's outcome
   local rec
   rec=$(tail -n 1 "$DEFAULT_SINK")

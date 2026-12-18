@@ -83,16 +83,17 @@ Instead:
    `record-grant.zsh --work-dir <work-dir> --status <status.json> --add 3
    --source automatic --guided`. Its exit 3 takes the clean stop with
    `--cap-reached`, and its exit 4 (the ledger already holds a guided grant)
-   takes the clean stop. Either way the guidance is never posted.
+   reads the drafted guidance below. Either way the guidance is never posted.
 3. On its exit 0, post the file on the issue with `gh issue comment <N>
    --body-file`, as a human's guidance is posted (step 4 in
    `reference/interactive/extension.md`). Apply one fix pass with that comment
    as fix context, then resume exactly as the automatic grant above does.
 
 The retry is once per run. A second `stuck` after it finds the guided line in
-the ledger and is refused as `already-retried`, so the run takes the clean stop
-below as it always did. Every review-loop record the run emits after the retry
-carries `auto_guided_retry: true`, and its `outcome` is the retry's outcome.
+the ledger and is refused as `already-retried`, so the run reads the drafted
+guidance below and, when that is refused too, takes the clean stop. Every
+review-loop record the run emits after the retry carries
+`auto_guided_retry: true`, and its `outcome` is the retry's outcome.
 
 **The reviewers' drafted fixes buy a grant (#3731).** A failing verdict no grant
 above buys reads its `drafted_grant` next, in either mode, an open Critical

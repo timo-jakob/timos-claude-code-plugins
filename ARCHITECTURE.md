@@ -7281,8 +7281,8 @@ automatic --guided` and, only once that exits 0, posts `build-escalation.zsh
 --format guidance`'s comment (the carried blockers' own fixes and evidence,
 tagged automatic), rendered before the grant. The ledger's
 guided line makes it once per run: a second `stuck` is refused as
-`already-retried` (and `record-grant.zsh --guided` exits 4), and the run stops
-cleanly. It
+`already-retried` (and `record-grant.zsh --guided` exits 4), and the run reads
+`drafted_grant` (#3731) and, when that is refused too, stops cleanly. It
 pushes its branch, and keeps its review-loop state in a durable directory any
 later session can derive, `$HOME/.claude/resolve-issue/<repo-slug>/<N>/`
 (`work-dir/`, `status.json` and the `clean-stop.json` marker), keyed by the
