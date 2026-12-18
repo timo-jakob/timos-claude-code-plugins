@@ -384,7 +384,7 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
     '- **`enabler`** — the issue carries `type:enabler` (#3602).' \
     'section 1b'"'"'s grounding check takes the place of section 1' \
     '## 1b. The grounding check — an Enabler (#3602)' \
-    '"<skill-base-dir>/scripts/enabler-grounding.zsh" --repo-dir "$REPO_ROOT" --issue <N> \ --body <scratch>/enabler-body.md > <scratch>/grounding.json' \
+    'gh issue view <N> --repo "$REPO" --json body -q .body > <scratch>/enabler-body.md "<skill-base-dir>/scripts/enabler-grounding.zsh" --repo-dir "$REPO_ROOT" --issue <N> \ --body <scratch>/enabler-body.md > <scratch>/grounding.json' \
     'An Enabler that names no clause is not a product question, so it never goes to the product stage' \
     'take **stop 2** with that one gap, which asks the architect to ground the Enabler or drop it.' \
     'On an `enabler`, an entry that would take stop 1 takes stop 2 instead' \
