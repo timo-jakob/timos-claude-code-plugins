@@ -232,8 +232,8 @@ itself never asks: its root does, when the root is attended.
   reads the issue's comments, the next round's boundary, and the loop's
   `--resume` with the marker's `work_dir` and `status_file` and `--max-rounds`
   set to the ceiling in `<work_dir>/.max-rounds`. Its mode stays `unattended`
-  for everything after, so a second failure takes the automatic or rung-bought
-  grant or the clean stop again.
+  for everything after, so a second failure takes the automatic grants above
+  or the clean stop again.
 
 `ESCALATE_CONFLICT` and `ESCALATE_AMBIGUOUS` on an unattended run, and every
 escalation on an attended run that the automatic grants and the interactive

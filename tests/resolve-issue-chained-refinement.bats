@@ -887,7 +887,7 @@ escalation_filter() {
     '`proposal.recommend` is the option a direct attended run recommends: `stop` at the critical line (the trigger names `cap`, or the verdict'"'"'s `critical_line.reached`, #3541), `grant` only on `BUDGET_EXHAUSTED` when the convergence verdict passes' \
     'It runs `clean-stop.zsh read --repo-dir <worktree> --issue <N> --mode attended`, since the root'"'"'s human made the grant, and its exit 3 or 4 ends the step `stopped` with cause `tooling`. It moves no kept state aside.' \
     'and `--max-rounds` set to the ceiling in `<work_dir>/.max-rounds`.' \
-    'Its mode stays `unattended` for everything after, so a second failure takes the automatic or rung-bought grant or the clean stop again.' \
+    'Its mode stays `unattended` for everything after, so a second failure takes the automatic grants above or the clean stop again.' \
     '**The re-dispatched step resumes the kept clean stop** in place of a fresh run, as §0a'"'"'s `--resume` arm does.' \
     '`proposal.guidance` drafts guidance from the carried blockers'"'"' suggested fixes, `null` when none has one.' \
     'Show `build-escalation.zsh --status <escalation.status_file> --format summary --grants <grants> --work-dir <escalation.work_dir>`, plus `--cap-reached` when the trigger names `cap`, where `grants` counts this issue'"'"'s grants in this run, starting at 0.' \
