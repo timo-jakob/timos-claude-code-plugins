@@ -107,9 +107,9 @@ them.
   `gh issue comment <issue> --body-file <note.md>`, the file holding:
 
   ```text
-  Promoted to an Enabler: it has no product definition. The architect defines it,
-  naming the target-architecture clause (TA-<n>) or change-log entry
-  (TC-<yyyy>-<mm>-<n>) that calls for it.
+  Promoted to an Enabler: it has no product definition. The architect defines it
+  by naming, in this issue's body, the target-architecture clause (TA-<n>) or
+  change-log entry (TC-<yyyy>-<mm>-<n>) that calls for it.
   ```
 
   Then go to Step 5 and report the relabel and the note.

@@ -157,7 +157,7 @@ step4() { awk '/^## Step 4/ { s = 1; next } s && /^## / { exit } s' "$SKILL" | t
 @test "the Enabler ending relabels it type:enabler, notes the architect defines it, and writes no definition" {
   section="$(idea)"
   contains "$section" 'It gets **no product definition**: the architect defines it. Read no charter and no registry, write no definition and run no gate. Relabel the issue `type:enabler` (*The relabel*, below), then post one note with `gh issue comment <issue> --body-file <note.md>`'
-  contains "$section" 'the file holding: ```text Promoted to an Enabler: it has no product definition. The architect defines it, naming the target-architecture clause (TA-<n>) or change-log entry (TC-<yyyy>-<mm>-<n>) that calls for it. ```'
+  contains "$section" 'the file holding: ```text Promoted to an Enabler: it has no product definition. The architect defines it by naming, in this issue'"'"'s body, the target-architecture clause (TA-<n>) or change-log entry (TC-<yyyy>-<mm>-<n>) that calls for it. ```'
   contains "$section" 'Then go to Step 5 and report the relabel and the note.'
 }
 
@@ -205,6 +205,7 @@ step4() { awk '/^## Step 4/ { s = 1; next } s && /^## / { exit } s' "$SKILL" | t
     contains "$(idea)" "\`gh label create $name --color $colour --description \"$desc\"\`"
   done
   contains "$(idea)" '`gh label create` without `--force` never changes an existing label'
+  contains "$(idea)" 'Its "already exists" failure is not one.'
 }
 
 @test "every rule sentence of the promotion is pinned (#2014 self-check)" {
