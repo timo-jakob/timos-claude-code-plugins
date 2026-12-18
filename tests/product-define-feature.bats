@@ -163,14 +163,14 @@ step4() { awk '/^## Step 4/ { s = 1; next } s && /^## / { exit } s' "$SKILL" | t
 @test "the Enabler ending relabels it type:enabler, notes the architect defines it, and writes no definition" {
   section="$(idea)"
   contains "$section" 'It gets **no product definition**: the architect defines it. Read no charter and no registry, write no definition and run no gate. Relabel the issue `type:enabler` (*The relabel*, below), then post one note with `gh issue comment <issue> --body-file <note.md>`'
-  contains "$section" 'the file holding: ```text Promoted to an Enabler: it has no product definition. The architect defines it by naming, in this issue'"'"'s body, the target-architecture clause (TA-<n>) or change-log entry (TC-<yyyy>-<mm>-<n>) that calls for it. ```'
+  contains "$section" 'the file holding: ```text Promoted to an Enabler: it has no product definition. The architect defines it by naming, in this issue'"'"'s body, the target-architecture clause (`TA-<n>`) or change-log entry (`TC-<yyyy>-<mm>-<n>`) that calls for it. ```'
   contains "$section" 'Then go to Step 5 and report the relabel and the note.'
 }
 
 @test "the Enabler note names the id shapes the Enabler grounding check reads" {
   # the grounding check (#3602) grounds an Enabler on a TA-<n> or TC-<yyyy>-<mm>-<n> id; the note asks for exactly those
   contains "$(tr -s '[:space:]' ' ' < "$REPO_ROOT/ARCHITECTURE.md")" 'the `TA-<n>` id of an `active` clause or the `TC-<yyyy>-<mm>-<n>` id of a change'
-  contains "$(idea)" 'clause (TA-<n>) or change-log entry (TC-<yyyy>-<mm>-<n>)'
+  contains "$(idea)" 'clause (`TA-<n>`) or change-log entry (`TC-<yyyy>-<mm>-<n>`)'
 }
 
 @test "the drop ending closes the issue with the stated reason and changes no label" {
