@@ -60,7 +60,13 @@
 #     --files-from FILE run only the bats files FILE lists, one path per line
 #                       (blank lines ignored) — for one leg of CI's sharded
 #                       suite (#3084), whose legs together run every file.
-#                       Reports "scope":"selected", since one leg is a subset.
+#                       Reports "scope":"selected", since one leg is a subset —
+#                       unless the list holds every *.bats file under
+#                       --tests-dir in git's view (tracked plus untracked-not-
+#                       ignored, less deleted paths, regular files only), which
+#                       is a full run, "scope":"full" with a bare tree (#3729).
+#                       A run where that comparison cannot be computed, such as
+#                       one outside a git work tree, stays "selected".
 #                       A listed path that is not a regular file, a list with
 #                       no paths, or combining it with --select-base is a
 #                       usage error (2) — never a fall-back to the full suite.
@@ -73,7 +79,8 @@
 #      "flaky":[]}
 #     mode is one of: "parallel" | "sequential" | "sequential-degraded".
 #     scope is "full" (the whole --tests-dir) or "selected" (a subset, #1973:
-#     a --select-base selection, or a --files-from list, #3084).
+#     a --select-base selection, or a --files-from list short of the whole
+#     suite, #3084, #3729).
 #     wall_s is the whole run's wall-clock seconds; `files` lists every bats
 #     file the run ran with the time bats' JUnit report gives it (empty when no
 #     report was written — a timing gap, never a verdict).
@@ -317,11 +324,43 @@ fi
 # unreadable, or choosing the whole suite itself — is an ordinary FULL run (the
 # fail-safe direction), and it reports "scope":"full" with a bare tree, because
 # the whole suite is what ran.
+#
+# A --files-from list that holds the whole suite is a full run (#3729): the
+# shell resolve profile gates a nested suite as --files-from <every bats file>
+# --tests-dir ., and reporting that "selected" would make build-dossier refuse
+# every converged run. "The whole suite" is every *.bats file under --tests-dir
+# in git's view — tracked files plus untracked files git does not ignore, less
+# deleted paths, regular files only (a symlink is not one), so a submodule's
+# contents and ignored directories never count — and it must be non-empty.
+# Every way the comparison can fail (no git work tree, a --tests-dir git cannot
+# list) keeps the run "selected": a subset is never reported as full.
+list_is_whole_suite() {
+  local out p
+  local -a suite=()
+  local -A listed=()
+  out="$(git ls-files -z --cached --others --exclude-standard -- ":(literal)$tests_dir" 2>/dev/null)" \
+    || return 1
+  for p in "${(@0)out}"; do
+    [[ -n "$p" && "$p" == *.bats && -f "$p" && ! -L "$p" ]] && suite+=("$p")
+  done
+  (( ${#suite} )) || return 1
+  for p in "${listed_files[@]}"; do listed[${p:a}]=1; done
+  for p in "${suite[@]}"; do
+    (( ${+listed[${p:a}]} )) || return 1
+  done
+  return 0
+}
+
 local scope="full"
 local -a targets=("$tests_dir")
 if (( ${#listed_files} )); then
-  scope="selected"; targets=( "${listed_files[@]}" )
-  print -u2 -- "run-gate: running the ${#listed_files} bats file(s) --files-from lists (#3084)"
+  targets=( "${listed_files[@]}" )
+  if list_is_whole_suite; then
+    print -u2 -- "run-gate: running the ${#listed_files} bats file(s) --files-from lists — the whole suite under ${tests_dir}, a full run (#3729)"
+  else
+    scope="selected"
+    print -u2 -- "run-gate: running the ${#listed_files} bats file(s) --files-from lists (#3084)"
+  fi
 elif [[ -n "$select_base" ]]; then
   local select_bin="${GATE_SELECT_BIN:-${self_dir}/select-tests.zsh}" sel="" sel_kind=""
   local -a sel_files=()

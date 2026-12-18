@@ -98,9 +98,10 @@ These are the §3 rules for this repo type. The conductor's generic bullet says
      directory outside the work tree and run, from the worktree root,
      `run-gate.zsh --files-from <that file> --tests-dir .` (`run-gate.zsh`
      refuses a `--tests-dir` that does not exist, and a repo whose suite lives
-     elsewhere may have no `tests/`). Its summary then reads
-     `"scope":"selected"` although the list is the whole suite; say so where the
-     gate is reported.
+     elsewhere may have no `tests/`). Its summary then reads `"scope":"full"`,
+     since the list holds every bats file of the set; a `"scope":"selected"`
+     there means the list fell short, and that gate is never reported as the
+     whole suite.
 
   As one command — the `<full gate>` that §3 runs and the loop's `--test-cmd`
   repeats — write the five checks, in that order, into one zsh script in the
