@@ -46,7 +46,9 @@ if [ "$1" = issue ] && [ "$2" = list ]; then
   cat "$store"; exit 0
 fi
 if [ "$1" = label ] && [ "$2" = create ]; then
-  printf 'label %s\n' "$3" >> "$STUB/log"; exit 0
+  printf 'label %s\n' "$3" >> "$STUB/log"
+  while [ $# -gt 0 ]; do [ "$1" = --repo ] && printf 'repo label %s\n' "$2" >> "$STUB/log"; shift; done
+  exit 0
 fi
 if [ "$1" = issue ] && [ "$2" = create ]; then
   [ -n "${FAIL_CREATE:-}" ] && { echo "gh: HTTP 422 Validation Failed" >&2; exit 1; }
@@ -55,7 +57,8 @@ if [ "$1" = issue ] && [ "$2" = create ]; then
   while [ $# -gt 0 ]; do
     case "$1" in
       --title) title="$2"; shift 2 ;; --label) label="$2"; shift 2 ;;
-      --body-file) bodyf="$2"; shift 2 ;; *) shift ;;
+      --body-file) bodyf="$2"; shift 2 ;;
+      --repo) printf 'repo create %s\n' "$2" >> "$STUB/log"; shift 2 ;; *) shift ;;
     esac
   done
   n=$(( 500 + $(jq 'length' "$store") ))
@@ -75,6 +78,7 @@ local issue="" refs="" prev=""
 for a in "$@"; do
   [[ "$prev" == --issue ]] && issue="$a"
   [[ "$prev" == --refs ]] && refs="$a"
+  [[ "$prev" == --repo ]] && print -r -- "repo edge $a" >> "$STUB/log"
   prev="$a"
 done
 print -r -- "edge $issue <- $(< $refs)" >> "$STUB/log"
@@ -117,6 +121,17 @@ file_gap() { run --separate-stderr zsh "$F" --repo acme/widgets --story 42 --gap
   grep -qx 'label architecture-gap' "$STUB/log"
   [ "$(grep -c '^edge ' "$STUB/log")" -eq 1 ]
   grep -qx 'edge 42 <- \["#500"\]' "$STUB/log"
+  grep -qx 'repo label acme/widgets' "$STUB/log"
+  grep -qx 'repo create acme/widgets' "$STUB/log"
+  grep -qx 'repo edge acme/widgets' "$STUB/log"
+}
+
+@test "with no ADD_EDGES_BIN the edge goes to add-blocked-by-edges.zsh beside the script" {
+  unset ADD_EDGES_BIN
+  file_gap
+  [ "$status" -eq 5 ]
+  contains "$(jq -r '.edge_error' <<< "$output")" 'add-blocked-by-edges.zsh: reading the existing blockers of #42 failed'
+  lacks "$stderr" "can't open input file"
 }
 
 @test "the gap issue carries the question, the proposed document change and the reuse marker" {
@@ -411,10 +426,10 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
     'A failed `gh issue view` is the exit-3 stop too.' \
     'write the printed `gap` with `jq '"'"'.gap'"'"' <scratch>/grounding.json > <scratch>/gap-1.json`' \
     '- **Exit 3, or a second 2** — the check could not complete: handled as section 1'"'"'s exit 3.' \
-    'An Enabler has no definition, so its calls carry none, and the refiner refines it as any story.' \
-    'its gap file is the entry with `kind` set to `gap` and a `proposed_doc_change` of `{"target": "docs/architecture/target-architecture.md", "section": "clauses", "wording": <its recommended_answer, else its question>}`.' \
+    'An Enabler has no definition, so its calls carry section 1b'"'"'s printed `cites` in its place, and the refiner refines it as any story whose draft keeps each cited id verbatim.' \
+    'and a round holding both takes stop 2 with every entry: its gap file is the refiner turn'"'"'s question object for it with `kind` set to `gap` and a `proposed_doc_change` of `{"target": "docs/architecture/target-architecture.md", "section": "clauses", "wording": <its recommended_answer, else its question>}`.' \
     'when Step 0 found a git work tree, first run Step 1'"'"'s `init-submodules.zsh` call, with its exit handling; Step 1 then runs it again and changes nothing.' \
-    '- **A story waiting on a gap is not refined again.** A reworded question has a new key, so before the first refiner call read `<N>`'"'"'s open blockers:' \
+    '- **A story waiting on a gap is not refined again.** A reworded question has a new key, so before the first refiner call, and on an Enabler before section 1b'"'"'s check, read `<N>`'"'"'s open blockers:' \
     'gh api --paginate "repos/$REPO/issues/<N>/dependencies/blocked_by" \ --jq '"'"'.[] | select(.state == "open" and any(.labels[]; .name == "architecture-gap")) | .number'"'"'' \
     'When it prints a number `<G>`, stop with no refiner call: post nothing, change no label, emit no Step 7 record, and report `waits on architecture gap #<G>`, which is a chained run'"'"'s `stopped` reason too.' \
     'A round holding both takes stop 1 alone: its gaps are raised again once the Feature is defined again.' \

@@ -116,7 +116,8 @@ with these differences, and every one of them overrides the rule it names for
 this issue only:
 
 - **A story waiting on a gap is not refined again.** A reworded question has a
-  new key, so before the first refiner call read `<N>`'s open blockers:
+  new key, so before the first refiner call, and on an Enabler before section
+  1b's check, read `<N>`'s open blockers:
 
   ```bash
   gh api --paginate "repos/$REPO/issues/<N>/dependencies/blocked_by" \
@@ -131,7 +132,8 @@ this issue only:
   `definition`: `{feature: <F>, path, sha256, block}`, the block being the
   definition's parsed JSON object. *The technical stage* in the refiner's
   prompt says what it does with it. An Enabler has no definition, so its calls
-  carry none, and the refiner refines it as any story.
+  carry section 1b's printed `cites` in its place, and the refiner refines it as
+  any story whose draft keeps each cited id verbatim.
 - **Every question is settled by its kind, never relayed.** Run
   `split-refiner-questions.zsh` as Step 2 says, then route each entry by its
   kind, whichever of `auto` and `ask` holds it:
@@ -146,8 +148,10 @@ this issue only:
   A chained run never returns `questions-pending`, and nothing is relayed to its
   caller.
 - **An Enabler has no product stage.** On an `enabler`, an entry that would
-  take stop 1 takes stop 2 instead, its missing piece being the architect's: its
-  gap file is the entry with `kind` set to `gap` and a `proposed_doc_change` of
+  take stop 1 takes stop 2 instead, its missing piece being the architect's,
+  and a round holding both takes stop 2 with every entry: its gap file is the
+  refiner turn's question object for it with `kind` set to `gap` and a
+  `proposed_doc_change` of
   `{"target": "docs/architecture/target-architecture.md", "section": "clauses",
   "wording": <its recommended_answer, else its question>}`.
 - **No approval and no park loop.** The approval prompt, the all-auto check,
