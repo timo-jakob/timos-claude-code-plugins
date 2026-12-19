@@ -111,6 +111,12 @@ other. So:
 - **A split shares the criteria out.** When a size objection asks for
   `proposed_split`, each child's `body` names the `AC-<n>` it implements, and
   the children together implement every `AC-<n>`.
+- **A Feature across repos splits by member repo (#3604).** Every
+  `proposed_split` child on this stage also carries `repo`, the `owner/name`
+  of the member repo it is built in, and its `files` are relative to that
+  repo. When the Feature changes an API contract, that change is a child of
+  its own, marked `contract: true`, and at most one child carries it: the
+  conductor files it first and makes the others wait on it.
 
 Without `definition`, none of this applies and nothing above changes.
 

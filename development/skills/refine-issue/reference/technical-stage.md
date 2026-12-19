@@ -178,6 +178,27 @@ this issue only:
   Each child's body names the definition criteria (`AC-<n>`) it implements.
   Every child is then refined through this file in turn; none needs a
   definition of its own.
+- **A cross-repo Feature becomes one story per member repo (#3604).** On
+  this stage every `proposed_split` child names its member repo as `repo`,
+  and the API-contract change is its own child, marked `contract: true`. When
+  any child's `repo` is not `$REPO`, file the split with
+  `file-cross-repo-stories.zsh` in place of `file-split-children.zsh`, from
+  the repo root, with the same plan file:
+
+  ```bash
+  "<skill-base-dir>/scripts/file-cross-repo-stories.zsh" --feature "$REPO#<F>" --plan <plan.json>
+  ```
+
+  It files each story in its own repo as a native sub-issue of `<F>`, the
+  contract story first, and makes every story whose `blocked_by` names no
+  sibling wait on the contract story through a native `blockedBy` edge. Its
+  exits are `file-split-children.zsh`'s, read as Step 2 reads them, with one
+  more exit-1 cause: a plan whose stories span repos while the bot's
+  cross-repo links are not verified. Its report's `error` then points to the
+  recorded verification (`cross-repo-verification.json` beside this file's
+  skill, and the result on #3604); relay it, and the stage stops as the
+  stops above do, with that `error` as its reason. Its board sync is Step 2's,
+  for each story in `filed[]`, then for `<F>`.
 - **A `feature-story` is never split again.** Its children would be sub-issues
   of `<N>`, which is no Feature, and would leave this stage. A size stop on one
   takes the stop above, with the reason `a feature-story stops the size check,

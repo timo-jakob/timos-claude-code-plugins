@@ -1,0 +1,358 @@
+#!/usr/bin/env bats
+#
+# file-cross-repo-stories.zsh (#3604): the split of a cross-repo Feature, one
+# story per member repo, each a native sub-issue of the Feature, the API-contract
+# story filed first, blockedBy edges between the stories, and a partial failure
+# reported as exit 5. While the verification record does not say `verified`, a
+# Feature whose stories span repos is refused with a pointer to the record.
+#
+# gh is stubbed through the script's GH_BIN seam. Issue numbers are minted
+# #901, #902, … across every repo in call order, and the stub remembers each
+# one's repo, so every write is logged with the repo it went to.
+
+bats_require_minimum_version 1.5.0
+
+load assertions
+
+setup() {
+  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GITHUB_ACTIONS
+  REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
+  S="$REPO_ROOT/development/skills/refine-issue/scripts/file-cross-repo-stories.zsh"
+  RECORD="$REPO_ROOT/development/skills/refine-issue/cross-repo-verification.json"
+  PLAN="$BATS_TEST_TMPDIR/plan.json"
+  export GH_LOG="$BATS_TEST_TMPDIR/gh.log" STUB_DIR="$BATS_TEST_TMPDIR/stub"
+  : > "$GH_LOG"
+  mkdir -p "$STUB_DIR"
+  echo 0 > "$STUB_DIR/created"
+  echo '[]' > "$STUB_DIR/subs.json"
+  # the Feature o/comp#700 is blocked by the open o/comp#650 and the closed o/comp#640
+  printf '%s' '[{"number":650,"state":"open","repository_url":"https://api.github.com/repos/o/comp"},
+    {"number":640,"state":"closed","repository_url":"https://api.github.com/repos/o/comp"}]' \
+    > "$STUB_DIR/blocked-700.json"
+  echo o/comp > "$STUB_DIR/repo-650"
+  export VERIFICATION_FILE="$BATS_TEST_TMPDIR/verification.json"
+  printf '%s' '{"verified":true,"record":"https://example.invalid/record"}' > "$VERIFICATION_FILE"
+
+  # Fake gh. FAIL_CREATE_AT=k fails the k-th create, FAIL_LINK=k the k-th
+  # sub-issue POST, FAIL_EDGE=M every blockedBy POST onto #M, FAIL_EDIT and
+  # FAIL_COMMENT the relabel and the trail. Reads are served from the state the
+  # writes keep, with the caller's own --jq applied.
+  export GH_BIN="$BATS_TEST_TMPDIR/gh-stub.sh"
+  cat > "$GH_BIN" <<'EOF'
+#!/usr/bin/env bash
+log() { printf '%s\n' "$*" >> "$GH_LOG"; }
+argv() { local want="$1"; shift; local prev=""; for a in "$@"; do [ "$prev" = "$want" ] && { printf '%s' "$a"; return; }; prev="$a"; done; }
+case "$1 $2" in
+  "label create") log "label $3 $(argv --repo "$@")"; exit 0 ;;
+  "issue create")
+    n=$(( $(cat "$STUB_DIR/created") + 1 )); echo "$n" > "$STUB_DIR/created"
+    if [ "${FAIL_CREATE_AT:-0}" = "$n" ]; then echo "gh: HTTP 502" >&2; exit 1; fi
+    num=$((900 + n)); repo="$(argv --repo "$@")"
+    printf '%s' "$(argv --title "$@")" > "$STUB_DIR/title-$num"
+    printf '%s' "$repo" > "$STUB_DIR/repo-$num"
+    cp "$(argv --body-file "$@")" "$STUB_DIR/body-$num.md"
+    log "create $repo#$num label=$(argv --label "$@") title=$(argv --title "$@")"
+    echo "https://github.com/$repo/issues/$num"; exit 0 ;;
+  "issue edit") log "edit $*"; [ -z "${FAIL_EDIT:-}" ] || exit 1; exit 0 ;;
+  "issue comment")
+    cp "$(argv --body-file "$@")" "$STUB_DIR/trail.md"
+    log "comment $3 $(argv --repo "$@")"; [ -z "${FAIL_COMMENT:-}" ] || exit 1; exit 0 ;;
+esac
+if [ "$1" = api ] && [ "$2" = --paginate ]; then
+  path="$3"; q="."; [ "$4" = --jq ] && q="$5"
+  case "$path" in
+    */sub_issues) f="$STUB_DIR/subs.json" ;;
+    */dependencies/blocked_by) m="${path%/dependencies/blocked_by}"; f="$STUB_DIR/blocked-${m##*/}.json" ;;
+    *) echo "unexpected gh read: $*" >&2; exit 99 ;;
+  esac
+  [ -f "$f" ] || echo '[]' > "$f"
+  jq -r "$q" "$f"; exit 0
+fi
+if [ "$1" = api ] && [ "$2" = -X ]; then
+  path="$4"; id="${6#*=}"; k=$(( id - 100000 ))
+  case "$path" in
+    */sub_issues)
+      c=$(( $(cat "$STUB_DIR/links" 2>/dev/null || echo 0) + 1 )); echo "$c" > "$STUB_DIR/links"
+      if [ "${FAIL_LINK:-0}" = "$c" ]; then exit 1; fi
+      jq --argjson n "$k" --arg t "$(cat "$STUB_DIR/title-$k")" \
+        --arg u "https://api.github.com/repos/$(cat "$STUB_DIR/repo-$k")" \
+        '. + [{number: $n, title: $t, repository_url: $u}]' \
+        "$STUB_DIR/subs.json" > "$STUB_DIR/subs.tmp" && mv "$STUB_DIR/subs.tmp" "$STUB_DIR/subs.json"
+      log "link $path $(cat "$STUB_DIR/repo-$k")#$k"; exit 0 ;;
+    */dependencies/blocked_by)
+      m="${path%/dependencies/blocked_by}"; r="${m#repos/}"; r="${r%/issues/*}"; m="${m##*/}"
+      if [ "${FAIL_EDGE:-0}" = "$m" ]; then echo "gh: HTTP 403" >&2; exit 1; fi
+      f="$STUB_DIR/blocked-$m.json"; [ -f "$f" ] || echo '[]' > "$f"
+      jq --argjson n "$k" --arg u "https://api.github.com/repos/$(cat "$STUB_DIR/repo-$k")" \
+        '. + [{number: $n, state: "open", repository_url: $u}]' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+      log "edge $r#$m blockedBy $(cat "$STUB_DIR/repo-$k")#$k"; exit 0 ;;
+  esac
+fi
+if [ "$1" = api ]; then
+  n="${2##*/}"; echo $(( 100000 + n )); exit 0
+fi
+echo "unexpected gh call: $*" >&2; exit 99
+EOF
+  chmod +x "$GH_BIN"
+  cd "$REPO_ROOT"
+}
+
+# A Feature across two member repos: a web story, the API-contract story, and a
+# second web story after the first.
+three_story_plan() {
+  printf '%s' '{"children":[
+    {"title":"feat(web): show the invoice list","body":"Web story.","files":["src/invoices.tsx"],"repo":"o/web"},
+    {"title":"feat(api): invoice list endpoint","body":"Contract story.","files":["api/invoices.proto"],
+     "repo":"o/api","contract":true},
+    {"title":"feat(web): filter the invoice list","body":"Second web story.","files":["src/filter.tsx"],
+     "repo":"o/web","blocked_by":[0]}]}' > "$PLAN"
+}
+
+file_stories() {
+  run --separate-stderr zsh "$S" --feature o/comp#700 --plan "$PLAN"
+}
+
+@test "the contract story is filed first, then each story in its own repo, in plan order" {
+  three_story_plan
+  file_stories
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | jq -e '.feature == "o/comp#700" and .error == null and .relabelled and .commented
+    and ([.filed[] | [.index, .repo, .issue, .contract, .linked]]
+         == [[2,"o/api",901,true,true],[1,"o/web",902,false,true],[3,"o/web",903,false,true]])' >/dev/null
+  [ "$(grep '^create ' "$GH_LOG" | head -1)" = "create o/api#901 label=needs-refinement title=feat(api): invoice list endpoint" ]
+  grep -qx 'create o/web#902 label=needs-refinement title=feat(web): show the invoice list' "$GH_LOG"
+  grep -qx 'create o/web#903 label=needs-refinement title=feat(web): filter the invoice list' "$GH_LOG"
+  # the needs-refinement label is ensured in each member repo before its first story
+  grep -qx 'label needs-refinement o/api' "$GH_LOG"
+  grep -qx 'label needs-refinement o/web' "$GH_LOG"
+}
+
+@test "every story is attached to the Feature across repos, and points back at it" {
+  three_story_plan
+  file_stories
+  [ "$status" -eq 0 ]
+  grep -qx 'link repos/o/comp/issues/700/sub_issues o/api#901' "$GH_LOG"
+  grep -qx 'link repos/o/comp/issues/700/sub_issues o/web#902' "$GH_LOG"
+  grep -qx 'link repos/o/comp/issues/700/sub_issues o/web#903' "$GH_LOG"
+  [ "$(cat "$STUB_DIR/body-902.md")" = "$(printf 'Web story.\n\nSplit from o/comp#700.')" ]
+}
+
+@test "edges: every story without a sibling prerequisite waits on the contract story" {
+  three_story_plan
+  file_stories
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | jq -e '[.edges[] | select(.status == "added")] | length == 3' >/dev/null
+  grep -qx 'edge o/web#902 blockedBy o/api#901' "$GH_LOG"
+  # a story with a sibling prerequisite reaches the contract story through it
+  grep -qx 'edge o/web#903 blockedBy o/web#902' "$GH_LOG"
+  run -1 grep -qx 'edge o/web#903 blockedBy o/api#901' "$GH_LOG"
+  # the Feature's open blocker goes to the contract story only; its closed one to none
+  grep -qx 'edge o/api#901 blockedBy o/comp#650' "$GH_LOG"
+  [ "$(grep -c 'blockedBy o/comp#650$' "$GH_LOG")" = 1 ]
+  run -1 grep -q 'o/comp#640' "$GH_LOG"
+}
+
+@test "the Feature is relabelled epic only after every story and edge, then the trail lists them" {
+  three_story_plan
+  file_stories
+  [ "$status" -eq 0 ]
+  grep -qx 'edit issue edit 700 --repo o/comp --remove-label needs-refinement --add-label epic' "$GH_LOG"
+  [ "$(grep -n '^edge ' "$GH_LOG" | tail -1 | cut -d: -f1)" -lt "$(grep -n '^edit ' "$GH_LOG" | head -1 | cut -d: -f1)" ]
+  grep -qx 'comment 700 o/comp' "$GH_LOG"
+  grep -qx -- '- o/api#901 — feat(api): invoice list endpoint (the API-contract story, filed first) (blocked by o/comp#650)' \
+    "$STUB_DIR/trail.md"
+  grep -qx -- '- o/web#903 — feat(web): filter the invoice list (blocked by #902)' "$STUB_DIR/trail.md"
+}
+
+@test "a failure partway is exit 5: the stories filed are reported and the Feature is untouched" {
+  three_story_plan
+  FAIL_CREATE_AT=2 file_stories
+  [ "$status" -eq 5 ]
+  printf '%s' "$output" | jq -e '([.filed[] | [.repo, .issue]] == [["o/api",901]])
+    and .relabelled == false and .commented == false and (.error | test("creating story 1 in o/web failed"))' >/dev/null
+  run -1 grep -q '^edit ' "$GH_LOG"
+  run -1 grep -q '^comment ' "$GH_LOG"
+}
+
+@test "a story filed but not attached is exit 5, reported unlinked" {
+  three_story_plan
+  FAIL_LINK=2 file_stories
+  [ "$status" -eq 5 ]
+  printf '%s' "$output" | jq -e '([.filed[] | [.issue, .linked]] == [[901,true],[902,false]])
+    and (.error | test("attaching o/web#902 as a sub-issue of o/comp#700 failed"))' >/dev/null
+  run -1 grep -q '^edit ' "$GH_LOG"
+}
+
+@test "an edge that cannot be added is exit 5 naming it, and the Feature is untouched" {
+  three_story_plan
+  FAIL_EDGE=902 file_stories
+  [ "$status" -eq 5 ]
+  printf '%s' "$output" | jq -e '(.filed | length) == 3 and .relabelled == false
+    and (.error | test("o/web#902 blockedBy o/api#901 \\(failed"))' >/dev/null
+  run -1 grep -q '^edit ' "$GH_LOG"
+}
+
+@test "a failed relabel and a failed trail are each exit 5" {
+  three_story_plan
+  FAIL_EDIT=1 file_stories
+  [ "$status" -eq 5 ]
+  printf '%s' "$output" | jq -e '.relabelled == false and (.error | test("relabelling o/comp#700 failed"))' >/dev/null
+  echo 0 > "$STUB_DIR/created"; echo '[]' > "$STUB_DIR/subs.json"; : > "$GH_LOG"; rm -f "$STUB_DIR/links"
+  FAIL_COMMENT=1 file_stories
+  [ "$status" -eq 5 ]
+  printf '%s' "$output" | jq -e '.relabelled == true and .commented == false
+    and (.error | test("posting the trail comment on o/comp#700 failed"))' >/dev/null
+}
+
+@test "a re-run reuses the attached stories by repo and title and adds only missing edges" {
+  three_story_plan
+  FAIL_EDGE=903 file_stories
+  [ "$status" -eq 5 ]
+  : > "$GH_LOG"
+  file_stories
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | jq -e '[.filed[] | .reused] == [true,true,true]' >/dev/null
+  run -1 grep -q '^create ' "$GH_LOG"
+  [ "$(grep -c '^edge ' "$GH_LOG")" = 1 ]
+  grep -qx 'edge o/web#903 blockedBy o/web#902' "$GH_LOG"
+}
+
+@test "unverified: a Feature whose stories span repos is refused with a pointer to the record, nothing written" {
+  three_story_plan
+  printf '%s' '{"verified":false,"record":"https://example.invalid/record"}' > "$VERIFICATION_FILE"
+  file_stories
+  [ "$status" -eq 1 ]
+  printf '%s' "$output" | jq -e '.filed == [] and .relabelled == false
+    and (.error | test("span repos")) and (.error | endswith("see https://example.invalid/record"))' >/dev/null
+  [ ! -s "$GH_LOG" ]
+}
+
+@test "unverified: stories all in the Feature's own repo are not refused" {
+  printf '%s' '{"verified":false,"record":"https://example.invalid/record"}' > "$VERIFICATION_FILE"
+  printf '%s' '{"children":[
+    {"title":"a","body":"a","files":["x/a.md"],"repo":"o/comp","contract":true},
+    {"title":"b","body":"b","files":["x/b.md"],"repo":"O/Comp"}]}' > "$PLAN"
+  file_stories
+  [ "$status" -eq 0 ]
+  grep -qxi 'edge o/comp#902 blockedBy o/comp#901' "$GH_LOG"
+}
+
+@test "an unreadable or malformed verification record is a runtime error before any write" {
+  three_story_plan
+  printf '%s' '{"verified":"yes"}' > "$VERIFICATION_FILE"
+  file_stories
+  [ "$status" -eq 3 ]
+  [ -z "$output" ]
+  rm -f "$VERIFICATION_FILE"
+  file_stories
+  [ "$status" -eq 3 ]
+  [ ! -s "$GH_LOG" ]
+}
+
+@test "the shipped verification record says verified and points at the result on #3604" {
+  run jq -e '.schema == "cross-repo-verification/v1" and .verified == true
+    and (.record | startswith("https://github.com/timo-jakob/timos-claude-code-plugins/issues/3604#"))' "$RECORD"
+  [ "$status" -eq 0 ]
+}
+
+@test "with no contract story, stories with no sibling prerequisite inherit the Feature's open blockers" {
+  printf '%s' '{"children":[
+    {"title":"a","body":"a","files":["x"],"repo":"o/web"},
+    {"title":"b","body":"b","files":["y"],"repo":"o/api","blocked_by":[0,"#77"]}]}' > "$PLAN"
+  file_stories
+  [ "$status" -eq 0 ]
+  grep -qx 'create o/web#901 label=needs-refinement title=a' "$GH_LOG"
+  grep -qx 'edge o/web#901 blockedBy o/comp#650' "$GH_LOG"
+  grep -qx 'edge o/api#902 blockedBy o/web#901' "$GH_LOG"
+  run -1 grep -qx 'edge o/api#902 blockedBy o/comp#650' "$GH_LOG"
+}
+
+@test "a member-repo child is sized on its file count alone; 21 files stop it with no write" {
+  local files k
+  files="$(for k in $(seq 1 21); do printf '"src/f%s.ts",' "$k"; done)"
+  printf '{"children":[{"title":"a","body":"a","files":["development/a.md","development-go/b.md"],"repo":"o/web"},
+    {"title":"b","body":"b","files":[%s"src/g.ts"],"repo":"o/api"}]}' "$files" > "$PLAN"
+  file_stories
+  [ "$status" -eq 1 ]
+  printf '%s' "$output" | jq -e '[.stopped[] | .index] == [2] and .stopped[0].verdict.triggers == ["files"]' >/dev/null
+  [ ! -s "$GH_LOG" ]
+}
+
+@test "a child in the Feature's own repo is sized against its manifest" {
+  printf '%s' '{"children":[{"title":"a","body":"a","files":["development/a.md","development-go/b.md"],"repo":"o/comp"},
+    {"title":"b","body":"b","files":["src/x.ts"],"repo":"o/api"}]}' > "$PLAN"
+  file_stories
+  [ "$status" -eq 1 ]
+  printf '%s' "$output" | jq -e '.stopped[0].index == 1 and .stopped[0].verdict.triggers == ["plugin"]' >/dev/null
+  [ ! -s "$GH_LOG" ]
+}
+
+@test "a sibling cycle or an index outside the plan is refused before any write (exit 1)" {
+  printf '%s' '{"children":[{"title":"a","body":"a","files":[],"repo":"o/web","blocked_by":[1]},
+    {"title":"b","body":"b","files":[],"repo":"o/api","blocked_by":[0]}]}' > "$PLAN"
+  file_stories
+  [ "$status" -eq 1 ]
+  printf '%s' "$output" | jq -e '.error | test("cycle")' >/dev/null
+  printf '%s' '{"children":[{"title":"a","body":"a","files":[],"repo":"o/web","blocked_by":[5]},
+    {"title":"b","body":"b","files":[],"repo":"o/api"}]}' > "$PLAN"
+  file_stories
+  [ "$status" -eq 1 ]
+  printf '%s' "$output" | jq -e '.error | test("outside the plan: 5")' >/dev/null
+  [ ! -s "$GH_LOG" ]
+}
+
+@test "a malformed plan is a runtime error before any write" {
+  local bad
+  for bad in \
+    '{"children":[{"title":"a","body":"a","files":[]},{"title":"b","body":"b","files":[],"repo":"o/api"}]}' \
+    '{"children":[{"title":"a","body":"a","files":[],"repo":"web"},{"title":"b","body":"b","files":[],"repo":"o/api"}]}' \
+    '{"children":[{"title":"a","body":"a","files":[],"repo":"o/web","contract":true},{"title":"b","body":"b","files":[],"repo":"o/api","contract":true}]}' \
+    '{"children":[{"title":"a","body":"a","files":[],"repo":"o/web","contract":"yes"},{"title":"b","body":"b","files":[],"repo":"o/api"}]}' \
+    '{"children":[{"title":"a","body":"a","files":[],"repo":"o/web"}]}' \
+    'not json'; do
+    printf '%s' "$bad" > "$PLAN"
+    file_stories
+    [ "$status" -eq 3 ]
+    [ -z "$output" ]
+  done
+  [ ! -s "$GH_LOG" ]
+}
+
+@test "usage errors exit 2 with nothing on stdout and no write" {
+  three_story_plan
+  run --separate-stderr zsh "$S" --feature 700 --plan "$PLAN"
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  run --separate-stderr zsh "$S" --feature o/comp#700 --plan "$BATS_TEST_TMPDIR/none.json"
+  [ "$status" -eq 2 ]
+  run --separate-stderr zsh "$S" --feature o/comp#700 --plan "$PLAN" --bogus
+  [ "$status" -eq 2 ]
+  run --separate-stderr zsh "$S" --feature
+  [ "$status" -eq 2 ]
+  run --separate-stderr zsh "$S" -h
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ ! -s "$GH_LOG" ]
+}
+
+@test "--help prints usage on stderr and nothing on stdout" {
+  run --separate-stderr zsh "$S" --help
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  contains "$stderr" "--feature OWNER/NAME#N --plan"
+}
+
+@test "the technical stage routes a cross-repo split to this script and states its rules" {
+  local f="$REPO_ROOT/development/skills/refine-issue/reference/technical-stage.md"
+  grep -qF -- '"<skill-base-dir>/scripts/file-cross-repo-stories.zsh" --feature "$REPO#<F>" --plan <plan.json>' "$f"
+  grep -qF -- 'It files each story in its own repo as a native sub-issue of `<F>`, the' "$f"
+  grep -qF -- 'contract story first, and makes every story whose `blocked_by` names no' "$f"
+  grep -qF -- 'sibling wait on the contract story through a native `blockedBy` edge.' "$f"
+  grep -qF -- 'cross-repo links are not verified.' "$f"
+  grep -qF -- 'stops above do, with that `error` as its reason. Its board sync is Step 2'"'"'s,' "$f"
+  grep -qF -- 'for each story in `filed[]`, then for `<F>`.' "$f"
+  grep -qF -- '`file-cross-repo-stories.zsh` instead, one story per member repo (#3604):' \
+    "$REPO_ROOT/development/skills/refine-issue/SKILL.md"
+  grep -qF -- 'its own, marked `contract: true`, and at most one child carries it: the' \
+    "$REPO_ROOT/development/agents/issue-refiner.md"
+}

@@ -1145,7 +1145,11 @@ It size-checks every child before any write, files each one as a native
 sub-issue of `<N>` labelled `needs-refinement`, declares each child's
 prerequisites as native `blockedBy` edges (ARCHITECTURE.md, *Issue-dependency
 model*, #2947), replaces `<N>`'s `needs-refinement` with `epic`, and posts a
-trail comment listing the children and their edges. Branch on its exit:
+trail comment listing the children and their edges. A Feature on the
+technical stage whose split names a child in another repo is filed with
+`file-cross-repo-stories.zsh` instead, one story per member repo (#3604):
+see `reference/technical-stage.md` § 2. No human in the loop
+Branch on its exit:
 
 - **0** — filed. The original is now an epic, so **skip Steps 2.5–6**: nothing is
   written back to it. Set `STATE_OUTCOME="parked"`, `PARK_TYPE="split-recommended"`
@@ -1867,7 +1871,8 @@ fi
   `scripts/size-check.zsh` on the draft's declared inventory before approval. A
   stop becomes a proposed split. A split that names its children is filed
   without asking, in every run, chained or direct (#2939), and only by
-  `scripts/file-split-children.zsh` — never with raw `gh issue create` calls,
+  `scripts/file-split-children.zsh`, or a cross-repo Feature's by
+  `scripts/file-cross-repo-stories.zsh` (#3604) — never with raw `gh issue create` calls,
   and never re-run after a partial result that left a child unattached. A split that names no children is
   never filed: a direct run asks to revise or park, and a chained run stops.
 - **A chained refinement asks no one (#2939).** It returns one
