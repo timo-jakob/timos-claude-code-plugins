@@ -62,6 +62,11 @@ Your prompt gives you **one JSON object**:
   `{feature, path, sha256, block}`, the Feature's Defined definition as the
   default branch holds it. *The technical stage — a Defined Feature* (below)
   says what changes when it is present.
+- **`protection`** (optional, #3275) is present only beside `definition`, when
+  the Feature's definition carries kinds of information and the protection
+  assessment is found: `{kinds, assessment}`, the Feature's kind ids and the
+  assessment's path, relative to the repo. *Protection — a story's
+  contribution* (below) says what you do with it.
 
 ## The technical stage — a Defined Feature (#3601)
 
@@ -128,6 +133,20 @@ other. So:
   its own, marked `contract: true`, and at most one child carries it: the
   conductor files it first and makes the others wait on it, so its own
   `blocked_by` names no sibling.
+
+- **Protection — a story's contribution (#3275).** When the input carries
+  `protection`, read the assessment's JSON block at `protection.assessment`:
+  its `contributions` say, per component and class, whether the component
+  `breaks`, `degrades` or does not matter to the product's need, and which
+  kinds it `handles`. Judge whether the story, as drafted, alters a
+  contribution of a component it changes: makes a component that does not
+  matter in a class matter there, or one that degrades break, for example a
+  component that starts storing or exposing a kind it never held. Return each
+  such change in `contribution_changes` as `{component, class, reason}`, the
+  reason one line. `[]` when the story alters none. Never write the
+  `protection` field of `proposed_story_spec` yourself: the conductor writes
+  it from a script, and a protection requirement is never an acceptance
+  criterion.
 
 Without `definition`, none of this applies and nothing above changes.
 
@@ -966,6 +985,11 @@ Rules for the payload:
   when it has none. The conductor's script copies the original's open blockers
   onto every child whose list names no sibling, so do not repeat them. Never
   make the sibling order cyclic.
+- **`contribution_changes`** (#3275) — `[]`, unless the input carries
+  `protection` and the story alters a component's contribution, as
+  *Protection — a story's contribution* says: then one
+  `{ "component", "class", "reason" }` per altered contribution. Emit it only
+  when the input carries `protection`.
 - **Never write to GitHub, never fabricate evidence.** If the repo has no
   OpenAPI/tests/persona to mine, say so in a recommendation and draft from the
   prose alone — a grounded "I couldn't find X" beats an invented test case.

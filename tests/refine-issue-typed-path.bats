@@ -386,7 +386,7 @@ story`'
   local g; g="$(cat "$GATE")"
   contains "$g" '- **A story criterion with no trace.**'
   contains "$g" '- **A definition criterion no story implements.**'
-  contains "$g" 'judge three things more under **check 4**,
+  contains "$g" 'judge four things more under **check 4**,
 each a contradiction that names what it found:'
 }
 
@@ -532,7 +532,7 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
     'Otherwise take the `definition.criteria` values of each one'"'"'s block, a closed story'"'"'s as it stands.' \
     'a story criterion that traces to an `AC-<n>` counts as testable for check 1, the persona-reference advisories are not raised, and a `use_case` and `personas` copied from the definition are never a contradiction.' \
     'Every other check stands as written, check 5 included.' \
-    'Your proposed `story_spec` keeps the block'"'"'s `definition`, `components` and `mockup` as they stand.'; do
+    'Your proposed `story_spec` keeps the block'"'"'s `definition`, `components`, `mockup` and `protection` as they stand.'; do
     contains "$g" "$n"
   done
 }

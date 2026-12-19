@@ -65,6 +65,18 @@
 #       A second failed fetch, or a check exit other than 0 or 1, makes key,
 #       check and write exit 3 with nothing on stdout.
 #
+# protection is an eighth member, present only beside `definition` and only
+#       where a protection scheme is found (#3275): the current protection-needs
+#       assessment as scripts/protection/protection-requirements.zsh, run with
+#       no flag in the current directory once per invocation, prints it. Its
+#       exit 0 makes the member that output's `assessment` object (`path`,
+#       `prose_sha256`, `scheme_version`), so a re-assessment moves the key and
+#       re-gates the story. Its exit 3 (no scheme) leaves the member out, so
+#       the key is the seven-member one. Its exit 5, 6 and 7 make the member
+#       the string `missing`, `stale` or `invalid`. Any other exit makes key,
+#       check and write exit 3 with nothing on stdout, never read as "no
+#       scheme".
+#
 # check reads every target with one batched GraphQL query (100 targets per
 #       query; an issue's comments are paged past 100) and prints
 #         {"gate_version": G,
@@ -113,6 +125,8 @@
 #   GH_BIN               overrides the `gh` binary.
 #   GIT_BIN              overrides the `git` binary (the definition's fetch).
 #   FEATURE_DEFINED_BIN  overrides feature-defined.zsh (run with zsh).
+#   PROTECTION_REQUIREMENTS_BIN  overrides protection-requirements.zsh (run
+#                        with zsh).
 #
 # Exit codes:
 #   0  ok — a stamp problem, a failed size re-check included, is a miss, never
@@ -121,7 +135,9 @@
 #   3  runtime error: gh, GraphQL or jq failed, an issue does not exist, the
 #      sub-issue tree could not be read, a Feature's definition could not be
 #      read (#3601: a second failed fetch, or feature-defined.zsh exiting other
-#      than 0 or 1), or the target-architecture lookup
+#      than 0 or 1), the protection assessment could not be read (#3275:
+#      protection-requirements.zsh exiting other than 0, 3, 5, 6 or 7), or the
+#      target-architecture lookup
 #      exited other than 0 or 3. Nothing on stdout.
 
 emulate -L zsh
@@ -137,6 +153,7 @@ local -r tree_reader="$self_dir/read-sub-issues.zsh"
 local -r ta_lookup="$plugin_root/scripts/reference-docs/resolve-reference-doc.zsh"
 local -r ta_rel="docs/architecture/target-architecture.md"
 local -r feature_defined="${FEATURE_DEFINED_BIN:-$plugin_root/scripts/product/feature-defined.zsh}"
+local -r protection_requirements="${PROTECTION_REQUIREMENTS_BIN:-$plugin_root/scripts/protection/protection-requirements.zsh}"
 local -r marker_re='^<!-- readiness-stamp/v1 key=([0-9a-f]{64}) gate=([0-9a-f]{64}) at=([^ ]+) -->$'
 
 _usage() { print -u2 -r -- "readiness-stamp.zsh: $*"; exit 2; }
@@ -390,30 +407,65 @@ _load_definition() {
   def_cache[$f]="$v"
 }
 
+# ---- the protection assessment (#3275) ---------------------------------------
+
+# The `protection` member, loaded once per invocation by _load_protection:
+# `absent` until loaded and when no scheme is found, else the compact JSON value
+# of the member.
+local protection_member=""
+
+_load_protection() {
+  [[ -n "$protection_member" ]] && return 0
+  [[ -r "$protection_requirements" ]] || _fail "the protection requirements script is missing: $protection_requirements"
+  local out err_file
+  err_file="$(mktemp "${TMPDIR:-/tmp}/readiness-stamp-prot.XXXXXX")" || _fail "mktemp failed"
+  local -i rc=0
+  out="$(zsh "$protection_requirements" --repo "$PWD" 2>"$err_file")" || rc=$?
+  case $rc in
+    0) protection_member="$(jq -ce '.assessment | select(type == "object" and (.prose_sha256 | type) == "string")' \
+         <<<"$out" 2>/dev/null)" \
+         || { rm -f -- "$err_file"; protection_member=""; _fail "protection-requirements.zsh printed no assessment: $out"; } ;;
+    3) protection_member=absent ;;
+    5) protection_member='"missing"' ;;
+    6) protection_member='"stale"' ;;
+    7) protection_member='"invalid"' ;;
+    *) [[ -s "$err_file" ]] && cat -- "$err_file" >&2
+       rm -f -- "$err_file"
+       _fail "the protection assessment could not be read (protection-requirements.zsh exit $rc)" ;;
+  esac
+  rm -f -- "$err_file"
+}
+
 # Load the definition of every Feature the issue nodes in JSON array $1 are
-# refined from.
+# refined from, and the protection member when any node has one.
 _prime_definitions() {
   local f
   for f in ${(f)"$(jq -r --arg repo "$repo" ".[] | $feature_jq" <<<"$1")"}; do
-    [[ "$f" == null ]] || _load_definition "$f"
+    [[ "$f" == null ]] && continue
+    _load_definition "$f"
+    _load_protection
   done
 }
 
 # The key of one issue node (arg $1), its definition member included.
 _node_key() {
-  local node="$1" f def=""
+  local node="$1" f def="" prot=""
   f="$(jq -r --arg repo "$repo" "$feature_jq" <<<"$node")" || _fail "jq failed"
   if [[ "$f" != null ]]; then
     _load_definition "$f"
     def="${def_cache[$f]}"
+    _load_protection
+    [[ "$protection_member" == absent ]] || prot="$protection_member"
   fi
-  _key_of "$def" <<<"$node" || _fail "could not compute the key"
+  _key_of "$def" "$prot" <<<"$node" || _fail "could not compute the key"
 }
 
 # The key of one issue node (stdin); $1 is the definition member: empty for
-# none, `null`, or a sha256.
+# none, `null`, or a sha256; $2 the protection member: empty for none, else its
+# compact JSON value.
 _key_of() {
-  jq -cS --arg g "$gate_version" --arg repo "$repo" --arg ta "$target_architecture" --arg def "${1:-}" '
+  jq -cS --arg g "$gate_version" --arg repo "$repo" --arg ta "$target_architecture" --arg def "${1:-}" \
+    --arg prot "${2:-}" '
     def norm: gsub("\r\n"; "\n") | split("\n") | map(sub("\\s+$"; ""))
               | until(length == 0 or .[-1] != ""; .[:-1]) | join("\n");
     { gate_version: $g,
@@ -425,7 +477,8 @@ _key_of() {
                       else "\(.repository.nameWithOwner)#\(.number)" end] | sort),
       labels: ([.labels.nodes[].name | select(. != "needs-refinement" and . != "blocked")] | sort),
       target_architecture: (if $ta == "null" then null else $ta end) }
-    + (if $def == "" then {} elif $def == "null" then {definition: null} else {definition: $def} end)' \
+    + (if $def == "" then {} elif $def == "null" then {definition: null} else {definition: $def} end)
+    + (if $prot == "" then {} else {protection: ($prot | fromjson)} end)' \
     | _sha256
 }
 
