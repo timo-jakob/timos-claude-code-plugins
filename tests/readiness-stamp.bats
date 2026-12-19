@@ -516,6 +516,7 @@ prot_stub() {
   printf '%s\n' '#!/usr/bin/env zsh' \
     'print -r -- "$*" >> "$FIX/prot.log"' \
     'rc="${PROT_RC:-0}"' \
+    '[[ -n "${PROT_OUT:-}" ]] && { print -r -- "$PROT_OUT"; exit 0; }' \
     '(( rc == 0 )) || { print -u2 -r -- "prot stub failed"; exit $rc; }' \
     'print -r -- "{\"assessment\":{\"path\":\"docs/product/protection-needs.md\",\"prose_sha256\":\"$PROT_SHA\",\"scheme_version\":null},\"classes\":[]}"' \
     > "$BATS_TEST_TMPDIR/prot.zsh"
@@ -610,6 +611,31 @@ prot_doc() {
   [ ! -e "$FIX/calls.log" ] || ! grep -q -e '-X POST' -e '-X PATCH' "$FIX/calls.log"
 }
 
+@test "protection: a missing script, or an exit 0 with no assessment, makes key, check and write exit 3" {
+  def_stubs; prot_stub
+  mk_issue 7 "T" "B" '[]' '[]'; with_parent 7 5 '["type:feature"]'
+  echo "$PASS_VERDICT" > "$FIX/v.json"
+  local bin out args
+  for bin in "$BATS_TEST_TMPDIR/nope.zsh" "$BATS_TEST_TMPDIR/prot.zsh"; do
+    out=""
+    [ "$bin" = "$BATS_TEST_TMPDIR/prot.zsh" ] && out='{"classes":[]}'
+    for args in "key --repo owner/repo --issue 7" "check --repo owner/repo --issue 7" \
+                "write --repo owner/repo --issue 7 --verdict-file $FIX/v.json"; do
+      run env GH_BIN="$STUB" FIX="$FIX" GIT_BIN="$BATS_TEST_TMPDIR/git-stub.sh" DEF_SHA="$SHA_A" \
+        PROT_OUT="$out" FEATURE_DEFINED_BIN="$BATS_TEST_TMPDIR/defined.zsh" PROTECTION_REQUIREMENTS_BIN="$bin" \
+        bash -c 'cd "$1" && shift && zsh "$@" 2>"$FIX/err"' _ "$WORK" "$S" $args
+      [ "$status" -eq 3 ]
+      [ -z "$output" ]
+      if [ -z "$out" ]; then
+        grep -qF "the protection requirements script is missing" "$FIX/err"
+      else
+        grep -qF "protection-requirements.zsh printed no assessment" "$FIX/err"
+      fi
+    done
+  done
+  [ ! -e "$FIX/calls.log" ] || ! grep -q -e '-X POST' -e '-X PATCH' "$FIX/calls.log"
+}
+
 @test "protection: the real script in a repo with no scheme leaves the key as it was" {
   def_stubs
   mk_issue 7 "T" "B" '[]' '[]'; with_parent 7 5 '["type:feature"]'
@@ -622,7 +648,11 @@ prot_doc() {
   local a
   a="$(tr '\n' ' ' < "$REPO_ROOT/ARCHITECTURE.md" | tr -s ' ')"
   contains "$a" 'A re-assessment is therefore a `key_changed` miss for every story of a Feature.'
+  contains "$a" 'run with `--repo` set to the current directory once per invocation, prints; the string `missing`, `stale` or `invalid` when that script exits 5, 6 or 7.'
   grep -qF '# protection is an eighth member, present only beside `definition` and only' "$S"
+  grep -qF '#       --repo set to the current directory once per invocation, prints it. Its' "$S"
+  grep -qF '#       the key is the seven-member one. Its exit 5, 6 and 7 make the member' "$S"
+  grep -qF '#       the string `missing`, `stale` or `invalid`. Any other exit makes key,' "$S"
 }
 
 # ---- check: hits ------------------------------------------------------------

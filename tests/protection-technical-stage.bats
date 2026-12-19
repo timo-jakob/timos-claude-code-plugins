@@ -90,6 +90,21 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   contains "$stderr" "/product:assess-protection-needs"
 }
 
+@test "exit 1: a kind other than the first, and every pair of several, are named" {
+  run --separate-stderr zsh "$S" --repo "$T" --components web-app --kinds K-3,K-1
+  [ "$status" -eq 1 ]
+  [ "$(grep 'does not handle' <<<"$stderr")" = "web-app does not handle K-1" ]
+  awk '/^```json$/ { f = 1; next } f && /^```$/ { f = 0 } f' "$A" \
+    | jq '(.contributions[] | .handles) |= (if . == ["K-2", "K-3"] then ["K-1", "K-2", "K-3"] else ["K-3"] end)' \
+      > "$BATS_TEST_TMPDIR/b.json"
+  awk -v b="$BATS_TEST_TMPDIR/b.json" '/^```json$/ { print; while ((getline l < b) > 0) print l; skip = 1; next }
+    skip && /^```$/ { skip = 0 } !skip' "$A" > "$A.new"
+  mv "$A.new" "$A"
+  run --separate-stderr zsh "$S" --repo "$T" --components booking-api,web-app --kinds K-1,K-2
+  [ "$status" -eq 1 ]
+  [ "$(grep 'does not handle' <<<"$stderr")" = $'booking-api does not handle K-1\nbooking-api does not handle K-2' ]
+}
+
 @test "exit 1: a component the assessment does not have, and a retired one, are named" {
   run --separate-stderr zsh "$S" --repo "$T" --components kiosk --kinds K-1
   [ "$status" -eq 1 ]
@@ -126,6 +141,23 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   contains "$stderr" "/product:assess-protection-needs"
 }
 
+@test "exit 6: a stale assessment is check-feature-kinds' verdict, relayed" {
+  git -C "$T" init -q
+  git -C "$T" add docs/product/protection-scheme.yaml
+  git -C "$T" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m scheme
+  run --separate-stderr zsh "$S" --repo "$T" --components booking-api --kinds K-1
+  [ "$status" -eq 6 ]
+  contains "$stderr" "feature-kinds: stale assessment: $A"
+}
+
+@test "exit 7: an invalid assessment is check-feature-kinds' verdict, relayed" {
+  sed 's/^- Uptime: Serious (L2), the highest level of any kind\.$/- Uptime: Severe (L3)./' "$A" > "$A.new"
+  mv "$A.new" "$A"
+  run --separate-stderr zsh "$S" --repo "$T" --components booking-api --kinds K-1
+  [ "$status" -eq 7 ]
+  contains "$stderr" "feature-kinds: invalid assessment: $A"
+}
+
 @test "exit 2: a missing flag, an empty entry, an unknown flag and a missing --repo directory" {
   run --separate-stderr zsh "$S" --repo "$T" --kinds K-1
   [ "$status" -eq 2 ]
@@ -142,6 +174,19 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   run --separate-stderr zsh "$S" --repo "$T/nope" --components booking-api --kinds K-1
   [ "$status" -eq 2 ]
   contains "$stderr" "--repo is not a directory"
+  mkdir -p "$BATS_TEST_TMPDIR/lone"
+  cp "$S" "$BATS_TEST_TMPDIR/lone/"
+  run --separate-stderr zsh "$BATS_TEST_TMPDIR/lone/check-story-components.zsh" --repo "$T" \
+    --components booking-api --kinds K-1
+  [ "$status" -eq 2 ]
+  contains "$stderr" "a sibling script is missing: "
+  contains "$stderr" "/lone/check-feature-kinds.zsh"
+  cp "$DEV/check-feature-kinds.zsh" "$BATS_TEST_TMPDIR/lone/"
+  run --separate-stderr zsh "$BATS_TEST_TMPDIR/lone/check-story-components.zsh" --repo "$T" \
+    --components booking-api --kinds K-1
+  [ "$status" -eq 2 ]
+  contains "$stderr" "a sibling script is missing: "
+  contains "$stderr" "/lone/resolve-product-doc.zsh"
 }
 
 @test "--help prints the usage and exits 0" {
@@ -158,8 +203,8 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   contains "$t" '## 5b. The protection check — a story'"'"'s components (#3275)'
   contains "$t" '../../scripts/protection/check-story-components.zsh'
   contains "$t" 'The refiner'"'"'s `contribution_changes` comes first: when it is non-empty, the story alters a component'"'"'s contribution, and the stage takes **stop 3** with one bullet per entry, naming its `component`, its `class` and its `reason`.'
-  contains "$t" '**Exit 1** — a component would handle a kind the assessment does not list for it: take **stop 3**'
-  contains "$t" 'and write its stdout, as printed, into the block'"'"'s `protection` field.'
+  contains "$t" '**Exit 1** — a component would handle a kind the assessment does not list for it, a component is not active in the assessment, or a kind is unknown or retired: take **stop 3** with one bullet per stderr line naming a pair, a component that is not active, or an unknown or retired kind.'
+  contains "$t" 'Run `protection-requirements.zsh --repo "$REPO_ROOT" --components <components>` and write its stdout, as printed, into the block'"'"'s `protection` field. An exit other than 0 there is handled as the same exit of the check above.'
   contains "$t" 'Re-assess with /product:assess-protection-needs, then run /development:refine-issue <N> again.'
   contains "$t" 'returns `stopped` with the reason `protection assessment: <the bullets, joined by "; ">`'
   lacks "$t" 'product/scripts/'
@@ -176,7 +221,11 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   local r
   r="$(flat "$REFINER")"
   contains "$r" 'Return each such change in `contribution_changes` as `{component, class, reason}`, the reason one line.'
-  contains "$r" 'Never write the `protection` field of `proposed_story_spec` yourself'
+  contains "$r" 'read the assessment'"'"'s JSON block at `protection.assessment`'
+  contains "$r" 'Name each component the story changes in `components` by its `components[].id` in that block where the block has it: only a component the block lacks keeps a slug of your own, and the conductor stops on that one.'
+  contains "$r" 'Judge whether the story, as drafted, alters a contribution of a component it changes: makes a component that does not matter in a class matter there, or one that degrades break, for example a component that starts storing or exposing a kind it never held.'
+  contains "$r" 'Never write the `protection` field of `proposed_story_spec` yourself: the conductor writes it from a script, and a protection requirement is never an acceptance criterion.'
+  contains "$r" 'An input objection that the story'"'"'s `protection` record is missing or stale is the conductor'"'"'s to clear at write-back: report it `resolved: true` with a note saying so, and ask no question for it.'
 }
 
 @test "story-readiness rejects a story whose recorded assessment no longer matches the current one" {
@@ -184,7 +233,10 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   g="$(flat "$GATE")"
   contains "$g" '- **Stale protection (#3275).**'
   contains "$g" 'development/scripts/protection/protection-requirements.zsh'
-  contains "$g" 'its `protection.assessment.prose_sha256` or `protection.assessment.scheme_version` differs from the printed one.'
+  contains "$g" 'the story is stale, the same way a changed `definition.sha256` is, when its block carries no `protection`, or its `protection.assessment.prose_sha256` or `protection.assessment.scheme_version` differs from the printed one.'
+  contains "$g" '**Exit 3** means no scheme is found: nothing is judged.'
+  contains "$g" '**Exit 5, 6 or 7** means the assessment is missing, stale or invalid: the story is stale, and the question names the script'"'"'s stderr and points at `/product:assess-protection-needs`, then `/development:refine-issue <N>`.'
+  contains "$g" 'Exit 2 is first your own malformed call: fix it and re-run once. Exit 4, or a second 2, is handled as `issue-path.zsh`'"'"'s exit 3 above.'
   contains "$g" 'The question: run `/development:refine-issue <N>` again.'
   lacks "$g" 'product/scripts/protection'
 }
@@ -209,6 +261,16 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
   contains "$t" '**Exit 0** — keep the printed `assessment.path`: every refiner call carries `protection: {kinds, assessment: <that path>}` (section 2).'
   contains "$t" 'When it is `[]`, the story changes no component a class depends on: write no `protection` field and go on.'
   contains "$t" '**Exit 3** — the check is inactive, as above: write no `protection` field.'
+  contains "$t" 'When it is active, run once, from the repo root, after Step 1 and after section 2'"'"'s gap-wait check, before the first refiner call:'
+  contains "$t" '**Exit 5, 6 or 7** — no assessment, a stale one or an invalid one: take **stop 3** with the script'"'"'s stderr as the reason.'
+  contains "$t" 'Taken at the first run, with no refiner call made, it records `ROUNDS=0`, `RESOLVED=0` and `RAISED` as Step 1 counted it.'
+  contains "$t" '"<skill-base-dir>/../../scripts/protection/protection-requirements.zsh" --repo "$REPO_ROOT" \ > <scratch>/protection-whole.json'
+  contains "$t" '**Exit 2** — first your own malformed call: fix it and re-run once. A second 2 is handled as section 1'"'"'s exit 3.'
+  contains "$t" '**Exit 4, 5, 6 or 7** — handled as the same exit of the first run above. - **Exit 2** — handled as the same exit of the first run above.'
+  contains "$t" '**Exit 4** — a declared submodule is not initialised: handled as section 1'"'"'s exit 3, the stderr naming `git submodule update --init`.'
+  contains "$t" '**After the refiner converges and the size check passes, before Step 2.5.** Stop 3 so precedes every GitHub write. A draft that is not written back, a size stop or a filed split, is not checked: each child a split files is checked when it is refined in turn.'
+  contains "$t" 'Nothing is guessed and nothing is written back. Post one comment on `<N>` that begins `technical stage: the protection assessment does not cover this story`, lists the reason, each component, class and reason, or each pair, inactive component or unknown or retired kind, as one bullet, and ends'
+  contains "$t" 'run /development:refine-issue <N> again.` No label changes. A chained run'
   contains "$r" '**`protection`** (optional, #3275) is present only beside `definition`, when the Feature'"'"'s definition carries kinds of information and the protection assessment is found'
   contains "$r" '`[]` when the story alters none.'
   contains "$r" 'Emit it only when the input carries `protection`.'

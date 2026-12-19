@@ -329,7 +329,8 @@ block's `extensions.protection.kinds`. The check is active only when that is a
 non-empty array of kind ids. A definition with no `protection` key, because no
 scheme is found, or with `kinds` `"none"`, is left alone: skip the rest of this
 section, run no component check and write no `protection` field. When it is
-active, run once, from the repo root, before the first refiner call:
+active, run once, from the repo root, after Step 1 and after section 2's
+gap-wait check, before the first refiner call:
 
 ```bash
 "<skill-base-dir>/../../scripts/protection/protection-requirements.zsh" --repo "$REPO_ROOT" \
@@ -340,15 +341,17 @@ active, run once, from the repo root, before the first refiner call:
   `protection: {kinds, assessment: <that path>}` (section 2).
 - **Exit 3** — no scheme is found now, although the definition carries kinds:
   the check is inactive, as above.
-- **Exit 4** — a declared submodule is not initialised: take **stop 3** with
-  the reason the script's stderr gives, which names
-  `git submodule update --init`.
+- **Exit 4** — a declared submodule is not initialised: handled as section 1's
+  exit 3, the stderr naming `git submodule update --init`.
 - **Exit 5, 6 or 7** — no assessment, a stale one or an invalid one: take
   **stop 3** with the script's stderr as the reason.
 - **Exit 2** — first your own malformed call: fix it and re-run once. A second
   2 is handled as section 1's exit 3.
 
-**After the refiner converges, before Step 3 writes back.** Take the
+**After the refiner converges and the size check passes, before Step 2.5.**
+Stop 3 so precedes every GitHub write. A draft that is not written back, a
+size stop or a filed split, is not checked: each child a split files is checked
+when it is refined in turn. Take the
 converged `proposed_story_spec.components`. When it is `[]`, the story changes
 no component a class depends on: write no `protection` field and go on. The
 refiner's `contribution_changes` comes first: when it is non-empty, the story
@@ -367,8 +370,9 @@ commas:
   and write its stdout, as printed, into the block's `protection` field. An exit
   other than 0 there is handled as the same exit of the check above.
 - **Exit 1** — a component would handle a kind the assessment does not list
-  for it: take **stop 3** with one bullet per stderr line naming a pair or an
-  unknown component.
+  for it, a component is not active in the assessment, or a kind is unknown or
+  retired: take **stop 3** with one bullet per stderr line naming a pair, a
+  component that is not active, or an unknown or retired kind.
 - **Exit 3** — the check is inactive, as above: write no `protection` field.
 - **Exit 4, 5, 6 or 7** — handled as the same exit of the first run above.
 - **Exit 2** — handled as the same exit of the first run above.
@@ -378,9 +382,12 @@ or changes a component's part in protecting it, that the assessment does not
 record. Nothing is guessed and nothing is written back. Post one comment on
 `<N>` that begins `technical stage: the protection assessment does not cover
 this story`, lists the reason, each component, class and reason, or each pair,
-as one bullet, and ends `Re-assess with /product:assess-protection-needs, then
-run /development:refine-issue <N> again.` No label changes. A chained run
+inactive component or unknown or retired kind, as one bullet, and ends
+`Re-assess with /product:assess-protection-needs, then run
+/development:refine-issue <N> again.` No label changes. A chained run
 returns `stopped` with the reason `protection assessment: <the bullets, joined
 by "; ">`. Stop 3 emits Step 7's record as `parked` with the park type
 `needs-decision`, as stops 1 and 2 do: the decision belongs to whoever owns the
-assessment. Section 2's round cap and Step 7's other records are unchanged.
+assessment. Taken at the first run, with no refiner call made, it records
+`ROUNDS=0`, `RESOLVED=0` and `RAISED` as Step 1 counted it. Section 2's round
+cap and Step 7's other records are unchanged.

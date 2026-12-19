@@ -68,7 +68,7 @@
 # protection is an eighth member, present only beside `definition` and only
 #       where a protection scheme is found (#3275): the current protection-needs
 #       assessment as scripts/protection/protection-requirements.zsh, run with
-#       no flag in the current directory once per invocation, prints it. Its
+#       --repo set to the current directory once per invocation, prints it. Its
 #       exit 0 makes the member that output's `assessment` object (`path`,
 #       `prose_sha256`, `scheme_version`), so a re-assessment moves the key and
 #       re-gates the story. Its exit 3 (no scheme) leaves the member out, so

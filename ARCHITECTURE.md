@@ -9337,8 +9337,8 @@ lacks `verdict`, `size.verdict`, `size.triggers` or `size.inventory`.
 - **`protection`** is an eighth member, present only beside `definition` and
   only where a protection scheme is found (#3275). It is the `assessment`
   object (`path`, `prose_sha256`, `scheme_version`) that
-  `development/scripts/protection/protection-requirements.zsh`, run with no
-  flag once per invocation, prints; the string `missing`, `stale` or `invalid`
+  `development/scripts/protection/protection-requirements.zsh`, run with
+  `--repo` set to the current directory once per invocation, prints; the string `missing`, `stale` or `invalid`
   when that script exits 5, 6 or 7. The gate's **Stale protection** check
   compares the story's `protection.assessment` with exactly that object, so the
   key covers it.

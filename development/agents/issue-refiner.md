@@ -138,7 +138,10 @@ other. So:
   `protection`, read the assessment's JSON block at `protection.assessment`:
   its `contributions` say, per component and class, whether the component
   `breaks`, `degrades` or does not matter to the product's need, and which
-  kinds it `handles`. Judge whether the story, as drafted, alters a
+  kinds it `handles`. Name each component the story changes in `components`
+  by its `components[].id` in that block where the block has it: only a
+  component the block lacks keeps a slug of your own, and the conductor stops
+  on that one. Judge whether the story, as drafted, alters a
   contribution of a component it changes: makes a component that does not
   matter in a class matter there, or one that degrades break, for example a
   component that starts storing or exposing a kind it never held. Return each
@@ -146,7 +149,9 @@ other. So:
   reason one line. `[]` when the story alters none. Never write the
   `protection` field of `proposed_story_spec` yourself: the conductor writes
   it from a script, and a protection requirement is never an acceptance
-  criterion.
+  criterion. An input objection that the story's `protection` record is
+  missing or stale is the conductor's to clear at write-back: report it
+  `resolved: true` with a note saying so, and ask no question for it.
 
 Without `definition`, none of this applies and nothing above changes.
 
