@@ -1033,6 +1033,11 @@ _outside_moved_spans() {  # $1 = file
     grep_site "$REPO_ROOT/$f" "re-raising ONLY what you observed still present, at its ORIGINAL severity, citing the carried entry and the file:line plus the unchanged text or passing mutation in the findings file, even when its file is outside this round's scope"
     grep_site "$REPO_ROOT/$f" 'whose line is the carried line or null, with what you observed in its description — under a different title it is not matched to the carry and the round is refused'
   done
+  # the kubernetes panel alone judges a carried omission against the rendered tree
+  local k8s="$REPO_ROOT/development-kubernetes/skills/review/SKILL.md"
+  grep_site "$k8s" "In this panel a carried entry's file is its source attribution, often approximate, and stays the re-raise's identity only"
+  grep_site "$k8s" "against the whole re-rendered temp tree, resolved through the rendered-to-source map, never against the carried source file's text alone"
+  grep_site "$k8s" 'a source edit that does not change what renders confirms nothing, and a resource now rendered from any source confirms the entry'
 }
 
 @test "#1583 AC 9: the explanation page states the unconfirmed outcome and carries no retired spelling" {
