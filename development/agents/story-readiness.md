@@ -304,7 +304,9 @@ each a contradiction that names what it found:
   its own and no `epic` label: those are the Feature's stories. While an open
   one of them carries no `definition`, or one whose `definition.sha256` differs
   from the check's, the Feature is still being refined, and this one check is
-  not judged: say so in `summary`, and fail nothing on it. Otherwise take the
+  not judged: say so in `summary`, and fail nothing on it. Nor is it judged
+  when one of them, open or closed, is in another repository: that story is
+  refined as `legacy` and carries no `definition`. Otherwise take the
   `definition.criteria` values of each one's block, a closed story's as it
   stands. An `AC-<n>` none of them maps fails.
 

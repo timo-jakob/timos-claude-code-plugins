@@ -18,8 +18,10 @@ Defined*. This file restates neither.
   itself, `feature` is its number.
 - **`feature-story`** — the issue's native parent carries `type:feature`. The
   Feature is that parent, `feature` is its number. A story a split filed under
-  the Feature is one of these: it carries no type label of its own, and it never
-  needs a definition of its own.
+  the Feature in the Feature's own repo is one of these: it carries no type
+  label of its own, and it never needs a definition of its own. One filed in
+  another repo is `legacy` there, as `issue-path.zsh` follows no parent in
+  another repository.
 - **`enabler`** — the issue carries `type:enabler` (#3602). It has no product
   stage and no definition: the target architecture is what it is judged
   against, so section 1b's grounding check takes the place of section 1, and
@@ -178,6 +180,38 @@ this issue only:
   Each child's body names the definition criteria (`AC-<n>`) it implements.
   Every child is then refined through this file in turn; none needs a
   definition of its own.
+- **A cross-repo Feature becomes one story per member repo (#3604).** On
+  this stage every `proposed_split` child names its member repo as `repo`,
+  and the API-contract change is its own child, marked `contract: true`. A
+  converged refiner turn on `<F>` that takes neither stop 1 nor stop 2 and
+  whose `proposed_split` names a child outside `$REPO` is filed as a
+  size-stop split is, whether or not the size check stops the draft.
+  When any child's `repo` is not `$REPO`, or any child carries
+  `contract: true`, file the split with `file-cross-repo-stories.zsh` in
+  place of `file-split-children.zsh`, from the repo root, with the same plan
+  file:
+
+  ```bash
+  "<skill-base-dir>/scripts/file-cross-repo-stories.zsh" --feature "$REPO#<F>" --plan <plan.json>
+  ```
+
+  It files each story in its own repo as a native sub-issue of `<F>`, the
+  contract story first, and makes every story whose `blocked_by` names no
+  sibling wait on the contract story through a native `blockedBy` edge. Its
+  exits are `file-split-children.zsh`'s, read as Step 2 reads them, with one
+  more exit-1 cause: a plan whose stories span repos while the bot's
+  cross-repo links are not verified. Its report's `error` then points to the
+  recorded verification (`cross-repo-verification.json` beside this file's
+  skill, and the result on #3604); relay it, and the stage stops as the
+  stops above do, with that `error` as its reason. On exit 0 the walk covers
+  only the stories filed in `$REPO`: name every other story in the summary
+  as `owner/name#M`, awaiting refinement in its own repo, and never report
+  that the epic has no children to refine. A chained run returns `split`
+  with the `$REPO` stories only, or, when none was filed in `$REPO`,
+  `stopped` with a reason naming every story as `owner/name#M`, while
+  Step 7 still records the filed split. Its board sync is Step 2's, for each
+  `filed[]` story whose `repo` is `$REPO`, then for `<F>`: a member-repo
+  story is not synced from here.
 - **A `feature-story` is never split again.** Its children would be sub-issues
   of `<N>`, which is no Feature, and would leave this stage. A size stop on one
   takes the stop above, with the reason `a feature-story stops the size check,
