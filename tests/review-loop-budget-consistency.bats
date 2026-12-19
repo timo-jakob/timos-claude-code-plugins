@@ -1020,7 +1020,7 @@ _outside_moved_spans() {  # $1 = file
   # carry.md, so part 1's rule is copied into each panel's reviewer prompt line,
   # right after "never re-raise on the absence of a fix". Later parts of #1616
   # append their panel to this roster.
-  local -a carved=(development-claude-plugin/skills/review/SKILL.md development-composition/skills/review/SKILL.md development-go/skills/review/SKILL.md development-java/skills/review/SKILL.md)
+  local -a carved=(development-claude-plugin/skills/review/SKILL.md development-composition/skills/review/SKILL.md development-go/skills/review/SKILL.md development-java/skills/review/SKILL.md development-javascript/skills/review/SKILL.md)
   local f
   for f in "${carved[@]}"; do
     grep_site "$REPO_ROOT/$f" 'never re-raise on the absence of a fix; a carried omission whose file:line you checked and found unchanged is observed still present, so re-raise it'
