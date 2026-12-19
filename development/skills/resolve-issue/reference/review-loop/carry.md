@@ -44,6 +44,19 @@ alike, and that includes an entry whose owning dimension was not dispatched or
 contributed no record: fail-closed on every round, the closing sweep and the
 final round included.
 
+**An omission still present is a re-raise, not unconfirmed (#1616).**
+A carried defect is often an omission: a missing paragraph, arm or check. When
+the owner checks the carried file:line and finds it unchanged, it has observed
+the omission still present, so it re-raises the entry, citing that file:line
+and its unchanged text. "The absence of a fix" above means only finding no fix
+without checking the carried site; an unchanged site the owner checked is an
+observation, never that absence. The rule needs no parked status: parking is
+recorded only in `- parked:` notes in `<work-dir>/progress.md`, which reviewers
+never see, so the owner applies it to every carried omission alike. It is what
+keeps a parked-only run from halting at CARRY-UNACCOUNTED: the parked blocker
+is re-raised, stays an open blocker, and the run escalates as the #2601
+paragraph below says.
+
 **Tell each reviewer to account for every carried entry of its own dimension
 by the carry's own spelling, one line per entry, before its triple** (the
 panels' prompt-template line says so): `carried entry "<title>" (<file>,

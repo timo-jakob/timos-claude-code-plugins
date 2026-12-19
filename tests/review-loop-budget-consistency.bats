@@ -991,6 +991,21 @@ _outside_moved_spans() {  # $1 = file
   run -1 grep -Fq -e 'reports no per-entry lines' -- "$loop"
 }
 
+@test "#1616 part 1: a carried omission found unchanged is re-raised, in carry.md and its ARCHITECTURE.md mirror" {
+  # A parked defect is usually an omission, and "unchanged text" read as "no
+  # fix" would make a literal owner report it unconfirmed, halting a parked-only
+  # run at CARRY-UNACCOUNTED instead of escalating (#2601). Both statements of
+  # the rule are pinned, each needle on one source line.
+  grep_site "$CARRY" 'An omission still present is a re-raise, not unconfirmed (#1616).'
+  grep_site "$ARCH" 'is observed still present, so it is re-raised'
+  # the paragraph's other three claims: what "the absence of a fix" still
+  # means, why no parked status is needed, and the halt the rule prevents
+  grep_site "$CARRY" '"The absence of a fix" above means only finding no fix'
+  grep_site "$CARRY" 'The rule needs no parked status: parking is'
+  grep_site "$CARRY" 'recorded only in `- parked:` notes in `<work-dir>/progress.md`, which reviewers'
+  grep_site "$CARRY" 'keeps a parked-only run from halting at CARRY-UNACCOUNTED'
+}
+
 @test "#1583 AC 9: the explanation page states the unconfirmed outcome and carries no retired spelling" {
   grep_site "$EXPLAIN" 'reports it as unconfirmed rather than re-raising'
   local needle
