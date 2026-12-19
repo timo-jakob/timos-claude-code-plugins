@@ -86,7 +86,8 @@ stage's question, never the product owner's:
 
 When `protection` is `null`, nothing in this section applies: say nothing about
 kinds of information and add no `protection` key under `extensions`, exactly
-as before.
+as before. Omit the `protection` key and the `## Kinds of information` section
+even when `definition_so_far` carries them.
 
 When it is not `null`:
 

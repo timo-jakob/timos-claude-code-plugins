@@ -128,7 +128,7 @@ setup() {
   run jq -c '.protection' "$IN_JSON"
   [ "$output" = "null" ]
   contains "$FLAT" '`protection` is `null` when the repo has no protection scheme.'
-  contains "$FLAT" 'When `protection` is `null`, nothing in this section applies: say nothing about kinds of information and add no `protection` key under `extensions`, exactly as before.'
+  contains "$FLAT" 'When `protection` is `null`, nothing in this section applies: say nothing about kinds of information and add no `protection` key under `extensions`, exactly as before. Omit the `protection` key and the `## Kinds of information` section even when `definition_so_far` carries them.'
 }
 
 @test "where a scheme is found the agent proposes the Feature's kinds, or an explicit none" {

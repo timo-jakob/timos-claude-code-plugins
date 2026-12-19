@@ -106,6 +106,19 @@ requirement() {
   [ "$(requirement uptime)" = "none" ]
   run --separate-stderr zsh "$S" --components kiosk,web-app
   [ "$(requirement secrecy)" = "must-not-worsen" ]
+  [ "$(requirement uptime)" = "must-not-worsen" ]
+}
+
+@test "--components: each class takes its own contribution" {
+  derive '.components += [{"id": "ledger", "name": "Ledger", "status": "active"}]
+    | .contributions += [{"component": "ledger", "handles": ["K-1"], "classes": {
+        "secrecy": {"contribution": "breaks", "reason": "It holds the bookings."},
+        "uptime": {"contribution": "degrades", "reason": "Bookings wait while it is down."}}}]
+    | .changes[1].affects += ["ledger"]'
+  run --separate-stderr zsh "$S" --components ledger
+  [ "$status" -eq 0 ]
+  [ "$(requirement secrecy)" = "meet" ]
+  [ "$(requirement uptime)" = "must-not-worsen" ]
 }
 
 @test "exit 1: an unknown component and a retired component are each named" {
@@ -138,6 +151,32 @@ requirement() {
   run --separate-stderr zsh "$S" --help
   [ "$status" -eq 0 ]
   [ "$output" = "usage: protection-requirements.zsh [--components <a,b,…>] [--repo <dir>]" ]
+}
+
+@test "exit 2: a lookup that fails internally is no verdict, never no scheme" {
+  local d="$BATS_TEST_TMPDIR/broken-lookup"
+  mkdir -p "$d"
+  cp "$S" "$REPO_ROOT/product/scripts/validate-protection-needs.zsh" "$d/"
+  printf 'print -r -- "lookup broke" >&2\nexit 2\n' > "$d/resolve-product-doc.zsh"
+  run --separate-stderr zsh "$d/protection-requirements.zsh"
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  contains "$stderr" 'the scheme lookup failed (exit 2)'
+}
+
+@test "exit 2: yq missing, once a scheme is found; with no scheme it is still exit 3" {
+  # a PATH of links without yq, and without /usr/bin, where a runner may ship one
+  local bin="$BATS_TEST_TMPDIR/bin" t
+  mkdir -p "$bin"
+  for t in zsh jq git; do ln -s "$(command -v "$t")" "$bin/$t"; done
+  run --separate-stderr env PATH="$bin" zsh "$S"
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  contains "$stderr" 'yq is not on PATH'
+  rm "$T/docs/product/protection-scheme.yaml"
+  run --separate-stderr env PATH="$bin" zsh "$S"
+  [ "$status" -eq 3 ]
+  starts_with "$stderr" 'protection-requirements: no scheme: '
 }
 
 @test "exit 3: no scheme found" {

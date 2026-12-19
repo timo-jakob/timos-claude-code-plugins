@@ -120,6 +120,17 @@ git_t() {
   contains "$stderr" 'could not be checked (exit 2)'
 }
 
+@test "exit 2: a lookup that fails internally is no verdict on the Feature, never no scheme" {
+  local d="$BATS_TEST_TMPDIR/broken-lookup"
+  mkdir -p "$d"
+  cp "$S" "$REPO_ROOT/product/scripts/validate-protection-needs.zsh" "$d/"
+  printf 'print -r -- "lookup broke" >&2\nexit 2\n' > "$d/resolve-product-doc.zsh"
+  run --separate-stderr zsh "$d/check-feature-kinds.zsh" --none
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  contains "$stderr" 'the scheme lookup failed (exit 2)'
+}
+
 @test "--help prints the usage and exits 0" {
   run --separate-stderr zsh "$S" --help
   [ "$status" -eq 0 ]

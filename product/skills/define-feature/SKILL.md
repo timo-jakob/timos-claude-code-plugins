@@ -204,8 +204,9 @@ form:
 - **`draft_prose`** / **`draft_block`** — the draft definition, when it has one.
 
 **Relay the agent's questions; never add questions of your own.** The agent asks
-only about who, why, the use case, acceptance criteria, non-functional targets
-and what is out. Neither of you asks how the Feature is built:
+only about who, why, the use case, acceptance criteria, non-functional targets,
+what is out and, where a protection scheme is found, the kinds of information
+the Feature touches. Neither of you asks how the Feature is built:
 [Never asks "how"](https://timo-jakob.github.io/timos-claude-code-plugins/explanation/philosophy/#pillar-2)
 
 **Missing persona.** When `explanation` says the Feature's users are not in the
@@ -294,6 +295,10 @@ creating the directory when it is missing.
      names the `git submodule update --init` fix.
    - **any other exit**, exit 3 included (the scheme went away since Step 0)
      → **stop without writing anything** and report the stderr.
+
+   When `protection` is `null`, delete any `extensions.protection` key from
+   the block before writing: a definition reopened after its scheme went away
+   does not keep the old one.
 
 4. **Write.** Confirm the block is valid JSON (`jq -e` the fenced object), then
    write the file. In update mode replace the old region and block in place;
@@ -414,7 +419,8 @@ written.
   definition yourself; spawn `product:feature-definer`, and judge it only
   through `product:definition-gate`. Never let either write files or GitHub.
 - **Product questions only.** Who, why, the use case, acceptance criteria,
-  non-functional targets and what is out. Never how.
+  non-functional targets, what is out and, where a protection scheme is found,
+  the kinds of information the Feature touches. Never how.
 - **Human-approved, working-tree write.** Only after the human approves the
   exact definition, and only to the definition file, the `.gitignore` line, the
   rendered files under `dist/product/`, and the issue's link line and

@@ -255,6 +255,8 @@ step4() { awk '/^## Step 4/ { s = 1; next } s && /^## / { exit } s' "$SKILL" | t
   contains "$FLAT" '5. **The protection scheme (#3274):** `"<skill-base-dir>/../../scripts/protection-requirements.zsh" --repo <repo root>`, with no flag: the Feature is rated as the whole product.'
   contains "$FLAT" '**exit 3** (no scheme found) → `protection` is `null`, and the skill runs exactly as it does without a scheme: neither protection script runs again and the definition carries no `protection` key.'
   contains "$FLAT" 'take each kind of its `protection-needs/v1` block whose `status` is `active` as `{ "id", "name" }`, and pass `{ "kinds": [those kinds], "requirements": <the stdout> }` as `protection`.'
+  # Step 0's own catch-all, told apart from Step 2's by the exit-4 bullet before it
+  contains "$FLAT" 'and ask the human to run it and this skill again. - **any other exit** → **stop without writing anything** and report the stderr.'
   run jq -c '.protection' "$IN_JSON"
   [ "$output" = "null" ]
 }
@@ -275,6 +277,7 @@ step4() { awk '/^## Step 4/ { s = 1; next } s && /^## / { exit } s' "$SKILL" | t
   contains "$FLAT" '`"<skill-base-dir>/../../scripts/check-feature-kinds.zsh" --kinds <the ids, comma-separated> --repo <repo root>`, or `--none` in place of `--kinds` when `kinds` is `"none"`'
   contains "$FLAT" 'and set `extensions.protection.requirements` to its stdout, so the definition records the rating as it is when it is written. The agent never writes `requirements`.'
   contains "$FLAT" '**any other exit**, exit 3 included (the scheme went away since Step 0) → **stop without writing anything** and report the stderr.'
+  contains "$FLAT" 'When `protection` is `null`, delete any `extensions.protection` key from the block before writing: a definition reopened after its scheme went away does not keep the old one.'
   # the check comes before the write
   run awk '/check-feature-kinds\.zsh" --kinds/ && !c { c = NR } /^4\. \*\*Write\.\*\*/ && !w { w = NR } END { print (c > 0 && w > c) ? "ordered" : "unordered" }' "$SKILL"
   [ "$output" = "ordered" ]
@@ -292,7 +295,8 @@ step4() { awk '/^## Step 4/ { s = 1; next } s && /^## / { exit } s' "$SKILL" | t
 }
 
 @test "the skill relays the agent's questions, adds none, and asks no how" {
-  contains "$FLAT" '**Relay the agent'"'"'s questions; never add questions of your own.**'
+  contains "$FLAT" '**Relay the agent'"'"'s questions; never add questions of your own.** The agent asks only about who, why, the use case, acceptance criteria, non-functional targets, what is out and, where a protection scheme is found, the kinds of information the Feature touches.'
+  contains "$FLAT" '**Product questions only.** Who, why, the use case, acceptance criteria, non-functional targets, what is out and, where a protection scheme is found, the kinds of information the Feature touches. Never how.'
   contains "$FLAT" 'Neither of you asks how the Feature is built:'
   run grep -cE '^\[Never asks "how"\]\(https://timo-jakob\.github\.io/timos-claude-code-plugins/explanation/philosophy/#pillar-2\)$' "$SKILL"
   [ "$output" = "1" ]
