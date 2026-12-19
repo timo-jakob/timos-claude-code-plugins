@@ -64,6 +64,7 @@ reference_repo() {
   contains "$FRONT_FLAT" 'feature-definer'
   contains "$FRONT_FLAT" 'definition-gate'
   contains "$FRONT_FLAT" 'It does not commit or push.'
+  contains "$FRONT_FLAT" 'Run on a `type:idea` issue, it promotes the Idea, and the human picks one of three endings: a Feature (relabelled `type:feature` once its definition is written), an Enabler (relabelled `type:enabler`, with a note that the architect defines it) or a drop (closed with the stated reason).'
 }
 
 # --- the step order ---------------------------------------------------------
@@ -73,6 +74,7 @@ reference_repo() {
   [ "$status" -eq 0 ]
   expected="$(printf '%s\n' \
     '## Step 0 — read the issue, the charter and the persona registry' \
+    '## Promoting an Idea — three endings' \
     '## Step 1 — the definition loop (human present)' \
     '## Step 2 — write the approved definition (working tree)' \
     '## Step 3 — validate, gate, stamp, render' \
@@ -127,6 +129,108 @@ reference_repo() {
 @test "--reason reopens the definition the technical stage sent back" {
   contains "$FLAT" '**Re-entry from the technical stage.** `--reason` reopens the definition the technical stage sent back: its text goes to the agent as `reason`, and the agent'"'"'s first turn starts from it.'
   contains "$FLAT" '`--reason` with no definition yet runs in create mode with the same `reason`.'
+}
+
+# --- promoting an Idea (#3603) ----------------------------------------------
+
+# idea — the `## Promoting an Idea` section alone, whitespace collapsed
+idea() { awk '/^## Promoting an Idea/ { s = 1; next } s && /^## / { exit } s' "$SKILL" | tr -s '[:space:]' ' '; }
+
+# step4 — the `## Step 4` section alone, whitespace collapsed
+step4() { awk '/^## Step 4/ { s = 1; next } s && /^## / { exit } s' "$SKILL" | tr -s '[:space:]' ' '; }
+
+@test "an issue labelled type:enabler or type:bug stops before the charter, naming a note still to post" {
+  contains "$FLAT" 'When it carries `type:enabler` or `type:bug`, **stop without writing anything**: it has no product definition, and an Enabler is defined by the architect.'
+  contains "$FLAT" 'When the Enabler ending below relabelled the issue and its note failed, say the note is still to post.'
+  contains "$FLAT" 'An untyped or `type:feature` issue continues to item 2.'
+}
+
+@test "an issue labelled type:idea takes the promotion before the charter is read" {
+  contains "$FLAT" 'When the issue carries `type:idea`, it is an Idea being promoted: take *Promoting an Idea* below before item 2.'
+  section="$(idea)"
+  contains "$section" 'the promotion ends in **exactly one of three endings, which the human picks**. Ask them before Step 0 reads the charter: is the Idea a Feature, an Enabler, or a drop?'
+  contains "$section" 'An answer that names none of the three is asked again; never pick an ending for them.'
+}
+
+@test "the Feature ending defines the Idea and relabels it type:feature in Step 4, whatever the verdict" {
+  section="$(idea)"
+  contains "$section" '**Feature** — something a user can see or do. Go on with Step 0'"'"'s item 2 and the rest of the skill, exactly as for any Feature. Step 4 relabels the issue `type:feature` once the definition is written.'
+  contains "$section" 'A session that stops before Step 4 changes no label: the issue stays an Idea, and a later run asks again.'
+  s4="$(step4)"
+  contains "$s4" '**The Idea becomes a Feature.** When the issue took the Feature ending of *Promoting an Idea*, relabel it `type:feature` there (*The relabel*), whatever the gate'"'"'s verdict: its definition is written, so it is a Feature now, Defined or not.'
+}
+
+@test "the Enabler ending relabels it type:enabler, notes the architect defines it, and writes no definition" {
+  section="$(idea)"
+  contains "$section" 'It gets **no product definition**: the architect defines it. Read no charter and no registry, write no definition and run no gate. Relabel the issue `type:enabler` (*The relabel*, below), then post one note with `gh issue comment <issue> --body-file <note.md>`'
+  contains "$section" 'the file holding: ```text Promoted to an Enabler: it has no product definition. The architect defines it by naming, in this issue'"'"'s body, the target-architecture clause (`TA-<n>`) or change-log entry (`TC-<yyyy>-<mm>-<n>`) that calls for it. ```'
+  contains "$section" 'Then go to Step 5 and report the relabel and the note.'
+}
+
+@test "the Enabler note names the id shapes the Enabler grounding check reads" {
+  # the grounding check (#3602) grounds an Enabler on a TA-<n> or TC-<yyyy>-<mm>-<n> id; the note asks for exactly those
+  contains "$(tr -s '[:space:]' ' ' < "$REPO_ROOT/ARCHITECTURE.md")" 'the `TA-<n>` id of an `active` clause or the `TC-<yyyy>-<mm>-<n>` id of a change'
+  contains "$(idea)" 'clause (`TA-<n>`) or change-log entry (`TC-<yyyy>-<mm>-<n>`)'
+}
+
+@test "the drop ending closes the issue with the stated reason and changes no label" {
+  section="$(idea)"
+  contains "$section" '**Drop** — not worth building. Ask the human for the reason when they gave none; never write one for them.'
+  contains "$section" 'Post it with `gh issue comment <issue> --body-file <reason.md>`, a file holding `Dropped: <reason>`, so no shell expands it, then close the issue with `gh issue close <issue> --reason "not planned"`.'
+  contains "$section" 'Change no label: the closed issue keeps its one `type:idea`. Read no charter and write no definition. Then go to Step 5 and report the close.'
+}
+
+@test "the relabel swaps the type label in one call and checks exactly one is left" {
+  section="$(idea)"
+  contains "$section" '**The relabel.** One edit swaps the type label, so the issue never carries two:'
+  contains "$section" 'Read the labels again, with `gh issue view <issue> --json labels`.'
+  contains "$section" '`gh issue edit <issue> --add-label <new label> --remove-label <old labels>`, where `<old labels>` is every label from item 1 whose name starts with `type:`, case aside, other than the new one, comma-separated. `type:idea` is always among them.'
+  contains "$section" 'Read the labels once more. The issue must carry exactly one label whose name starts with `type:`, and it must be the new one. Anything else is reported with the labels the issue carries, and never as success.'
+  contains "$section" 'A failed `gh` call is reported with its stderr, and the ending is not reported as done.'
+  contains "$FLAT" '**One type label.** A promoted Idea never carries two type labels: the relabel adds the new one and removes every other in the same call, then checks that exactly one is left.'
+}
+
+@test "the relabel's four items come in order: read, create, swap, check" {
+  run awk '
+    /--json labels`\./ && !r { r = NR }
+    /gh label create type:feature/ && !c { c = NR }
+    /gh issue edit <issue> --add-label/ && !e { e = NR }
+    /Read the labels once more/ && !k { k = NR }
+    END { print (r > 0 && c > r && e > c && k > e) ? "ordered" : "unordered" }' < <(awk '/^## Promoting an Idea/ { s = 1; next } s && /^## / { exit } s' "$SKILL")
+  [ "$output" = "ordered" ]
+}
+
+@test "the labels the relabel creates take ensure-type-labels.zsh's colour and description" {
+  local labels="$REPO_ROOT/development/skills/bootstrap/scripts/ensure-type-labels.zsh" name colour desc
+  for name in type:feature type:enabler; do
+    line="$(grep -F "  '$name|" "$labels")"
+    colour="$(cut -d'|' -f2 <<<"$line")"
+    desc="$(cut -d'|' -f3 <<<"$line" | sed "s/'\$//")"
+    [ -n "$colour" ]
+    [ -n "$desc" ]
+    contains "$(idea)" "\`gh label create $name --color $colour --description \"$desc\"\`"
+  done
+  contains "$(idea)" '`gh label create` without `--force` never changes an existing label'
+  contains "$(idea)" 'Its "already exists" failure is not one.'
+}
+
+@test "every rule sentence of the promotion is pinned (#2014 self-check)" {
+  local n
+  for n in \
+    'Step 4 relabels the issue `type:feature` once the definition is written.' \
+    'Ask the human for the reason when they gave none; never write one for them.' \
+    'Change no label: the closed issue keeps its one `type:idea`.' \
+    'One edit swaps the type label, so the issue never carries two:' \
+    '`type:idea` is always among them.' \
+    'The issue must carry exactly one label whose name starts with `type:`, and it must be the new one.' \
+    'A promoted Idea never carries two type labels: the relabel adds the new one and removes every other in the same call, then checks that exactly one is left.'; do
+    contains "$FLAT" "$n"
+  done
+}
+
+@test "the closing report and the guardrails name the Idea's ending" {
+  contains "$FLAT" '**On an Idea, its ending:** the Feature or Enabler relabel and the type label the issue now carries, the Enabler'"'"'s note, or the drop'"'"'s close and its reason. An Enabler or a drop reports only this: it wrote no definition and rendered nothing.'
+  contains "$FLAT" 'On an Idea it also writes the ending the human picked: the type label, the Enabler'"'"'s note or the drop'"'"'s close.'
 }
 
 # --- Step 1: the loop -------------------------------------------------------
