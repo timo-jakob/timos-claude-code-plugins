@@ -10171,6 +10171,72 @@ change itself: the assessing agent proposes a change entry for every rating it
 changes and every kind or component it retires, and the human who approves the
 PR reads the diff.
 
+### A Feature's kinds and the product's rating
+
+In a repo where the product-document lookup finds a protection scheme, a
+Feature's definition says which kinds of information the Feature touches and
+carries the product's rating (#3274). It does so under one key of the
+definition's `extensions`, the extension point the
+[Feature definition contract](#feature-definition-contract-feature-definitionv1)
+offers:
+
+```json
+"extensions": {
+  "protection": {
+    "kinds": ["K-1", "K-2"],
+    "requirements": {
+      "assessment": { "path": "docs/product/protection-needs.md", "prose_sha256": "…", "scheme_version": null },
+      "classes": [
+        { "class": "uptime", "name": "Uptime", "level": "L2", "level_name": "Serious",
+          "requirement": "meet", "damage_up_to": 250000, "tolerates": "P1D", "target": "PT12H" }
+      ]
+    }
+  }
+}
+```
+
+`kinds` is a non-empty array of the assessment's kind ids, or the string
+`"none"` when the Feature touches no kind of information. **Saying nothing is
+not allowed: a Feature in a repo with a scheme that has no `kinds` is not
+written, while an explicit `"none"` passes.** `requirements` is the output of
+`protection-requirements.zsh` with no flag, written by `/product:define-feature`
+and never by its agent. With no scheme found, the definition carries no
+`protection` key and the product stage behaves as it does without this section.
+The rating is the product's: a Feature is never rated on its own.
+
+**`product/scripts/check-feature-kinds.zsh (--kinds <K-1,K-2,…> | --none)
+[--repo <dir>]`** finds the scheme and the assessment with the lookup, from
+`--repo` or the current directory, checks the assessment with
+`validate-protection-needs.zsh --scheme <the scheme found>`, and passes a kind
+only when it is an `active` kind of that assessment. `--none` needs the same
+valid, current assessment. **`product/scripts/protection-requirements.zsh
+[--components <a,b,…>] [--repo <dir>]`** finds and checks them the same way and
+prints one JSON object: `assessment` (`path`, relative to the repo,
+`prose_sha256`, `scheme_version`) and `classes[]` in the scheme's order, each
+`class`, `name`, `level` (the product's rating), `level_name`, `requirement`,
+`damage_up_to` and `tolerates` (the scheme's guide values at that level) and
+`target` (the assessment's decided target for the class, or `null`). Without
+`--components` every class is `meet`: the work is the whole product. With it,
+per class the strongest contribution among the named active components
+decides: `breaks` gives `meet`, `degrades` gives `must-not-worsen`, `none`
+gives `none`. Both scripts exit:
+
+| Exit | Meaning, for both scripts |
+| --- | --- |
+| 0 | the kinds are known, or `--none`; the requirements printed |
+| 1 | an unknown or retired kind, or an unknown or retired component, each named on stderr |
+| 2 | a usage error — neither `--kinds` nor `--none` among them — or a check that cannot complete, an invalid scheme included |
+| 3 | no scheme found: nothing here is active, and the caller skips the check |
+| 4 | a declared submodule is not initialised; the message names `git submodule update --init` |
+| 5 | no assessment found |
+| 6 | the assessment is stale |
+| 7 | the assessment is invalid; the validator's lines are relayed |
+
+**In the product stage an exit 1, 5, 6 or 7 is a stop that sends the human to
+`/product:assess-protection-needs`, and an exit 4 is a stop naming the fix.**
+A Feature that touches information the assessment does not know waits until the
+assessment knows it.
+
 ## Feature definition contract (`feature-definition/v1`)
 
 A **Feature definition** says what one Feature is for, who it serves, the
@@ -10279,7 +10345,9 @@ The validator cannot judge that, so the product gate does.
 carry more adds one key under `extensions` and validates it in its own skill
 or gate. **Keys under `extensions` are accepted and never checked by this
 validator**, so `product` needs no registry of them. Adding a top-level field
-is a change to this contract.
+is a change to this contract. The protection-needs epic's key is `protection`
+([A Feature's kinds and the product's rating](#a-features-kinds-and-the-products-rating)),
+which `/product:define-feature` checks.
 
 **The gate section** is `{ "verdict", "sha256", "charter_version",
 "judged_at" }`: `verdict` is `defined` or `needs-work`, `sha256` is the
