@@ -4057,8 +4057,12 @@ dimension's entries) — and exactly one of three outcomes from that owner —
 confirmed, re-raised, unconfirmed: a re-raise cites what the reviewer observed
 still present (the file:line and the unchanged text, or the passing mutation),
 never the absence of a fix, and an unconfirmed entry is a count the reviewer
-reports, never a finding it writes. Each reviewer's triple counts its own
-entries, so the TOTALs sum to the carry's length. *(Retired by #2010: the #1583
+reports, never a finding it writes. A missing paragraph, arm or check counts
+too (#1616): a carried omission whose file:line the owner checked and found
+unchanged is observed still present, so it is re-raised, unless the fix pass
+added the missing thing there or elsewhere, which confirms the entry. *(The
+panels' prompt lines gain this clause in the later parts of #1616.)* Each reviewer's
+triple counts its own entries, so the TOTALs sum to the carry's length. *(Retired by #2010: the #1583
 rule that every reviewer accounts for every entry, one outcome per reviewer,
 with one confirmation from any of them deciding the entry.)*
 That triple is what tells a result which passed
