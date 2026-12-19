@@ -1146,7 +1146,8 @@ sub-issue of `<N>` labelled `needs-refinement`, declares each child's
 prerequisites as native `blockedBy` edges (ARCHITECTURE.md, *Issue-dependency
 model*, #2947), replaces `<N>`'s `needs-refinement` with `epic`, and posts a
 trail comment listing the children and their edges. A Feature on the
-technical stage whose split names a child in another repo is filed with
+technical stage whose split names a child in another repo, or a child
+marked `contract: true`, is filed with
 `file-cross-repo-stories.zsh` instead, one story per member repo (#3604):
 see `reference/technical-stage.md` § 2. No human in the loop
 Branch on its exit:

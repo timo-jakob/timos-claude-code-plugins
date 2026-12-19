@@ -19,8 +19,9 @@
 # Order of work, and why:
 #   0. Validate the plan. Refuse, before any write (exit 1), a plan whose
 #      stories span repos while the verification record is not `verified`, a
-#      `blocked_by` that forms a sibling cycle or names an index outside the
-#      plan, and a child whose inventory stops the size check.
+#      `blocked_by` that forms a sibling cycle, step 2's contract edge
+#      included, or names an index outside the plan, and a child whose
+#      inventory stops the size check.
 #   1. File each story in its own repo (`needs-refinement` label, a closing
 #      "Split from <feature>." line), the contract story first and then the rest
 #      in plan order, and attach each as a native sub-issue of the Feature. A
@@ -55,8 +56,8 @@
 # `repo` is required, `owner/name`, the member repo the story is filed in.
 # `contract` is optional (absent reads as false), and at most one child carries
 # it. `blocked_by` is optional (absent reads as `[]`): each item is the 0-based
-# index of a sibling child in this plan, or an issue reference `#N` (in that
-# story's own repo) or `owner/repo#N`. `files` is the child's declared
+# index of a sibling child in this plan, or an issue reference `#N` (in the
+# Feature's repo, as file-split-children.zsh reads it) or `owner/repo#N`. `files` is the child's declared
 # inventory, paths relative to its own repo.
 #
 # Output — one JSON object on stdout for exits 0, 1 and 5:
@@ -197,7 +198,10 @@ fi
 local refusal
 refusal="$(jq -r '
   . as $p | ($p.children | length) as $n
-  | def succ($i): [$p.children[$i].blocked_by[]? | numbers];
+  | ([$p.children | to_entries[] | select(.value.contract == true) | .key] | first // -1) as $c
+  # a story that names no sibling waits on the contract story (step 2)
+  | def succ($i): [$p.children[$i].blocked_by[]? | numbers] as $s
+      | if $c >= 0 and $i != $c and ($s | length) == 0 then [$c] else $s end;
     def reach($s): $s | until(([.[], (.[] | succ(.)[])] | unique) == .;
                                [.[], (.[] | succ(.)[])] | unique);
     ([range(0; $n) as $i | succ($i)[] | select(. < 0 or . >= $n)] | unique) as $bad
@@ -327,8 +331,8 @@ local report
 local -i erc
 local -a failed_edges=()
 for i in "${order[@]}"; do
-  # sibling indexes -> "owner/name#<filed number>"; a bare #N names a story's own repo
-  jq -c --argjson i "$i" --argjson c "$contract_idx" --arg own "$repos[i]" \
+  # sibling indexes -> "owner/name#<filed number>"; a bare #N names the Feature's repo
+  jq -c --argjson i "$i" --argjson c "$contract_idx" --arg own "$frepo" \
      --argjson refs "$(jq -nc '$ARGS.positional' --args "${fullrefs[@]}")" \
      --argjson inh "$(jq -nc '$ARGS.positional' --args "${inherited[@]}")" '
     ((.children[$i - 1].blocked_by // [])
@@ -341,13 +345,15 @@ for i in "${order[@]}"; do
   erc=$?
   if [[ -n "$report" ]] && jq -e '.edges | type == "array"' <<< "$report" >/dev/null 2>&1; then
     edges+=( ${(f)"$(jq -c --arg r "$repos[i]" --argjson n "$nums[i]" \
-      '.edges[] | {repo: $r, issue: $n} + .' <<< "$report")"} )
+      '.edges[] | {repo: $r, issue: $n} + . | .ref |= (if startswith("#") then $r + . else . end)' \
+      <<< "$report")"} )
   fi
   if (( erc != 0 )); then
     if [[ -n "$report" ]]; then
       failed_edges+=( ${(f)"$(jq -r --arg r "$repos[i]" --argjson n "$nums[i]" \
         '.edges[] | select(.status != "added" and .status != "present")
-         | "\($r)#\($n) blockedBy \(.ref) (\(.status): \(.detail // "no detail"))"' <<< "$report" 2>/dev/null)"} )
+         | "\($r)#\($n) blockedBy \(if .ref | startswith("#") then $r + .ref else .ref end) (\(.status): \(.detail // "no detail"))"' \
+        <<< "$report" 2>/dev/null)"} )
     else
       failed_edges+=("the edges of $repos[i]#$nums[i] (exit $erc: $(tr -cd '[:print:]' < "$work/edges-err-$i"))")
     fi

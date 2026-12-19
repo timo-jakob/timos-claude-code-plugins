@@ -111,12 +111,22 @@ other. So:
 - **A split shares the criteria out.** When a size objection asks for
   `proposed_split`, each child's `body` names the `AC-<n>` it implements, and
   the children together implement every `AC-<n>`.
-- **A Feature across repos splits by member repo (#3604).** Every
+- **A Feature across repos splits by member repo (#3604).** When the
+  Feature's work lies in more than one repo, return `proposed_split` with or
+  without a size objection: the one case where it is not `null` without one.
+  Every
   `proposed_split` child on this stage also carries `repo`, the `owner/name`
   of the member repo it is built in, and its `files` are relative to that
-  repo. When the Feature changes an API contract, that change is a child of
+  repo. Take `repo` from a `members[].repo` of the Feature repo's
+  `.claude-workspace.yaml`, or from an `owner/name` the Feature or its
+  definition states: a repo you cannot name that way is a `gap` question,
+  never a guess. In a repo this checkout cannot read, `files` are the paths
+  the child declares, unchecked. A `blocked_by` item `#N` names an issue in
+  the Feature's repo: write `owner/repo#N` for an issue anywhere else.
+  When the Feature changes an API contract, that change is a child of
   its own, marked `contract: true`, and at most one child carries it: the
-  conductor files it first and makes the others wait on it.
+  conductor files it first and makes the others wait on it, so its own
+  `blocked_by` names no sibling.
 
 Without `definition`, none of this applies and nothing above changes.
 

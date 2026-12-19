@@ -180,10 +180,13 @@ this issue only:
   definition of its own.
 - **A cross-repo Feature becomes one story per member repo (#3604).** On
   this stage every `proposed_split` child names its member repo as `repo`,
-  and the API-contract change is its own child, marked `contract: true`. When
-  any child's `repo` is not `$REPO`, file the split with
-  `file-cross-repo-stories.zsh` in place of `file-split-children.zsh`, from
-  the repo root, with the same plan file:
+  and the API-contract change is its own child, marked `contract: true`. A
+  refiner turn on `<F>` whose `proposed_split` names a child outside `$REPO`
+  is filed as a size-stop split is, whether or not the size check stops the
+  draft. When any child's `repo` is not `$REPO`, or any child carries
+  `contract: true`, file the split with `file-cross-repo-stories.zsh` in
+  place of `file-split-children.zsh`, from the repo root, with the same plan
+  file:
 
   ```bash
   "<skill-base-dir>/scripts/file-cross-repo-stories.zsh" --feature "$REPO#<F>" --plan <plan.json>
@@ -197,8 +200,13 @@ this issue only:
   cross-repo links are not verified. Its report's `error` then points to the
   recorded verification (`cross-repo-verification.json` beside this file's
   skill, and the result on #3604); relay it, and the stage stops as the
-  stops above do, with that `error` as its reason. Its board sync is Step 2's,
-  for each story in `filed[]`, then for `<F>`.
+  stops above do, with that `error` as its reason. On exit 0 the walk covers
+  only the stories filed in `$REPO`: name every other story in the summary
+  as `owner/name#M`, awaiting refinement in its own repo, and never report
+  that the epic has no children to refine. A chained run returns `split`
+  with the `$REPO` stories only. Its board sync is Step 2's, for each
+  `filed[]` story whose `repo` is `$REPO`, then for `<F>`: a member-repo
+  story is not synced from here.
 - **A `feature-story` is never split again.** Its children would be sub-issues
   of `<N>`, which is no Feature, and would leave this stage. A size stop on one
   takes the stop above, with the reason `a feature-story stops the size check,

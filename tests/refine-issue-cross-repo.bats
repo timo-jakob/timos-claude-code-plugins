@@ -161,7 +161,7 @@ file_stories() {
   grep -qx 'comment 700 o/comp' "$GH_LOG"
   grep -qx -- '- o/api#901 — feat(api): invoice list endpoint (the API-contract story, filed first) (blocked by o/comp#650)' \
     "$STUB_DIR/trail.md"
-  grep -qx -- '- o/web#903 — feat(web): filter the invoice list (blocked by #902)' "$STUB_DIR/trail.md"
+  grep -qx -- '- o/web#903 — feat(web): filter the invoice list (blocked by o/web#902)' "$STUB_DIR/trail.md"
 }
 
 @test "a failure partway is exit 5: the stories filed are reported and the Feature is untouched" {
@@ -217,6 +217,27 @@ file_stories() {
   grep -qx 'edge o/web#903 blockedBy o/web#902' "$GH_LOG"
 }
 
+@test "reuse is keyed on repo and title: another repo's same title is not reused, and the repo matches in any case" {
+  printf '%s' '{"children":[{"title":"a","body":"a","files":["x"],"repo":"o/web"},
+    {"title":"b","body":"b","files":["y"],"repo":"o/Api"}]}' > "$PLAN"
+  printf '%s' '[{"number":800,"title":"a","repository_url":"https://api.github.com/repos/o/other"},
+    {"number":801,"title":"b","repository_url":"https://api.github.com/repos/O/API"}]' > "$STUB_DIR/subs.json"
+  file_stories
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | jq -e '[.filed[] | [.repo, .issue, .reused]] == [["o/web",901,false],["o/Api",801,true]]' >/dev/null
+  [ "$(grep -c '^create ' "$GH_LOG")" = 1 ]
+}
+
+@test "an edge writer that fails with no report is exit 5 naming the story, and the Feature is untouched" {
+  three_story_plan
+  export EDGES_BIN="$BATS_TEST_TMPDIR/edges-stub.sh"
+  printf '%s\n' '#!/usr/bin/env zsh' 'print -u2 boom' 'exit 3' > "$EDGES_BIN"
+  file_stories
+  [ "$status" -eq 5 ]
+  printf '%s' "$output" | jq -e '.relabelled == false and (.error | test("the edges of o/api#901 \\(exit 3"))' >/dev/null
+  run -1 grep -q '^edit ' "$GH_LOG"
+}
+
 @test "unverified: a Feature whose stories span repos is refused with a pointer to the record, nothing written" {
   three_story_plan
   printf '%s' '{"verified":false,"record":"https://example.invalid/record"}' > "$VERIFICATION_FILE"
@@ -267,6 +288,24 @@ file_stories() {
   run -1 grep -qx 'edge o/api#902 blockedBy o/comp#650' "$GH_LOG"
 }
 
+@test "a story whose blocked_by holds only an issue reference names no sibling: it waits on the contract story" {
+  printf '%s' '{"children":[{"title":"a","body":"a","files":["x"],"repo":"o/web","blocked_by":["#77"]},
+    {"title":"b","body":"b","files":["y"],"repo":"o/api","contract":true}]}' > "$PLAN"
+  file_stories
+  [ "$status" -eq 0 ]
+  grep -qx 'edge o/web#902 blockedBy o/api#901' "$GH_LOG"
+  # a bare #N names an issue in the Feature's repo, not in the story's
+  printf '%s' "$output" | jq -e '[.edges[] | select(.issue == 902) | [.ref, .status]] == [["o/comp#77","added"],["o/api#901","added"]]' >/dev/null
+}
+
+@test "with no contract story, a story whose blocked_by holds only an issue reference inherits the Feature's open blockers" {
+  printf '%s' '{"children":[{"title":"a","body":"a","files":["x"],"repo":"o/web","blocked_by":["#77"]},
+    {"title":"b","body":"b","files":["y"],"repo":"o/api"}]}' > "$PLAN"
+  file_stories
+  [ "$status" -eq 0 ]
+  grep -qx 'edge o/web#901 blockedBy o/comp#650' "$GH_LOG"
+}
+
 @test "a member-repo child is sized on its file count alone; 21 files stop it with no write" {
   local files k
   files="$(for k in $(seq 1 21); do printf '"src/f%s.ts",' "$k"; done)"
@@ -293,6 +332,12 @@ file_stories() {
   file_stories
   [ "$status" -eq 1 ]
   printf '%s' "$output" | jq -e '.error | test("cycle")' >/dev/null
+  # the contract story is filed first, so a sibling it waits on closes a cycle with the contract edge
+  printf '%s' '{"children":[{"title":"a","body":"a","files":[],"repo":"o/web"},
+    {"title":"b","body":"b","files":[],"repo":"o/api","contract":true,"blocked_by":[0]}]}' > "$PLAN"
+  file_stories
+  [ "$status" -eq 1 ]
+  printf '%s' "$output" | jq -e '.error | test("cycle among the children at indexes 0, 1")' >/dev/null
   printf '%s' '{"children":[{"title":"a","body":"a","files":[],"repo":"o/web","blocked_by":[5]},
     {"title":"b","body":"b","files":[],"repo":"o/api"}]}' > "$PLAN"
   file_stories
@@ -349,8 +394,36 @@ file_stories() {
   grep -qF -- 'contract story first, and makes every story whose `blocked_by` names no' "$f"
   grep -qF -- 'sibling wait on the contract story through a native `blockedBy` edge.' "$f"
   grep -qF -- 'cross-repo links are not verified.' "$f"
-  grep -qF -- 'stops above do, with that `error` as its reason. Its board sync is Step 2'"'"'s,' "$f"
-  grep -qF -- 'for each story in `filed[]`, then for `<F>`.' "$f"
+  grep -qF -- 'this stage every `proposed_split` child names its member repo as `repo`,' "$f"
+  grep -qF -- 'and the API-contract change is its own child, marked `contract: true`. A' "$f"
+  grep -qF -- 'refiner turn on `<F>` whose `proposed_split` names a child outside `$REPO`' "$f"
+  grep -qF -- 'is filed as a size-stop split is, whether or not the size check stops the' "$f"
+  grep -qF -- 'draft. When any child'"'"'s `repo` is not `$REPO`, or any child carries' "$f"
+  grep -qF -- '`contract: true`, file the split with `file-cross-repo-stories.zsh` in' "$f"
+  grep -qF -- 'place of `file-split-children.zsh`, from the repo root, with the same plan' "$f"
+  grep -qF -- 'stops above do, with that `error` as its reason. On exit 0 the walk covers' "$f"
+  grep -qF -- 'only the stories filed in `$REPO`: name every other story in the summary' "$f"
+  grep -qF -- 'as `owner/name#M`, awaiting refinement in its own repo, and never report' "$f"
+  grep -qF -- 'that the epic has no children to refine. A chained run returns `split`' "$f"
+  grep -qF -- 'with the `$REPO` stories only. Its board sync is Step 2'"'"'s, for each' "$f"
+  grep -qF -- '`filed[]` story whose `repo` is `$REPO`, then for `<F>`: a member-repo' "$f"
+  grep -qF -- 'story is not synced from here.' "$f"
+  f="$REPO_ROOT/development/skills/refine-issue/SKILL.md"
+  grep -qF -- 'technical stage whose split names a child in another repo, or a child' "$f"
+  grep -qF -- 'marked `contract: true`, is filed with' "$f"
+  f="$REPO_ROOT/development/agents/issue-refiner.md"
+  grep -qF -- 'Feature'"'"'s work lies in more than one repo, return `proposed_split` with or' "$f"
+  grep -qF -- 'without a size objection: the one case where it is not `null` without one.' "$f"
+  grep -qF -- '`proposed_split` child on this stage also carries `repo`, the `owner/name`' "$f"
+  grep -qF -- 'of the member repo it is built in, and its `files` are relative to that' "$f"
+  grep -qF -- 'repo. Take `repo` from a `members[].repo` of the Feature repo'"'"'s' "$f"
+  grep -qF -- 'definition states: a repo you cannot name that way is a `gap` question,' "$f"
+  grep -qF -- 'never a guess. In a repo this checkout cannot read, `files` are the paths' "$f"
+  grep -qF -- 'the child declares, unchecked. A `blocked_by` item `#N` names an issue in' "$f"
+  grep -qF -- 'the Feature'"'"'s repo: write `owner/repo#N` for an issue anywhere else.' "$f"
+  grep -qF -- 'When the Feature changes an API contract, that change is a child of' "$f"
+  grep -qF -- 'conductor files it first and makes the others wait on it, so its own' "$f"
+  grep -qF -- '`blocked_by` names no sibling.' "$f"
   grep -qF -- '`file-cross-repo-stories.zsh` instead, one story per member repo (#3604):' \
     "$REPO_ROOT/development/skills/refine-issue/SKILL.md"
   grep -qF -- 'its own, marked `contract: true`, and at most one child carries it: the' \
