@@ -181,9 +181,10 @@ this issue only:
 - **A cross-repo Feature becomes one story per member repo (#3604).** On
   this stage every `proposed_split` child names its member repo as `repo`,
   and the API-contract change is its own child, marked `contract: true`. A
-  refiner turn on `<F>` whose `proposed_split` names a child outside `$REPO`
-  is filed as a size-stop split is, whether or not the size check stops the
-  draft. When any child's `repo` is not `$REPO`, or any child carries
+  converged refiner turn on `<F>` that takes neither stop 1 nor stop 2 and
+  whose `proposed_split` names a child outside `$REPO` is filed as a
+  size-stop split is, whether or not the size check stops the draft.
+  When any child's `repo` is not `$REPO`, or any child carries
   `contract: true`, file the split with `file-cross-repo-stories.zsh` in
   place of `file-split-children.zsh`, from the repo root, with the same plan
   file:
@@ -204,7 +205,9 @@ this issue only:
   only the stories filed in `$REPO`: name every other story in the summary
   as `owner/name#M`, awaiting refinement in its own repo, and never report
   that the epic has no children to refine. A chained run returns `split`
-  with the `$REPO` stories only. Its board sync is Step 2's, for each
+  with the `$REPO` stories only, or, when none was filed in `$REPO`,
+  `stopped` with a reason naming every story as `owner/name#M`, while
+  Step 7 still records the filed split. Its board sync is Step 2's, for each
   `filed[]` story whose `repo` is `$REPO`, then for `<F>`: a member-repo
   story is not synced from here.
 - **A `feature-story` is never split again.** Its children would be sub-issues
