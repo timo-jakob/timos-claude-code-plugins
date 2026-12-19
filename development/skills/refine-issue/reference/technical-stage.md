@@ -18,8 +18,10 @@ Defined*. This file restates neither.
   itself, `feature` is its number.
 - **`feature-story`** — the issue's native parent carries `type:feature`. The
   Feature is that parent, `feature` is its number. A story a split filed under
-  the Feature is one of these: it carries no type label of its own, and it never
-  needs a definition of its own.
+  the Feature in the Feature's own repo is one of these: it carries no type
+  label of its own, and it never needs a definition of its own. One filed in
+  another repo is `legacy` there, as `issue-path.zsh` follows no parent in
+  another repository.
 - **`enabler`** — the issue carries `type:enabler` (#3602). It has no product
   stage and no definition: the target architecture is what it is judged
   against, so section 1b's grounding check takes the place of section 1, and

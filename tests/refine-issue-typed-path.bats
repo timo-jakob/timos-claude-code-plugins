@@ -440,7 +440,7 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
 @test "the technical stage's rule sentences are pinned" {
   local t n; t="$(flat "$STAGE")"
   for n in \
-    'A story a split filed under the Feature is one of these: it carries no type label of its own, and it never needs a definition of its own.' \
+    'A story a split filed under the Feature in the Feature'"'"'s own repo is one of these: it carries no type label of its own, and it never needs a definition of its own. One filed in another repo is `legacy` there, as `issue-path.zsh` follows no parent in another repository.' \
     'A chained run returns `stopped` with that text as its reason.' \
     'A chained run returns `stopped` with the reason `technical stage tooling stop: <stderr>`.' \
     'Every stop in this section runs before any refinement, so it emits no Step 7 record, as an environment stop does.' \
@@ -528,7 +528,7 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
     '**Exit 1** means the Feature is not Defined: check 1 fails' \
     'Exit 2 and exit 3 are handled as `issue-path.zsh`'"'"'s above.' \
     'An `acceptance_criteria` entry whose 0-based index has no `definition.criteria` key, or whose `AC-<n>` the definition does not have.' \
-    'While an open one of them carries no `definition`, or one whose `definition.sha256` differs from the check'"'"'s, the Feature is still being refined, and this one check is not judged: say so in `summary`, and fail nothing on it.' \
+    'While an open one of them carries no `definition`, or one whose `definition.sha256` differs from the check'"'"'s, the Feature is still being refined, and this one check is not judged: say so in `summary`, and fail nothing on it. Nor is it judged when one of them, open or closed, is in another repository: that story is refined as `legacy` and carries no `definition`.' \
     'Otherwise take the `definition.criteria` values of each one'"'"'s block, a closed story'"'"'s as it stands.' \
     'a story criterion that traces to an `AC-<n>` counts as testable for check 1, the persona-reference advisories are not raised, and a `use_case` and `personas` copied from the definition are never a contradiction.' \
     'Every other check stands as written, check 5 included.' \
