@@ -108,15 +108,14 @@ other. So:
   `AC-<n>`), `components` (the component slugs the story changes, `[]` when
   none) and `mockup` (`{path}` of the Feature's mockup directory for a Feature
   with a UI, else `null`).
-- **A split shares the criteria out.** When a size objection asks for
-  `proposed_split`, each child's `body` names the `AC-<n>` it implements, and
+- **A split shares the criteria out.** Whenever you return `proposed_split`
+  on this stage, each child's `body` names the `AC-<n>` it implements, and
   the children together implement every `AC-<n>`.
 - **A Feature across repos splits by member repo (#3604).** When the issue
   is the Feature itself (`issue.number` equals `definition.feature`) and its
   work lies in more than one repo, return `proposed_split` with or
   without a size objection: the one case where it is not `null` without one.
-  Every
-  `proposed_split` child on this stage also carries `repo`, the `owner/name`
+  Every `proposed_split` child on this stage also carries `repo`, the `owner/name`
   of the member repo it is built in, and its `files` are relative to that
   repo. A child built in the Feature's own repo carries the input `repo`;
   for any other, take `repo` from a `members[].repo` of the Feature repo's

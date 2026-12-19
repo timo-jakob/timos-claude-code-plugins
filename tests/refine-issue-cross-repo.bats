@@ -421,7 +421,7 @@ file_stories() {
   grep -qF -- 'is the Feature itself (`issue.number` equals `definition.feature`) and its' "$f"
   grep -qF -- 'work lies in more than one repo, return `proposed_split` with or' "$f"
   grep -qF -- 'without a size objection: the one case where it is not `null` without one.' "$f"
-  grep -qF -- '`proposed_split` child on this stage also carries `repo`, the `owner/name`' "$f"
+  grep -qF -- 'Every `proposed_split` child on this stage also carries `repo`, the `owner/name`' "$f"
   grep -qF -- 'of the member repo it is built in, and its `files` are relative to that' "$f"
   grep -qF -- 'repo. A child built in the Feature'"'"'s own repo carries the input `repo`;' "$f"
   grep -qF -- 'for any other, take `repo` from a `members[].repo` of the Feature repo'"'"'s' "$f"

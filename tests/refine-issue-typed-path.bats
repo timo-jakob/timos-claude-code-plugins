@@ -502,7 +502,7 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
     'A condition or settled choice that one of its `acceptance_criteria` speaks to is addressed: report it `resolved: true`, the note naming that `AC-<n>`.' \
     'One that an entry of its `out_of_scope` names is waived: report it `resolved: true`, that entry copied verbatim as the note.' \
     'Only one the definition is silent on is an `intent` question' \
-    'each child'"'"'s `body` names the `AC-<n>` it implements, and the children together implement every `AC-<n>`.'; do
+    'Whenever you return `proposed_split` on this stage, each child'"'"'s `body` names the `AC-<n>` it implements, and the children together implement every `AC-<n>`.'; do
     contains "$r" "$n"
   done
 }
