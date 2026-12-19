@@ -8,13 +8,13 @@ Feature's definition. This page explains why the line is drawn there. The steps 
 the file in [Feature definition format](../reference/feature-definition.md).
 
 ```text
-Idea ──promote──▶ product stage ──▶ Defined ──▶ technical stage ──▶ Ready ──▶ resolve-issue
+Idea --promote--> product stage --> Defined --> technical stage --> Ready --> resolve-issue
                   /product:define-feature        /development:refine-issue
                   a person present: what, why    nobody asked: how
-                        ▲                               │
-                        └──── needs-definition ◀────────┤  the definition contradicts itself or misses a piece
-                                                        │
-                              architecture-gap ◀────────┘  a "how" nothing answers
+                        ^                               |
+                        +---- needs-definition <--------|  the definition contradicts itself or misses a piece
+                                                        |
+                              architecture-gap <--------+  a "how" nothing answers
 ```
 
 ## Two hats {#two-hats}
