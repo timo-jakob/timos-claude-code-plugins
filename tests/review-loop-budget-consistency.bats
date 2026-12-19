@@ -1025,6 +1025,7 @@ _outside_moved_spans() {  # $1 = file
   for f in "${carved[@]}"; do
     grep_site "$REPO_ROOT/$f" 'never re-raise on the absence of a fix; a carried omission whose file:line you checked and found unchanged is observed still present, so re-raise it'
     grep_site "$REPO_ROOT/$f" 'is observed still present, so re-raise it'
+    grep_site "$REPO_ROOT/$f" 'so re-raise it, unless the fix pass added the missing thing there or elsewhere, which confirms the entry at that file:line; when the carried line is null, the file is what you check'
   done
 }
 
