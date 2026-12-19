@@ -118,7 +118,8 @@ other. So:
   Every
   `proposed_split` child on this stage also carries `repo`, the `owner/name`
   of the member repo it is built in, and its `files` are relative to that
-  repo. Take `repo` from a `members[].repo` of the Feature repo's
+  repo. A child built in the Feature's own repo carries the input `repo`;
+  for any other, take `repo` from a `members[].repo` of the Feature repo's
   `.claude-workspace.yaml`, or from an `owner/name` the Feature or its
   definition states: a repo you cannot name that way is a `gap` question,
   never a guess. In a repo this checkout cannot read, `files` are the paths
