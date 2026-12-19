@@ -50,7 +50,9 @@ and the definition stays not Defined.
 ## Make it Defined
 
 The skill never commits or pushes. Commit the definition, open a pull request and merge it as you would any change:
-the review of that pull request is where the product hat signs off. **A Feature is Defined only once its definition,
+the review of that pull request is where the product hat signs off. When the repository builds a docs site with
+`mkdocs.yml`, add the new page to its `nav:` in that pull request; the skill never edits the site configuration.
+**A Feature is Defined only once its definition,
 gate passing and hash matching, is on the default branch.** An edit made after the gate ran, in review or later,
 breaks the hash, so run `/product:define-feature 14` again before merging. After the merge, check it with the
 `product` plugin's Defined check, from the repository root (`<product plugin>` is the plugin's install directory):
@@ -62,8 +64,6 @@ git fetch origin
 
 It reads your clone's copy of the default branch (`origin/HEAD`), never your working tree, so fetch first. It prints
 `{"defined":true,…}` and exits 0, or names why not: `missing`, `invalid`, `not-gated`, `stale-gate` or `needs-work`.
-When the repository builds a docs site with `mkdocs.yml`, add the new page to its `nav:`; the skill never edits the
-site configuration.
 
 The Feature is now ready for the technical stage: [Make a Feature ready](make-a-feature-ready.md).
 

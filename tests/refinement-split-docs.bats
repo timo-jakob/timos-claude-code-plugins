@@ -155,7 +155,7 @@ example_repo() {
   contains "$page" '## Why the technical stage never asks the product owner {#never-asks}'
   contains "$page" '## Which issues take the new path: the transition rule {#transition}'
   contains "$page" '## Where the feature factory sits {#feature-factory}'
-  contains "$page" 'an issue with **no type** is legacy and keeps today'"'"'s flow'
+  contains "$page" 'Every other issue keeps today'"'"'s flow, refine-issue as it always ran and then resolve-issue, unchanged: a Bug, an Idea, and an issue with **no type**, which is legacy.'
   contains "$page" 'the legacy path ends by itself rather than at a cut-over date'
   contains "$page" 'labelled `needs-definition`'
   contains "$page" 'its own `architecture-gap` issue'
@@ -165,7 +165,7 @@ example_repo() {
   contains "$page" '| a story whose native parent is a Feature in the same repository | no, the Feature'"'"'s definition covers it | yes | the Feature'"'"'s definition |'
   contains "$page" '| Enabler (`type:enabler`) | no, the architect defines it | yes | the target-architecture clause it names |'
   contains "$page" '| Bug (`type:bug`) | no, its `bug-spec/v1` is its definition | today'"'"'s flow | the story it breaks |'
-  contains "$page" '| Idea (`type:idea`) | not until promoted | no | nothing |'
+  contains "$page" '| Idea (`type:idea`) | not until promoted | today'"'"'s flow | as an untyped issue |'
   contains "$page" 'and, for a Feature whose stories are all in one repository, that every definition criterion is implemented by some story.'
   contains "$page" 'A story of a cross-repo Feature that is filed in another repository carries no type there, so it keeps today'"'"'s flow in that repository'
 }

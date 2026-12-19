@@ -66,8 +66,9 @@ itself: a person still starts it, with `/development:refine-issue` or by buildin
 
 ## Which issues take the new path: the transition rule {#transition}
 
-The new path is tied to the issue types. An issue with a type takes it; an issue with **no type** is legacy and keeps
-today's flow, refine-issue as it always ran and then resolve-issue, unchanged.
+The new path is tied to the issue types. A Feature, a story under one and an Enabler take it. Every other issue keeps
+today's flow, refine-issue as it always ran and then resolve-issue, unchanged: a Bug, an Idea, and an issue with
+**no type**, which is legacy.
 
 | Type | Product stage | Technical stage | Judged against |
 | --- | --- | --- | --- |
@@ -75,7 +76,7 @@ today's flow, refine-issue as it always ran and then resolve-issue, unchanged.
 | a story whose native parent is a Feature in the same repository | no, the Feature's definition covers it | yes | the Feature's definition |
 | Enabler (`type:enabler`) | no, the architect defines it | yes | the target-architecture clause it names |
 | Bug (`type:bug`) | no, its `bug-spec/v1` is its definition | today's flow | the story it breaks |
-| Idea (`type:idea`) | not until promoted | no | nothing |
+| Idea (`type:idea`) | not until promoted | today's flow | as an untyped issue |
 
 The technical stage follows a native parent only within one repository. A story of a cross-repo Feature that is filed
 in another repository carries no type there, so it keeps today's flow in that repository, with no trace to the
