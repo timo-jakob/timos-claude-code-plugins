@@ -200,7 +200,7 @@ example_repo() {
   contains "$ready" 'with no trace to the definition: the stage follows a native parent only within one repository.'
   contains "$ready" '**Re-gates each story in this repository.** The readiness gate checks that the story'"'"'s `story-spec/v1` block links the definition whose hash still matches, that every story criterion traces to an `AC-<n>`, and that every `AC-<n>` is implemented by some story of the Feature.'
   contains "$ready" 'For a Feature with a story in another repository, this last check is not judged: check by hand that every `AC-<n>` has a story.'
-  contains "$ready" 'Once it is on the default branch, every story of the Feature in this repository not yet merged carries the old hash, so the readiness gate rejects it as stale: run the technical stage again.'
+  contains "$ready" 'Once it is on the default branch, every story of the Feature in this repository not yet merged carries the old hash, so the readiness gate rejects it as stale: run the technical stage again on each such story (`/development:refine-issue <story>`); on the Feature'"'"'s own number a split Feature is walked as an epic, which only visits stories labelled `needs-refinement`.'
   contains "$ready" 'A story in another repository carries no hash and is not rejected: refine it again there by hand.'
   contains "$ready" 'comments `technical stage: the definition of #14 is missing`, one bullet per missing piece'
   contains "$ready" 'The story gets a native `blockedBy` edge to it and a comment `technical stage: a gap stops this story`'

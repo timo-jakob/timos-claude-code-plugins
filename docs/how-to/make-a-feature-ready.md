@@ -82,5 +82,7 @@ An Enabler has no product definition. Its body names the target-architecture cla
 
 A changed definition lands through a pull request, re-gated, like its first version. Once it is on the default
 branch, every story of the Feature in this repository not yet merged carries the old hash, so the readiness gate
-rejects it as stale: run the technical stage again. A story in another repository carries no hash and is not
-rejected: refine it again there by hand. A story already merged is untouched; changing a shipped Feature is new work.
+rejects it as stale: run the technical stage again on each such story (`/development:refine-issue <story>`); on the
+Feature's own number a split Feature is walked as an epic, which only visits stories labelled `needs-refinement`. A
+story in another repository carries no hash and is not rejected: refine it again there by hand. A story already
+merged is untouched; changing a shipped Feature is new work.
