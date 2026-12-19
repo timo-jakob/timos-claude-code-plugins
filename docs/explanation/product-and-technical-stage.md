@@ -30,7 +30,8 @@ works because one head holds everything. It also puts the seam where a second pe
 - **The technical hat** is worn in `/development:refine-issue`, in the `development` plugin. It reads the Defined
   definition, the target architecture and the family's positions, and writes the stories. The readiness gate,
   narrowed to technical checks, judges each story, and checks that every story criterion traces to a definition
-  criterion and that every definition criterion is implemented by some story.
+  criterion and, for a Feature whose stories are all in one repository, that every definition criterion is
+  implemented by some story.
 
 The two plugins install independently: `product` works without `development`, and the reverse. The scripts both
 stages need ship in each as byte-identical copies.

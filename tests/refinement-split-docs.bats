@@ -166,6 +166,7 @@ example_repo() {
   contains "$page" '| Enabler (`type:enabler`) | no, the architect defines it | yes | the target-architecture clause it names |'
   contains "$page" '| Bug (`type:bug`) | no, its `bug-spec/v1` is its definition | today'"'"'s flow | the story it breaks |'
   contains "$page" '| Idea (`type:idea`) | not until promoted | no | nothing |'
+  contains "$page" 'and, for a Feature whose stories are all in one repository, that every definition criterion is implemented by some story.'
   contains "$page" 'A story of a cross-repo Feature that is filed in another repository carries no type there, so it keeps today'"'"'s flow in that repository'
 }
 
@@ -195,6 +196,12 @@ example_repo() {
   contains "$define" 'It prints `{"defined":true,…}` and exits 0, or names why not: `missing`, `invalid`, `not-gated`, `stale-gate` or `needs-work`.'
   contains "$ready" 'The stage takes this path for an issue labelled `type:feature`, for a story whose native parent is one in the same repository, and for an issue labelled `type:enabler`.'
   contains "$ready" 'This run refines only the stories in this repository. A story filed in another repository is named in the summary and is refined there with refine-issue'"'"'s usual flow'
+  contains "$ready" 'A Feature whose stories span repositories gets one story per member repository, the API-contract change first, each a native sub-issue of the Feature.'
+  contains "$ready" 'with no trace to the definition: the stage follows a native parent only within one repository.'
+  contains "$ready" '**Re-gates each story in this repository.** The readiness gate checks that the story'"'"'s `story-spec/v1` block links the definition whose hash still matches, that every story criterion traces to an `AC-<n>`, and that every `AC-<n>` is implemented by some story of the Feature.'
+  contains "$ready" 'For a Feature with a story in another repository, this last check is not judged: check by hand that every `AC-<n>` has a story.'
+  contains "$ready" 'every story of the Feature in this repository not yet merged carries the old hash, so the readiness gate rejects it as stale'
+  contains "$ready" 'A story in another repository carries no hash and is not rejected: refine it again there by hand.'
   contains "$ready" 'comments `technical stage: the definition of #14 is missing`, one bullet per missing piece'
   contains "$ready" 'The story gets a native `blockedBy` edge to it and a comment `technical stage: a gap stops this story`'
 }

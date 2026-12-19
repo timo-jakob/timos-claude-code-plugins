@@ -45,7 +45,8 @@ usual flow, unchanged.
      the definition: the stage follows a native parent only within one repository.
 4. **Re-gates each story in this repository.** The readiness gate checks that the story's `story-spec/v1` block
    links the definition whose hash still matches, that every story criterion traces to an `AC-<n>`, and that every
-   `AC-<n>` is implemented by some story of the Feature.
+   `AC-<n>` is implemented by some story of the Feature. For a Feature with a story in another repository, this last
+   check is not judged: check by hand that every `AC-<n>` has a story.
 
 Then build each ready story with `/development:resolve-issue`, as any other.
 
@@ -80,5 +81,6 @@ An Enabler has no product definition. Its body names the target-architecture cla
 ## When the definition changes later
 
 A changed definition lands through a pull request, re-gated, like its first version. Once it is on the default
-branch, every story of the Feature not yet merged carries the old hash, so the readiness gate rejects it as stale:
-run the technical stage again. A story already merged is untouched; changing a shipped Feature is new work.
+branch, every story of the Feature in this repository not yet merged carries the old hash, so the readiness gate
+rejects it as stale: run the technical stage again. A story in another repository carries no hash and is not
+rejected: refine it again there by hand. A story already merged is untouched; changing a shipped Feature is new work.
