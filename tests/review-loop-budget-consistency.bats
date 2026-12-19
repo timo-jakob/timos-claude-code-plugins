@@ -997,7 +997,14 @@ _outside_moved_spans() {  # $1 = file
   # run at CARRY-UNACCOUNTED instead of escalating (#2601). Both statements of
   # the rule are pinned, each needle on one source line.
   grep_site "$CARRY" 'An omission still present is a re-raise, not unconfirmed (#1616).'
-  grep_site "$ARCH" 'is observed still present, so it is re-raised'
+  grep_site "$ARCH_PANEL_DUTIES" 'is observed still present, so it is re-raised'
+  grep_site "$ARCH_PANEL_DUTIES" 'too (#1616): a carried omission whose file:line the owner checked and found'
+  # the rule's own sentence, and the half of each claim the needles below stop short of
+  grep_site "$CARRY" 'the owner checks the carried file:line and finds it unchanged, it has observed'
+  grep_site "$CARRY" 'the omission still present, so it re-raises the entry, citing that file:line'
+  grep_site "$CARRY" 'without checking the carried site; an unchanged site the owner checked is an'
+  grep_site "$CARRY" 'so the owner applies it to every carried omission alike'
+  grep_site "$CARRY" 'is re-raised, stays an open blocker, and the run escalates as the #2601'
   # the paragraph's other three claims: what "the absence of a fix" still
   # means, why no parked status is needed, and the halt the rule prevents
   grep_site "$CARRY" '"The absence of a fix" above means only finding no fix'
