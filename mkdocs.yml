@@ -109,6 +109,8 @@ nav:
       - Let refine-issue answer confident questions: how-to/let-refine-issue-answer-confident-questions.md
       - Write and send your product charter: how-to/write-and-send-your-product-charter.md
       - Capture an idea: how-to/capture-an-idea.md
+      - Define a Feature: how-to/define-a-feature.md
+      - Make a Feature ready: how-to/make-a-feature-ready.md
       - Set up the product board: how-to/set-up-the-product-board.md
       - Test the protection-assessor: how-to/test-the-protection-assessor.md
       - Maintain this repo: how-to/maintain-this-repo.md
@@ -121,6 +123,7 @@ nav:
       - Agents: reference/agents.md
       - API styleguide: reference/api-styleguide.md
       - Target architecture format: reference/target-architecture.md
+      - Feature definition format: reference/feature-definition.md
       - c4_drift findings: reference/c4-drift-findings.md
       - Grafana hand-off contract: reference/telemetry-grafana-handoff.md
       - Product board: reference/product-board.md
@@ -140,6 +143,7 @@ nav:
           - How maintenance works: explanation/workflow-maintenance.md
           - How the family learns: explanation/how-the-family-learns.md
       - The delivery loop: explanation/delivery-loop.md
+      - The product stage and the technical stage: explanation/product-and-technical-stage.md
       - The Claude Approver: explanation/claude-approver.md
       - The C4 architecture docs: explanation/c4-architecture-docs.md
       - Linked reference documents: explanation/linked-reference-documents.md
