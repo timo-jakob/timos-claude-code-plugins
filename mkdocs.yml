@@ -131,6 +131,7 @@ nav:
       - .maintenance.yml: reference/maintenance-yml.md
       - Requirements: reference/requirements.md
       - Personas: personas.md
+      - Product charter: product/charter.md
   - Explanation:
       - explanation/index.md
       - Motivation & current gaps: explanation/motivation.md
