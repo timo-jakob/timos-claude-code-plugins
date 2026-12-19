@@ -129,6 +129,25 @@ example_repo() {
   contains "$page" 'ARCHITECTURE.md#feature-definition-contract-feature-definitionv1'
 }
 
+@test "the reference page's field table names the example block's keys" {
+  local want got
+  want="$(awk '/^```json$/ { f = 1; next } f && /^```$/ { exit } f' "$REFERENCE" | jq -r 'keys_unsorted[]')"
+  got="$(awk '/^## The block.s fields$/ { f = 1; next } f && /^## / { exit } f' "$REFERENCE" \
+    | sed -n 's/^| `\([a-z_]*\)` |.*/\1/p')"
+  [ -n "$want" ]
+  [ "$got" = "$want" ] || { printf 'page fields:\n%s\nexample keys:\n%s\n' "$got" "$want"; return 1; }
+}
+
+@test "the reference page states each script's exit codes, default ref and the extensions rule" {
+  local page
+  page="$(flat "$REFERENCE")"
+  contains "$page" 'It exits 0 and prints `feature-definition: valid`, or exits 1 with one stderr line `feature-definition: <rule>: <detail>` per violation'
+  contains "$page" 'It exits 2 on a usage error, an unreadable file, or a check that cannot complete'
+  contains "$page" 'Keys under `extensions` are never checked by the validator.'
+  contains "$page" 'Exit 0 stamped, 2 usage or a check that cannot complete, 3 the file fails the validator and is left unchanged'
+  contains "$page" '`origin/HEAD` by default, never the working tree. Exit 0 Defined, 1 not Defined with a reason, 2 usage, 3 a git failure'
+}
+
 @test "the explanation covers the two hats, the never-asks rule, the transition rule and the feature factory" {
   local page
   page="$(flat "$EXPLAIN")"
@@ -142,6 +161,12 @@ example_repo() {
   contains "$page" 'its own `architecture-gap` issue'
   contains "$page" 'Today a person starts each Feature'"'"'s technical stage and build. The **feature factory** is later work, not built yet'
   contains "$page" '[#3607](https://github.com/timo-jakob/timos-claude-code-plugins/issues/3607)'
+  contains "$page" '| Feature (`type:feature`) | yes | yes | the charter and personas, then the target architecture |'
+  contains "$page" '| a story whose native parent is a Feature in the same repository | no, the Feature'"'"'s definition covers it | yes | the Feature'"'"'s definition |'
+  contains "$page" '| Enabler (`type:enabler`) | no, the architect defines it | yes | the target-architecture clause it names |'
+  contains "$page" '| Bug (`type:bug`) | no, its `bug-spec/v1` is its definition | today'"'"'s flow | the story it breaks |'
+  contains "$page" '| Idea (`type:idea`) | not until promoted | no | nothing |'
+  contains "$page" 'A story of a cross-repo Feature that is filed in another repository carries no type there, so it keeps today'"'"'s flow in that repository'
 }
 
 @test "the how-to pages name their commands, their outputs and their stops" {
@@ -159,6 +184,19 @@ example_repo() {
   contains "$ready" 'labelled `architecture-gap`'
   contains "$ready" 'waits on architecture gap #<G>'
   contains "$ready" 'takes refine-issue'"'"'s usual flow, unchanged'
+  contains "$define" '`dist/product/definition.pdf` and `dist/product/definition.epub`'
+  contains "$define" '`dist/product/` to `.gitignore`'
+  contains "$define" '`Feature definition: [docs/product/features/14/definition.md](…)`'
+  run grep -cxF -- 'git fetch origin' "$DEFINE"
+  [ "$output" = "1" ]
+  run grep -cxF -- '<product plugin>/scripts/feature-defined.zsh --repo-dir . --issue 14' "$DEFINE"
+  [ "$output" = "1" ]
+  contains "$define" 'It reads your clone'"'"'s copy of the default branch (`origin/HEAD`), never your working tree, so fetch first.'
+  contains "$define" 'It prints `{"defined":true,…}` and exits 0, or names why not: `missing`, `invalid`, `not-gated`, `stale-gate` or `needs-work`.'
+  contains "$ready" 'The stage takes this path for an issue labelled `type:feature`, for a story whose native parent is one in the same repository, and for an issue labelled `type:enabler`.'
+  contains "$ready" 'This run refines only the stories in this repository. A story filed in another repository is named in the summary and is refined there with refine-issue'"'"'s usual flow'
+  contains "$ready" 'comments `technical stage: the definition of #14 is missing`, one bullet per missing piece'
+  contains "$ready" 'The story gets a native `blockedBy` edge to it and a comment `technical stage: a gap stops this story`'
 }
 
 @test "every pillar link resolves from its page, and the explanation links at least one" {

@@ -71,10 +71,14 @@ today's flow, refine-issue as it always ran and then resolve-issue, unchanged.
 | Type | Product stage | Technical stage | Judged against |
 | --- | --- | --- | --- |
 | Feature (`type:feature`) | yes | yes | the charter and personas, then the target architecture |
-| a story whose native parent is a Feature | no, the Feature's definition covers it | yes | the Feature's definition |
+| a story whose native parent is a Feature in the same repository | no, the Feature's definition covers it | yes | the Feature's definition |
 | Enabler (`type:enabler`) | no, the architect defines it | yes | the target-architecture clause it names |
 | Bug (`type:bug`) | no, its `bug-spec/v1` is its definition | today's flow | the story it breaks |
 | Idea (`type:idea`) | not until promoted | no | nothing |
+
+The technical stage follows a native parent only within one repository. A story of a cross-repo Feature that is filed
+in another repository carries no type there, so it keeps today's flow in that repository, with no trace to the
+definition.
 
 The rule exists so that ongoing work is never blocked because the new path started before the backlog was typed.
 Old stories are not re-defined wholesale: backlog grooming

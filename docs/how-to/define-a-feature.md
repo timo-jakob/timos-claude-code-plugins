@@ -56,12 +56,14 @@ breaks the hash, so run `/product:define-feature 14` again before merging. After
 `product` plugin's Defined check, from the repository root (`<product plugin>` is the plugin's install directory):
 
 ```bash
+git fetch origin
 <product plugin>/scripts/feature-defined.zsh --repo-dir . --issue 14
 ```
 
-It reads the default branch, never your working tree. It prints `{"defined":true,…}` and exits 0, or names why
-not: `missing`, `invalid`, `not-gated`, `stale-gate` or `needs-work`. When the repository builds a docs site with
-`mkdocs.yml`, add the new page to its `nav:`; the skill never edits the site configuration.
+It reads your clone's copy of the default branch (`origin/HEAD`), never your working tree, so fetch first. It prints
+`{"defined":true,…}` and exits 0, or names why not: `missing`, `invalid`, `not-gated`, `stale-gate` or `needs-work`.
+When the repository builds a docs site with `mkdocs.yml`, add the new page to its `nav:`; the skill never edits the
+site configuration.
 
 The Feature is now ready for the technical stage: [Make a Feature ready](make-a-feature-ready.md).
 

@@ -19,8 +19,9 @@ At the repository root, name the Feature's issue:
 Or let the build chain it: `/development:resolve-issue 14` runs the technical stage first and then builds what it
 made ready. Nothing starts the stage by itself.
 
-The stage takes this path for an issue labelled `type:feature`, for a story whose native parent is one, and for an
-issue labelled `type:enabler`. Every other issue, an untyped one included, takes refine-issue's usual flow, unchanged.
+The stage takes this path for an issue labelled `type:feature`, for a story whose native parent is one in the same
+repository, and for an issue labelled `type:enabler`. Every other issue, an untyped one included, takes refine-issue's
+usual flow, unchanged.
 
 ## What it does
 
@@ -39,10 +40,12 @@ issue labelled `type:enabler`. Every other issue, an untyped one included, takes
      `blockedBy` edges, and each names the definition criteria (`AC-<n>`) it implements. They need no type label and
      no definition of their own.
    - A Feature whose stories span repositories gets one story per member repository, the API-contract change first,
-     each a native sub-issue of the Feature.
-4. **Re-gates each story.** The readiness gate checks that the story's `story-spec/v1` block links the definition
-   whose hash still matches, that every story criterion traces to an `AC-<n>`, and that every `AC-<n>` is
-   implemented by some story of the Feature.
+     each a native sub-issue of the Feature. This run refines only the stories in this repository. A story filed in
+     another repository is named in the summary and is refined there with refine-issue's usual flow, with no trace to
+     the definition: the stage follows a native parent only within one repository.
+4. **Re-gates each story in this repository.** The readiness gate checks that the story's `story-spec/v1` block
+   links the definition whose hash still matches, that every story criterion traces to an `AC-<n>`, and that every
+   `AC-<n>` is implemented by some story of the Feature.
 
 Then build each ready story with `/development:resolve-issue`, as any other.
 
