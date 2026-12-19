@@ -59,7 +59,7 @@ setup() {
 }
 
 @test "each question names one of the six topics" {
-  contains "$FLAT" 'its `topic` (`who`, `why`, `use-case`, `acceptance-criteria`, `non-functional` or `out-of-scope`)'
+  contains "$FLAT" 'its `topic` (`who`, `why`, `use-case`, `acceptance-criteria`, `non-functional` or `out-of-scope`, and `information` only where a protection scheme is found)'
   run jq -r '.questions[].topic' "$OUT_JSON"
   [ "$status" -eq 0 ]
   [ "$output" = "non-functional" ]
@@ -119,7 +119,31 @@ setup() {
 @test "the input example parses with the documented keys" {
   run jq -c 'keys' "$IN_JSON"
   [ "$status" -eq 0 ]
-  [ "$output" = '["charter","conversation","definition_so_far","issue","latest_reply","mode","personas","previous_turn","reason"]' ]
+  [ "$output" = '["charter","conversation","definition_so_far","issue","latest_reply","mode","personas","previous_turn","protection","reason"]' ]
+}
+
+# --- kinds of information (#3274) ---------------------------------------------
+
+@test "with no protection scheme the agent says nothing about kinds, as before" {
+  run jq -c '.protection' "$IN_JSON"
+  [ "$output" = "null" ]
+  contains "$FLAT" '`protection` is `null` when the repo has no protection scheme.'
+  contains "$FLAT" 'When `protection` is `null`, nothing in this section applies: say nothing about kinds of information and add no `protection` key under `extensions`, exactly as before. Omit the `protection` key and the `## Kinds of information` section even when `definition_so_far` carries them.'
+}
+
+@test "where a scheme is found the agent proposes the Feature's kinds, or an explicit none" {
+  contains "$FLAT" '## Kinds of information — where a protection scheme is found'
+  contains "$FLAT" 'Where one is found it is `{ "kinds": [{ "id", "name" }], "requirements": {…} }`'
+  contains "$FLAT" '**Propose the Feature'"'"'s kinds.** From the issue, the use case and the criteria, propose which of `protection.kinds` the Feature touches, and put their ids in `draft_block.extensions.protection.kinds`, or the string `"none"` when it touches no kind of information.'
+  contains "$FLAT" 'Use only ids that `protection.kinds` lists; never invent one.'
+  contains "$FLAT" '**Saying nothing is not allowed.** Until the human has confirmed the kinds, or an explicit `"none"`, keep one question with topic `information` open'
+  contains "$FLAT" '`draft_prose` gets a `## Kinds of information` section naming each kind by id and name, or saying the Feature touches none.'
+}
+
+@test "an unknown kind is named for the skill to stop on, and the rating stays the product's" {
+  contains "$FLAT" '**A kind the assessment does not know.** When the Feature touches information none of `protection.kinds` covers, say so in `explanation`, naming that information: the skill stops'
+  contains "$FLAT" 'Never fold it into a listed kind.'
+  contains "$FLAT" 'You never ask about a level, a rating or a target, never rate the Feature on its own, and never copy `requirements` into the block: the skill writes it.'
 }
 
 @test "the output example has exactly the four keys, and its block no provenance and no gate" {
@@ -162,6 +186,20 @@ setup() {
     'Omit the sentinels and the `<details>` block: the skill writes those.' \
     '**`draft_block`** — the full `feature-definition/v1` block the prose implies, `issue` equal to the input'"'"'s issue number.' \
     '`null` until there is something to draft.'; do
+    contains "$FLAT" "$n"
+  done
+}
+
+@test "every kinds-of-information sentence of the agent is pinned (#2014 self-check)" {
+  local n
+  for n in \
+    'Where a protection scheme is found you also propose the Feature'"'"'s kinds of information, as *Kinds of information* below says; that is a product question too, about what the Feature touches, never how it is protected.' \
+    'When it is not `null`:' \
+    'From the issue, the use case and the criteria, propose which of `protection.kinds` the Feature touches, and put their ids in `draft_block.extensions.protection.kinds`, or the string `"none"` when it touches no kind of information.' \
+    'Name each proposed kind in `explanation` with what in the input it rests on.' \
+    'Until the human has confirmed the kinds, or an explicit `"none"`, keep one question with topic `information` open, so the skill does not ask for approval of a draft without them.' \
+    'When the Feature touches information none of `protection.kinds` covers, say so in `explanation`, naming that information: the skill stops, since the assessment must know a kind before a Feature may touch it.' \
+    '`protection.requirements` is the product'"'"'s rating per class.'; do
     contains "$FLAT" "$n"
   done
 }
