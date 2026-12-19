@@ -1026,6 +1026,11 @@ _outside_moved_spans() {  # $1 = file
     grep_site "$REPO_ROOT/$f" 'never re-raise on the absence of a fix; a carried omission whose file:line you checked and found unchanged is observed still present, so re-raise it'
     grep_site "$REPO_ROOT/$f" 'is observed still present, so re-raise it'
     grep_site "$REPO_ROOT/$f" 'so re-raise it, unless the fix pass added the missing thing there or elsewhere, which confirms the entry at that file:line; when the carried line is null, the file is what you check'
+    # the rest of that line: the per-entry report format, what a re-raise
+    # cites, and the identity a re-raise is matched by
+    grep_site "$REPO_ROOT/$f" "as one line keyed by the carry's own spelling — carried entry \"<title>\" (<file>, <dimension>): confirmed at <file:line> | re-raised (see finding) | unconfirmed"
+    grep_site "$REPO_ROOT/$f" "re-raising ONLY what you observed still present, at its ORIGINAL severity, citing the carried entry and the file:line plus the unchanged text or passing mutation in the findings file, even when its file is outside this round's scope"
+    grep_site "$REPO_ROOT/$f" 'whose line is the carried line or null, with what you observed in its description — under a different title it is not matched to the carry and the round is refused'
   done
 }
 
