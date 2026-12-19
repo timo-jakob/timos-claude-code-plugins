@@ -136,6 +136,16 @@ git_t() {
   starts_with "$stderr" 'feature-kinds: no scheme: '
 }
 
+@test "exit 3: neither a scheme nor an assessment is no scheme, never no assessment" {
+  rm "$T/docs/product/protection-scheme.yaml" "$A"
+  run --separate-stderr zsh "$S" --kinds K-1
+  [ "$status" -eq 3 ]
+  starts_with "$stderr" 'feature-kinds: no scheme: '
+  run --separate-stderr zsh "$S" --none
+  [ "$status" -eq 3 ]
+  starts_with "$stderr" 'feature-kinds: no scheme: '
+}
+
 @test "exit 4: a declared submodule that is not initialised names the fix, and is never no scheme" {
   rm "$T/docs/product/protection-scheme.yaml"
   printf '[submodule "policy"]\n\tpath = policy\n\turl = https://example.invalid/policy.git\n' > "$T/.gitmodules"

@@ -271,7 +271,7 @@ step4() { awk '/^## Step 4/ { s = 1; next } s && /^## / { exit } s' "$SKILL" | t
 
 @test "the kinds are checked before the write, and saying nothing is sent back" {
   contains "$FLAT" '3. **Check the kinds (#3274)**, only when `protection` is not `null`.'
-  contains "$FLAT" 'A `draft_block` with no `extensions.protection.kinds` is not written, since saying nothing is not allowed: send it back to the agent for another round.'
+  contains "$FLAT" 'A `draft_block` whose `extensions.protection.kinds` is neither a non-empty array of kind ids nor the string `"none"` is not written, since saying nothing is not allowed: send it back to the agent for another round, with `latest_reply` saying that `kinds` must be the confirmed kind ids or the string `"none"`.'
   contains "$FLAT" '`"<skill-base-dir>/../../scripts/check-feature-kinds.zsh" --kinds <the ids, comma-separated> --repo <repo root>`, or `--none` in place of `--kinds` when `kinds` is `"none"`'
   contains "$FLAT" 'and set `extensions.protection.requirements` to its stdout, so the definition records the rating as it is when it is written. The agent never writes `requirements`.'
   contains "$FLAT" '**any other exit**, exit 3 included (the scheme went away since Step 0) → **stop without writing anything** and report the stderr.'

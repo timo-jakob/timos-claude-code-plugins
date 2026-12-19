@@ -273,8 +273,11 @@ creating the directory when it is missing.
    gate is always reset: a changed definition is judged again.
 
 3. **Check the kinds (#3274)**, only when `protection` is not `null`. A
-   `draft_block` with no `extensions.protection.kinds` is not written, since
-   saying nothing is not allowed: send it back to the agent for another round.
+   `draft_block` whose `extensions.protection.kinds` is neither a non-empty
+   array of kind ids nor the string `"none"` is not written, since saying
+   nothing is not allowed: send it back to the agent for another round, with
+   `latest_reply` saying that `kinds` must be the confirmed kind ids or the
+   string `"none"`.
    Otherwise run, from the repo root,
    `"<skill-base-dir>/../../scripts/check-feature-kinds.zsh" --kinds <the ids, comma-separated> --repo <repo root>`,
    or `--none` in place of `--kinds` when `kinds` is `"none"`:

@@ -85,7 +85,6 @@ if (( have_comps )); then
 fi
 
 command -v jq >/dev/null 2>&1 || { print -r -- "$me: jq is not on PATH" >&2; exit 2; }
-command -v yq >/dev/null 2>&1 || { print -r -- "$me: yq is not on PATH" >&2; exit 2; }
 local lookup="$here/resolve-product-doc.zsh" validator="$here/validate-protection-needs.zsh"
 local s
 for s in "$lookup" "$validator"; do
@@ -117,6 +116,8 @@ find_doc() {
 
 local scheme assessment
 scheme="$(find_doc docs/product/protection-scheme.yaml scheme)" || exit $?
+# yq is asked for only once a scheme is found: no scheme is exit 3 without it
+command -v yq >/dev/null 2>&1 || { print -r -- "$me: yq is not on PATH" >&2; exit 2; }
 assessment="$(find_doc docs/product/protection-needs.md assessment)" || exit $?
 
 local verr
