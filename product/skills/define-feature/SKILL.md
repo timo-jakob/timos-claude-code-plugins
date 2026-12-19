@@ -87,6 +87,29 @@ Feature's issue is filed.
      block is stale: the current prose below wins wherever the two differ",
      followed by the current prose, so the agent reconciles from it.
 
+5. **The protection scheme (#3274):**
+   `"<skill-base-dir>/../../scripts/protection-requirements.zsh" --repo <repo root>`,
+   with no flag: the Feature is rated as the whole product. Branch on its exit:
+   - **exit 3** (no scheme found) → `protection` is `null`, and the skill runs
+     exactly as it does without a scheme: neither protection script runs again
+     and the definition carries no `protection` key.
+   - **exit 0** → keep its stdout, the product's rating, as `requirements`.
+     Read the assessment its `assessment.path` names, relative to the repo
+     root, take each kind of its `protection-needs/v1` block whose `status` is
+     `active` as `{ "id", "name" }`, and pass
+     `{ "kinds": [those kinds], "requirements": <the stdout> }` as
+     `protection`.
+   - **exit 5, 6 or 7** (no assessment, a stale one, an invalid one) → **stop
+     without writing anything**. Relay the stderr and send the human to
+     `/product:assess-protection-needs`: a Feature is defined against an
+     assessment that is there, current and valid.
+   - **exit 4** (a declared submodule is not initialised) → **stop without
+     writing anything**. Relay the stderr, which names the
+     `git submodule update --init` fix, and ask the human to run it and this
+     skill again.
+   - **any other exit** → **stop without writing anything** and report the
+     stderr.
+
 **Re-entry from the technical stage.** `--reason` reopens the definition the
 technical stage sent back: its text goes to the agent as `reason`, and the
 agent's first turn starts from it. `--reason` with no definition yet runs in
@@ -160,6 +183,7 @@ Each round is one call to the **`feature-definer`** agent (Task tool,
   "personas": { "schema": "personas/v1", "personas": [] },
   "definition_so_far": null,
   "reason": null,
+  "protection": null,
   "conversation": [],
   "previous_turn": null,
   "latest_reply": ""
@@ -167,7 +191,8 @@ Each round is one call to the **`feature-definer`** agent (Task tool,
 ```
 
 `charter` and `personas` are the blocks Step 0 read, `definition_so_far` the
-parsed block in update mode, `reason` the `--reason` text or `null`.
+parsed block in update mode, `reason` the `--reason` text or `null`, and
+`protection` the object Step 0's item 5 built, or `null` with no scheme.
 `previous_turn` is the object the agent returned last round, passed back
 unchanged, and `null` on the first. Relay its turn to the human in readable
 form:
@@ -189,6 +214,11 @@ while the gap stands. Tell the human to add the persona with
 `/product:define-personas` and run this skill again, which reads the registry
 afresh. Stop the same way, naming `/product:define-charter`, when it says the
 charter has no `active` value or scope item the Feature serves.
+
+**A kind the assessment does not know.** When `explanation` says the Feature
+touches information no kind of the assessment covers, **stop without writing
+anything**, and send the human to `/product:assess-protection-needs`: the
+assessment must know a kind before a Feature may touch it.
 
 Append the round (your relayed summary and the human's reply) to
 `conversation` and call the agent again with the reply as `latest_reply`.
@@ -242,7 +272,27 @@ creating the directory when it is missing.
    `"gate": null`. The hash is always fresh, over the approved prose, and the
    gate is always reset: a changed definition is judged again.
 
-3. **Write.** Confirm the block is valid JSON (`jq -e` the fenced object), then
+3. **Check the kinds (#3274)**, only when `protection` is not `null`. A
+   `draft_block` with no `extensions.protection.kinds` is not written, since
+   saying nothing is not allowed: send it back to the agent for another round.
+   Otherwise run, from the repo root,
+   `"<skill-base-dir>/../../scripts/check-feature-kinds.zsh" --kinds <the ids, comma-separated> --repo <repo root>`,
+   or `--none` in place of `--kinds` when `kinds` is `"none"`:
+   - **exit 0** → run
+     `"<skill-base-dir>/../../scripts/protection-requirements.zsh" --repo <repo root>`
+     again, with no flag, and set `extensions.protection.requirements` to its
+     stdout, so the definition records the rating as it is when it is written.
+     The agent never writes `requirements`. Its exits are branched on as
+     below.
+   - **exit 1, 5, 6 or 7** (an unknown or retired kind, no assessment, a stale
+     one, an invalid one) → **stop without writing anything**. Relay the
+     stderr and send the human to `/product:assess-protection-needs`.
+   - **exit 4** → **stop without writing anything**, relaying the stderr that
+     names the `git submodule update --init` fix.
+   - **any other exit**, exit 3 included (the scheme went away since Step 0)
+     → **stop without writing anything** and report the stderr.
+
+4. **Write.** Confirm the block is valid JSON (`jq -e` the fenced object), then
    write the file. In update mode replace the old region and block in place;
    never append a second.
 
@@ -377,6 +427,12 @@ written.
   `prose-hash.zsh`, never hand-rolled, or the validator's `stale-prose` rule
   rejects the file.
 - **Ids are stable.** In update mode a criterion or target keeps its id.
+- **Kinds of information, where a scheme is found.** A Feature in a repo with a
+  protection scheme says which kinds of the assessment it touches, or
+  explicitly none, and its definition records the product's rating beside
+  them; a kind the assessment does not know stops the Feature. With no scheme
+  found nothing of this runs (ARCHITECTURE.md, *A Feature's kinds and the
+  product's rating*).
 - **One type label.** A promoted Idea never carries two type labels: the
   relabel adds the new one and removes every other in the same call, then
   checks that exactly one is left.

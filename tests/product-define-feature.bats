@@ -246,7 +246,49 @@ step4() { awk '/^## Step 4/ { s = 1; next } s && /^## / { exit } s' "$SKILL" | t
   run jq -c 'keys' "$AGENT_IN_JSON"
   [ "$status" -eq 0 ]
   [ "$skill_keys" = "$output" ]
-  [ "$skill_keys" = '["charter","conversation","definition_so_far","issue","latest_reply","mode","personas","previous_turn","reason"]' ]
+  [ "$skill_keys" = '["charter","conversation","definition_so_far","issue","latest_reply","mode","personas","previous_turn","protection","reason"]' ]
+}
+
+# --- kinds of information and the product's rating (#3274) ---------------------
+
+@test "Step 0 reads the product's rating; with no scheme the skill runs as before" {
+  contains "$FLAT" '5. **The protection scheme (#3274):** `"<skill-base-dir>/../../scripts/protection-requirements.zsh" --repo <repo root>`, with no flag: the Feature is rated as the whole product.'
+  contains "$FLAT" '**exit 3** (no scheme found) → `protection` is `null`, and the skill runs exactly as it does without a scheme: neither protection script runs again and the definition carries no `protection` key.'
+  contains "$FLAT" 'take each kind of its `protection-needs/v1` block whose `status` is `active` as `{ "id", "name" }`, and pass `{ "kinds": [those kinds], "requirements": <the stdout> }` as `protection`.'
+  run jq -c '.protection' "$IN_JSON"
+  [ "$output" = "null" ]
+}
+
+@test "a missing, stale or invalid assessment stops and sends the human to assess it" {
+  contains "$FLAT" '**exit 5, 6 or 7** (no assessment, a stale one, an invalid one) → **stop without writing anything**. Relay the stderr and send the human to `/product:assess-protection-needs`'
+  contains "$FLAT" '**exit 1, 5, 6 or 7** (an unknown or retired kind, no assessment, a stale one, an invalid one) → **stop without writing anything**. Relay the stderr and send the human to `/product:assess-protection-needs`.'
+}
+
+@test "an uninitialised linked repository stops naming the fix" {
+  contains "$FLAT" '**exit 4** (a declared submodule is not initialised) → **stop without writing anything**. Relay the stderr, which names the `git submodule update --init` fix'
+  contains "$FLAT" '**exit 4** → **stop without writing anything**, relaying the stderr that names the `git submodule update --init` fix.'
+}
+
+@test "the kinds are checked before the write, and saying nothing is sent back" {
+  contains "$FLAT" '3. **Check the kinds (#3274)**, only when `protection` is not `null`.'
+  contains "$FLAT" 'A `draft_block` with no `extensions.protection.kinds` is not written, since saying nothing is not allowed: send it back to the agent for another round.'
+  contains "$FLAT" '`"<skill-base-dir>/../../scripts/check-feature-kinds.zsh" --kinds <the ids, comma-separated> --repo <repo root>`, or `--none` in place of `--kinds` when `kinds` is `"none"`'
+  contains "$FLAT" 'and set `extensions.protection.requirements` to its stdout, so the definition records the rating as it is when it is written. The agent never writes `requirements`.'
+  contains "$FLAT" '**any other exit**, exit 3 included (the scheme went away since Step 0) → **stop without writing anything** and report the stderr.'
+  # the check comes before the write
+  run awk '/check-feature-kinds\.zsh" --kinds/ && !c { c = NR } /^4\. \*\*Write\.\*\*/ && !w { w = NR } END { print (c > 0 && w > c) ? "ordered" : "unordered" }' "$SKILL"
+  [ "$output" = "ordered" ]
+}
+
+@test "a kind the assessment does not know stops the Feature" {
+  contains "$FLAT" '**A kind the assessment does not know.** When `explanation` says the Feature touches information no kind of the assessment covers, **stop without writing anything**, and send the human to `/product:assess-protection-needs`'
+  contains "$FLAT" '- **Kinds of information, where a scheme is found.** A Feature in a repo with a protection scheme says which kinds of the assessment it touches, or explicitly none'
+}
+
+@test "both protection scripts the skill names exist and are executable" {
+  for s in check-feature-kinds protection-requirements; do
+    [ -x "$P/$s.zsh" ]
+  done
 }
 
 @test "the skill relays the agent's questions, adds none, and asks no how" {
@@ -431,7 +473,7 @@ step4() { awk '/^## Step 4/ { s = 1; next } s && /^## / { exit } s' "$SKILL" | t
     'Its stdout is `<absolute path>` TAB `<origin>`.' \
     'Never proceed on an assumed direction.' \
     'Parse its `feature-definition/v1` block into the definition so far.' \
-    '`charter` and `personas` are the blocks Step 0 read, `definition_so_far` the parsed block in update mode, `reason` the `--reason` text or `null`.' \
+    '`charter` and `personas` are the blocks Step 0 read, `definition_so_far` the parsed block in update mode, `reason` the `--reason` text or `null`, and `protection` the object Step 0'"'"'s item 5 built, or `null` with no scheme.' \
     '**`explanation`** — what it drafted or changed, every criterion it rewrote as behaviour, and any persona gap or charter conflict;' \
     '**`questions`** — relay them, each with its topic and `why`, and **collect the human'"'"'s answers**;' \
     '**`draft_prose`** / **`draft_block`** — the draft definition, when it has one.' \
@@ -444,6 +486,18 @@ step4() { awk '/^## Step 4/ { s = 1; next } s && /^## / { exit } s' "$SKILL" | t
     'Never how.' \
     '**The stamp is the one writer of `gate`.**' \
     'Never write a verdict into the file by hand; a definition the validator rejects is never stamped.'; do
+    contains "$FLAT" "$n"
+  done
+}
+
+@test "every protection sentence of the skill is pinned (#2014 self-check)" {
+  local n
+  for n in \
+    '**The protection scheme (#3274):** `"<skill-base-dir>/../../scripts/protection-requirements.zsh" --repo <repo root>`, with no flag: the Feature is rated as the whole product.' \
+    '**exit 0** → keep its stdout, the product'"'"'s rating, as `requirements`.' \
+    '**Check the kinds (#3274)**, only when `protection` is not `null`.' \
+    '**exit 0** → run `"<skill-base-dir>/../../scripts/protection-requirements.zsh" --repo <repo root>` again, with no flag, and set `extensions.protection.requirements` to its stdout, so the definition records the rating as it is when it is written.' \
+    'The agent never writes `requirements`.'; do
     contains "$FLAT" "$n"
   done
 }
