@@ -22,6 +22,8 @@ only for issues unchanged since it was written. The plan (order and lanes) is co
 `docs/superpowers/specs/2026-11-18-product-layer-umbrella-design.md`). This plan covers the spec's pieces 1 and 2.
 Pieces 3 and 4 (dates, forecast, status report) belong to #3200 and get their own design.
 
+**Issues:** Tasks 1 to 12 are #3780 to #3791, in order, filed as sub-issues of #3197 on 2026-12-20.
+
 **Prerequisites:** #3195 (product plugin, charter, renderer) and #3196 (issue types, board), both merged, and this
 repo's charter (`docs/product/charter.md`, merged in #3751).
 
@@ -296,8 +298,7 @@ repo's charter (`docs/product/charter.md`, merged in #3751).
 **Files:**
 
 - Modify: `product/skills/groom-backlog/SKILL.md`, `product/skills/capture-idea/SKILL.md`,
-  `product/skills/define-feature/SKILL.md`, `development/skills/refine-issue/SKILL.md`,
-  `tests/product-groom-backlog.bats`
+  `product/skills/define-feature/SKILL.md`, `tests/product-groom-backlog.bats`
 
 **Interfaces:**
 
@@ -305,11 +306,11 @@ repo's charter (`docs/product/charter.md`, merged in #3751).
   facts written at once when the verdict is `keep` or `refine`. A close verdict is shown with its evidence and needs
   the maintainer's yes, as in the sweep.
 - `capture-idea` and `define-feature` end by running intake for the issue they filed or defined.
-- `refine-issue`, after a story reaches Ready, runs intake with `--firm`, which sets the estimate's grade to `firm`
-  from the story's file inventory. When the `product` plugin is not installed it says so in one line and continues.
+- `/product:groom-backlog <N> --firm --files <inventory.json>` sets the estimate's grade to `firm` and derives size
+  and `touches` from the file inventory, with no judge call. Task 12 calls it.
 
-- [ ] **Step 1: Extend the bats file**, failing: the intake path's sentences; each caller names the command;
-  `refine-issue` continues without `product`.
+- [ ] **Step 1: Extend the bats file**, failing: the intake path's sentences; each caller names the command; `--firm`
+  makes no judge call.
 - [ ] **Step 2: Run** — expect failures.
 - [ ] **Step 3: Write the changes.**
 - [ ] **Step 4: Run** — expect green.
@@ -346,7 +347,8 @@ repo's charter (`docs/product/charter.md`, merged in #3751).
 
 ### Task 10: The board shows type, size and lane
 
-`blockedBy`: Task 7.
+`blockedBy`: Task 7. The board sync exists as two byte-identical copies, one in each plugin, so this task changes
+both plugins in one pull request by necessity.
 
 **Files:**
 
@@ -391,9 +393,29 @@ repo's charter (`docs/product/charter.md`, merged in #3751).
 - [ ] **Step 3: Write the changes.**
 - [ ] **Step 4: Run** — expect green.
 
+### Task 12: A firm estimate once a story is Ready
+
+`blockedBy`: Task 8. It is its own task because it changes the `development` plugin, and a story stays in one plugin.
+
+**Files:**
+
+- Modify: `development/skills/refine-issue/SKILL.md`, `tests/refine-issue-groom-intake.bats` (new)
+
+**Interfaces:**
+
+- `refine-issue`, after a story reaches Ready, runs `/product:groom-backlog <N> --firm --files <inventory.json>` with
+  the story's declared file inventory. When the `product` plugin is not installed it says so in one line and
+  continues; refinement never fails over grooming.
+
+- [ ] **Step 1: Write the bats file**, failing: the sentence that names the command; the sentence for a missing
+  `product` plugin.
+- [ ] **Step 2: Run** — expect failures.
+- [ ] **Step 3: Write the change.**
+- [ ] **Step 4: Run** — expect green.
+
 ---
 
 ## After the build
 
 One step is not a story: the maintainer runs `/product:groom-backlog` on this repo, attended, once Task 7 has merged.
-That is the clean-up the epic exists for. The epic closes after that run and Tasks 8 to 11.
+That is the clean-up the epic exists for. The epic closes after that run and Tasks 8 to 12.
