@@ -1018,10 +1018,17 @@ _outside_moved_spans() {  # $1 = file
 @test "each panel's Fix verification line carries the omission carve-out (#1616)" {
   # A panel ships in its own plugin and its reviewers never read resolve-issue's
   # carry.md, so part 1's rule is copied into each panel's reviewer prompt line,
-  # right after "never re-raise on the absence of a fix". Later parts of #1616
-  # append their panel to this roster.
-  local -a carved=(development-claude-plugin/skills/review/SKILL.md development-composition/skills/review/SKILL.md development-go/skills/review/SKILL.md development-java/skills/review/SKILL.md development-javascript/skills/review/SKILL.md development-kubernetes/skills/review/SKILL.md development-opentofu/skills/review/SKILL.md development-python/skills/review/SKILL.md development-react/skills/review/SKILL.md development-shell/skills/review/SKILL.md)
+  # right after "never re-raise on the absence of a fix". The roster
+  # must equal the tracked panels, so a new panel cannot skip the clause.
+  local -a carved=(development-claude-plugin/skills/review/SKILL.md development-composition/skills/review/SKILL.md development-go/skills/review/SKILL.md development-java/skills/review/SKILL.md development-javascript/skills/review/SKILL.md development-kubernetes/skills/review/SKILL.md development-opentofu/skills/review/SKILL.md development-python/skills/review/SKILL.md development-react/skills/review/SKILL.md development-shell/skills/review/SKILL.md development-swift/skills/review/SKILL.md)
   local f
+  local -a tracked=()
+  while IFS= read -r -d '' f; do
+    tracked+=("$f")
+  done < <(cd "$REPO_ROOT" \
+    && git -c core.quotePath=false ls-files -z 'development-*/skills/review/SKILL.md')
+  [ "${#tracked[@]}" -eq 11 ]
+  [ "$(printf '%s\n' "${carved[@]}" | sort)" = "$(printf '%s\n' "${tracked[@]}" | sort)" ]
   for f in "${carved[@]}"; do
     grep_site "$REPO_ROOT/$f" 'never re-raise on the absence of a fix; a carried omission whose file:line you checked and found unchanged is observed still present, so re-raise it'
     grep_site "$REPO_ROOT/$f" 'is observed still present, so re-raise it'
