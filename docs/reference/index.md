@@ -17,6 +17,9 @@ when you already know what you're looking for.
 - [Feature definition format](feature-definition.md) — the
   `feature-definition/v1` file: its path, its fields, the validator's rules, the
   gate, the stamp and the Defined check, with a worked example.
+- [Protection contracts](protection-contracts.md) — the `protection-scheme/v1` and
+  `protection-needs/v1` files: their paths, their fields, both validators' rules
+  and exit codes, with a worked example.
 - [`c4_drift` findings](c4-drift-findings.md) — the finding shape the docs topic
   plugin emits when the Container diagram and detection disagree.
 - [Grafana hand-off contract](telemetry-grafana-handoff.md) — what the separate
