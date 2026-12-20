@@ -29,6 +29,7 @@ setup() {
   done
   mkdir -p "$PLUG/scripts"
   cp -R "$REPO_ROOT/development/scripts/reference-docs" "$PLUG/scripts/"
+  cp -R "$REPO_ROOT/development/scripts/protection" "$PLUG/scripts/"
   S="$PLUG/skills/resolve-issue/scripts/readiness-stamp.zsh"
 
   # The repo the script runs in: one local plugin, so size-check judges paths.
@@ -504,6 +505,154 @@ def_doc() {
   contains "$a" 'A re-defined Feature is therefore a `key_changed` miss, for `resolve-issue` and `refine-issue` alike.'
   grep -qF '# definition is a seventh member, present only for an issue whose story is' "$S"
   grep -qF '#       document has no `definition` member, so its key is the six-member one.' "$S"
+}
+
+# ---- the protection assessment (#3275) ---------------------------------------
+
+# protection-requirements.zsh is stubbed through PROTECTION_REQUIREMENTS_BIN: it
+# logs each call to prot.log and prints an assessment carrying PROT_SHA, or
+# exits PROT_RC.
+prot_stub() {
+  printf '%s\n' '#!/usr/bin/env zsh' \
+    'print -r -- "$*" >> "$FIX/prot.log"' \
+    'rc="${PROT_RC:-0}"' \
+    '[[ -n "${PROT_OUT:-}" ]] && { print -r -- "$PROT_OUT"; exit 0; }' \
+    '(( rc == 0 )) || { print -u2 -r -- "prot stub failed"; exit $rc; }' \
+    'print -r -- "{\"assessment\":{\"path\":\"docs/product/protection-needs.md\",\"prose_sha256\":\"$PROT_SHA\",\"scheme_version\":null},\"classes\":[]}"' \
+    > "$BATS_TEST_TMPDIR/prot.zsh"
+}
+
+# run_p <args…> — run_d with the protection stub, PROT_SHA and PROT_RC passed on
+run_p() {
+  run env GH_BIN="$STUB" FIX="$FIX" GIT_BIN="$BATS_TEST_TMPDIR/git-stub.sh" \
+    FEATURE_DEFINED_BIN="$BATS_TEST_TMPDIR/defined.zsh" DEF_SHA="${DEF_SHA:-$SHA_A}" DEF_RC=0 GIT_FAILS=0 \
+    PROTECTION_REQUIREMENTS_BIN="$BATS_TEST_TMPDIR/prot.zsh" PROT_SHA="${PROT_SHA:-$SHA_A}" PROT_RC="${PROT_RC:-0}" \
+    bash -c 'cd "$1" && shift && zsh "$@"' _ "$WORK" "$S" "$@"
+}
+
+# prot_doc <protection-json> — the key of issue 7 ("T", "B", no edges, no labels)
+# under Feature 5 with definition SHA_A and the given protection member
+prot_doc() {
+  jq -cnS --arg g "$(gate_now)" --arg d "$SHA_A" --argjson p "$1" \
+    '{gate_version:$g,title:"T",body:"B",blocked_by:[],labels:[],target_architecture:null,definition:$d,protection:$p}' \
+    | shasum -a 256 | awk '{print $1}'
+}
+
+@test "protection: a story of a Feature keys the current assessment, and a re-assessment is key_changed" {
+  def_stubs; prot_stub
+  mk_issue 7 "T" "B" '[]' '[]'; with_parent 7 5 '["type:feature"]'
+  PROT_SHA="$SHA_A" run_p key --repo owner/repo --issue 7
+  [ "$status" -eq 0 ]
+  local a
+  a="$(jq -cn --arg s "$SHA_A" '{path:"docs/product/protection-needs.md",prose_sha256:$s,scheme_version:null}')"
+  [ "$output" = "$(prot_doc "$a")" ]
+  [ "$(cat "$FIX/prot.log")" = "--repo $WORK" ]
+  stamp7 "$output"; with_parent 7 5 '["type:feature"]'
+  PROT_SHA="$SHA_A" run_p check --repo owner/repo --issue 7
+  [ "$status" -eq 0 ]
+  [ "$(miss_reason)" = HIT ]
+  PROT_SHA="$SHA_B" run_p check --repo owner/repo --issue 7
+  [ "$status" -eq 0 ]
+  [ "$(miss_reason)" = key_changed ]
+}
+
+@test "protection: no scheme leaves the member out; a missing, stale or invalid assessment is named" {
+  def_stubs; prot_stub
+  mk_issue 7 "T" "B" '[]' '[]'; with_parent 7 5 '["type:feature"]'
+  PROT_RC=3 run_p key --repo owner/repo --issue 7
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(def_doc '[]' "\"$SHA_A\"")" ]
+  PROT_RC=5 run_p key --repo owner/repo --issue 7
+  [ "$output" = "$(prot_doc '"missing"')" ]
+  PROT_RC=6 run_p key --repo owner/repo --issue 7
+  [ "$output" = "$(prot_doc '"stale"')" ]
+  PROT_RC=7 run_p key --repo owner/repo --issue 7
+  [ "$output" = "$(prot_doc '"invalid"')" ]
+}
+
+@test "protection: an issue with no Feature never runs the assessment, and an epic runs it once" {
+  def_stubs; prot_stub
+  mk_issue 7 "T" "B" '[]' '[]'
+  run_p key --repo owner/repo --issue 7
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(def_doc '[]')" ]
+  [ ! -e "$FIX/prot.log" ]
+  mk_issue 7 "T" "B" '[]' '[]'; with_parent 7 5 '["type:feature"]'
+  mk_issue 8 "T" "B" '[]' '[]'; with_parent 8 5 '["type:feature"]'
+  local n leaf kid
+  leaf='{number:$n,state:"OPEN",body:"",labels:{nodes:[]},subIssuesSummary:{total:0,completed:0},subIssues:{nodes:[]}}'
+  for n in 7 8; do
+    jq -n --argjson n "$n" "{data:{repository:{issue:$leaf}}}" > "$FIX/tree-$n.json"
+  done
+  kid='{number:.,state:"OPEN",repository:{nameWithOwner:"owner/repo"}}'
+  jq -n --argjson kids "$(jq -cn "[7,8 | $kid]")" \
+    '{data:{repository:{issue:{number:5,state:"OPEN",body:"",labels:{nodes:[{name:"type:feature"}]},subIssuesSummary:{total:2,completed:0},subIssues:{nodes:$kids}}}}}' \
+    > "$FIX/tree-5.json"
+  run_p check --repo owner/repo --epic 5
+  [ "$status" -eq 0 ]
+  [ "$(wc -l < "$FIX/prot.log" | tr -d ' ')" = 1 ]
+}
+
+@test "protection: an exit other than 0, 3, 5, 6 or 7 makes key, check and write exit 3 with stdout empty" {
+  def_stubs; prot_stub
+  mk_issue 7 "T" "B" '[]' '[]'; with_parent 7 5 '["type:feature"]'
+  echo "$PASS_VERDICT" > "$FIX/v.json"
+  local rc args
+  for rc in 1 2 4; do
+    for args in "key --repo owner/repo --issue 7" "check --repo owner/repo --issue 7" \
+                "write --repo owner/repo --issue 7 --verdict-file $FIX/v.json"; do
+      run env GH_BIN="$STUB" FIX="$FIX" GIT_BIN="$BATS_TEST_TMPDIR/git-stub.sh" DEF_SHA="$SHA_A" PROT_RC="$rc" \
+        FEATURE_DEFINED_BIN="$BATS_TEST_TMPDIR/defined.zsh" PROTECTION_REQUIREMENTS_BIN="$BATS_TEST_TMPDIR/prot.zsh" \
+        bash -c 'cd "$1" && shift && zsh "$@" 2>/dev/null' _ "$WORK" "$S" $args
+      [ "$status" -eq 3 ]
+      [ -z "$output" ]
+    done
+  done
+  [ ! -e "$FIX/calls.log" ] || ! grep -q -e '-X POST' -e '-X PATCH' "$FIX/calls.log"
+}
+
+@test "protection: a missing script, or an exit 0 with no assessment, makes key, check and write exit 3" {
+  def_stubs; prot_stub
+  mk_issue 7 "T" "B" '[]' '[]'; with_parent 7 5 '["type:feature"]'
+  echo "$PASS_VERDICT" > "$FIX/v.json"
+  local bin out args
+  for bin in "$BATS_TEST_TMPDIR/nope.zsh" "$BATS_TEST_TMPDIR/prot.zsh"; do
+    out=""
+    [ "$bin" = "$BATS_TEST_TMPDIR/prot.zsh" ] && out='{"classes":[]}'
+    for args in "key --repo owner/repo --issue 7" "check --repo owner/repo --issue 7" \
+                "write --repo owner/repo --issue 7 --verdict-file $FIX/v.json"; do
+      run env GH_BIN="$STUB" FIX="$FIX" GIT_BIN="$BATS_TEST_TMPDIR/git-stub.sh" DEF_SHA="$SHA_A" \
+        PROT_OUT="$out" FEATURE_DEFINED_BIN="$BATS_TEST_TMPDIR/defined.zsh" PROTECTION_REQUIREMENTS_BIN="$bin" \
+        bash -c 'cd "$1" && shift && zsh "$@" 2>"$FIX/err"' _ "$WORK" "$S" $args
+      [ "$status" -eq 3 ]
+      [ -z "$output" ]
+      if [ -z "$out" ]; then
+        grep -qF "the protection requirements script is missing" "$FIX/err"
+      else
+        grep -qF "protection-requirements.zsh printed no assessment" "$FIX/err"
+      fi
+    done
+  done
+  [ ! -e "$FIX/calls.log" ] || ! grep -q -e '-X POST' -e '-X PATCH' "$FIX/calls.log"
+}
+
+@test "protection: the real script in a repo with no scheme leaves the key as it was" {
+  def_stubs
+  mk_issue 7 "T" "B" '[]' '[]'; with_parent 7 5 '["type:feature"]'
+  run_d key --repo owner/repo --issue 7
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(def_doc '[]' "\"$SHA_A\"")" ]
+}
+
+@test "prose: ARCHITECTURE.md and the script header record the protection member (#3275)" {
+  local a
+  a="$(tr '\n' ' ' < "$REPO_ROOT/ARCHITECTURE.md" | tr -s ' ')"
+  contains "$a" 'A re-assessment is therefore a `key_changed` miss for every story of a Feature.'
+  contains "$a" 'run with `--repo` set to the current directory once per invocation, prints; the string `missing`, `stale` or `invalid` when that script exits 5, 6 or 7.'
+  grep -qF '# protection is an eighth member, present only beside `definition` and only' "$S"
+  grep -qF '#       --repo set to the current directory once per invocation, prints it. Its' "$S"
+  grep -qF '#       the key is the seven-member one. Its exit 5, 6 and 7 make the member' "$S"
+  grep -qF '#       the string `missing`, `stale` or `invalid`. Any other exit makes key,' "$S"
 }
 
 # ---- check: hits ------------------------------------------------------------

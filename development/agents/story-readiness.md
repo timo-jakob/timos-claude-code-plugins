@@ -286,7 +286,7 @@ definition's `path` and `sha256`. **Exit 1** means the Feature is not Defined:
 check 1 fails, and its one refinement question names the printed `reason` and
 points at `/product:define-feature <F>`. Exit 2 and exit 3 are handled as
 `issue-path.zsh`'s above. With the Feature Defined, read its definition with
-`git show origin/HEAD:<path>`, then judge three things more under **check 4**,
+`git show origin/HEAD:<path>`, then judge four things more under **check 4**,
 each a contradiction that names what it found:
 
 - **Stale.** The story's `story-spec/v1` block is absent, carries no
@@ -309,14 +309,34 @@ each a contradiction that names what it found:
   refined as `legacy` and carries no `definition`. Otherwise take the
   `definition.criteria` values of each one's block, a closed story's as it
   stands. An `AC-<n>` none of them maps fails.
+- **Stale protection (#3275).** Judged only when the definition block's
+  `extensions.protection.kinds` is a non-empty array and the story's
+  `components` is non-empty; otherwise nothing here is judged and a missing
+  `protection` field is never a contradiction. Run the development plugin's
+  copy of the requirements script, resolved as the Defined check is
+  (`development/*/scripts/protection/protection-requirements.zsh`, working-tree
+  copy `development/scripts/protection/protection-requirements.zsh`):
+  `zsh <resolved path> --repo <target repo root>`. **Exit 0** prints the
+  current assessment's `assessment`: the story is stale, the same way a changed
+  `definition.sha256` is, when its block carries no `protection`, or its
+  `protection.assessment.prose_sha256` or `protection.assessment.scheme_version`
+  differs from the printed one. The question: run `/development:refine-issue
+  <N>` again. **Exit 3** means no scheme is found: nothing is judged. **Exit 5,
+  6 or 7** means the assessment is missing, stale or invalid: the story is
+  stale, and the question names the script's stderr and points at
+  `/product:assess-protection-needs`, then `/development:refine-issue <N>`.
+  Exit 2 is first your own malformed call: fix it and re-run once. Exit 4, or a
+  second 2, is handled as `issue-path.zsh`'s exit 3 above. The readiness-stamp
+  key carries the same `assessment` (ARCHITECTURE.md, *Readiness stamp
+  contract*), so a re-assessment re-gates the story.
 
 **Drop what the product gate owns.** The product gate already judged the
 definition's criteria, personas and use case. So a story criterion that traces
 to an `AC-<n>` counts as testable for check 1, the persona-reference advisories
 are not raised, and a `use_case` and `personas` copied from the definition are
 never a contradiction. Every other check stands as written, check 5 included.
-Your proposed `story_spec` keeps the block's `definition`, `components` and
-`mockup` as they stand.
+Your proposed `story_spec` keeps the block's `definition`, `components`,
+`mockup` and `protection` as they stand.
 
 ### The Enabler grounding check (#3602)
 

@@ -410,7 +410,7 @@ flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
     '- **Exit 5** — a partial failure: the issue `gap_issue` was filed or reused, but the edge was not added' \
     'Report it as a partial failure, naming `#<gap_issue>`; never file the gap again for it.' \
     '`filed as #<G>`, `reused #<G>`, `filed as #<G>, but the blocked-by edge was not added: <edge_error>`, or `not filed: <stderr>`.' \
-    'An Enabler'"'"'s block carries none of the three: it has no definition.'; do
+    'An Enabler'"'"'s block carries none of the four: it has no definition.'; do
     contains "$t" "$n"
   done
   lacks "$t" 'Until the sibling story that files'

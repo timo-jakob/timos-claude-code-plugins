@@ -133,7 +133,9 @@ this issue only:
 - **The refiner gets the definition.** Every `issue-refiner` call carries
   `definition`: `{feature: <F>, path, sha256, block}`, the block being the
   definition's parsed JSON object. *The technical stage* in the refiner's
-  prompt says what it does with it. An Enabler has no definition, so its calls
+  prompt says what it does with it. Where section 5b's protection check is
+  active, every call also carries `protection`: `{kinds, assessment}`, the
+  definition's kinds and the assessment's path that section printed. An Enabler has no definition, so its calls
   carry section 1b's printed `cites` in its place, and the refiner refines it as
   any story whose draft keeps each cited id verbatim.
 - **Every question is settled by its kind, never relayed.** Run
@@ -293,7 +295,7 @@ product owner for stop 1 and the architect for stop 2. This holds over
 
 ## 5. What the story spec carries
 
-The written `story-spec/v1` block is the contract's, plus three optional fields
+The written `story-spec/v1` block is the contract's, plus four optional fields
 only this path writes (ARCHITECTURE.md, *Story-spec contract*):
 
 - **`definition`** — `{path, sha256, criteria}`: the definition's path and the
@@ -303,12 +305,89 @@ only this path writes (ARCHITECTURE.md, *Story-spec contract*):
 - **`components`** — the component slugs the story changes, `[]` when none.
 - **`mockup`** — `{path}` of the Feature's mockup directory, for a Feature with
   a UI, else `null`.
+- **`protection`** — the story's narrowed protection requirements, written only
+  by section 5b (#3275), never by the refiner and never as an acceptance
+  criterion.
 
-An Enabler's block carries none of the three: it has no definition.
+An Enabler's block carries none of the four: it has no definition.
 
-The refiner proposes all three, and Step 3 writes them as proposed. `personas`
+The refiner proposes the first three, and Step 3 writes them as proposed. `personas`
 is copied from the definition as it stands. `use_case` takes the definition's
 `actor` and `goal` as they stand and a `data_sketch` the refiner drafts from
 its `scenario`, so the block keeps the contract's `{actor, goal, data_sketch}`
 shape. The re-gate at Step 4 then judges the trace both ways, as
 `story-readiness` says under *Typed issues — the technical stage's gate*.
+
+## 5b. The protection check — a story's components (#3275)
+
+The contract is ARCHITECTURE.md's *A story's components and its protection
+requirements*. Every script here is the development plugin's own copy in
+`<skill-base-dir>/../../scripts/protection/`, never the `product` plugin's.
+
+**When it is active.** After section 1 has read the definition, take its
+block's `extensions.protection.kinds`. The check is active only when that is a
+non-empty array of kind ids. A definition with no `protection` key, because no
+scheme is found, or with `kinds` `"none"`, is left alone: skip the rest of this
+section, run no component check and write no `protection` field. When it is
+active, run once, from the repo root, after Step 1 and after section 2's
+gap-wait check, before the first refiner call:
+
+```bash
+"<skill-base-dir>/../../scripts/protection/protection-requirements.zsh" --repo "$REPO_ROOT" \
+  > <scratch>/protection-whole.json
+```
+
+- **Exit 0** — keep the printed `assessment.path`: every refiner call carries
+  `protection: {kinds, assessment: <that path>}` (section 2).
+- **Exit 3** — no scheme is found now, although the definition carries kinds:
+  the check is inactive, as above.
+- **Exit 4** — a declared submodule is not initialised: handled as section 1's
+  exit 3, the stderr naming `git submodule update --init`.
+- **Exit 5, 6 or 7** — no assessment, a stale one or an invalid one: take
+  **stop 3** with the script's stderr as the reason.
+- **Exit 2** — first your own malformed call: fix it and re-run once. A second
+  2 is handled as section 1's exit 3.
+
+**After the refiner converges and the size check passes, before Step 2.5.**
+Stop 3 so precedes every GitHub write. A draft that is not written back, a
+size stop or a filed split, is not checked: each child a split files is checked
+when it is refined in turn. Take the
+converged `proposed_story_spec.components`. When it is `[]`, the story changes
+no component a class depends on: write no `protection` field and go on. The
+refiner's `contribution_changes` comes first: when it is non-empty, the story
+alters a component's contribution, and the stage takes **stop 3** with one
+bullet per entry, naming its `component`, its `class` and its `reason`.
+Otherwise check the components, with `<kinds>` and `<components>` joined by
+commas:
+
+```bash
+"<skill-base-dir>/../../scripts/protection/check-story-components.zsh" --repo "$REPO_ROOT" \
+  --components <components> --kinds <kinds>
+```
+
+- **Exit 0** — every component handles every kind. Run
+  `protection-requirements.zsh --repo "$REPO_ROOT" --components <components>`
+  and write its stdout, as printed, into the block's `protection` field. An exit
+  other than 0 there is handled as the same exit of the check above.
+- **Exit 1** — a component would handle a kind the assessment does not list
+  for it, a component is not active in the assessment, or a kind is unknown or
+  retired: take **stop 3** with one bullet per stderr line naming a pair, a
+  component that is not active, or an unknown or retired kind.
+- **Exit 3** — the check is inactive, as above: write no `protection` field.
+- **Exit 4, 5, 6 or 7** — handled as the same exit of the first run above.
+- **Exit 2** — handled as the same exit of the first run above.
+
+**Stop 3 — back to the protection assessment.** The story touches information,
+or changes a component's part in protecting it, that the assessment does not
+record. Nothing is guessed and nothing is written back. Post one comment on
+`<N>` that begins `technical stage: the protection assessment does not cover
+this story`, lists the reason, each component, class and reason, or each pair,
+inactive component or unknown or retired kind, as one bullet, and ends
+`Re-assess with /product:assess-protection-needs, then run
+/development:refine-issue <N> again.` No label changes. A chained run
+returns `stopped` with the reason `protection assessment: <the bullets, joined
+by "; ">`. Stop 3 emits Step 7's record as `parked` with the park type
+`needs-decision`, as stops 1 and 2 do: the decision belongs to whoever owns the
+assessment. Taken at the first run, with no refiner call made, it records
+`ROUNDS=0`, `RESOLVED=0` and `RAISED` as Step 1 counted it. Section 2's round
+cap and Step 7's other records are unchanged.

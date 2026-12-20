@@ -8886,9 +8886,11 @@ One fenced `json` object inside the `<details>`. Shape:
 | `definition` | object | **Optional (#3601)** — written only on the technical stage, for a `type:feature` issue or a story under one: `{ path, sha256, criteria }`, the Feature definition's path, the `sha256` its Defined check reported, and `criteria`, which maps each `acceptance_criteria` entry's 0-based index, as a string, to the definition criterion (`AC-<n>`) it implements. `story-readiness` rejects a block whose `sha256` no longer matches (stale), a story criterion with no trace, and a definition criterion no story of the Feature implements. Absent on every other issue |
 | `components` | string[] | **Optional (#3601)** — the component slugs the story changes; written with `definition`, `[]` when none |
 | `mockup` | object \| null | **Optional (#3601)** — `{ path }` of the Feature's mockup directory for a Feature with a UI, else `null`; written with `definition` |
+| `protection` | object | **Optional (#3275)**: written only on the technical stage, with `definition`, where the protection scheme is found and the Feature's definition carries kinds. It holds the output of `protection-requirements.zsh --components <the story's components>` as printed: `assessment` (`path`, `prose_sha256`, `scheme_version`) and `classes[]` (each `class`, `name`, `level`, `level_name`, `requirement` `meet` \| `must-not-worsen` \| `none`, `damage_up_to`, `tolerates`, `target`). It is a record of the narrowed requirements, not an acceptance criterion, so the `AC-<n>` trace does not apply to it. It is absent on every other issue |
 
 The three #3601 fields are additive: a consumer that ignores them stays
-correct, so `resolve-issue` and its scripts read the block as before.
+correct, so `resolve-issue` and its scripts read the block as before. The #3275
+`protection` field is additive the same way.
 
 **No `dependencies` field — deliberately (#583).** Dependencies live in
 GitHub-native `blockedBy` relationships, the single source of truth. A second
@@ -9332,6 +9334,18 @@ lacks `verdict`, `size.verdict`, `size.triggers` or `size.inventory`.
   member, so its key and its stamps are unchanged. A fetch that fails twice,
   or a Defined check that exits other than 0 or 1, is a runtime error: `key`,
   `check` and `write` exit 3, and the caller gates fresh.
+- **`protection`** is an eighth member, present only beside `definition` and
+  only where a protection scheme is found (#3275). It is the `assessment`
+  object (`path`, `prose_sha256`, `scheme_version`) that
+  `development/scripts/protection/protection-requirements.zsh`, run with
+  `--repo` set to the current directory once per invocation, prints; the string `missing`, `stale` or `invalid`
+  when that script exits 5, 6 or 7. The gate's **Stale protection** check
+  compares the story's `protection.assessment` with exactly that object, so the
+  key covers it.
+  A re-assessment is therefore a `key_changed` miss for every story of a Feature.
+  With no scheme found (exit 3) the member is left out, so the key is the
+  seven-member one. Any other exit is a runtime error: `key`, `check` and
+  `write` exit 3, and the caller gates fresh.
 
 `updatedAt` is not an input, because any comment or label bumps it. Neither is the
 personas registry: its findings are advisories that never move the verdict
@@ -10236,6 +10250,49 @@ gives `none`. Both scripts exit:
 `/product:assess-protection-needs`, and an exit 4 is a stop naming the fix.**
 A Feature that touches information the assessment does not know waits until the
 assessment knows it.
+
+### A story's components and its protection requirements
+
+On refine-issue's technical stage a story of a Feature names the components it
+changes, in its `story-spec/v1` block's `components` (#3601). Where the
+Feature's definition carries kinds, a non-empty `extensions.protection.kinds`
+array, the stage checks those components against the assessment and records
+what the product's rating asks of the story (#3275). A definition with no
+`protection` key, because no scheme is found, or with `kinds` `"none"`, is left
+alone: no component check and no `protection` field. Neither is a story whose
+`components` is `[]`, since it changes no component a class depends on.
+
+**`development/scripts/protection/check-story-components.zsh --components
+<a,b,…> --kinds <K-1,…> [--repo <dir>]`** passes when every named component's
+contribution lists every named kind in `handles`. It checks the kinds first
+with `check-feature-kinds.zsh --kinds`, and relays that check's exit other
+than 0 as its own:
+
+| Exit | Meaning for the component check |
+| --- | --- |
+| 0 | every named component handles every named kind |
+| 1 | a named component does not handle a named kind, one stderr line `<component> does not handle <kind>` per pair, or a component that is not an active component of the assessment, or an unknown or retired kind |
+| 2 | a usage error, or a check that cannot complete |
+| 3 | no scheme found: the caller skips the check |
+| 4 | a declared submodule is not initialised |
+| 5, 6, 7 | no assessment, a stale one, an invalid one |
+
+The stage stops on its exit 1, and also when the refiner judges that the story
+alters a component's contribution in a class, naming the component, the class
+and the reason. Every such stop sends the human to
+`/product:assess-protection-needs`. Otherwise the stage writes the output of
+`protection-requirements.zsh --components <the story's components>`, as
+printed, into the block's `protection` field. `story-readiness` rejects a story
+as stale when its `protection.assessment.prose_sha256` or `scheme_version` no
+longer matches the current assessment's, and the readiness-stamp key carries
+the current assessment, so a re-assessment re-gates the story.
+
+**The scripts are copies.** `development/scripts/protection/` holds
+byte-identical copies of `product`'s `validate-protection-scheme.zsh`,
+`duration-seconds.zsh`, `validate-protection-needs.zsh`,
+`protection-requirements.zsh`, `check-feature-kinds.zsh`, `prose-hash.zsh` and
+`resolve-product-doc.zsh`, held identical by a `cmp` test, so neither plugin
+needs the other installed.
 
 ## Feature definition contract (`feature-definition/v1`)
 
