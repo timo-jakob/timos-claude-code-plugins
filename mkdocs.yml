@@ -111,6 +111,8 @@ nav:
       - Capture an idea: how-to/capture-an-idea.md
       - Define a Feature: how-to/define-a-feature.md
       - Make a Feature ready: how-to/make-a-feature-ready.md
+      - Declare a protection scheme: how-to/declare-a-protection-scheme.md
+      - Assess a product's protection needs: how-to/assess-a-products-protection-needs.md
       - Set up the product board: how-to/set-up-the-product-board.md
       - Test the protection-assessor: how-to/test-the-protection-assessor.md
       - Maintain this repo: how-to/maintain-this-repo.md
@@ -124,6 +126,7 @@ nav:
       - API styleguide: reference/api-styleguide.md
       - Target architecture format: reference/target-architecture.md
       - Feature definition format: reference/feature-definition.md
+      - Protection contracts: reference/protection-contracts.md
       - c4_drift findings: reference/c4-drift-findings.md
       - Grafana hand-off contract: reference/telemetry-grafana-handoff.md
       - Product board: reference/product-board.md
@@ -145,6 +148,7 @@ nav:
           - How the family learns: explanation/how-the-family-learns.md
       - The delivery loop: explanation/delivery-loop.md
       - The product stage and the technical stage: explanation/product-and-technical-stage.md
+      - Protection needs: explanation/protection-needs.md
       - The Claude Approver: explanation/claude-approver.md
       - The C4 architecture docs: explanation/c4-architecture-docs.md
       - Linked reference documents: explanation/linked-reference-documents.md

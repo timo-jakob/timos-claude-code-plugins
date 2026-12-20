@@ -35,6 +35,8 @@ separate.
 - [Write and send your product charter (PDF + ePub)](how-to/write-and-send-your-product-charter.md)
 - [Define a Feature (`/product:define-feature`)](how-to/define-a-feature.md)
 - [Make a Feature ready (the technical stage)](how-to/make-a-feature-ready.md)
+- [Declare a protection scheme](how-to/declare-a-protection-scheme.md)
+- [Assess a product's protection needs (`/product:assess-protection-needs`)](how-to/assess-a-products-protection-needs.md)
 - [Maintain this repo (quarterly template refresh)](how-to/maintain-this-repo.md)
 - [Contribute (signed commits, branch protection)](how-to/contributing.md)
 - [Add support for a new language plugin](adding-a-language-plugin.md)
@@ -46,6 +48,7 @@ separate.
 - [Commands](reference/commands.md)
 - [Agents](reference/agents.md)
 - [Feature definition format](reference/feature-definition.md)
+- [Protection contracts](reference/protection-contracts.md)
 - [`c4_drift` findings](reference/c4-drift-findings.md)
 - [Grafana hand-off contract](reference/telemetry-grafana-handoff.md)
 - [Repo scripts](reference/repo-scripts.md)
@@ -64,6 +67,7 @@ separate.
 - [How the family learns](explanation/how-the-family-learns.md) — positions, telemetry and the self-improvement loop
 - [The delivery loop](explanation/delivery-loop.md) — where the family is going, and what ships today
 - [The product stage and the technical stage](explanation/product-and-technical-stage.md) — two hats, one definition
+- [Protection needs](explanation/protection-needs.md) — why and how a whole product is rated
 - [The Claude Approver — design summary](explanation/claude-approver.md)
 - [The C4 architecture docs](explanation/c4-architecture-docs.md)
 - [The target-repo docs stack](explanation/target-repo-docs-stack.md)

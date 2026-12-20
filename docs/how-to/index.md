@@ -30,6 +30,8 @@ what you want to achieve.
 - [Capture an idea in one line (`/product:capture-idea`)](capture-an-idea.md)
 - [Define a Feature (`/product:define-feature`)](define-a-feature.md)
 - [Make a Feature ready (the technical stage of `/development:refine-issue`)](make-a-feature-ready.md)
+- [Declare a protection scheme (your scale for protection needs)](declare-a-protection-scheme.md)
+- [Assess a product's protection needs (`/product:assess-protection-needs`)](assess-a-products-protection-needs.md)
 - [Set up the product board (`create-board.zsh`)](set-up-the-product-board.md)
 - [Test the protection-assessor before a product release](test-the-protection-assessor.md)
 - [Maintain this repo (quarterly template refresh)](maintain-this-repo.md)
