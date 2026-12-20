@@ -1035,8 +1035,7 @@ _outside_moved_spans() {  # $1 = file
   done
   # the kubernetes panel alone judges a carried omission against the rendered tree
   local k8s="$REPO_ROOT/development-kubernetes/skills/review/SKILL.md"
-  grep_site "$k8s" "In this panel a carried entry's file is its source attribution, often approximate, and stays the re-raise's identity only"
-  grep_site "$k8s" "against the whole re-rendered temp tree, resolved through the rendered-to-source map, never against the carried source file's text alone"
+  grep_site "$k8s" "In this panel a carried entry's file is its source attribution, often approximate, and stays the re-raise's identity only: judge whether a carried omission is still missing, or was added, against the whole re-rendered temp tree, resolved through the rendered-to-source map, never against the carried source file's text alone"
   grep_site "$k8s" 'a source edit that does not change what renders confirms nothing, and a resource now rendered from any source confirms the entry'
 }
 
