@@ -46,6 +46,7 @@ flat() { section | tr -s '[:space:]' ' '; }
   local s
   s="$(flat)"
   contains "$s" "The comment's first line is exactly \`<!-- groom/v1 -->\`. One sentence follows, saying the grooming skill owns the comment, then a collapsed \`<details>\` holding one fenced \`json\` object, the block:"
+  contains "$s" '`/product:groom-backlog` is the sweep skill epic #3197 plans and has not shipped yet: until it ships, `groom-facts.zsh` is the only way to write or correct a facts comment.'
   contains "$s" 'A comment is a facts comment only when its first line is the marker; one that merely quotes the marker further down is not.'
   contains "$s" 'An issue with two facts comments is an error that `read` and `write` both report, naming both, and neither picks one.'
 }

@@ -205,9 +205,9 @@ if [[ "$cmd" == read ]]; then
   exit 0
 fi
 
-# write: the comment body, the block pretty-printed inside its fence.
+# write: the comment body, the validated block pretty-printed inside its fence.
 local pretty body
-pretty="$(jq --indent 2 . "$file")"
+pretty="$(print -r -- "$text" | jq --indent 2 .)"
 body="$MARKER
 $OWNER_LINE
 

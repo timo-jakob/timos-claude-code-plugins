@@ -10607,6 +10607,10 @@ The backlog groomer (`/product:groom-backlog`) owns this comment and edits it in
 </details>
 ````
 
+`/product:groom-backlog` is the sweep skill epic #3197 plans and has not
+shipped yet: until it ships, `groom-facts.zsh` is the only way to write or
+correct a facts comment.
+
 A comment is a facts comment only when its first line is the marker; one that
 merely quotes the marker further down is not. An issue with two facts comments
 is an error that `read` and `write` both report, naming both, and neither
