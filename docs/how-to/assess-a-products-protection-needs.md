@@ -78,8 +78,11 @@ more, archives and backups included.
 
 Where a scheme is found, a Feature is checked against the assessment twice. `/product:define-feature` checks the kinds
 of information it touches ([Define a Feature](define-a-feature.md)), and `/development:refine-issue` checks the
-components its stories change ([Make a Feature ready](make-a-feature-ready.md)). A stop writes no definition and no
-story. It means the assessment does not cover the work yet, not that the Feature is wrong.
+components its stories change ([Make a Feature ready](make-a-feature-ready.md)), but only for a Feature whose merged
+definition names kinds of information. A Feature defined before the scheme existed names none, so its components are
+not checked and nothing stops: run `/product:define-feature <N>` on it again and merge the new definition first. A
+stop writes no definition and no story. It means the assessment does not cover the work yet, not that the Feature is
+wrong.
 
 | The stop | Where | What it means | What to do |
 | --- | --- | --- | --- |

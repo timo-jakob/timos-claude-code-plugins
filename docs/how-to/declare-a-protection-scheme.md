@@ -121,7 +121,9 @@ every repository that finds the scheme:
 - `/product:define-feature` defines a Feature only against a current assessment, so write that once this pull
   request is merged, in a pull request of its own:
   [Assess a product's protection needs](assess-a-products-protection-needs.md);
-- `/development:refine-issue` checks which components a Feature's stories change.
+- `/development:refine-issue` checks which components a Feature's stories change, but only for a Feature whose
+  merged definition names kinds of information. A Feature defined before the scheme existed is not checked until
+  `/product:define-feature <N>` is run on it again and the new definition is merged.
 
 A repository that finds no scheme behaves exactly as before.
 
