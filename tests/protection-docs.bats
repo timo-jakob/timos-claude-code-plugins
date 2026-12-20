@@ -110,6 +110,14 @@ fences() {
   contains "$code" 'damage-not-increasing'
   [ "$page" = "$code" ]
   [ "$(header_rules "$SCHEME_CHECK")" = "$code" ]
+  # the rules a reader could take for each other, each with its own meaning
+  local row
+  for row in '| `damage-not-increasing` | a `damage_up_to` not above' '| `duration-not-stricter` | a `tolerates` not shorter' \
+             '| `top-level-bounded` | the highest level of a class has a `damage_up_to`' \
+             '| `bad-duration` | a `tolerates` that is not a duration' '| `bad-amount` | a `damage_up_to` that is not a whole'; do
+    run grep -cF -- "$row" "$REFERENCE"
+    [ "$output" -eq 1 ] || { echo "not once on the page: $row"; return 1; }
+  done
 }
 
 @test "the assessment's rule table lists exactly the rules the assessment validator reports" {
@@ -121,6 +129,16 @@ fences() {
   contains "$code" 'target-too-weak'
   [ "$page" = "$code" ]
   [ "$(header_rules "$NEEDS_CHECK")" = "$code" ]
+  # the rules a reader could take for each other, each with its own meaning
+  local row
+  for row in '| `raised-not-above` | a `raised` rating not above' '| `lowered-too-far` | a `lowered` rating more than one level below' \
+             '| `rating-not-highest` | a `highest` rating that is not the highest level' \
+             '| `unknown-class` | a class id the scheme' '| `unknown-level` | a level id the scheme' \
+             '| `missing-class` | an active kind, the rating' '| `missing-scenario` | an active kind'"'"'s level with no scenario' \
+             '| `bad-duration` | a target value that is not a duration'; do
+    run grep -cF -- "$row" "$REFERENCE"
+    [ "$output" -eq 1 ] || { echo "not once on the page: $row"; return 1; }
+  done
 }
 
 @test "the exit-code tables list exactly the codes each validator exits with" {
@@ -133,6 +151,18 @@ fences() {
   [ "$code" = "$(printf '0\n1\n2\n3\n4\n6')" ]
   [ "$(column "### The assessment validator's exit codes" "$REFERENCE")" = "$code" ]
   [ "$(header_exits "$NEEDS_CHECK")" = "$code" ]
+  # each code's meaning, so two swapped rows fail
+  local row
+  for row in '| 0 | valid, printing `protection-scheme: valid`' '| 0 | valid, printing `protection-needs: valid`' \
+             '| 3 | no scheme found' '| 4 | a declared submodule is not initialised' '| 6 | valid, but stale'; do
+    run grep -cF -- "$row" "$REFERENCE"
+    [ "$output" -eq 1 ] || { echo "not once on the page: $row"; return 1; }
+  done
+  # the two validators share these two meanings, one row in each table
+  for row in '| 1 | invalid, with one line per violation' '| 2 | a usage error, an unreadable file,'; do
+    run grep -cF -- "$row" "$REFERENCE"
+    [ "$output" -eq 2 ] || { echo "not twice on the page: $row"; return 1; }
+  done
 }
 
 @test "the field tables and the section order are those of the page's own validated example" {
