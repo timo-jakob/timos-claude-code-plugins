@@ -24,7 +24,7 @@ declares them. Both validators report every violation, not only the first.
 | `levels` | the levels, lowest first, each exactly `id` and `name` |
 | `classes` | the classes, each with `id`, `name`, `guide`, `guide_label` and `levels` |
 
-A class:
+### A class
 
 | Field | Value |
 | --- | --- |

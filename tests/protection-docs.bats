@@ -135,6 +135,19 @@ fences() {
   [ "$(header_exits "$NEEDS_CHECK")" = "$code" ]
 }
 
+@test "the field tables and the section order are those of the page's own validated example" {
+  local dir="$BATS_TEST_TMPDIR/ref" sections
+  [ "$(fences yaml "$REFERENCE" "$dir/yaml")" -eq 1 ]
+  [ "$(fences json "$REFERENCE" "$dir/json")" -eq 1 ]
+  [ "$(column '## The scheme file' "$REFERENCE")" = "$(yq 'keys | .[]' "$dir/yaml/1.txt")" ]
+  # the class table leaves `id` and `name` to the row above it, and goes on into a level's entry
+  [ "$(column '### A class' "$REFERENCE")" = "$(yq '(.classes[0] | del(.id, .name) | keys | .[]), (.classes[0].levels.L1 | keys | .[])' "$dir/yaml/1.txt")" ]
+  [ "$(column '## The assessment file' "$REFERENCE")" = "$(jq -r 'keys_unsorted[]' "$dir/json/1.txt")" ]
+  sections="$(sed -n '/^<!-- protection-needs:prose:start -->$/,/^<!-- protection-needs:prose:end -->$/p' "$REFERENCE" \
+    | sed -n 's/^## //p' | paste -sd, - | sed 's/,/, /g')"
+  contains "$(flat "$REFERENCE")" "in this order: $sections."
+}
+
 @test "NON-VACUITY: the table reader sees a row added, a row dropped and the next section's table as none of its own" {
   local doc="$BATS_TEST_TMPDIR/page.md"
   printf '%s\n' '### A' '' '| Rule | X |' '| --- | --- |' '| `one` | a |' '| `two` | b |' '' \
@@ -199,7 +212,7 @@ fences() {
 # scale_values <file…> — every amount, duration and level or class name a page
 # states as part of a scale, one per line
 scale_values() {
-  grep -ohE '[0-9][0-9.,]* EUR|(\$|€|£) ?[0-9][0-9.,]*|damage_up_to: [0-9]+' "$@" | grep -oE '[0-9][0-9.,]*' | tr -d '.,'
+  grep -ohE '[0-9][0-9.,]* EUR|EUR ?[0-9][0-9.,]*|(\$|€|£) ?[0-9][0-9.,]*|damage_up_to: [0-9]+' "$@" | grep -oE '[0-9][0-9.,]*' | tr -d '.,'
   grep -ohE '\bP([0-9]+[WDMY])*(T([0-9]+[HMS])+)?\b' "$@" | grep -E '^P[0-9T]'
   grep -ohE 'name: [A-Za-z ]+ \}|^    name: .+' "$@" | sed -E -e 's/^ *name: //' -e 's/ \}$//'
 }
@@ -223,14 +236,19 @@ Routine Serious Severe Secrecy Uptime"
     run grep -qwF -- "$value" <<< "$INVENTED"
     [ "$status" -eq 0 ] || { echo "not part of the invented scale: $value"; return 1; }
   done <<< "$(scale_values "$DECLARE" "$ASSESS" "$REFERENCE" "$EXPLAIN" | LC_ALL=C sort -u)"
+  # the names the reader cannot see, in prose and in tables
+  contains "$(flat "$EXPLAIN")" 'an invented scale of Routine, Serious and Severe'
+  contains "$(flat "$EXPLAIN")" '| Kind | Secrecy | Uptime |'
+  [ "$(column '## Close the gaps your policy leaves' "$DECLARE")" = "$(printf 'Routine\nSerious\nSevere')" ]
+  contains "$(flat "$ASSESS")" 'Guest contact details are Serious for Secrecy'
 }
 
 @test "NON-VACUITY: the scale reader reports a foreign amount, duration and level name" {
   local doc="$BATS_TEST_TMPDIR/page.md"
-  printf '%s\n' 'Damage of 75,000 EUR or €8.500, an outage of PT7H.' \
+  printf '%s\n' 'Damage of 75,000 EUR or €8.500 or EUR 9,500, an outage of PT7H.' \
     '  - { id: X, name: Grave }' '    name: Privacy' '      L1: { damage_up_to: 123, tolerates: P3D }' > "$doc"
   run scale_values "$doc"
-  [ "$output" = "$(printf '75000\n8500\n123\nPT7H\nP3D\nGrave\nPrivacy')" ]
+  [ "$output" = "$(printf '75000\n8500\n9500\n123\nPT7H\nP3D\nGrave\nPrivacy')" ]
 }
 
 @test "every page says its example is invented" {

@@ -118,7 +118,8 @@ protection-scheme: damage-not-increasing: class secrecy: level L2 (Serious) boun
 Commit the file through a pull request, reviewed by whoever owns the policy. From then on the checks are active in
 every repository that finds the scheme:
 
-- `/product:define-feature` defines a Feature only against a current assessment, so write that next:
+- `/product:define-feature` defines a Feature only against a current assessment, so write that once this pull
+  request is merged, in a pull request of its own:
   [Assess a product's protection needs](assess-a-products-protection-needs.md);
 - `/development:refine-issue` checks which components a Feature's stories change.
 

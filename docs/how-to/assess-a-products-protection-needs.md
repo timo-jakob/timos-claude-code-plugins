@@ -7,8 +7,9 @@ the product is rated as a whole is [Protection needs](../explanation/protection-
 
 You need:
 
-- a valid protection scheme, in this repository or a linked one
-  ([Declare a protection scheme](declare-a-protection-scheme.md));
+- a valid protection scheme that is merged, in this repository's default branch or in the commit a linked
+  repository's submodule is at ([Declare a protection scheme](declare-a-protection-scheme.md)). A squash or rebase
+  merge gives the scheme a new version, so an assessment made before the merge is stale after it;
 - the `product` plugin ([Install and use the plugins](install-and-use-plugins.md)), `yq` and `jq`, and `pandoc` and
   `typst` for the PDF and ePub (`brew install yq jq pandoc typst`);
 - someone who can say what would happen to the business if the product's information leaked, was wrong or was gone.
