@@ -757,7 +757,7 @@ panel_rows() {
   contains "$s" 'Confirm each one actually landed BEFORE looking for anything new.'
   contains "$s" 're-raising ONLY what you observed still present, at its ORIGINAL severity'
   contains "$s" 'even when its file is outside this round'
-  contains "$s" 'never re-raise on the absence of a fix.'
+  contains "$s" 'never re-raise on the absence of a fix; a carried omission whose file:line you checked and found unchanged is observed still present, so re-raise it'
   contains "$s" 'under a different title it is not matched to the carry and the round is refused.'
   contains "$s" 'End your report with the triple: carried: confirmed N / re-raised M / unconfirmed K of TOTAL'
   contains "$s" 'A file of your scope that this line does not list existed before the change.'

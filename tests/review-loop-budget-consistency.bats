@@ -1020,7 +1020,7 @@ _outside_moved_spans() {  # $1 = file
   # carry.md, so part 1's rule is copied into each panel's reviewer prompt line,
   # right after "never re-raise on the absence of a fix". Later parts of #1616
   # append their panel to this roster.
-  local -a carved=(development-claude-plugin/skills/review/SKILL.md development-composition/skills/review/SKILL.md development-go/skills/review/SKILL.md development-java/skills/review/SKILL.md development-javascript/skills/review/SKILL.md development-kubernetes/skills/review/SKILL.md development-opentofu/skills/review/SKILL.md development-python/skills/review/SKILL.md development-react/skills/review/SKILL.md)
+  local -a carved=(development-claude-plugin/skills/review/SKILL.md development-composition/skills/review/SKILL.md development-go/skills/review/SKILL.md development-java/skills/review/SKILL.md development-javascript/skills/review/SKILL.md development-kubernetes/skills/review/SKILL.md development-opentofu/skills/review/SKILL.md development-python/skills/review/SKILL.md development-react/skills/review/SKILL.md development-shell/skills/review/SKILL.md)
   local f
   for f in "${carved[@]}"; do
     grep_site "$REPO_ROOT/$f" 'never re-raise on the absence of a fix; a carried omission whose file:line you checked and found unchanged is observed still present, so re-raise it'
@@ -1037,8 +1037,9 @@ _outside_moved_spans() {  # $1 = file
   local k8s="$REPO_ROOT/development-kubernetes/skills/review/SKILL.md"
   grep_site "$k8s" "In this panel a carried entry's file is its source attribution, often approximate, and stays the re-raise's identity only: judge whether a carried omission is still missing, or was added, against the whole re-rendered temp tree, resolved through the rendered-to-source map, never against the carried source file's text alone"
   grep_site "$k8s" 'a source edit that does not change what renders confirms nothing, and a resource now rendered from any source confirms the entry'
-  # the react panel alone confirms an omission whose need the fix removed
+  # the react and shell panels confirm an omission whose need the fix removed
   grep_site "$REPO_ROOT/development-react/skills/review/SKILL.md" 'and a site you checked is never the absence of a fix; in this panel a carried omission whose need the fix pass removed (the effect, element or file that required the missing thing is gone, or was rewritten so that nothing is missing any more) is confirmed at the file:line that shows it, never re-raised'
+  grep_site "$REPO_ROOT/development-shell/skills/review/SKILL.md" 'and a site you checked is never the absence of a fix; in this panel a carried omission whose need the fix pass removed (the command, temp file, branch or script that required the missing thing is gone, or was rewritten so that nothing is missing any more) is confirmed at the file:line that shows it, or at the file when it was deleted, never re-raised'
 }
 
 @test "#1583 AC 9: the explanation page states the unconfirmed outcome and carries no retired spelling" {
