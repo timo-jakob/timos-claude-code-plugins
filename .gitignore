@@ -37,3 +37,4 @@ site/
 # Gradle local caches. The Java template payloads (e.g. the ops-api one) are
 # real Gradle projects, so building one to verify it leaves a .gradle/ behind.
 .gradle/
+dist/product/

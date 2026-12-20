@@ -31,9 +31,9 @@ product built with it. Two of them are the maintainer, split because his two
 roles have different goals and different failure costs: he curates the family for
 strangers, and he consumes it to build his own platform.
 
-Two entries describe an **intended, not observed, audience**: `ada-adopter` and
-`priya-plugin-author`. This repo has 0 forks, 1 star and 0 external contributors
-to date; both personas exist to force design decisions that the author's own
+Three entries describe an **intended, not observed, audience**: `ada-adopter`,
+`priya-plugin-author` and `tina-ciso`. This repo has 0 forks, 1 star and 0 external contributors
+to date; all three personas exist to force design decisions that the author's own
 voice cannot force, and they are marked as such below rather than dressed up as
 observed users.
 
@@ -167,6 +167,41 @@ non-author lens on the schemas.
   transcript; the trigger that decides whose verdict counts (`check_suite: completed`)
 - **Primary for:** ci-approver
 
+## Tina, the CISO who signs the threshold (`tina-ciso`)
+
+- **Kind:** operator
+- **Role:** owns risk, security and compliance, including the risk an organisation accepts when AI approves changes:
+  for each repo type she signs the risk threshold above which a human must approve, and does not review the individual
+  pull requests herself
+- **Goals:** decide, knowingly and per repo type, how much risk may merge on an AI approval alone, instead of inheriting
+  a default nobody accepted; be strict on OpenTofu, where nearly every change goes to a human because the risk is that
+  high, without slowing down Python or Java repos; read a threshold in risk terms, without reading agent prompts or
+  scripts; sign by approving the pull request that changes a threshold, and show afterwards which threshold was in force
+  when a change merged and who signed it
+- **Failure costs:** a high-risk change, such as an OpenTofu change that opens access or destroys state, merges on an AI
+  approval under a threshold she never signed, and she answers for a risk she did not accept; a pull request that
+  loosens a threshold merges without her approval, so her signature covers a rule that is no longer the one in force; a
+  signature given for one repo type is taken to cover another, so a threshold meant for Python ends up deciding OpenTofu
+  changes; a threshold she cannot understand gets signed unread or not at all, and the sign-off becomes a formality; a
+  threshold set too low sends routine changes to humans, who start approving without looking; nobody has taken the
+  role, or nobody documented who holds it, so a threshold has no accountable signer
+- **Proficiency:** expert in security risk and accountability; can approve a pull request, but does not read plugin
+  source, agent prompts or OpenTofu modules, so a threshold expressed only as script rules is unreadable to her
+- **Context:** *intended, not observed*: the sign-off is a charter direction (2026-12-19) and nothing implements it yet.
+  Today the dividing line is spread over the Approver's risk and confidence rules and a script-checked list of changes
+  that always need a human, which exists only for claude-plugin repos; #3651 makes that list shared, with additions per
+  repo type, and #3684 drafts the OpenTofu entries. She acts rarely, when a threshold is set or changed, not per pull
+  request. There is always a CISO: where no dedicated person holds the job, someone must take it as a role, and who
+  holds it must be documented. She is secondary on `ci-approver`, where `sam-operator` runs the machinery that applies
+  what she signed. She is the eighth persona, an exception to the 3–7 convention that the maintainer accepted: no other
+  persona here accepts risk on behalf of an organisation
+- **Data traits:** a risk rule in plain language for exactly one repo type, with no file globs and no score ("OpenTofu:
+  a human approves everything except patch and minor provider or module updates opened by Dependabot or Renovate"; the
+  wording is assumed); a sign-off that is her approving review on the pull request that changes the threshold of one
+  repo type, with no separate document; a review comment that agrees with a restriction and is neither a clean yes nor a
+  clean no ("Fine for provider updates. Not for anything that touches IAM or the state backend."; assumed)
+- **Primary for:** —
+
 ## Priya, the contract implementer (`priya-plugin-author`)
 
 - **Kind:** api-consumer
@@ -238,9 +273,9 @@ non-author lens on the schemas.
 {
   "schema": "personas/v1",
   "provenance": {
-    "generated_by": "persona-definer via /development:define-personas",
-    "generated_at": "2026-09-27T21:08:01Z",
-    "prose_sha256": "01b1386708ee0317d67f310766316bda368762f825c37a0bbb86c6086c3fed4d"
+    "generated_by": "persona-definer via /product:define-personas",
+    "generated_at": "2026-12-19T21:33:47Z",
+    "prose_sha256": "027ea92f0caa612bad0053b050f06a8959eb61f88b552649e18309ec70aa5e34"
   },
   "personas": [
     {
@@ -452,6 +487,46 @@ non-author lens on the schemas.
       "primary_for": [
         "ci-approver"
       ]
+    },
+    {
+      "id": "tina-ciso",
+      "name": "Tina, the CISO who signs the threshold",
+      "kind": "operator",
+      "role": "owns risk, security and compliance, including the risk an organisation accepts when AI approves changes: for each repo type she signs the risk threshold above which a human must approve, and does not review the individual pull requests herself",
+      "goals": [
+        "decide, knowingly and per repo type, how much risk may merge on an AI approval alone, instead of inheriting a default nobody accepted",
+        "be strict on OpenTofu, where nearly every change goes to a human because the risk is that high, without slowing down Python or Java repos",
+        "read a threshold in risk terms, without reading agent prompts or scripts",
+        "sign by approving the pull request that changes a threshold, and show afterwards which threshold was in force when a change merged and who signed it"
+      ],
+      "failure_costs": [
+        "a high-risk change, such as an OpenTofu change that opens access or destroys state, merges on an AI approval under a threshold she never signed, and she answers for a risk she did not accept",
+        "a pull request that loosens a threshold merges without her approval, so her signature covers a rule that is no longer the one in force",
+        "a signature given for one repo type is taken to cover another, so a threshold meant for Python ends up deciding OpenTofu changes",
+        "a threshold she cannot understand gets signed unread or not at all, and the sign-off becomes a formality",
+        "a threshold set too low sends routine changes to humans, who start approving without looking",
+        "nobody has taken the role, or nobody documented who holds it, so a threshold has no accountable signer"
+      ],
+      "proficiency": "expert in security risk and accountability; can approve a pull request, but does not read plugin source, agent prompts or OpenTofu modules, so a threshold expressed only as script rules is unreadable to her",
+      "context": "intended, not observed: the sign-off is a charter direction (2026-12-19) and nothing implements it yet. Today the dividing line is spread over the Approver's risk and confidence rules and a script-checked list of changes that always need a human, which exists only for claude-plugin repos; #3651 makes that list shared, with additions per repo type, and #3684 drafts the OpenTofu entries. She acts rarely, when a threshold is set or changed, not per pull request. There is always a CISO: where no dedicated person holds the job, someone must take it as a role, and who holds it must be documented. She is secondary on ci-approver, where sam-operator runs the machinery that applies what she signed",
+      "data_traits": [
+        {
+          "field": "threshold_statement",
+          "shape": "a risk rule in plain language for exactly one repo type, with no file globs and no score (wording assumed)",
+          "example": "OpenTofu: a human approves everything except patch and minor provider or module updates opened by Dependabot or Renovate"
+        },
+        {
+          "field": "sign_off",
+          "shape": "her approving review on the pull request that changes the threshold of one repo type; no separate document",
+          "example": "APPROVED on the pull request 'OpenTofu: raise the approval threshold', 2026-12-19, at commit 3f2a9c1"
+        },
+        {
+          "field": "conditional_sign_off",
+          "shape": "a review comment that agrees with a restriction in free text, which is neither a clean yes nor a clean no (assumed)",
+          "example": "Fine for provider updates. Not for anything that touches IAM or the state backend."
+        }
+      ],
+      "primary_for": []
     },
     {
       "id": "priya-plugin-author",

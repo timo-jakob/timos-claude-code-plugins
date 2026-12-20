@@ -50,6 +50,8 @@ separate.
 - [Grafana hand-off contract](reference/telemetry-grafana-handoff.md)
 - [Repo scripts](reference/repo-scripts.md)
 - [Requirements](reference/requirements.md)
+- [Personas](personas.md)
+- [Product charter](product/charter.md)
 
 ## 💡 Explanation — concepts & rationale
 

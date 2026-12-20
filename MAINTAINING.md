@@ -1,6 +1,6 @@
 # Maintaining this plugin repo
 
-Four things live here: **per-merge plugin version bumps** (critical, every PR
+Five things live here: **who holds the CISO role**, **per-merge plugin version bumps** (critical, every PR
 that changes plugin content), a **quarterly template refresh** (slower-paced,
 the original purpose of this doc), **hunting load-dependent flakes** in the bats
 suite, and the **propagation-invariant pattern**
@@ -19,6 +19,12 @@ against.
 > contract headings — so `/development:resolve-issue` loads that type's driver
 > rules at §1b instead of accreting them in the shared conductor (ARCHITECTURE.md,
 > *Resolve profile contract*).
+
+## Who holds the CISO role
+
+Timo Jakob (`timo-jakob`), the maintainer, holds the CISO role for this repo, since 2026-12-19 and until someone else
+takes it. The [product charter](docs/product/charter.md) says what the role owns (V-12) and what it signs (S-9). When
+the holder changes, update this section in a pull request.
 
 ## Per-merge: bump plugin versions whenever you change a plugin
 
