@@ -10568,6 +10568,130 @@ such as `/product:capture-idea` after it files an Idea, reports a failed sync as
 one warning line and still succeeds: a missing scope or a missing board never
 fails the work the board only shows.
 
+## Grooming facts contract (`groom/v1`)
+
+Backlog grooming (epic #3197) records what it found out about an issue that
+stays open: the verdict and its evidence, the type, the estimate, for a Feature
+the charter scope entry it rests on, and when and against which charter it was
+judged. `product/scripts/groom-facts.zsh` (#3780) is the contract's one
+implementation: `read` prints an issue's facts, `write` records them, and
+`validate` checks a block without writing anything.
+
+### Where the facts live
+
+**The facts are a comment on the issue, never part of its body**: one facts
+comment per issue, which the script edits in place. **The groomer adds no
+label to an issue that stays open**, and **the approved type is recorded in the
+facts, never applied as a `type:` label**. The reason is the readiness stamp's
+key (*Readiness stamp contract*): it hashes the issue's body and its labels, so
+a grooming write to either would make every Ready issue look changed and send
+it through the readiness gate again, at an agent's cost each time. The stamp
+lives in a comment for the same reason. A `type:` label would also change how
+`refine-issue` and the readiness gate treat the issue.
+
+The comment's first line is exactly `<!-- groom/v1 -->`. One sentence follows,
+saying the grooming skill owns the comment, then a collapsed `<details>` holding
+one fenced `json` object, the block:
+
+````markdown
+<!-- groom/v1 -->
+The backlog groomer (`/product:groom-backlog`) owns this comment and edits it in place.
+
+<details>
+<summary>Grooming facts (groom/v1)</summary>
+
+```json
+{ "schema": "groom/v1", "verdict": "keep", "type": "feature", "…": "…" }
+```
+
+</details>
+````
+
+A comment is a facts comment only when its first line is the marker; one that
+merely quotes the marker further down is not. An issue with two facts comments
+is an error that `read` and `write` both report, naming both, and neither
+picks one.
+
+### The `groom/v1` block
+
+| Field | Value |
+| --- | --- |
+| `schema` | `"groom/v1"` |
+| `verdict` | `"keep"` or `"refine"`: the facts are written only for an issue that stays open |
+| `type` | `"feature"`, `"enabler"`, `"bug"`, `"idea"`, or `null` while no type is approved |
+| `evidence` | the evidence for the verdict, as non-empty strings |
+| `rests_on` | the charter scope ids (`S-<n>`) the issue rests on; empty unless `type` is `"feature"` |
+| `missing` | what a `refine` lacks, as non-empty strings: at least one for `refine`, none for `keep` |
+| `estimate` | `{ grade, size, touches: { repo, plugins }, decisions }`, below |
+| `judged` | `{ at, charter_version, by }`: a UTC time `YYYY-MM-DDTHH:MM:SSZ`, the charter's `provenance.prose_sha256`, and who judged |
+
+Every field is required, and a field the table does not name is refused.
+
+**The estimate.** `grade` is `"rough"` at intake, when only a size and the repo
+or plugin are knowable, and `"firm"` after technical refinement, when the files
+are known. `size` is one of:
+
+- `S`: one concern in one plugin or repo area;
+- `M`: several files in one plugin or repo area;
+- `L`: more than one plugin or repo area;
+- `XL`: must be split before it is built.
+
+`touches.repo` is the repository (`owner/name`) and `touches.plugins` the
+plugins it touches there, empty outside a plugin repo. `decisions` names each
+decision the work needs from a person. The estimate stores no duration: turning
+a size into one belongs to the forecast (#3200).
+
+**An example**, for an invented issue: #418 in `acme/widgets` asks for a CSV
+export of the order list. It is a Feature resting on the charter's scope entry
+`S-3`, one plugin wide and several files deep, with one decision for the owner:
+
+```json
+{
+  "schema": "groom/v1",
+  "verdict": "keep",
+  "type": "feature",
+  "evidence": ["Asks for CSV export of the order list, which no merged pull request provides yet."],
+  "rests_on": ["S-3"],
+  "missing": [],
+  "estimate": {
+    "grade": "rough",
+    "size": "M",
+    "touches": { "repo": "acme/widgets", "plugins": ["orders"] },
+    "decisions": ["Which columns the export carries"]
+  },
+  "judged": {
+    "at": "2026-12-20T09:30:00Z",
+    "charter_version": "4f2a9c1e0b7d3a5f6e8c2b1d0a9f7e6c5b4a3d2e1f0c9b8a7d6e5f4c3b2a1d0e",
+    "by": "groom-judge"
+  }
+}
+```
+
+### The script (`groom-facts.zsh`)
+
+- `read --repo <owner/name> --issue <N>` prints the block, compact, and exits
+  0; 1 when the issue has no facts comment; 2 on a usage error; 3 on a `gh`
+  failure, an unreadable block (no single JSON object, or one that fails
+  validation) or two facts comments.
+- `write --repo <owner/name> --issue <N> --file <block.json>` validates the
+  block, then creates the facts comment or edits the one there is; a second
+  write creates no second comment, and a write of the body the comment already
+  holds edits nothing. It exits 0, 2 on a usage error, 3 on a `gh` failure or
+  two facts comments, and 4 on an invalid block, in which case it makes no `gh`
+  call at all.
+- `validate --file <block.json>` exits 0 on a valid block and 4 on an invalid
+  one, 2 on a usage error or a file it cannot read.
+
+A violation is one stderr line `groom: <rule>: <detail>`, and every violation is
+reported, not only the first. The rules are `schema` (not one JSON object, or a
+`schema` other than `groom/v1`), `missing-field` (a required field absent, named
+by its path), `bad-value` (a value outside its set or of the wrong type, a field
+the block does not define, `missing` that contradicts the verdict, `rests_on` on
+a non-Feature) and `bad-id-shape` (a charter id, repository, plugin name, time
+or charter digest of the wrong shape). The script never edits the issue body
+and never adds or removes a label: every `gh` call it makes lists, creates or
+edits a comment.
+
 ## Agent model selection
 
 Every agent in a language plugin declares its model in frontmatter:

@@ -1,0 +1,19 @@
+{
+  "schema": "groom/v1",
+  "verdict": "keep",
+  "type": "feature",
+  "evidence": ["Asks for CSV export of the order list, which no merged pull request provides yet."],
+  "rests_on": ["S-3"],
+  "missing": [],
+  "estimate": {
+    "grade": "rough",
+    "size": "M",
+    "touches": { "repo": "acme/widgets", "plugins": ["orders"] },
+    "decisions": ["Which columns the export carries"]
+  },
+  "judged": {
+    "at": "2026-12-20T09:30:00Z",
+    "charter_version": "4f2a9c1e0b7d3a5f6e8c2b1d0a9f7e6c5b4a3d2e1f0c9b8a7d6e5f4c3b2a1d0e",
+    "by": "groom-judge"
+  }
+}

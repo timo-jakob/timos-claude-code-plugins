@@ -1193,6 +1193,10 @@ which write that assessment with you; and
 `product/scripts/protection-requirements.zsh`, which check a Feature against it:
 [Declare a protection scheme](../how-to/declare-a-protection-scheme.md) and
 [Assess a product's protection needs](../how-to/assess-a-products-protection-needs.md).
+Grooming facts — `product/scripts/groom-facts.zsh`, which reads, writes and
+validates the one `groom/v1` comment that holds an issue's grooming facts, and
+never touches the issue's body or labels (ARCHITECTURE.md, *Grooming facts
+contract*).
 
 **Skills:**
 
