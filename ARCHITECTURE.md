@@ -10698,6 +10698,112 @@ or charter digest of the wrong shape). The script never edits the issue body
 and never adds or removes a label: every `gh` call it makes lists, creates or
 edits a comment.
 
+## Grooming rules contract (`grooming-rules/v1`)
+
+A **grooming rule** is a short sentence the maintainer approved once, such as
+"a change of wording with no effect on behaviour", that lets backlog grooming
+(epic #3197) close an issue it catches as not worth building. A rule closes
+nothing else: never an epic, an issue that touches security, or a defect with
+an effect a user or operator can observe. The rules live in
+`docs/product/grooming-rules.md` in a target repo, found through the
+product-document lookup like any product document
+([The `product` plugin](#the-product-plugin--outside-the-languagetopic-model)).
+`product/scripts/validate-grooming-rules.zsh` (#3781) checks the file.
+
+### The rules file (`docs/product/grooming-rules.md`)
+
+The same two-layer shape as the persona registry and the charter. The prose is
+human-authoritative and sits between `<!-- grooming-rules:prose:start -->` and
+`<!-- grooming-rules:prose:end -->`. It is followed by a collapsed `<details>`
+block holding one fenced `json` object, the generated mirror. The
+`<details>` line and its `<summary>` line each follow a
+`<!-- markdownlint-disable-next-line MD033 -->` comment, as in the persona
+registry, so the inline HTML the contract mandates passes markdownlint without
+turning MD033 off for the whole file. Provenance is the persona contract's
+mechanism, unchanged: `provenance.prose_sha256` hashes the bytes between the
+two sentinels, normalised and compared exactly as
+[Provenance and staleness detection](#provenance-and-staleness-detection)
+states for `personas/v1`. This section does not restate it.
+
+### The `grooming-rules/v1` block
+
+An invented example, for the note-taking product the charter section uses: two
+rules in force and one retired (`prose_sha256` is an illustrative digest):
+
+```json
+{
+  "schema": "grooming-rules/v1",
+  "provenance": {
+    "generated_by": "the backlog groomer via /product:groom-backlog",
+    "generated_at": "2026-12-20T10:00:00Z",
+    "prose_sha256": "7c3e1a9f0b2d4c6e8a1f3b5d7e9c0a2b4d6f8e1a3c5b7d9f0e2a4c6b8d1f3e5a"
+  },
+  "rules": [
+    {
+      "id": "GR-1",
+      "text": "A change of wording with no effect on behaviour.",
+      "status": "active",
+      "approved_at": "2026-12-20T10:00:00Z"
+    },
+    {
+      "id": "GR-2",
+      "text": "A request for a new colour theme.",
+      "status": "retired",
+      "approved_at": "2026-12-20T10:00:00Z"
+    },
+    {
+      "id": "GR-3",
+      "text": "A request for an export format nobody has asked for twice.",
+      "status": "active",
+      "approved_at": "2026-12-20T10:05:00Z"
+    }
+  ]
+}
+```
+
+| Field | Value |
+| --- | --- |
+| `schema` | `"grooming-rules/v1"` |
+| `provenance` | `generated_by`, `generated_at`, `prose_sha256` (64 lowercase hex digits), as for `charter/v1` |
+| `rules` | the rules, below; may be empty |
+
+**A rule** has four fields, all required: `id` (`GR-<n>`, `n` a positive
+integer with no leading zero), `text` (the sentence the maintainer approved),
+`status` (`active` or `retired`) and `approved_at` (when the maintainer approved
+it, a UTC time `YYYY-MM-DDTHH:MM:SSZ`). A field the contract does not name, on
+the block or on a rule, is refused.
+
+**The rules.**
+
+- **A rule is retired, never deleted.** A rule that no longer holds becomes
+  `retired`: it stays in the file and catches nothing more. A retired rule is
+  still valid.
+- **An id is unique in the file, and never reused or renumbered.** A retired
+  rule keeps its id, so a new rule takes a new one.
+
+### The validator (`validate-grooming-rules.zsh`)
+
+`product/scripts/validate-grooming-rules.zsh <file>` checks one rules file. It
+exits 0 on a valid file, printing `grooming-rules: valid`, and 1 on an invalid
+one, with one stderr line `grooming-rules: <rule>: <detail>` for every
+violation, not only the first. It exits 2 on a usage error or an unreadable
+file; a missing `jq` or a missing `prose-hash.zsh` exits 2 too, since neither is
+a verdict on the file. The rules:
+
+| Rule | A violation |
+| --- | --- |
+| `schema` | the layout or the block's shape breaks the contract: the sentinels, the `<details>` block, a block that is not one JSON object, a `schema` other than `grooming-rules/v1`, a field's type or value, a `status`, an `approved_at`, a field the contract does not name |
+| `stale-prose` | `provenance.prose_sha256` does not match the prose |
+| `missing-field` | a required field absent, named by its path |
+| `bad-id-shape` | an id that is not `GR-<n>` |
+| `duplicate-id` | an id used more than once, a retired rule's included |
+
+**The validator checks a single file, so it cannot see a rule deleted, an id
+reused or renumbered, or an active rule reworded in place.** Catching those
+means comparing the file with its earlier versions, which is a different tool.
+Until one exists, they are left to the change itself: the human who approves
+the PR reads the diff for each of them.
+
 ## Agent model selection
 
 Every agent in a language plugin declares its model in frontmatter:

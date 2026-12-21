@@ -15,7 +15,7 @@ setup() {
 }
 
 section() {
-  sed -n '/^## Grooming facts contract (`groom\/v1`)/,/^## Agent model selection/p' "$REPO_ROOT/ARCHITECTURE.md"
+  sed -n '/^## Grooming facts contract (`groom\/v1`)/,/^## Grooming rules contract/p' "$REPO_ROOT/ARCHITECTURE.md"
 }
 
 flat() { section | tr -s '[:space:]' ' '; }
