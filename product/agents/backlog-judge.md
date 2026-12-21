@@ -73,7 +73,8 @@ Your prompt gives you **one JSON object**:
 
 - `pull-request`: a **merged** pull request that names the issue, with its
   `repo`, `title` and whether it declared the issue closed (`closing_keyword`).
-  Naming an issue proves nothing by itself: `(#418 part 2)` is one part of
+  One that declared it closed marks the issue as an epic (*Epics and test
+  cases*). Naming an issue proves nothing by itself: `(#418 part 2)` is one part of
   several.
 - `readiness-stamp`: the readiness gate's `verdict` on the issue, `READY` or
   `NEEDS_REFINEMENT`, still current.
@@ -123,8 +124,8 @@ issue is `keep` even when it is thinly specified or carries a
 not know.
 
 **Every close cites its evidence.** A close whose `evidence` is empty, or names
-something you did not see yourself in the input or the checkout, is not a close:
-the verdict is `keep`.
+something you did not see yourself in the input, the checkout or the
+`architecture_positions` document, is not a close: the verdict is `keep`.
 
 These hold for single verdicts:
 
@@ -161,7 +162,9 @@ as one.
 ### Epics and test cases
 
 - An **epic** carries the `epic` label, or its body lists other issues as its
-  children. You do not see its children, so it is never `close-done`, however
+  children, or it has a `pull-request` hint whose `closing_keyword` is `true`:
+  the scripts prove every other issue a merged pull request declared closed, so
+  one that reaches you has sub-issues. You do not see its children, so it is never `close-done`, however
   many pull requests name it.
 - A **`test-case`** issue follows its story and is never judged on its own. One
   reaches you only when its story could not be found. It is always `keep`, with
@@ -286,6 +289,8 @@ Return exactly one JSON object and nothing else. For the input above:
   `close-duplicate`.
 - `missing` is filled only for `refine`.
 - `type`, `rests_on` and `estimate` are filled only for `keep` and `refine`.
+  The one exception is an Enabler's `close-no-longer-wanted`, whose `type` is
+  `enabler`: that is what tells its `null` `charter_entry` from one left out.
 - `evidence` is one short sentence per source, naming the source: a pull request
   as `#<n>` (`owner/name#<n>` from another repository), an issue as `#<n>`, a
   charter entry or rule by its id, a document by its path and heading. It ends

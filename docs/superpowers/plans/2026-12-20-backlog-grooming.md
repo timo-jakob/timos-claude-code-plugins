@@ -216,8 +216,8 @@ repo's charter (`docs/product/charter.md`, merged in #3751).
 - A `follows-parent` issue takes its parent's verdict and tier and is counted under the parent, not listed.
 - Guards, each turning a close into `keep` with the reason in `evidence`: a rule close on an issue with the `epic`
   label, sub-issues, the `bug` or `type:bug` label, or a security label; a close naming a rule id that is not an
-  active rule; a `close-no-longer-wanted` with no `charter_entry` the charter holds; a `close-duplicate` whose
-  `duplicate_of` is closed or is the issue itself.
+  active rule; a `close-no-longer-wanted` with no `charter_entry` the charter holds, unless its `type` is `enabler`; a
+  `close-duplicate` whose `duplicate_of` is closed or is the issue itself.
 - A verdict for a number that is not in the evidence is dropped and reported on stderr.
 
 - [ ] **Step 1: Write the bats file**, failing: section order and counts; test cases counted under their parent; each

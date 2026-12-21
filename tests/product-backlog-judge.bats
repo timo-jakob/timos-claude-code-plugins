@@ -55,6 +55,7 @@ json_block() { awk -v n="$1" '/^```json$/ { c++; f = (c == n); next } /^```$/ { 
   contains "$s" '`proven` is `null`, since the scripts proved nothing about it.'
   contains "$s" '`hints` is what the scripts found and could not turn into a proof:'
   contains "$s" 'a **merged** pull request that names the issue'
+  contains "$s" 'One that declared it closed marks the issue as an epic (*Epics and test cases*).'
   contains "$s" '`groom-facts`: what an earlier grooming run recorded. It is that run'"'"'s opinion, not evidence; judge the issue afresh.'
 }
 
@@ -78,7 +79,7 @@ json_block() { awk -v n="$1" '/^```json$/ { c++; f = (c == n); next } /^```$/ { 
 }
 
 @test "every close cites evidence the judge saw itself" {
-  contains "$BODY" '**Every close cites its evidence.** A close whose `evidence` is empty, or names something you did not see yourself in the input or the checkout, is not a close: the verdict is `keep`.'
+  contains "$BODY" '**Every close cites its evidence.** A close whose `evidence` is empty, or names something you did not see yourself in the input, the checkout or the `architecture_positions` document, is not a close: the verdict is `keep`.'
 }
 
 @test "the verdict table holds exactly the seven ids, in the order they are tried" {
@@ -138,7 +139,7 @@ json_block() { awk -v n="$1" '/^```json$/ { c++; f = (c == n); next } /^```$/ { 
 @test "an epic is never close-done, and a test-case is always keep" {
   local s
   s="$(section '### Epics and test cases')"
-  contains "$s" 'An **epic** carries the `epic` label, or its body lists other issues as its children.'
+  contains "$s" 'An **epic** carries the `epic` label, or its body lists other issues as its children, or it has a `pull-request` hint whose `closing_keyword` is `true`: the scripts prove every other issue a merged pull request declared closed, so one that reaches you has sub-issues.'
   contains "$s" 'it is never `close-done`, however many pull requests name it.'
   contains "$s" 'A **`test-case`** issue follows its story and is never judged on its own.'
   contains "$s" 'It is always `keep`, with that as its `evidence`.'
@@ -221,7 +222,7 @@ json_block() { awk -v n="$1" '/^```json$/ { c++; f = (c == n); next } /^```$/ { 
   contains "$s" '`charter_entry` is the contradicted entry'"'"'s id and is set only for `close-no-longer-wanted`. For an Enabler it stays `null`, and `evidence` names the architecture document'"'"'s heading or clause instead.'
   contains "$s" '`duplicate_of` is the number of the issue that carries on and is set only for `close-duplicate`.'
   contains "$s" '`missing` is filled only for `refine`.'
-  contains "$s" '`type`, `rests_on` and `estimate` are filled only for `keep` and `refine`.'
+  contains "$s" '`type`, `rests_on` and `estimate` are filled only for `keep` and `refine`. The one exception is an Enabler'"'"'s `close-no-longer-wanted`, whose `type` is `enabler`: that is what tells its `null` `charter_entry` from one left out.'
   contains "$s" 'Leave the key out when you propose none.'
 }
 
