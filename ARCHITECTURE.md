@@ -10611,8 +10611,10 @@ The backlog groomer (`/product:groom-backlog`) owns this comment and edits it in
 shipped yet: until it ships, `groom-facts.zsh` is the only way to write or
 correct a facts comment.
 
-A comment is a facts comment only when its first line is the marker; one that
-merely quotes the marker further down is not. An issue with two facts comments
+A comment is a facts comment only when its first line is the marker and its
+author is trusted by the readiness stamp's rule (*Readiness stamp contract*);
+one that merely quotes the marker further down, or comes from anyone else, is
+not. An issue with two facts comments
 is an error that `read` and `write` both report, naming both, and neither
 picks one.
 

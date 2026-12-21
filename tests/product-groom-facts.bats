@@ -40,7 +40,8 @@ case "$1 $2 $3" in
   "api -X POST")
     [ "${GH_FAIL:-}" != post ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
     body="$(jq -r .body)"
-    jq --arg b "$body" '. + [{id: (100 + length), body: $b}]' "$c" > "$c.new" && mv "$c.new" "$c"
+    jq --arg b "$body" '. + [{id: (100 + length), body: $b, author_association: "OWNER"}]' "$c" > "$c.new" \
+      && mv "$c.new" "$c"
     jq -c '.[-1]' "$c" ;;
   "api -X PATCH")
     [ "${GH_FAIL:-}" != patch ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
@@ -58,9 +59,11 @@ EOF
 calls() { cat "$GH_DIR/log" 2>/dev/null; }
 LIST='api --paginate repos/acme/widgets/issues/7/comments?per_page=100'
 
-# comment <id> <body> — append one comment to the stub's list
+# comment <id> <body> [<author_association>] — append one comment to the stub's list,
+# its author an OWNER unless the third argument names another association
 comment() {
-  jq --argjson id "$1" --arg b "$2" '. + [{id: $id, body: $b}]' "$GH_DIR/comments.json" > "$GH_DIR/c.new"
+  jq --argjson id "$1" --arg b "$2" --arg a "${3:-OWNER}" '. + [{id: $id, body: $b, author_association: $a}]' \
+    "$GH_DIR/comments.json" > "$GH_DIR/c.new"
   mv "$GH_DIR/c.new" "$GH_DIR/comments.json"
 }
 
@@ -146,10 +149,33 @@ facts_body() {
   [ "$(calls)" = "$(printf '%s\n' "$LIST" "$LIST")" ]
 }
 
+@test "a marker comment from an untrusted author is not a facts comment; the maintenance App bot's is (#3780)" {
+  facts_body "$BLOCK" > "$BATS_TEST_TMPDIR/body"
+  comment 31 "$(cat "$BATS_TEST_TMPDIR/body")" NONE
+  comment 32 "$(cat "$BATS_TEST_TMPDIR/body")" CONTRIBUTOR
+  run --separate-stderr "$SCRIPT" read --repo acme/widgets --issue 7
+  [ "$status" -eq 1 ]
+  [ "$stderr" = "groom-facts.zsh: acme/widgets#7 has no facts comment" ]
+  run --separate-stderr "$SCRIPT" write --repo acme/widgets --issue 7 --file "$BLOCK"
+  [ "$status" -eq 0 ]
+  [ "$output" = "groom-facts: created 102" ]
+  [ "$(jq -r '.[0].body, .[1].body' "$GH_DIR/comments.json")" = "$(cat "$BATS_TEST_TMPDIR/body"; echo; cat "$BATS_TEST_TMPDIR/body")" ]
+  local bot fake
+  bot="$(jq -cn --arg b "$(facts_body "$BLOCK")" \
+    '[{id: 41, body: $b, author_association: "NONE", user: {type: "Bot", login: "claude-maintenance-Acme[bot]"}}]')"
+  fake="$(jq -cn --arg b "$(facts_body "$BLOCK")" \
+    '[{id: 42, body: $b, author_association: "NONE", user: {type: "User", login: "claude-maintenance-acme"}}]')"
+  GH_RAW_LIST="$bot" run --separate-stderr "$SCRIPT" read --repo acme/widgets --issue 7
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(jq -c . "$BLOCK")" ]
+  GH_RAW_LIST="$fake" run --separate-stderr "$SCRIPT" read --repo acme/widgets --issue 7
+  [ "$status" -eq 1 ]
+}
+
 @test "a comment list of two pages: read finds a facts comment on page 2, and one on each page is exit 3 (#3780)" {
   local one two
-  one="$(jq -cn --arg b "$(facts_body "$BLOCK")" '[{id: 21, body: $b}]')"
-  two="$(jq -cn --arg b "$(facts_body "$BLOCK")" '[{id: 22, body: $b}]')"
+  one="$(jq -cn --arg b "$(facts_body "$BLOCK")" '[{id: 21, body: $b, author_association: "MEMBER"}]')"
+  two="$(jq -cn --arg b "$(facts_body "$BLOCK")" '[{id: 22, body: $b, author_association: "MEMBER"}]')"
   GH_RAW_LIST="$(printf '%s\n%s' '[{"id":20,"body":"ordinary"}]' "$two")" \
     run --separate-stderr "$SCRIPT" read --repo acme/widgets --issue 7
   [ "$status" -eq 0 ]

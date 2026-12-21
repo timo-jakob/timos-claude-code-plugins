@@ -161,15 +161,21 @@ if [[ "$cmd" != read ]]; then
 fi
 
 # facts_comments — the issue's facts comments, one compact {id, body} per line.
+# A marker-first comment counts only from a trusted author, by readiness-stamp.zsh's
+# rule: association OWNER, MEMBER or COLLABORATOR, or the maintenance App bot.
 local listing
 facts_comments() {
   local raw
   raw="$(gh api --paginate "repos/$repo/issues/$issue/comments?per_page=100" 2>/dev/null)" \
     || { print -r -- "$me: gh failed reading the comments of $repo#$issue" >&2; exit 3; }
-  listing="$(print -r -- "$raw" | jq -cs --arg m "$MARKER" '
+  listing="$(print -r -- "$raw" | jq -cs --arg m "$MARKER" --arg owner "${repo%%/*}" '
     [.[] | if type == "array" then .[] else error("not a comment list") end]
     | .[] | select(type == "object" and (.body | type) == "string")
     | select(.body | gsub("\r"; "") | split("\n")[0] | sub("\\s+$"; "") == $m)
+    | select((.author_association // "" | IN("OWNER", "MEMBER", "COLLABORATOR"))
+             or ((.user.type // "") == "Bot"
+                 and ((.user.login // "") | ascii_downcase | sub("\\[bot\\]$"; ""))
+                     == "claude-maintenance-" + ($owner | ascii_downcase)))
     | {id, body}' 2>/dev/null)" \
     || { print -r -- "$me: gh gave an unreadable comment list for $repo#$issue" >&2; exit 3; }
 }
