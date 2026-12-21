@@ -146,6 +146,19 @@ facts_body() {
   [ "$(calls)" = "$(printf '%s\n' "$LIST" "$LIST")" ]
 }
 
+@test "a comment list of two pages: read finds a facts comment on page 2, and one on each page is exit 3 (#3780)" {
+  local one two
+  one="$(jq -cn --arg b "$(facts_body "$BLOCK")" '[{id: 21, body: $b}]')"
+  two="$(jq -cn --arg b "$(facts_body "$BLOCK")" '[{id: 22, body: $b}]')"
+  GH_RAW_LIST="$(printf '%s\n%s' '[{"id":20,"body":"ordinary"}]' "$two")" \
+    run --separate-stderr "$SCRIPT" read --repo acme/widgets --issue 7
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(jq -c . "$BLOCK")" ]
+  GH_RAW_LIST="$(printf '%s\n%s' "$one" "$two")" run --separate-stderr "$SCRIPT" read --repo acme/widgets --issue 7
+  [ "$status" -eq 3 ]
+  [ "$stderr" = "groom-facts.zsh: acme/widgets#7 has 2 facts comments: 21, 22" ]
+}
+
 @test "read: a facts comment whose block is not JSON, or fails validation, is unreadable, exit 3 (#3780)" {
   comment 5 "$(printf '<!-- groom/v1 -->\nOwned.\n\n```json\n{ not json\n```')"
   run --separate-stderr "$SCRIPT" read --repo acme/widgets --issue 7
