@@ -27,7 +27,8 @@ setup() {
 #   api -X POST repos/<r>/issues/<n>/comments --input -        adds a comment
 #   api -X PATCH repos/<r>/issues/comments/<id> --input -      replaces its body
 # from $GH_DIR/comments.json; anything else exits 1. GH_FAIL=list|post|patch
-# fails that call; GH_RAW_LIST answers the list with that text instead.
+# fails that call; GH_RAW_LIST answers the list with that text instead;
+# GH_POST_AS is the new comment's author association, OWNER when unset.
 stub_gh() {
   cat > "$BIN/gh" <<'EOF'
 #!/bin/sh
@@ -40,7 +41,8 @@ case "$1 $2 $3" in
   "api -X POST")
     [ "${GH_FAIL:-}" != post ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
     body="$(jq -r .body)"
-    jq --arg b "$body" '. + [{id: (100 + length), body: $b, author_association: "OWNER"}]' "$c" > "$c.new" \
+    jq --arg b "$body" --arg a "${GH_POST_AS:-OWNER}" \
+      '. + [{id: (100 + length), body: $b, author_association: $a}]' "$c" > "$c.new" \
       && mv "$c.new" "$c"
     jq -c '.[-1]' "$c" ;;
   "api -X PATCH")
@@ -170,6 +172,14 @@ facts_body() {
   [ "$output" = "$(jq -c . "$BLOCK")" ]
   GH_RAW_LIST="$fake" run --separate-stderr "$SCRIPT" read --repo acme/widgets --issue 7
   [ "$status" -eq 1 ]
+}
+
+@test "write by an author the trust rule does not cover is exit 3 naming the comment it created (#3780)" {
+  GH_POST_AS=NONE run --separate-stderr "$SCRIPT" write --repo acme/widgets --issue 7 --file "$BLOCK"
+  [ "$status" -eq 3 ]
+  [ -z "$output" ]
+  [ "$stderr" = "groom-facts.zsh: the comment 100 created on acme/widgets#7 is not a facts comment:$(
+    ) its author is not trusted" ]
 }
 
 @test "a comment list of two pages: read finds a facts comment on page 2, and one on each page is exit 3 (#3780)" {

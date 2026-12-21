@@ -26,8 +26,9 @@
 #   read      0 the block · 1 no facts comment · 2 usage · 3 a gh failure, an
 #             unreadable block (no single json object, or one that fails
 #             validation) or two facts comments on the issue (both named)
-#   write     0 written · 2 usage · 3 a gh failure or two facts comments ·
-#             4 an invalid block (nothing written, no gh call made)
+#   write     0 written · 2 usage · 3 a gh failure, two facts comments or a
+#             writer the trust rule does not cover · 4 an invalid block
+#             (nothing written, no gh call made)
 #   validate  0 valid · 2 usage or an unreadable file · 4 invalid
 #   any       0 for -h or --help (the usage on stdout) · 3 when jq is not on PATH
 
@@ -163,19 +164,22 @@ fi
 # facts_comments — the issue's facts comments, one compact {id, body} per line.
 # A marker-first comment counts only from a trusted author, by readiness-stamp.zsh's
 # rule: association OWNER, MEMBER or COLLABORATOR, or the maintenance App bot.
+readonly TRUSTED='
+def trusted($owner):
+  (.author_association // "" | IN("OWNER", "MEMBER", "COLLABORATOR"))
+  or ((.user.type // "") == "Bot"
+      and ((.user.login // "") | ascii_downcase | sub("\\[bot\\]$"; ""))
+          == "claude-maintenance-" + ($owner | ascii_downcase));'
 local listing
 facts_comments() {
   local raw
   raw="$(gh api --paginate "repos/$repo/issues/$issue/comments?per_page=100" 2>/dev/null)" \
     || { print -r -- "$me: gh failed reading the comments of $repo#$issue" >&2; exit 3; }
-  listing="$(print -r -- "$raw" | jq -cs --arg m "$MARKER" --arg owner "${repo%%/*}" '
+  listing="$(print -r -- "$raw" | jq -cs --arg m "$MARKER" --arg owner "${repo%%/*}" "$TRUSTED"'
     [.[] | if type == "array" then .[] else error("not a comment list") end]
     | .[] | select(type == "object" and (.body | type) == "string")
     | select(.body | gsub("\r"; "") | split("\n")[0] | sub("\\s+$"; "") == $m)
-    | select((.author_association // "" | IN("OWNER", "MEMBER", "COLLABORATOR"))
-             or ((.user.type // "") == "Bot"
-                 and ((.user.login // "") | ascii_downcase | sub("\\[bot\\]$"; ""))
-                     == "claude-maintenance-" + ($owner | ascii_downcase)))
+    | select(trusted($owner))
     | {id, body}' 2>/dev/null)" \
     || { print -r -- "$me: gh gave an unreadable comment list for $repo#$issue" >&2; exit 3; }
 }
@@ -242,6 +246,11 @@ else
   made="$(print -r -- "$payload" | gh api -X POST "repos/$repo/issues/$issue/comments" --input - 2>/dev/null)" || rc=$?
   (( rc == 0 )) || { print -r -- "$me: gh failed creating the facts comment on $repo#$issue" >&2; exit 3; }
   id="$(print -r -- "$made" | jq -r '.id // empty' 2>/dev/null)"
+  print -r -- "$made" | jq -e --arg owner "${repo%%/*}" "$TRUSTED"'trusted($owner)' >/dev/null 2>&1 || {
+    print -r -- "$me: the comment ${id:-?} created on $repo#$issue is not a facts comment:" \
+      "its author is not trusted" >&2
+    exit 3
+  }
   print -r -- "groom-facts: created ${id:-?}"
 fi
 exit 0

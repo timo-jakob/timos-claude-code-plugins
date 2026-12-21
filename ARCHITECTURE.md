@@ -10682,9 +10682,9 @@ export of the order list. It is a Feature resting on the charter's scope entry
 - `write --repo <owner/name> --issue <N> --file <block.json>` validates the
   block, then creates the facts comment or edits the one there is; a second
   write creates no second comment, and a write of the body the comment already
-  holds edits nothing. It exits 0, 2 on a usage error, 3 on a `gh` failure or
-  two facts comments, and 4 on an invalid block, in which case it makes no `gh`
-  call at all.
+  holds edits nothing. It exits 0, 2 on a usage error, 3 on a `gh` failure,
+  two facts comments or a writer the trust rule does not cover, and 4 on an
+  invalid block, in which case it makes no `gh` call at all.
 - `validate --file <block.json>` exits 0 on a valid block and 4 on an invalid
   one, 2 on a usage error or a file it cannot read.
 

@@ -86,5 +86,5 @@ flat() { section | tr -s '[:space:]' ' '; }
   h="$(sed -n '1,/^emulate/p' "$REPO_ROOT/product/scripts/groom-facts.zsh" | sed 's/^#//' | tr -s '[:space:]' ' ')"
   contains "$h" "It never edits the issue body and never adds or removes a label: both are in the readiness stamp's key."
   contains "$h" 'read 0 the block · 1 no facts comment · 2 usage · 3 a gh failure'
-  contains "$h" 'write 0 written · 2 usage · 3 a gh failure or two facts comments · 4 an invalid block'
+  contains "$h" 'write 0 written · 2 usage · 3 a gh failure, two facts comments or a writer the trust rule does not cover · 4 an invalid block'
 }
