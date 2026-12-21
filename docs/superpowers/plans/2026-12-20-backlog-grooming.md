@@ -147,7 +147,7 @@ repo's charter (`docs/product/charter.md`, merged in #3751).
 - `groom-evidence.zsh --repo <owner/name> [--issue <N>]... [--idle-days 90] --out <evidence.json>` → exit 0 · 2 usage
   · 3 `gh` failure (no partial file left behind).
 - Output: `{ schema: "groom-evidence/v1", repo, taken_at, issues: [...] }`, one entry per open issue:
-  `{ number, title, labels[], created_at, updated_at, fingerprint, parent, proven, hints[] }`.
+  `{ number, title, labels[], created_at, updated_at, fingerprint, parent, sub_issues, proven, hints[] }`.
 - `fingerprint`: a sha256 over the issue's title, body, labels and state. Task 6 compares it.
 - `proven` is null or `{ verdict, evidence }`: `close-done` for a merged pull request that closes the open issue with
   a closing keyword; `follows-parent` for a `test-case` issue (evidence names the parent and its state);
@@ -215,9 +215,9 @@ repo's charter (`docs/product/charter.md`, merged in #3751).
   judged ones apart.
 - A `follows-parent` issue takes its parent's verdict and tier and is counted under the parent, not listed.
 - Guards, each turning a close into `keep` with the reason in `evidence`: a rule close on an issue with the `epic`
-  label, sub-issues, the `bug` or `type:bug` label, or a security label; a close naming a rule id that is not an
-  active rule; a `close-no-longer-wanted` with no `charter_entry` the charter holds, unless its `type` is `enabler`; a
-  `close-duplicate` whose `duplicate_of` is closed or is the issue itself.
+  label, `sub_issues` above 0, the `bug` or `type:bug` label, or a security label; a close naming a rule id that is not
+  an active rule; a `close-no-longer-wanted` with no `charter_entry` the charter holds, unless its `type` is `enabler`;
+  a `close-duplicate` whose `duplicate_of` is closed or is the issue itself.
 - A verdict for a number that is not in the evidence is dropped and reported on stderr.
 
 - [ ] **Step 1: Write the bats file**, failing: section order and counts; test cases counted under their parent; each

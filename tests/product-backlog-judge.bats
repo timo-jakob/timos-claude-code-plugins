@@ -55,7 +55,8 @@ json_block() { awk -v n="$1" '/^```json$/ { c++; f = (c == n); next } /^```$/ { 
   contains "$s" '`proven` is `null`, since the scripts proved nothing about it.'
   contains "$s" '`hints` is what the scripts found and could not turn into a proof:'
   contains "$s" 'a **merged** pull request that names the issue'
-  contains "$s" 'One that declared it closed marks the issue as an epic (*Epics and test cases*).'
+  contains "$s" '`sub_issues` is how many native sub-issues it has; above 0 it is an epic (*Epics and test cases*).'
+  contains "$s" 'You see one that declared it closed only on an epic, which no pull request proves done.'
   contains "$s" '`groom-facts`: what an earlier grooming run recorded. It is that run'"'"'s opinion, not evidence; judge the issue afresh.'
 }
 
@@ -132,15 +133,15 @@ json_block() { awk -v n="$1" '/^```json$/ { c++; f = (c == n); next } /^```$/ { 
   local s
   s="$(section '### What a rule never closes')"
   contains "$s" '**A grooming rule never closes an issue that touches security, a defect with an effect a user or operator can observe, or an epic**, whatever the rule says.'
-  contains "$s" 'a security label, `bug`, `type:bug` or `epic` settles it, and so does a body that describes one of the three without the label.'
+  contains "$s" 'Judge by the text, the labels and `sub_issues`: a security label, `bug`, `type:bug`, `epic` or a `sub_issues` above 0 settles it, and so does a body that describes one of the three without the label.'
   contains "$s" 'When you cannot tell whether an issue is one of the three, treat it as one.'
 }
 
 @test "an epic is never close-done, and a test-case is always keep" {
   local s
   s="$(section '### Epics and test cases')"
-  contains "$s" 'An **epic** carries the `epic` label, or its body lists other issues as its children, or it has a `pull-request` hint whose `closing_keyword` is `true`: the scripts prove every other issue a merged pull request declared closed, so one that reaches you has sub-issues.'
-  contains "$s" 'it is never `close-done`, however many pull requests name it.'
+  contains "$s" 'An **epic** carries the `epic` label, or its `sub_issues` is above 0, or its body lists other issues as its children. Any one of the three is enough.'
+  contains "$s" 'You do not see its children, so it is never `close-done`, however many pull requests name it.'
   contains "$s" 'A **`test-case`** issue follows its story and is never judged on its own.'
   contains "$s" 'It is always `keep`, with that as its `evidence`.'
 }
@@ -235,7 +236,7 @@ json_block() { awk -v n="$1" '/^```json$/ { c++; f = (c == n); next } /^```$/ { 
   local input
   input="$(json_block 1)"
   [ "$(jq -c 'keys' <<< "$input")" = '["architecture_positions","batch","charter","repo","rules"]' ]
-  [ "$(jq -c '[.batch[] | keys] | unique' <<< "$input")" = '[["body","created_at","fingerprint","hints","labels","number","parent","proven","title","updated_at"]]' ]
+  [ "$(jq -c '[.batch[] | keys] | unique' <<< "$input")" = '[["body","created_at","fingerprint","hints","labels","number","parent","proven","sub_issues","title","updated_at"]]' ]
 }
 
 @test "the example output answers the example batch, one verdict each, with every key" {
