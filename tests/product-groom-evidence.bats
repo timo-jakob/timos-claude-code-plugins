@@ -187,8 +187,9 @@ run_evidence() { run --separate-stderr "$SCRIPT" --repo acme/widgets --out "$OUT
     [ "$(entry 12 | jq -r '.proven.verdict')" = close-done ]
     echo '[]' > "$GH_DIR/issues.json"
   done
-  issue 12 ".timelineItems.nodes = [$(pr 41 true 'a fix' 'Closes #123')]"
+  issue 12 ".timelineItems.nodes = [$(pr 41 true 'a fix' 'Closes #123'), $(pr 42 true 'a fix' 'prefix #12')]"
   run_evidence
+  [ "$status" -eq 0 ]
   [ "$(entry 12 | jq -c '.proven')" = null ]
 }
 
@@ -210,17 +211,20 @@ run_evidence() { run --separate-stderr "$SCRIPT" --repo acme/widgets --out "$OUT
 }
 
 @test "a pull request from another repository proves close-done only with this repository's full reference (#3782)" {
-  local bare full
+  local bare full text
   bare="$(pr 40 true 'a fix' 'Closes #12' | jq -c '.source.repository.nameWithOwner = "acme/other"')"
-  full="$(pr 41 true 'a fix' 'Closes acme/widgets#12' | jq -c '.source.repository.nameWithOwner = "acme/other"')"
   issue 12 ".timelineItems.nodes = [$bare]"
   run_evidence
   [ "$(entry 12 | jq -c '.proven')" = null ]
   [ "$(entry 12 | jq -c '[.hints[] | [.number, .repo, .closing_keyword]]')" = '[[40,"acme/other",false]]' ]
-  echo '[]' > "$GH_DIR/issues.json"
-  issue 12 ".timelineItems.nodes = [$full]"
-  run_evidence
-  [ "$(entry 12 | jq -r '.proven.verdict')" = close-done ]
+  for text in 'Closes acme/widgets#12' 'Fixes https://github.com/acme/widgets/issues/12'; do
+    full="$(pr 41 true 'a fix' "$text" | jq -c '.source.repository.nameWithOwner = "acme/other"')"
+    echo '[]' > "$GH_DIR/issues.json"
+    issue 12 ".timelineItems.nodes = [$full]"
+    run_evidence
+    [ "$status" -eq 0 ]
+    [ "$(entry 12 | jq -r '.proven.verdict')" = close-done ]
+  done
 }
 
 @test "a pull request linked by closedByPullRequestsReferences is read like a cross-reference (#3782)" {
