@@ -593,7 +593,7 @@ section() {
   contains "$s" 'whatever Markdown or HTML they hold is escaped.'
   contains "$s" '`open` is `listed` plus every count in `follows_parent`.'
   contains "$s" '**`tier`** is `batch` for `close-done`, `close-superseded` and `close-duplicate`, `rule` for `close-not-worth-building`, `single` for `close-no-longer-wanted`, and `none` for everything else.'
-  contains "$s" '`null` on every other item, so also on a refused close, which has no estimate and is judged again on the next run'
+  contains "$s" 'whose `type` is the judge'"'"'s proposal: unless the maintainer approves the types, `type` is recorded as `null` and `rests_on` as `[]`; `null` on every other item, so also on a refused close, which has no estimate and is judged again on the next run'
 }
 
 @test "the contract: every guard, and the Enabler's exemption (#3784)" {
