@@ -150,9 +150,9 @@ run_evidence() { run --separate-stderr "$SCRIPT" --repo acme/widgets --out "$OUT
   [ "$(jq -r '.taken_at | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")' "$OUT")" = true ]
   [ "$(jq -c '[.issues[].number]' "$OUT")" = '[7]' ]
   [ "$(entry 7 | jq -c 'keys')" = \
-    '["created_at","fingerprint","hints","labels","number","parent","proven","title","updated_at"]' ]
-  [ "$(entry 7 | jq -c '[.title, .labels, .created_at, .parent, .proven, .hints]')" = \
-    '["Widget export 7",["bug","area:export"],"2026-01-05T09:00:00Z",null,null,[]]' ]
+    '["created_at","fingerprint","hints","labels","number","parent","proven","sub_issues","title","updated_at"]' ]
+  [ "$(entry 7 | jq -c '[.title, .labels, .created_at, .parent, .sub_issues, .proven, .hints]')" = \
+    '["Widget export 7",["bug","area:export"],"2026-01-05T09:00:00Z",null,0,null,[]]' ]
   [ "$(entry 7 | jq -r '.fingerprint | test("^[0-9a-f]{64}$")')" = true ]
   [ "$(calls)" = 'api graphql GroomOpen' ]
 }
@@ -278,13 +278,32 @@ run_evidence() { run --separate-stderr "$SCRIPT" --repo acme/widgets --out "$OUT
 }
 
 @test "an issue with sub-issues is never proven, whatever else holds (#3782)" {
-  issue 12 ".subIssuesSummary.total = 3 | .labels.nodes = [{name: \"type:idea\"}, {name: \"test-case\"}]
+  issue 12 ".subIssuesSummary.total = 1 | .labels.nodes = [{name: \"type:idea\"}, {name: \"test-case\"}]
     | .parent = {number: 11, state: \"OPEN\"} | .updatedAt = \"$(ago 400)\"
     | .timelineItems.nodes = [$(pr 40 true 'a fix' 'Closes #12'),
       {__typename: \"MarkedAsDuplicateEvent\", createdAt: \"2026-02-01T00:00:00Z\",
         canonical: {number: 9}, duplicate: {number: 12}}]"
   run_evidence
   [ "$(entry 12 | jq -c '.proven')" = null ]
+}
+
+@test "sub_issues is the native sub-issue count, with or without the epic label, and 0 for none (#3816)" {
+  issue 12 '.subIssuesSummary.total = 3'
+  issue 13 '.subIssuesSummary.total = 1 | .labels.nodes = [{name: "epic"}]'
+  issue 14 '.labels.nodes = [{name: "epic"}]'
+  issue 15
+  run_evidence
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '[.issues[] | [.number, .sub_issues, .proven]]' "$OUT")" = \
+    '[[12,3,null],[13,1,null],[14,0,null],[15,0,null]]' ]
+}
+
+@test "the contract in the script's header documents sub_issues (#3816)" {
+  local head
+  head="$(sed -n '/^emulate/q; s/^# *//p' "$SCRIPT" | tr -s '[:space:]' ' ')"
+  contains "$head" '"fingerprint", "parent", "sub_issues", "proven", "hints": []'
+  contains "$head" 'sub_issues how many native sub-issues the issue has, open and closed: 0 for none. Above 0 the issue is an epic, with or without the `epic` label.'
+  contains "$head" 'An issue with the `epic` label or with `sub_issues` above 0 is never proven.'
 }
 
 # --- follows-parent -------------------------------------------------------------------

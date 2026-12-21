@@ -31,20 +31,20 @@ Your prompt gives you **one JSON object**:
     {
       "number": 418, "title": "Export the order list as CSV", "labels": [],
       "created_at": "2026-10-02T08:00:00Z", "updated_at": "2026-10-02T08:00:00Z",
-      "fingerprint": "9d1f…", "parent": null, "proven": null,
+      "fingerprint": "9d1f…", "parent": null, "sub_issues": 0, "proven": null,
       "hints": [{ "kind": "readiness-stamp", "verdict": "READY", "risk": "normal", "at": "2026-10-03T08:00:00Z" }],
       "body": "Clerks want the order list as a CSV file. Acceptance criteria: …"
     },
     {
       "number": 421, "title": "Say 'colour', not 'color', in a comment", "labels": [],
       "created_at": "2026-10-04T08:00:00Z", "updated_at": "2026-10-04T08:00:00Z",
-      "fingerprint": "03ab…", "parent": null, "proven": null, "hints": [],
+      "fingerprint": "03ab…", "parent": null, "sub_issues": 0, "proven": null, "hints": [],
       "body": "The comment above the order parser mixes both spellings."
     },
     {
       "number": 430, "title": "Orders feel slow", "labels": [],
       "created_at": "2026-10-09T08:00:00Z", "updated_at": "2026-10-09T08:00:00Z",
-      "fingerprint": "77c0…", "parent": null, "proven": null, "hints": [],
+      "fingerprint": "77c0…", "parent": null, "sub_issues": 0, "proven": null, "hints": [],
       "body": "Opening the order list takes ages. Can we make it faster?"
     }
   ]
@@ -68,14 +68,16 @@ Your prompt gives you **one JSON object**:
 - `batch` is the issues to judge. Each is an entry of the `groom-evidence/v1`
   document `product/scripts/groom-evidence.zsh` writes, plus the issue's
   `body`. `proven` is `null`, since the scripts proved nothing about it.
+  `sub_issues` is how many native sub-issues it has; above 0 it is an epic
+  (*Epics and test cases*).
 
 `hints` is what the scripts found and could not turn into a proof:
 
 - `pull-request`: a **merged** pull request that names the issue, with its
   `repo`, `title` and whether it declared the issue closed (`closing_keyword`).
-  One that declared it closed marks the issue as an epic (*Epics and test
-  cases*). Naming an issue proves nothing by itself: `(#418 part 2)` is one part of
-  several.
+  You see one that declared it closed only on an epic, which no pull request
+  proves done. Naming an issue proves nothing by itself: `(#418 part 2)` is one
+  part of several.
 - `readiness-stamp`: the readiness gate's `verdict` on the issue, `READY` or
   `NEEDS_REFINEMENT`, still current.
 - `groom-facts`: what an earlier grooming run recorded. It is that run's
@@ -154,18 +156,17 @@ These hold for single verdicts:
 
 **A grooming rule never closes an issue that touches security, a defect with an
 effect a user or operator can observe, or an epic**, whatever the rule says.
-Judge by the text and by the labels: a security label, `bug`, `type:bug` or
-`epic` settles it, and so does a body that describes one of the three without
-the label. When you cannot tell whether an issue is one of the three, treat it
-as one.
+Judge by the text, the labels and `sub_issues`: a security label, `bug`,
+`type:bug`, `epic` or a `sub_issues` above 0 settles it, and so does a body that
+describes one of the three without the label. When you cannot tell whether an
+issue is one of the three, treat it as one.
 
 ### Epics and test cases
 
-- An **epic** carries the `epic` label, or its body lists other issues as its
-  children, or it has a `pull-request` hint whose `closing_keyword` is `true`:
-  the scripts prove every other issue a merged pull request declared closed, so
-  one that reaches you has sub-issues. You do not see its children, so it is never `close-done`, however
-  many pull requests name it.
+- An **epic** carries the `epic` label, or its `sub_issues` is above 0, or its
+  body lists other issues as its children. Any one of the three is enough. You
+  do not see its children, so it is never `close-done`, however many pull
+  requests name it.
 - A **`test-case`** issue follows its story and is never judged on its own. One
   reaches you only when its story could not be found. It is always `keep`, with
   that as its `evidence`.

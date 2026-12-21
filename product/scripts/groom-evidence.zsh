@@ -8,7 +8,7 @@
 #
 #   { "schema": "groom-evidence/v1", "repo": "<owner/name>", "taken_at": "<UTC>",
 #     "issues": [ { "number", "title", "labels": [], "created_at", "updated_at",
-#                   "fingerprint", "parent", "proven", "hints": [] } ] }
+#                   "fingerprint", "parent", "sub_issues", "proven", "hints": [] } ] }
 #
 # one entry per open issue, by number. Without --issue it reads every open
 # issue, page by page, with no cap at 1,000; with --issue it reads only those,
@@ -23,6 +23,8 @@
 #              leading comments: `<!-- test-case: story=<N> id=<id> -->`. Null when
 #              there is neither, the marker is malformed, or no issue of this
 #              repository but the test case itself has that number.
+# sub_issues   how many native sub-issues the issue has, open and closed: 0 for
+#              none. Above 0 the issue is an epic, with or without the `epic` label.
 # proven       null, or {verdict, evidence: [<string>]}, the first that holds of:
 #   follows-parent   a `test-case` issue with a parent, native or by its marker; the
 #                    evidence names the parent and its state. A parent proves
@@ -39,7 +41,7 @@
 #                    request that still resolves as the one that carries on. The issue
 #                    others were marked duplicates of is not one.
 #   idea-idle        a `type:idea` issue not updated for --idle-days days or more.
-#   An issue with the `epic` label or with sub-issues is never proven.
+#   An issue with the `epic` label or with `sub_issues` above 0 is never proven.
 # hints        unproven evidence for the judge, in this order:
 #   {kind: "pull-request", number, repo, title, closing_keyword}  each merged
 #     pull request that names the issue and did not prove it closed;
@@ -279,6 +281,7 @@ def pr: {number, title: (.title // ""), body: (.body // ""), merged: (.merged ==
   | ($more[$k].comments // $i.comments.nodes // []) as $comments
   | ($more[$k].timeline // $i.timelineItems.nodes // []) as $events
   | [$i.labels.nodes[]?.name] as $labels
+  | ($i.subIssuesSummary.total // 0) as $sub_issues
   | ($i | marker_story) as $story
   | (if $i.parent then {number: $i.parent.number, state: ($i.parent.state | lc)}
      elif $story != null and $story_states["\($story)"] != null then
@@ -305,7 +308,7 @@ def pr: {number, title: (.title // ""), body: (.body // ""), merged: (.merged ==
         | .createdAt)]
      | map(select(. != null)) | max) as $touched
   | (($now - ($i.updatedAt | fromdateiso8601)) / 86400 | floor) as $idle_for
-  | (if ($labels | index("epic")) or (($i.subIssuesSummary.total // 0) > 0) then null
+  | (if ($labels | index("epic")) or $sub_issues > 0 then null
      elif ($labels | index("test-case")) and $parent != null then
        {verdict: "follows-parent", evidence: ["a test-case of #\($parent.number), which is \($parent.state)"]}
      elif any($prs[]; .closing_keyword) then
@@ -318,7 +321,7 @@ def pr: {number, title: (.title // ""), body: (.body // ""), merged: (.merged ==
        {verdict: "idea-idle", evidence: ["a type:idea untouched for \($idle_for) days, since \($i.updatedAt[0:10])"]}
      else null end) as $proven
   | { number: $i.number, title: $i.title, labels: $labels, created_at: $i.createdAt, updated_at: $i.updatedAt,
-      fingerprint: $fp[$k], parent: $parent, proven: $proven,
+      fingerprint: $fp[$k], parent: $parent, sub_issues: $sub_issues, proven: $proven,
       hints: (
         [ $prs[] | select(($proven.verdict // "") != "close-done" or (.closing_keyword | not))
           | {kind: "pull-request", number, repo, title, closing_keyword} ]
