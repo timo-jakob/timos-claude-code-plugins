@@ -1196,7 +1196,10 @@ which write that assessment with you; and
 Grooming facts — `product/scripts/groom-facts.zsh`, which reads, writes and
 validates the one `groom/v1` comment that holds an issue's grooming facts, and
 never touches the issue's body or labels (ARCHITECTURE.md, *Grooming facts
-contract*).
+contract*). Grooming rules — `product/scripts/validate-grooming-rules.zsh`,
+which checks a `grooming-rules/v1` file (`docs/product/grooming-rules.md`), the
+rules the maintainer approved for closing an issue as not worth building
+(ARCHITECTURE.md, *Grooming rules contract*).
 
 **Skills:**
 
