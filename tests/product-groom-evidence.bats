@@ -435,6 +435,18 @@ facts_node() {
   [ "$(entry 66 | jq -c '.hints')" = '[{"kind":"groom-facts","block":null},{"kind":"groom-facts","block":null}]' ]
 }
 
+@test "one issue's hints of every kind come in the documented order, the refused block alone null (#3782)" {
+  issue 69 ".comments.nodes = [$(stamp_node 2026-06-02T10:00:00Z OWNER),
+    $(facts_node "$(jq -c '.schema = "groom/v2"' "$BLOCK")")]
+    | .timelineItems.nodes = [$(pr 40 true 'a step (#69 part 3)' '')]"
+  run_evidence
+  [ "$status" -eq 0 ]
+  [ "$(entry 69 | jq -c '.hints')" = "$(jq -nc '[
+    {kind: "pull-request", number: 40, repo: "acme/widgets", title: "a step (#69 part 3)", closing_keyword: false},
+    {kind: "readiness-stamp", verdict: "NEEDS_REFINEMENT", risk: "normal", at: "2026-06-02T10:00:00Z"},
+    {kind: "groom-facts", block: null}]')" ]
+}
+
 @test "an untrusted groom/v1 comment is no hint (#3782)" {
   issue 67 ".comments.nodes = [$(facts_node "$(jq -c . "$BLOCK")" NONE)]"
   run_evidence
@@ -545,13 +557,17 @@ facts_node() {
   local -a events=('[CROSS_REFERENCED_EVENT,' ', CONNECTED_EVENT,' ', MARKED_AS_DUPLICATE_EVENT,'
     ' UNMARKED_AS_DUPLICATE_EVENT,' ', LABELED_EVENT,' ', UNLABELED_EVENT,' ', RENAMED_TITLE_EVENT]'
     "... on CrossReferencedEvent { source $pull }" "... on ConnectedEvent { subject $pull }"
-    "... on MarkedAsDuplicateEvent { createdAt canonical $either"
-    "duplicate $either }" "... on UnmarkedAsDuplicateEvent { createdAt duplicate $either }"
+    "... on MarkedAsDuplicateEvent { createdAt canonical $either duplicate $either }"
+    "... on UnmarkedAsDuplicateEvent { createdAt duplicate $either }"
     '... on LabeledEvent { createdAt label { name } }' '... on UnlabeledEvent { createdAt label { name } }'
     '... on RenamedTitleEvent { createdAt }' 'nodes { __typename')
   local -a fields=('number title body state createdAt updatedAt lastEditedAt' 'labels(first: 100) { nodes { name } }'
-    'parent { number state }' 'subIssuesSummary { total }' "$comment"
-    "closedByPullRequestsReferences(first: 25, includeClosedPrs: true) { nodes { number title body merged")
+    'parent { number state }' 'subIssuesSummary { total }'
+    "comments(first: 100) { pageInfo { hasNextPage } $comment"
+    'RENAMED_TITLE_EVENT]) { pageInfo { hasNextPage } nodes { __typename'
+    "closedByPullRequestsReferences(first: 25, includeClosedPrs: true) { nodes ${pull#*PullRequest }")
+  local vars='$owner: String!, $name: String!' at='repository(owner: $owner, name: $name)'
+  local paged='pageInfo { hasNextPage endCursor }'
   issue 7 '.comments.pageInfo.hasNextPage = true | .timelineItems.pageInfo.hasNextPage = true'
   echo '[]' > "$GH_DIR/comments-7.json"
   echo '[]' > "$GH_DIR/timeline-7.json"
@@ -560,17 +576,31 @@ facts_node() {
   run_evidence --issue 7
   [ "$status" -eq 0 ]
   local q needle
+  for q in GroomOpen GroomIssue GroomComments GroomTimeline; do
+    tr -s '[:space:]' ' ' < "$GH_DIR/query-$q" > "$GH_DIR/flat-$q"
+  done
   for q in GroomOpen GroomIssue GroomTimeline; do
     for needle in "${events[@]}"; do
-      contains "$(cat "$GH_DIR/query-$q")" "$needle"
+      contains "$(cat "$GH_DIR/flat-$q")" "$needle"
     done
   done
   for q in GroomOpen GroomIssue; do
     for needle in "${fields[@]}"; do
-      contains "$(cat "$GH_DIR/query-$q")" "$needle"
+      contains "$(cat "$GH_DIR/flat-$q")" "$needle"
     done
   done
-  contains "$(cat "$GH_DIR/query-GroomComments")" "$comment"
+  contains "$(cat "$GH_DIR/flat-GroomOpen")" "query GroomOpen($vars, \$endCursor: String) { $at {"
+  contains "$(cat "$GH_DIR/flat-GroomOpen")" 'issues(states: OPEN, first: 25, after: $endCursor'
+  contains "$(cat "$GH_DIR/flat-GroomOpen")" "$paged nodes { number title"
+  contains "$(cat "$GH_DIR/flat-GroomIssue")" \
+    "query GroomIssue($vars, \$number: Int!) { $at { issue(number: \$number) { number title"
+  contains "$(cat "$GH_DIR/flat-GroomComments")" "query GroomComments($vars, \$number: Int!, \$endCursor: String) {"
+  contains "$(cat "$GH_DIR/flat-GroomComments")" \
+    "$at { issue(number: \$number) { comments(first: 100, after: \$endCursor) { $paged $comment"
+  contains "$(cat "$GH_DIR/flat-GroomTimeline")" "query GroomTimeline($vars, \$number: Int!, \$endCursor: String) {"
+  contains "$(cat "$GH_DIR/flat-GroomTimeline")" \
+    "$at { issue(number: \$number) { timelineItems(first: 100, after: \$endCursor, itemTypes: ["
+  contains "$(cat "$GH_DIR/flat-GroomTimeline")" "$paged nodes { __typename"
 }
 
 @test "an issue that does not exist exits 3 and leaves no output file (#3782)" {
