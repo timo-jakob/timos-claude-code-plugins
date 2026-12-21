@@ -10804,6 +10804,140 @@ earlier versions, which is a different tool. Until one exists, they are left
 to the change itself: the human who approves the PR reads the diff for each of
 them.
 
+## Grooming report contract (`groom-report/v1`)
+
+Backlog grooming (epic #3197) puts what it found in front of the maintainer as
+one report: which open issues could close, on what evidence, and which stay.
+`product/scripts/build-groom-report.zsh` (#3784) writes it from the
+`groom-evidence/v1` document of `groom-evidence.zsh` and the answers of the
+`backlog-judge` agent. **The report proposes and closes nothing**: the script
+reads files only and makes no `gh` call.
+
+### The report
+
+One Markdown document: prose for the maintainer, then a collapsed `<details>`
+block holding one fenced `json` object, the generated mirror, laid out as the
+grooming rules' block is. The prose has five numbered sections in this order,
+then the ideas:
+
+1. **Proven closes**, approved as one batch. What a script proved and what the
+   judge established are listed apart.
+2. **Closes by rule**, grouped by rule id, approved rule by rule.
+3. **No longer wanted**, decided one at a time.
+4. **Refine**, each issue with what it is missing.
+5. **Keep**.
+
+*Ideas to analyse or drop* follows, holding the `idea-idle` issues. A section
+with nothing in it is still there. Titles, evidence and rule texts are shown as
+plain text: whatever Markdown or HTML they hold is escaped.
+
+### The `groom-report/v1` block
+
+An invented example with one item (`charter_version` is an illustrative digest):
+
+```json
+{
+  "schema": "groom-report/v1",
+  "repo": "acme/widgets",
+  "taken_at": "2026-12-20T09:30:00Z",
+  "charter_version": "4f2a9c1e0b7d3a5f6e8c2b1d0a9f7e6c5b4a3d2e1f0c9b8a7d6e5f4c3b2a1d0e",
+  "counts": {
+    "open": 3, "listed": 1, "follows_parent": { "421": 2 },
+    "proven_closes": 0, "proven_by_script": 0, "closes_by_rule": 1,
+    "no_longer_wanted": 0, "refine": 0, "keep": 0, "ideas": 0
+  },
+  "items": [
+    {
+      "number": 421,
+      "fingerprint": "03ab5c7e9f1d2b4a6c8e0f1a3b5d7c9e1f2a4b6c8d0e1f3a5b7c9d1e2f4a6b8c",
+      "verdict": "close-not-worth-building",
+      "tier": "rule",
+      "evidence": ["GR-1: it changes the spelling in a code comment and no behaviour."],
+      "rule": "GR-1",
+      "charter_entry": null,
+      "duplicate_of": null,
+      "facts": null
+    }
+  ]
+}
+```
+
+| Field | Value |
+| --- | --- |
+| `schema` | `"groom-report/v1"` |
+| `repo`, `taken_at` | those of the evidence |
+| `charter_version` | the charter's `provenance.prose_sha256` |
+| `counts` | the issues in the evidence (`open`), the items (`listed`), the items of each section, and `follows_parent`: per listed issue, how many test cases are counted under it |
+| `items` | one per listed issue, by number, below |
+
+`open` is `listed` plus every count in `follows_parent`.
+
+**An item** has every field, `null` where it does not apply:
+
+| Field | Value |
+| --- | --- |
+| `number`, `fingerprint` | the issue, and its fingerprint in the evidence |
+| `verdict` | one of the judge's seven verdict ids, or `idea-idle` |
+| `tier` | how the close is approved, below |
+| `evidence` | the evidence, as strings; a refused close opens with why it was refused |
+| `rule` | the grooming rule, for `close-not-worth-building` |
+| `charter_entry` | the contradicted charter entry, for `close-no-longer-wanted`; `null` for an Enabler |
+| `duplicate_of` | the issue that carries on, for `close-duplicate` |
+| `facts` | the `groom/v1` block to record on an issue the judge keeps or sends to refinement; `null` on every other item, so also on a refused close, which has no estimate and is judged again on the next run |
+
+**`tier`** is `batch` for `close-done`, `close-superseded` and
+`close-duplicate`, `rule` for `close-not-worth-building`, `single` for
+`close-no-longer-wanted`, and `none` for everything else.
+
+### Test cases
+
+A `follows-parent` issue whose parent is open takes the parent's verdict and
+tier and is counted under the parent, not listed. One whose parent is closed has
+no parent in the evidence to follow: it is a proven close of its own, listed
+under Proven closes with the script-proven items, verdict `close-superseded`,
+tier `batch`, and the gatherer's evidence naming the parent and its state.
+
+An open parent that is not in the evidence gives no verdict to follow. Such a
+test case takes the judge's verdict when there is one, and is otherwise left
+without a verdict.
+
+### The guards
+
+**Each guard turns a proposed close into `keep`, tier `none`, with the reason in
+`evidence`.** They hold whoever proposed the close, a script or the judge:
+
+- a `close-not-worth-building` on an issue with the `epic` label, with
+  sub-issues (`sub_issues` above 0), with the `bug` or `type:bug` label, or with
+  a security label, which is any label that has `security` as a word of its own;
+  letter case does not matter;
+- a `close-not-worth-building` that names no rule, and any close that names a
+  rule which is not an active rule of the rules file;
+- a `close-no-longer-wanted` with no `charter_entry`, or one that is not an
+  active value, scope entry or non-goal of the charter. **An Enabler is exempt**:
+  its `type` is `enabler`, its `charter_entry` is `null`, and its evidence names
+  the architecture document instead;
+- a `close-duplicate` whose `duplicate_of` is missing, is the issue itself, is
+  not an open issue in the evidence, or is itself proposed for closing;
+- a close that cites no evidence.
+
+### The script (`build-groom-report.zsh`)
+
+`build-groom-report.zsh --evidence <evidence.json> --verdicts <dir> --rules
+<grooming-rules.md | none> --out <report.md>`. Every `*.json` file in the
+verdicts directory is one answer of the judge. The charter is the one the
+product-document lookup finds from the current directory. The rules file and the
+charter must pass their own validators. A rule the judge proposes is not part of
+the report.
+
+- **A verdict for a number that is not in the evidence is dropped**, with one
+  stderr line naming it, and so is the judge's verdict on an issue a script
+  already proved.
+- It exits 0 when the report is written, 2 on a usage error, 3 on an input it
+  cannot read, and 4 when an issue is left with no verdict, naming each on
+  stderr. Two verdicts for one number are an unreadable input, and so is a
+  `keep` or `refine` whose facts `groom-facts.zsh validate` refuses. On 2, 3 and
+  4 it writes no report.
+
 ## Agent model selection
 
 Every agent in a language plugin declares its model in frontmatter:
