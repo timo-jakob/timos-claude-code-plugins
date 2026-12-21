@@ -30,7 +30,9 @@ setup() {
 #   GroomComments  $GH_DIR/comments-<n>.json, the issue's whole comment list, in one page
 #   GroomTimeline  $GH_DIR/timeline-<n>.json, the issue's whole timeline, in one page
 # Without --paginate a paged query answers its first page only: 25 issues, 100
-# comments or 100 events. GH_FAIL=<query name> fails that query; anything else exits 1.
+# comments or 100 events. GH_FAIL=<query name> fails that query, and
+# GH_NULL=<query name> answers it with a null repository; anything else exits 1.
+# Each query's text is kept in $GH_DIR/query-<query name>.
 stub_gh() {
   cat > "$BIN/gh" <<'EOF'
 #!/bin/sh
@@ -38,13 +40,15 @@ q=""; n=""; paged=""
 for a in "$@"; do
   case "$a" in
     --paginate) paged=1 ;;
-    query=*) q="$(printf '%s' "$a" | sed -n 's/^query=query \([A-Za-z]*\).*/\1/p' | head -n 1)" ;;
+    query=*) q="$(printf '%s' "$a" | sed -n 's/^query=query \([A-Za-z]*\).*/\1/p' | head -n 1)"
+      printf '%s' "${a#query=}" > "$GH_DIR/query-$q" ;;
     number=*) n="${a#number=}" ;;
   esac
 done
 echo "$1 $2 $q${n:+ $n}" >> "$GH_DIR/log"
 [ "$1 $2" = "api graphql" ] || { echo "stub gh: unexpected call: $*" >&2; exit 1; }
 [ "${GH_FAIL:-}" != "$q" ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
+[ "${GH_NULL:-}" != "$q" ] || { echo '{"data":{"repository":null}}'; exit 0; }
 i="$GH_DIR/issues.json"
 case "$q" in
   GroomOpen)
@@ -502,6 +506,71 @@ facts_node() {
   [ "$status" -eq 3 ]
   [ ! -e "$OUT" ]
   [ -z "$(find "$BATS_TEST_TMPDIR" -maxdepth 1 -name '.groom-evidence.*')" ]
+}
+
+@test "an unreadable gh answer exits 3 and leaves no output file (#3782)" {
+  issue 7 '.comments.pageInfo.hasNextPage = true'
+  issue 8 '.timelineItems.pageInfo.hasNextPage = true'
+  echo '[]' > "$GH_DIR/comments-7.json"
+  local q
+  for q in GroomOpen GroomComments GroomTimeline; do
+    GH_NULL="$q" run_evidence
+    [ "$status" -eq 3 ]
+    [ ! -e "$OUT" ]
+    contains "$stderr" "unreadable"
+  done
+  GH_NULL=GroomIssue run_evidence --issue 7
+  [ "$status" -eq 3 ]
+  [ ! -e "$OUT" ]
+  contains "$stderr" "unreadable"
+}
+
+@test "groom-facts.zsh failing to run exits 3 and leaves no output file (#3782)" {
+  local dir="$BATS_TEST_TMPDIR/scripts"
+  mkdir -p "$dir"
+  cp "$SCRIPT" "$dir/groom-evidence.zsh"
+  printf '%s\n' '#!/bin/sh' 'exit 3' > "$dir/groom-facts.zsh"
+  chmod +x "$dir/groom-facts.zsh"
+  issue 68 ".comments.nodes = [$(facts_node "$(jq -c . "$BLOCK")")]"
+  run --separate-stderr "$dir/groom-evidence.zsh" --repo acme/widgets --out "$OUT"
+  [ "$status" -eq 3 ]
+  [ ! -e "$OUT" ]
+  contains "$stderr" "groom-facts.zsh could not validate the facts of #68"
+}
+
+@test "each query asks GitHub for every field and event type the script reads (#3782)" {
+  local pull='{ ... on PullRequest { number title body merged repository { nameWithOwner } } }'
+  local either='{ ... on Issue { number } ... on PullRequest { number } }'
+  local comment='nodes { body authorAssociation author { login __typename } }'
+  local -a events=('[CROSS_REFERENCED_EVENT,' ', CONNECTED_EVENT,' ', MARKED_AS_DUPLICATE_EVENT,'
+    ' UNMARKED_AS_DUPLICATE_EVENT,' ', LABELED_EVENT,' ', UNLABELED_EVENT,' ', RENAMED_TITLE_EVENT]'
+    "... on CrossReferencedEvent { source $pull }" "... on ConnectedEvent { subject $pull }"
+    "... on MarkedAsDuplicateEvent { createdAt canonical $either"
+    "duplicate $either }" "... on UnmarkedAsDuplicateEvent { createdAt duplicate $either }"
+    '... on LabeledEvent { createdAt label { name } }' '... on UnlabeledEvent { createdAt label { name } }'
+    '... on RenamedTitleEvent { createdAt }' 'nodes { __typename')
+  local -a fields=('number title body state createdAt updatedAt lastEditedAt' 'labels(first: 100) { nodes { name } }'
+    'parent { number state }' 'subIssuesSummary { total }' "$comment"
+    "closedByPullRequestsReferences(first: 25, includeClosedPrs: true) { nodes { number title body merged")
+  issue 7 '.comments.pageInfo.hasNextPage = true | .timelineItems.pageInfo.hasNextPage = true'
+  echo '[]' > "$GH_DIR/comments-7.json"
+  echo '[]' > "$GH_DIR/timeline-7.json"
+  run_evidence
+  [ "$status" -eq 0 ]
+  run_evidence --issue 7
+  [ "$status" -eq 0 ]
+  local q needle
+  for q in GroomOpen GroomIssue GroomTimeline; do
+    for needle in "${events[@]}"; do
+      contains "$(cat "$GH_DIR/query-$q")" "$needle"
+    done
+  done
+  for q in GroomOpen GroomIssue; do
+    for needle in "${fields[@]}"; do
+      contains "$(cat "$GH_DIR/query-$q")" "$needle"
+    done
+  done
+  contains "$(cat "$GH_DIR/query-GroomComments")" "$comment"
 }
 
 @test "an issue that does not exist exits 3 and leaves no output file (#3782)" {
