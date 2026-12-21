@@ -5,9 +5,8 @@
 #
 # The contract is ARCHITECTURE.md, *Grooming rules contract
 # (`grooming-rules/v1`)*. This script is its single-file check: it reads one
-# document and judges it alone, so it cannot see a rule deleted, an id reused
-# or renumbered, or an active rule reworded in place, which only the file's
-# history would show.
+# document and judges it alone, so it cannot see a rule deleted or an id reused
+# or renumbered, which only the file's history would show.
 #
 # Every violation is reported, not only the first: one stderr line each,
 #   grooming-rules: <rule>: <detail>
@@ -117,7 +116,7 @@ fi
 
 local -i block_ok=0
 if (( fence_open && fence_close )); then
-  if print -r -- "$block" | jq -e 'type == "object"' >/dev/null 2>&1; then
+  if print -r -- "$block" | jq -e -s 'length == 1 and (.[0] | type == "object")' >/dev/null 2>&1; then
     block_ok=1
   else
     flag schema "the json block is not one valid JSON object"
@@ -132,7 +131,7 @@ if (( block_ok )); then
     def str: type == "string" and test("\\S");
     def show: if type == "string" then . else tojson end;
     def utc: type == "string"
-      and test("^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z$");
+      and test("^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z\\z");
     def v($rule; $detail): "\($rule)\t\($detail)";
     def rules: if (.rules | type) == "array" then .rules else [] end;
     (
@@ -149,7 +148,7 @@ if (( block_ok )); then
                elif (.provenance[$k] | str) | not then v("schema"; "provenance.\($k) is empty or not a string")
                else empty end),
             (if .provenance | has("prose_sha256") | not then v("missing-field"; "provenance.prose_sha256")
-             elif (.provenance.prose_sha256 | type == "string" and test("^[0-9a-f]{64}$")) | not
+             elif (.provenance.prose_sha256 | type == "string" and test("^[0-9a-f]{64}\\z")) | not
              then v("schema"; "provenance.prose_sha256 is not 64 lowercase hex digits") else empty end)
        end),
       (if has("rules") | not then v("missing-field"; "rules")
@@ -166,7 +165,7 @@ if (( block_ok )); then
             | v("schema"; "\($name): \(.) is not a field of a rule")),
            (if ($r | has("id")) | not then empty
             elif ($r.id | type) != "string" then v("bad-id-shape"; "rules[\($i)].id is \($r.id | show), not a string")
-            elif ($r.id | test("^GR-[1-9][0-9]*$")) | not
+            elif ($r.id | test("^GR-[1-9][0-9]*\\z")) | not
             then v("bad-id-shape"; "\($r.id) does not match GR-<n>") else empty end),
            (if ($r | has("text")) and (($r.text | str) | not)
             then v("schema"; "\($name): text is empty or not a string") else empty end),

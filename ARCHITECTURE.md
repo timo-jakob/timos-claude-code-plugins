@@ -10798,11 +10798,11 @@ a verdict on the file. The rules:
 | `bad-id-shape` | an id that is not `GR-<n>` |
 | `duplicate-id` | an id used more than once, a retired rule's included |
 
-**The validator checks a single file, so it cannot see a rule deleted, an id
-reused or renumbered, or an active rule reworded in place.** Catching those
-means comparing the file with its earlier versions, which is a different tool.
-Until one exists, they are left to the change itself: the human who approves
-the PR reads the diff for each of them.
+**The validator checks a single file, so it cannot see a rule deleted or an id
+reused or renumbered.** Catching those means comparing the file with its
+earlier versions, which is a different tool. Until one exists, they are left
+to the change itself: the human who approves the PR reads the diff for each of
+them.
 
 ## Agent model selection
 

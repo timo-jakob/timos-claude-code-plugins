@@ -140,8 +140,25 @@ valid() {
   contains "$stderr" 'the json block is not one valid JSON object'
 }
 
+@test "schema: a json block that is valid JSON but not one object" {
+  local f
+  for f in '[]' '., .' '[], .'; do
+    cp "$FIX" "$G"
+    edit_block "$f"
+    run --separate-stderr zsh "$S" "$G"
+    only_rule schema
+    contains "$stderr" 'the json block is not one valid JSON object'
+  done
+}
+
 @test "schema: a json block outside a <details> element" {
   grep -v '^</*details>$' "$G" > "$G.new"
+  mv "$G.new" "$G"
+  run --separate-stderr zsh "$S" "$G"
+  only_rule schema
+  contains "$stderr" 'not inside a <details> element'
+  cp "$FIX" "$G"
+  grep -v '^</details>$' "$G" > "$G.new"
   mv "$G.new" "$G"
   run --separate-stderr zsh "$S" "$G"
   only_rule schema
@@ -160,6 +177,19 @@ valid() {
   run --separate-stderr zsh "$S" "$G"
   only_rule schema
   contains "$stderr" 'GR-3: approved_at 2026-12-20 is not a UTC time YYYY-MM-DDTHH:MM:SSZ'
+  local t
+  for t in 2026-12-20T10:00:00+02:00 2026-12-20T10:00:00 2026-13-20T10:00:00Z; do
+    cp "$FIX" "$G"
+    edit_block ".rules[2].approved_at = \"$t\""
+    run --separate-stderr zsh "$S" "$G"
+    only_rule schema
+    contains "$stderr" "GR-3: approved_at $t is not a UTC time YYYY-MM-DDTHH:MM:SSZ"
+  done
+  cp "$FIX" "$G"
+  edit_block '.rules[2].approved_at += "\n"'
+  run --separate-stderr zsh "$S" "$G"
+  [ "$status" -eq 1 ]
+  contains "$stderr" 'grooming-rules: schema: GR-3: approved_at 2026-12-20T10:05:00Z'
 }
 
 @test "schema: an empty rule text" {
@@ -196,6 +226,23 @@ valid() {
   run --separate-stderr zsh "$S" "$G"
   only_rule schema
   contains "$stderr" 'provenance.prose_sha256 is not 64 lowercase hex digits'
+  cp "$FIX" "$G"
+  edit_block '.provenance.prose_sha256 += "\n"'
+  run --separate-stderr zsh "$S" "$G"
+  only_rule schema
+  contains "$stderr" 'provenance.prose_sha256 is not 64 lowercase hex digits'
+}
+
+@test "schema: a provenance that is not an object, and an empty generated_by" {
+  edit_block '.provenance = "x"'
+  run --separate-stderr zsh "$S" "$G"
+  only_rule schema
+  contains "$stderr" 'provenance is not an object'
+  cp "$FIX" "$G"
+  edit_block '.provenance.generated_by = ""'
+  run --separate-stderr zsh "$S" "$G"
+  only_rule schema
+  contains "$stderr" 'provenance.generated_by is empty or not a string'
 }
 
 @test "stale-prose: the prose changed and the hash did not" {
@@ -239,6 +286,16 @@ valid() {
   run --separate-stderr zsh "$S" "$G"
   only_rule missing-field
   [ "$stderr" = "grooming-rules: missing-field: provenance.generated_at" ]
+  cp "$FIX" "$G"
+  edit_block 'del(.provenance.prose_sha256)'
+  run --separate-stderr zsh "$S" "$G"
+  only_rule missing-field
+  [ "$stderr" = "grooming-rules: missing-field: provenance.prose_sha256" ]
+  cp "$FIX" "$G"
+  edit_block 'del(.provenance)'
+  run --separate-stderr zsh "$S" "$G"
+  only_rule missing-field
+  [ "$stderr" = "grooming-rules: missing-field: provenance" ]
 }
 
 @test "bad-id-shape: an id that is not GR-<n>" {
@@ -257,6 +314,13 @@ valid() {
   run --separate-stderr zsh "$S" "$G"
   only_rule bad-id-shape
   contains "$stderr" 'rules[1].id is 2, not a string'
+}
+
+@test "bad-id-shape: an id with a trailing newline" {
+  edit_block '.rules[1].id += "\n"'
+  run --separate-stderr zsh "$S" "$G"
+  [ "$status" -eq 1 ]
+  contains "$stderr" 'grooming-rules: bad-id-shape: GR-2'
 }
 
 @test "duplicate-id: one id on two rules, a retired one included" {
@@ -323,6 +387,18 @@ valid() {
   contains "$stderr" 'jq is not on PATH'
 }
 
+@test "a jq that fails reading the block exits 2, not a verdict" {
+  local bin="$BATS_TEST_TMPDIR/bin" real
+  real="$(command -v jq)"
+  mkdir -p "$bin"
+  printf '%s\n' '#!/bin/sh' '[ "$1" = -r ] && exit 3' "exec \"$real\" \"\$@\"" > "$bin/jq"
+  chmod +x "$bin/jq"
+  run --separate-stderr env PATH="$bin:$PATH" zsh "$S" "$G"
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  contains "$stderr" 'jq failed reading the block'
+}
+
 @test "--help prints the usage on stdout and exits 0" {
   run --separate-stderr zsh "$S" --help
   [ "$status" -eq 0 ]
@@ -359,6 +435,7 @@ flat() { section | tr -s '[:space:]' ' '; }
   contains "$s" '`docs/product/grooming-rules.md` in a target repo, found through the product-document lookup'
   contains "$s" 'sits between `<!-- grooming-rules:prose:start -->` and `<!-- grooming-rules:prose:end -->`.'
   contains "$s" 'each follow a `<!-- markdownlint-disable-next-line MD033 -->` comment, as in the persona registry'
+  contains "$s" '`provenance.prose_sha256` hashes the bytes between the two sentinels'
 }
 
 @test "the contract: ids are never reused, and a rule is retired, never deleted" {
@@ -368,6 +445,9 @@ flat() { section | tr -s '[:space:]' ' '; }
   contains "$s" 'A retired rule is still valid.'
   contains "$s" '**An id is unique in the file, and never reused or renumbered.**'
   contains "$s" 'A field the contract does not name, on the block or on a rule, is refused.'
+  contains "$s" '| `rules` | the rules, below; may be empty |'
+  contains "$s" 'has four fields, all required: `id` (`GR-<n>`, `n` a positive integer with no leading zero)'
+  contains "$s" 'and `approved_at` (when the maintainer approved it, a UTC time `YYYY-MM-DDTHH:MM:SSZ`).'
 }
 
 @test "the contract: the validator's exits and its five rules, each in the rules table" {
@@ -376,6 +456,8 @@ flat() { section | tr -s '[:space:]' ' '; }
   contains "$s" 'It exits 0 on a valid file, printing `grooming-rules: valid`, and 1 on an invalid one'
   contains "$s" 'with one stderr line `grooming-rules: <rule>: <detail>` for every violation, not only the first.'
   contains "$s" 'It exits 2 on a usage error or an unreadable file'
+  contains "$s" 'The validator checks a single file, so it cannot see a rule deleted or an id reused or renumbered.'
+  contains "$s" 'the human who approves the PR reads the diff for each of them.'
   for rule in schema stale-prose missing-field bad-id-shape duplicate-id; do
     [ "$(section | sed -n '/^### The validator/,$p' | grep -c "^| \`$rule\` |")" -eq 1 ]
   done
