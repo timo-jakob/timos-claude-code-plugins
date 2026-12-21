@@ -457,10 +457,17 @@ whole_backlog() {
   build --rules "$BATS_TEST_TMPDIR/none.md"
   [ "$status" -eq 3 ]
   contains "$stderr" "cannot read the rules"
-  jq '.issues[0] |= del(.sub_issues)' "$EV" > "$BATS_TEST_TMPDIR/old.json"
-  build --evidence "$BATS_TEST_TMPDIR/old.json"
-  [ "$status" -eq 3 ]
-  contains "$stderr" "not a groom-evidence/v1 document"
+  local bad
+  for bad in '.schema = "groom-evidence/v2"' '., .' '.repo = "acme /quillnote"' \
+    '.taken_at = "2026-12-20T09:30:00+01:00"' '.issues[0].number = "60"' '.issues[0].title = 60' \
+    '.issues[0].fingerprint = null' '.issues[0].labels = [1]' '.issues[0] |= del(.sub_issues)' \
+    '.issues[0].parent = {number: "5", state: "open"}' '.issues[0].proven = {verdict: "close-maybe", evidence: []}' \
+    '.issues += .issues'; do
+    jq "$bad" "$EV" > "$BATS_TEST_TMPDIR/old.json"
+    build --evidence "$BATS_TEST_TMPDIR/old.json"
+    [ "$status" -eq 3 ]
+    contains "$stderr" "not a groom-evidence/v1 document"
+  done
   [ "$(cat "$OUT")" = "earlier" ]
 }
 
@@ -468,7 +475,12 @@ whole_backlog() {
   issue 60
   local answer
   for answer in 'not json' '{}' '{"verdicts": [{"number": 60, "verdict": "close-everything", "evidence": []}]}' \
-    '{"verdicts": [{"number": 60, "verdict": "keep"}]}'; do
+    '{"verdicts": [{"number": 60, "verdict": "keep"}]}' '{"verdicts": []} {"verdicts": []}' \
+    '{"verdicts": [{"number": "60", "verdict": "keep", "evidence": []}]}' \
+    '{"verdicts": [{"number": 60, "verdict": "keep", "evidence": [1]}]}' \
+    '{"verdicts": [{"number": 60, "verdict": "keep", "evidence": [], "rule": 1}]}' \
+    '{"verdicts": [{"number": 60, "verdict": "keep", "evidence": [], "charter_entry": 1}]}' \
+    '{"verdicts": [{"number": 60, "verdict": "keep", "evidence": [], "duplicate_of": "17"}]}'; do
     printf '%s\n' "$answer" > "$V/batch-7.json"
     build
     [ "$status" -eq 3 ]
@@ -549,7 +561,9 @@ TITLES
   contains "$(flat < "$OUT")" 'ops\@example.invalid'
   [ "$(grep -cE '^ +([#+=-]|[0-9]+[.)] )' "$OUT")" -eq 0 ]
   [ -n "$(grep -E '^  \\' "$OUT")" ]
-  [ "$(sed '/^```json$/,/^```$/d' "$OUT" | jq -Rn '[inputs | select(length > 120 and test("^.{120}.*\\s"))] | length')" -eq 0 ]
+  [ "$(sed '/^```json$/,/^```$/d' "$OUT" | jq -Rn '[inputs | select(([explode[] | if . > 65535 then 2 else 1 end] | add // 0) > 120 and test("\\S\\s"))] | length')" -eq 0 ]
+  [ "$(grep -B1 -x '<details>' "$OUT" | head -1)" = '<!-- markdownlint-disable-next-line MD033 -->' ]
+  [ "$(grep -B1 '^<summary>' "$OUT" | head -1)" = '<!-- markdownlint-disable-next-line MD033 -->' ]
   [ "$(item 70 | jq -r '.evidence[0]')" = '<details><script>alert(1)</script> & &lt;b&gt; *bold* _under_ `code` [a](b) (c)[d]' ]
 }
 
