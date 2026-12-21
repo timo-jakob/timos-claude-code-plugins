@@ -1,0 +1,456 @@
+#!/usr/bin/env bats
+#
+# groom-evidence.zsh (#3782, epic #3197): the backlog groomer's evidence, what can
+# be proven about each open issue without AI. A stub `gh` answers the script's
+# four named GraphQL queries from $GH_DIR/issues.json, a list of GraphQL issue
+# nodes, and logs every call, so no test reaches GitHub.
+
+bats_require_minimum_version 1.5.0
+
+load assertions
+
+setup() {
+  unset GITHUB_ACTIONS GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+  REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
+  SCRIPT="$REPO_ROOT/product/scripts/groom-evidence.zsh"
+  BIN="$BATS_TEST_TMPDIR/bin"
+  GH_DIR="$BATS_TEST_TMPDIR/gh"
+  OUT="$BATS_TEST_TMPDIR/evidence.json"
+  mkdir -p "$BIN" "$GH_DIR"
+  export GH_DIR
+  echo '[]' > "$GH_DIR/issues.json"
+  stub_gh
+}
+
+# gh: one $GH_DIR/log line per call, naming the query and its -F number when it
+# has one. It answers
+#   GroomOpen      every OPEN node of issues.json, in pages of 25, as gh --paginate prints them
+#   GroomIssue     the node -F number names, or a GraphQL error when there is none
+#   GroomComments  $GH_DIR/comments-<n>.json, the issue's whole comment list, in one page
+#   GroomTimeline  $GH_DIR/timeline-<n>.json, the issue's whole timeline, in one page
+# GH_FAIL=<query name> fails that query; anything else exits 1.
+stub_gh() {
+  cat > "$BIN/gh" <<'EOF'
+#!/bin/sh
+q=""; n=""
+for a in "$@"; do
+  case "$a" in
+    query=*) q="$(printf '%s' "$a" | sed -n 's/^query=query \([A-Za-z]*\).*/\1/p' | head -n 1)" ;;
+    number=*) n="${a#number=}" ;;
+  esac
+done
+echo "$1 $2 $q${n:+ $n}" >> "$GH_DIR/log"
+[ "$1 $2" = "api graphql" ] || { echo "stub gh: unexpected call: $*" >&2; exit 1; }
+[ "${GH_FAIL:-}" != "$q" ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
+i="$GH_DIR/issues.json"
+case "$q" in
+  GroomOpen)
+    jq -c '[.[] | select(.state == "OPEN")] | . as $all | [range(0; length; 25)] as $starts
+      | if length == 0 then {data: {repository: {issues: {pageInfo: {hasNextPage: false, endCursor: null},
+          nodes: []}}}}
+        else $starts[] as $s | {data: {repository: {issues: {pageInfo: {hasNextPage: ($s + 25 < ($all | length)),
+          endCursor: "c\($s)"}, nodes: $all[$s:$s + 25]}}}} end' "$i" ;;
+  GroomIssue)
+    jq -e --argjson n "$n" 'any(.[]; .number == $n)' "$i" >/dev/null \
+      || { echo "GraphQL: Could not resolve to an Issue with the number of $n." >&2; exit 1; }
+    jq -c --argjson n "$n" '{data: {repository: {issue: (.[] | select(.number == $n))}}}' "$i" ;;
+  GroomComments)
+    jq -c '{data: {repository: {issue: {comments: {pageInfo: {hasNextPage: false, endCursor: null},
+      nodes: .}}}}}' "$GH_DIR/comments-$n.json" ;;
+  GroomTimeline)
+    jq -c '{data: {repository: {issue: {timelineItems: {pageInfo: {hasNextPage: false, endCursor: null},
+      nodes: .}}}}}' "$GH_DIR/timeline-$n.json" ;;
+  *) echo "stub gh: unexpected query: $*" >&2; exit 1 ;;
+esac
+EOF
+  chmod +x "$BIN/gh"
+  export PATH="$BIN:$PATH"
+}
+
+calls() { cat "$GH_DIR/log" 2>/dev/null; }
+
+# ago <days> [<extra seconds>] — the UTC time that long before now, as GitHub writes it
+ago() {
+  jq -nr --argjson d "$1" --argjson s "${2:-0}" 'now - $d * 86400 - $s | floor | todate'
+}
+
+# issue <number> [<jq update>] — add one open issue node to the stub, touched a day ago
+issue() {
+  local touched
+  touched="$(ago 1)"
+  jq --argjson n "$1" --arg t "$touched" ". + [{number: \$n, title: \"Widget export \(\$n)\",
+    body: \"The export drops the last row.\", state: \"OPEN\", createdAt: \"2026-01-05T09:00:00Z\",
+    updatedAt: \$t, lastEditedAt: null, labels: {nodes: []}, parent: null, subIssuesSummary: {total: 0},
+    comments: {pageInfo: {hasNextPage: false}, nodes: []},
+    timelineItems: {pageInfo: {hasNextPage: false}, nodes: []},
+    closedByPullRequestsReferences: {nodes: []}} | (${2:-.})]" "$GH_DIR/issues.json" > "$GH_DIR/i.new"
+  mv "$GH_DIR/i.new" "$GH_DIR/issues.json"
+}
+
+# pr <number> <merged> <title> <body> — a pull request as the timeline's cross-reference names it
+pr() {
+  jq -nc --argjson n "$1" --argjson m "$2" --arg t "$3" --arg b "$4" \
+    '{__typename: "CrossReferencedEvent", source: {number: $n, title: $t, body: $b, merged: $m,
+      repository: {nameWithOwner: "acme/widgets"}}}'
+}
+
+# entry <number> — the output's entry for that issue, compact
+entry() { jq -c --argjson n "$1" '.issues[] | select(.number == $n)' "$OUT"; }
+
+run_evidence() { run --separate-stderr "$SCRIPT" --repo acme/widgets --out "$OUT" "$@"; }
+
+# --- the document ---------------------------------------------------------------------
+
+@test "the document: schema, repo, taken_at and one entry per open issue with every field (#3782)" {
+  issue 7 '.labels.nodes = [{name: "bug"}, {name: "area:export"}]'
+  issue 8 '.state = "CLOSED"'
+  run_evidence
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.schema' "$OUT")" = groom-evidence/v1 ]
+  [ "$(jq -r '.repo' "$OUT")" = acme/widgets ]
+  [ "$(jq -r '.taken_at | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")' "$OUT")" = true ]
+  [ "$(jq -c '[.issues[].number]' "$OUT")" = '[7]' ]
+  [ "$(entry 7 | jq -c 'keys')" = \
+    '["created_at","fingerprint","hints","labels","number","parent","proven","title","updated_at"]' ]
+  [ "$(entry 7 | jq -c '[.title, .labels, .created_at, .parent, .proven, .hints]')" = \
+    '["Widget export 7",["bug","area:export"],"2026-01-05T09:00:00Z",null,null,[]]' ]
+  [ "$(entry 7 | jq -r '.fingerprint | test("^[0-9a-f]{64}$")')" = true ]
+  [ "$(calls)" = 'api graphql GroomOpen' ]
+}
+
+@test "--issue reads only the named issues, once each, skips a closed one and never lists the backlog (#3782)" {
+  issue 7
+  issue 8
+  issue 9 '.state = "CLOSED"'
+  run_evidence --issue 8 --issue 9 --issue 8
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ "$(jq -c '[.issues[].number]' "$OUT")" = '[8]' ]
+  contains "$stderr" "#9 is not open; skipped"
+  [ "$(calls)" = "$(printf '%s\n' 'api graphql GroomIssue 8' 'api graphql GroomIssue 9')" ]
+}
+
+@test "without --issue every open issue appears, paging past 1,000 (1,200 open issues) (#3782)" {
+  jq -n '[range(1; 1201) | {number: ., title: "Report \(.)", body: "", state: "OPEN",
+    createdAt: "2026-01-05T09:00:00Z", updatedAt: "2026-12-01T09:00:00Z", lastEditedAt: null,
+    labels: {nodes: []}, parent: null, subIssuesSummary: {total: 0},
+    comments: {pageInfo: {hasNextPage: false}, nodes: []},
+    timelineItems: {pageInfo: {hasNextPage: false}, nodes: []},
+    closedByPullRequestsReferences: {nodes: []}}]' > "$GH_DIR/issues.json"
+  run_evidence
+  [ "$status" -eq 0 ]
+  [ "$(jq '.issues | length' "$OUT")" -eq 1200 ]
+  [ "$(jq -c '[.issues[0].number, .issues[-1].number]' "$OUT")" = '[1,1200]' ]
+  [ "$(jq '[.issues[].fingerprint] | unique | length' "$OUT")" -eq 1200 ]
+}
+
+# --- close-done -----------------------------------------------------------------------
+
+@test "a merged pull request that closes the open issue with a closing keyword proves close-done (#3782)" {
+  issue 12 ".timelineItems.nodes = [$(pr 40 true 'feat: export every row' 'Fixes: #12')]"
+  run_evidence
+  [ "$status" -eq 0 ]
+  [ "$(entry 12 | jq -r '.proven.verdict')" = close-done ]
+  [ "$(entry 12 | jq -c '.proven.evidence')" = \
+    '["pull request #40, merged, closes the issue with a closing keyword: feat: export every row"]' ]
+  [ "$(entry 12 | jq -c '.hints')" = '[]' ]
+}
+
+@test "every closing keyword and reference form proves close-done; a longer number does not (#3782)" {
+  local i=0 text
+  for text in 'Closes #12' 'closed #12' 'CLOSE #12' 'fix #12' 'Fixed #12' 'resolves #12' 'Resolved: #12' \
+    'resolve acme/widgets#12' 'Fixes https://github.com/acme/widgets/issues/12'; do
+    i=$(( i + 1 ))
+    issue $(( 100 + i )) ".number = 12 | .timelineItems.nodes = [$(pr $(( 40 + i )) true 'a fix' "$text")]"
+    run_evidence
+    [ "$status" -eq 0 ]
+    [ "$(entry 12 | jq -r '.proven.verdict')" = close-done ]
+    echo '[]' > "$GH_DIR/issues.json"
+  done
+  issue 12 ".timelineItems.nodes = [$(pr 41 true 'a fix' 'Closes #123')]"
+  run_evidence
+  [ "$(entry 12 | jq -c '.proven')" = null ]
+}
+
+@test "a pull request titled (#12 part 3) only names the issue: a hint with its title, proven null (#3782)" {
+  issue 12 ".timelineItems.nodes = [$(pr 40 true 'feat: export rows (#12 part 3)' 'Part of #12.')]"
+  run_evidence
+  [ "$status" -eq 0 ]
+  [ "$(entry 12 | jq -c '.proven')" = null ]
+  [ "$(entry 12 | jq -c '[.hints[] | [.kind, .number, .repo, .closing_keyword]]')" = \
+    '[["pull-request",40,"acme/widgets",false]]' ]
+  [ "$(entry 12 | jq -r '.hints[0].title')" = 'feat: export rows (#12 part 3)' ]
+  [ "$(entry 12 | jq -c '.hints[0] | keys')" = '["closing_keyword","kind","number","repo","title"]' ]
+}
+
+@test "an unmerged pull request with a closing keyword proves nothing and is no hint (#3782)" {
+  issue 12 ".timelineItems.nodes = [$(pr 40 false 'feat: export rows' 'Closes #12')]"
+  run_evidence
+  [ "$(entry 12 | jq -c '[.proven, .hints]')" = '[null,[]]' ]
+}
+
+@test "a pull request from another repository proves close-done only with this repository's full reference (#3782)" {
+  local bare full
+  bare="$(pr 40 true 'a fix' 'Closes #12' | jq -c '.source.repository.nameWithOwner = "acme/other"')"
+  full="$(pr 41 true 'a fix' 'Closes acme/widgets#12' | jq -c '.source.repository.nameWithOwner = "acme/other"')"
+  issue 12 ".timelineItems.nodes = [$bare]"
+  run_evidence
+  [ "$(entry 12 | jq -c '.proven')" = null ]
+  [ "$(entry 12 | jq -c '[.hints[] | [.number, .repo, .closing_keyword]]')" = '[[40,"acme/other",false]]' ]
+  echo '[]' > "$GH_DIR/issues.json"
+  issue 12 ".timelineItems.nodes = [$full]"
+  run_evidence
+  [ "$(entry 12 | jq -r '.proven.verdict')" = close-done ]
+}
+
+@test "a pull request linked by closedByPullRequestsReferences is read like a cross-reference (#3782)" {
+  issue 12 '.closedByPullRequestsReferences.nodes = [{number: 40, title: "a fix", body: "Closes #12", merged: true,
+    repository: {nameWithOwner: "acme/widgets"}}]'
+  run_evidence
+  [ "$(entry 12 | jq -r '.proven.verdict')" = close-done ]
+}
+
+# --- the epic guard -------------------------------------------------------------------
+
+@test "an issue with the epic label is never proven; its closing pull request is a hint (#3782)" {
+  issue 12 ".labels.nodes = [{name: \"epic\"}] | .timelineItems.nodes = [$(pr 40 true 'a fix' 'Closes #12')]"
+  run_evidence
+  [ "$status" -eq 0 ]
+  [ "$(entry 12 | jq -c '.proven')" = null ]
+  [ "$(entry 12 | jq -c '[.hints[] | [.kind, .number, .closing_keyword]]')" = '[["pull-request",40,true]]' ]
+}
+
+@test "an issue with sub-issues is never proven, whatever else holds (#3782)" {
+  issue 12 ".subIssuesSummary.total = 3 | .labels.nodes = [{name: \"type:idea\"}] | .updatedAt = \"$(ago 400)\"
+    | .timelineItems.nodes = [$(pr 40 true 'a fix' 'Closes #12'),
+      {__typename: \"MarkedAsDuplicateEvent\", createdAt: \"2026-02-01T00:00:00Z\",
+        canonical: {number: 9}, duplicate: {number: 12}}]"
+  run_evidence
+  [ "$(entry 12 | jq -c '.proven')" = null ]
+}
+
+# --- follows-parent -------------------------------------------------------------------
+
+@test "a test-case issue is proven follows-parent, its evidence naming the parent and its state (#3782)" {
+  issue 20 '.labels.nodes = [{name: "test-case"}] | .parent = {number: 19, state: "OPEN"}'
+  issue 21 '.labels.nodes = [{name: "test-case"}] | .parent = {number: 18, state: "CLOSED"}'
+  run_evidence
+  [ "$(entry 20 | jq -c '[.parent, .proven]')" = \
+    '[{"number":19,"state":"open"},{"verdict":"follows-parent","evidence":["a test-case of #19, which is open"]}]' ]
+  [ "$(entry 21 | jq -c '.proven')" = \
+    '{"verdict":"follows-parent","evidence":["a test-case of #18, which is closed"]}' ]
+}
+
+@test "a closed parent proves nothing for an issue that is not a test-case (#3782)" {
+  issue 22 '.parent = {number: 18, state: "CLOSED"}'
+  run_evidence
+  [ "$(entry 22 | jq -c '[.parent, .proven]')" = '[{"number":18,"state":"closed"},null]' ]
+}
+
+@test "a test-case issue follows its parent even when a pull request closes it (#3782)" {
+  issue 20 ".labels.nodes = [{name: \"test-case\"}] | .parent = {number: 19, state: \"OPEN\"}
+    | .timelineItems.nodes = [$(pr 40 true 'a fix' 'Closes #20')]"
+  run_evidence
+  [ "$(entry 20 | jq -r '.proven.verdict')" = follows-parent ]
+}
+
+# --- close-duplicate ------------------------------------------------------------------
+
+@test "an issue GitHub marks as a duplicate is proven close-duplicate, naming the issue that carries on (#3782)" {
+  issue 30 '.timelineItems.nodes = [{__typename: "MarkedAsDuplicateEvent", createdAt: "2026-03-01T00:00:00Z",
+    canonical: {number: 9}, duplicate: {number: 30}}]'
+  run_evidence
+  [ "$(entry 30 | jq -c '.proven')" = '{"verdict":"close-duplicate","evidence":["marked as a duplicate of #9"]}' ]
+}
+
+@test "a duplicate mark that was undone later, or one without its canonical issue, proves nothing (#3782)" {
+  issue 30 '.timelineItems.nodes = [{__typename: "MarkedAsDuplicateEvent", createdAt: "2026-03-01T00:00:00Z",
+    canonical: {number: 9}, duplicate: {number: 30}},
+    {__typename: "UnmarkedAsDuplicateEvent", createdAt: "2026-03-02T00:00:00Z", duplicate: {number: 30}}]'
+  issue 31 '.timelineItems.nodes = [{__typename: "MarkedAsDuplicateEvent", createdAt: "2026-03-01T00:00:00Z",
+    canonical: null, duplicate: {number: 31}}]'
+  run_evidence
+  [ "$(entry 30 | jq -c '.proven')" = null ]
+  [ "$(entry 31 | jq -c '.proven')" = null ]
+}
+
+@test "the issue others were marked duplicates of is not itself a duplicate (#3782)" {
+  issue 9 '.timelineItems.nodes = [{__typename: "MarkedAsDuplicateEvent", createdAt: "2026-03-01T00:00:00Z",
+    canonical: {number: 9}, duplicate: {number: 30}}]'
+  run_evidence
+  [ "$(entry 9 | jq -c '.proven')" = null ]
+}
+
+@test "a later mark of another issue as this one's duplicate does not undo this issue's own mark (#3782)" {
+  issue 9 '.timelineItems.nodes = [{__typename: "MarkedAsDuplicateEvent", createdAt: "2026-03-01T00:00:00Z",
+    canonical: {number: 5}, duplicate: {number: 9}}, {__typename: "MarkedAsDuplicateEvent",
+    createdAt: "2026-04-01T00:00:00Z", canonical: {number: 9}, duplicate: {number: 30}}]'
+  run_evidence
+  [ "$(entry 9 | jq -c '.proven')" = '{"verdict":"close-duplicate","evidence":["marked as a duplicate of #5"]}' ]
+}
+
+# --- idea-idle ------------------------------------------------------------------------
+
+@test "a type:idea untouched for 90 days is idea-idle at the default; for 89 days it is not (#3782)" {
+  issue 40 ".labels.nodes = [{name: \"type:idea\"}] | .updatedAt = \"$(ago 90 60)\""
+  issue 41 ".labels.nodes = [{name: \"type:idea\"}] | .updatedAt = \"$(ago 89)\""
+  issue 42 ".updatedAt = \"$(ago 400)\""
+  run_evidence
+  [ "$(entry 40 | jq -r '.proven.verdict')" = idea-idle ]
+  local since
+  since="$(entry 40 | jq -r '.updated_at[0:10]')"
+  [ "$(entry 40 | jq -r '.proven.evidence[0]')" = "a type:idea untouched for 90 days, since $since" ]
+  [ "$(entry 41 | jq -c '.proven')" = null ]
+  [ "$(entry 42 | jq -c '.proven')" = null ]
+}
+
+@test "--idle-days moves the idle threshold (#3782)" {
+  issue 41 ".labels.nodes = [{name: \"type:idea\"}] | .updatedAt = \"$(ago 31)\""
+  run_evidence --idle-days 30
+  [ "$(entry 41 | jq -r '.proven.verdict')" = idea-idle ]
+}
+
+# --- hints ----------------------------------------------------------------------------
+
+# stamp_node <at> <association> [<login> <type>] — a readiness-stamp comment node
+stamp_node() {
+  local body
+  body="$(printf '<!-- readiness-stamp/v1 key=aaa gate=bbb at=%s -->\n<details>\n\n```json\n%s\n```\n\n</details>' \
+    "$1" '{"issue":50,"verdict":"NEEDS_REFINEMENT","risk":"normal"}')"
+  jq -nc --arg b "$body" --arg a "$2" --arg l "${3:-maintainer}" --arg t "${4:-User}" \
+    '{body: $b, authorAssociation: $a, author: {login: $l, __typename: $t}}'
+}
+
+@test "an untrusted stamp, or one an edit of the body postdates, is no hint (#3782)" {
+  issue 51 ".comments.nodes = [$(stamp_node 2026-06-02T10:00:00Z NONE)]"
+  issue 52 ".comments.nodes = [$(stamp_node 2026-05-01T10:00:00Z OWNER)] | .lastEditedAt = \"2026-06-01T00:00:00Z\""
+  run_evidence
+  [ "$status" -eq 0 ]
+  [ "$(entry 51 | jq -c '.hints')" = '[]' ]
+  [ "$(entry 52 | jq -c '.hints')" = '[]' ]
+}
+
+@test "the readiness hint carries the newest trusted stamp's verdict, risk and time (#3782)" {
+  local older node
+  older="$(stamp_node 2026-05-25T10:00:00Z MEMBER | jq -c '.body |= sub("NEEDS_REFINEMENT"; "READY")')"
+  node="$(stamp_node 2026-06-02T10:00:00Z NONE claude-maintenance-acme Bot)"
+  issue 50 ".comments.nodes = [$older, $node] | .lastEditedAt = \"2026-06-01T00:00:00Z\"
+    | .timelineItems.nodes = [{__typename: \"LabeledEvent\", createdAt: \"2026-05-20T00:00:00Z\"}]"
+  run_evidence
+  [ "$(entry 50 | jq -c '.hints')" = \
+    '[{"kind":"readiness-stamp","verdict":"NEEDS_REFINEMENT","risk":"normal","at":"2026-06-02T10:00:00Z"}]' ]
+  echo '[]' > "$GH_DIR/issues.json"
+  issue 50 ".comments.nodes = [$node] | .timelineItems.nodes = [{__typename: \"RenamedTitleEvent\",
+    createdAt: \"2026-06-03T00:00:00Z\"}]"
+  run_evidence
+  [ "$(entry 50 | jq -c '.hints')" = '[]' ]
+}
+
+@test "an existing groom/v1 block is a hint, read from a trusted facts comment past the first 100 (#3782)" {
+  local facts
+  facts="$(printf '<!-- groom/v1 -->\nOwned by the groomer.\n\n<details>\n<summary>f</summary>\n\n%s\n%s\n%s\n\n%s' \
+    '```json' '{"schema":"groom/v1","verdict":"keep"}' '```' '</details>')"
+  issue 60 '.comments.pageInfo.hasNextPage = true | .comments.nodes = [range(0; 100) | {body: "a remark",
+    authorAssociation: "NONE", author: {login: "someone", __typename: "User"}}]'
+  jq -n --arg f "$facts" '[range(0; 100) | {body: "a remark", authorAssociation: "NONE",
+    author: {login: "someone", __typename: "User"}}] + [{body: $f, authorAssociation: "NONE",
+    author: {login: "claude-maintenance-acme", __typename: "Bot"}}]' > "$GH_DIR/comments-60.json"
+  run_evidence
+  [ "$status" -eq 0 ]
+  [ "$(entry 60 | jq -c '.hints')" = '[{"kind":"groom-facts","block":{"schema":"groom/v1","verdict":"keep"}}]' ]
+  contains "$(calls)" 'api graphql GroomComments 60'
+}
+
+@test "a timeline past its first 100 events is read in full (#3782)" {
+  issue 61 '.timelineItems.pageInfo.hasNextPage = true'
+  pr 40 true 'a fix' 'Closes #61' | jq -s '[range(0; 100) | {__typename: "LabeledEvent",
+    createdAt: "2026-01-06T00:00:00Z"}] + .' > "$GH_DIR/timeline-61.json"
+  run_evidence
+  [ "$(entry 61 | jq -r '.proven.verdict')" = close-done ]
+  contains "$(calls)" 'api graphql GroomTimeline 61'
+}
+
+# --- the fingerprint ------------------------------------------------------------------
+
+@test "the fingerprint changes with the title, the body or a label, and not with a comment (#3782)" {
+  fp() { run_evidence; entry 70 | jq -r '.fingerprint'; }
+  issue 70
+  local base
+  base="$(fp)"
+  jq 'map(.comments.nodes += [{body: "me too", authorAssociation: "NONE", author: {login: "x", __typename: "User"}}]
+    | .updatedAt = "2026-12-20T00:00:00Z")' "$GH_DIR/issues.json" > "$GH_DIR/i.new"
+  mv "$GH_DIR/i.new" "$GH_DIR/issues.json"
+  [ "$(fp)" = "$base" ]
+  jq 'map(.title = "Widget export, renamed")' "$GH_DIR/issues.json" > "$GH_DIR/t.json"
+  jq 'map(.body = "The export drops two rows.")' "$GH_DIR/issues.json" > "$GH_DIR/b.json"
+  jq 'map(.labels.nodes = [{name: "bug"}])' "$GH_DIR/issues.json" > "$GH_DIR/l.json"
+  local f
+  for f in t b l; do
+    cp "$GH_DIR/$f.json" "$GH_DIR/issues.json"
+    [ "$(fp)" != "$base" ]
+  done
+}
+
+@test "the fingerprint is the sha256 of the issue's title, body, sorted labels and state (#3782)" {
+  issue 70 '.labels.nodes = [{name: "zeta"}, {name: "alpha"}]'
+  run_evidence
+  local want
+  local doc='{"body":"The export drops the last row.","labels":["alpha","zeta"],'
+  doc+='"state":"OPEN","title":"Widget export 70"}'
+  want="$(printf '%s' "$doc" | shasum -a 256 | cut -d' ' -f1)"
+  [ "$(entry 70 | jq -r '.fingerprint')" = "$want" ]
+}
+
+# --- failures and usage ---------------------------------------------------------------
+
+@test "a failing gh call exits 3 and leaves no output file (#3782)" {
+  issue 7
+  run_evidence
+  rm -f "$OUT"
+  local q
+  for q in GroomOpen GroomComments GroomTimeline; do
+    if [ "$q" != GroomOpen ]; then
+      jq 'map(.comments.pageInfo.hasNextPage = true | .timelineItems.pageInfo.hasNextPage = true)' \
+        "$GH_DIR/issues.json" > "$GH_DIR/i.new"
+      mv "$GH_DIR/i.new" "$GH_DIR/issues.json"
+      echo '[]' > "$GH_DIR/comments-7.json"
+      echo '[]' > "$GH_DIR/timeline-7.json"
+    fi
+    GH_FAIL="$q" run_evidence
+    [ "$status" -eq 3 ]
+    [ ! -e "$OUT" ]
+    contains "$stderr" "gh failed"
+  done
+  GH_FAIL=GroomIssue run_evidence --issue 7
+  [ "$status" -eq 3 ]
+  [ ! -e "$OUT" ]
+  [ -z "$(find "$BATS_TEST_TMPDIR" -maxdepth 1 -name '.groom-evidence.*')" ]
+}
+
+@test "an issue that does not exist exits 3 and leaves no output file (#3782)" {
+  run_evidence --issue 404
+  [ "$status" -eq 3 ]
+  [ ! -e "$OUT" ]
+}
+
+@test "a usage error exits 2 and calls no gh (#3782)" {
+  local args
+  for args in '' '--out x' '--repo acme/widgets' '--repo acme --out x' '--repo acme/widgets --out x --issue 0' \
+    '--repo acme/widgets --out x --issue x' '--repo acme/widgets --out x --idle-days 0' \
+    '--repo acme/widgets --out x --idle-days' '--repo acme/widgets --out /no/such/dir/x' \
+    '--repo acme/widgets --out x --bogus'; do
+    # shellcheck disable=SC2086
+    run --separate-stderr "$SCRIPT" $args
+    [ "$status" -eq 2 ]
+  done
+  [ -z "$(calls)" ]
+}
+
+@test "-h and --help print the usage on stdout and exit 0 (#3782)" {
+  local flag
+  for flag in -h --help; do
+    run --separate-stderr "$SCRIPT" "$flag"
+    [ "$status" -eq 0 ]
+    contains "$output" "usage: groom-evidence.zsh --repo <owner/name>"
+  done
+}
