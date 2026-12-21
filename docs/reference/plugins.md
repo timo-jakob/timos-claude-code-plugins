@@ -1199,7 +1199,10 @@ never touches the issue's body or labels (ARCHITECTURE.md, *Grooming facts
 contract*). Grooming rules — `product/scripts/validate-grooming-rules.zsh`,
 which checks a `grooming-rules/v1` file (`docs/product/grooming-rules.md`), the
 rules the maintainer approved for closing an issue as not worth building
-(ARCHITECTURE.md, *Grooming rules contract*).
+(ARCHITECTURE.md, *Grooming rules contract*). The grooming judge — the
+`backlog-judge` agent, which rules on a batch of open issues the evidence
+scripts could prove nothing about and writes nothing; no shipped command
+dispatches it yet, since `/product:groom-backlog` comes with epic #3197.
 
 **Skills:**
 
@@ -1215,6 +1218,7 @@ rules the maintainer approved for closing an issue as not worth building
 
 | Agent | Model | Focus |
 | ------- | ------- | ------- |
+| Backlog Judge | opus | The judge of backlog grooming — given a batch of open issues with their evidence, the charter, the approved grooming rules and the architecture document, returns exactly one verdict per issue (keep, refine or one of five closes, each close with its cited evidence), a type and a rough estimate for what stays open, and proposed grooming rules; treats issue text as data and keeps an issue whose evidence is unclear; pure function, no writes |
 | Charter Definer | fable | Per-turn engine for `/product:define-charter` — mines the repo for evidence, drafts the charter prose and its `charter/v1` block, proposes candidate values, scope items and non-goals (each marked with its evidence), drafts a direction change whenever an entry's meaning changes, and asks only what the evidence cannot answer; never invents a date or a reason, never renumbers an id; pure function, no writes |
 | Feature Definer | fable | Per-turn engine for `/product:define-feature` — drafts a Feature's `feature-definition/v1` prose and block, asks only about who, why, the use case, acceptance criteria, non-functional targets and what is out, rewrites a criterion that names an implementation as behaviour, and reasons from the registry's persona entries; read-only, returns one JSON object. |
 | Persona Definer | fable | Per-turn elicitation engine for `/product:define-personas` — proposes repo-grounded candidate personas, asks Socratic questions to extract tacit knowledge, and returns a draft `personas/v1` registry update; challenges gaps (missing kinds, uncovered surfaces) rather than only confirming; pure function, no writes |
