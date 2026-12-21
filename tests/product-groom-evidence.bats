@@ -15,6 +15,7 @@ setup() {
   SCRIPT="$REPO_ROOT/product/scripts/groom-evidence.zsh"
   BIN="$BATS_TEST_TMPDIR/bin"
   GH_DIR="$BATS_TEST_TMPDIR/gh"
+  BLOCK="$REPO_ROOT/tests/fixtures/product-groom/block.json"
   OUT="$BATS_TEST_TMPDIR/evidence.json"
   mkdir -p "$BIN" "$GH_DIR"
   export GH_DIR
@@ -28,13 +29,15 @@ setup() {
 #   GroomIssue     the node -F number names, or a GraphQL error when there is none
 #   GroomComments  $GH_DIR/comments-<n>.json, the issue's whole comment list, in one page
 #   GroomTimeline  $GH_DIR/timeline-<n>.json, the issue's whole timeline, in one page
-# GH_FAIL=<query name> fails that query; anything else exits 1.
+# Without --paginate a paged query answers its first page only: 25 issues, 100
+# comments or 100 events. GH_FAIL=<query name> fails that query; anything else exits 1.
 stub_gh() {
   cat > "$BIN/gh" <<'EOF'
 #!/bin/sh
-q=""; n=""
+q=""; n=""; paged=""
 for a in "$@"; do
   case "$a" in
+    --paginate) paged=1 ;;
     query=*) q="$(printf '%s' "$a" | sed -n 's/^query=query \([A-Za-z]*\).*/\1/p' | head -n 1)" ;;
     number=*) n="${a#number=}" ;;
   esac
@@ -45,7 +48,8 @@ echo "$1 $2 $q${n:+ $n}" >> "$GH_DIR/log"
 i="$GH_DIR/issues.json"
 case "$q" in
   GroomOpen)
-    jq -c '[.[] | select(.state == "OPEN")] | . as $all | [range(0; length; 25)] as $starts
+    jq -c --arg p "$paged" '[.[] | select(.state == "OPEN")] | . as $all
+      | [range(0; length; 25) | select($p != "" or . == 0)] as $starts
       | if length == 0 then {data: {repository: {issues: {pageInfo: {hasNextPage: false, endCursor: null},
           nodes: []}}}}
         else $starts[] as $s | {data: {repository: {issues: {pageInfo: {hasNextPage: ($s + 25 < ($all | length)),
@@ -55,11 +59,11 @@ case "$q" in
       || { echo "GraphQL: Could not resolve to an Issue with the number of $n." >&2; exit 1; }
     jq -c --argjson n "$n" '{data: {repository: {issue: (.[] | select(.number == $n))}}}' "$i" ;;
   GroomComments)
-    jq -c '{data: {repository: {issue: {comments: {pageInfo: {hasNextPage: false, endCursor: null},
-      nodes: .}}}}}' "$GH_DIR/comments-$n.json" ;;
+    jq -c --arg p "$paged" '{data: {repository: {issue: {comments: {pageInfo: {hasNextPage: false, endCursor: null},
+      nodes: (if $p != "" then . else .[0:100] end)}}}}}' "$GH_DIR/comments-$n.json" ;;
   GroomTimeline)
-    jq -c '{data: {repository: {issue: {timelineItems: {pageInfo: {hasNextPage: false, endCursor: null},
-      nodes: .}}}}}' "$GH_DIR/timeline-$n.json" ;;
+    jq -c --arg p "$paged" '{data: {repository: {issue: {timelineItems: {pageInfo: {hasNextPage: false,
+      endCursor: null}, nodes: (if $p != "" then . else .[0:100] end)}}}}}' "$GH_DIR/timeline-$n.json" ;;
   *) echo "stub gh: unexpected query: $*" >&2; exit 1 ;;
 esac
 EOF
@@ -128,6 +132,18 @@ run_evidence() { run --separate-stderr "$SCRIPT" --repo acme/widgets --out "$OUT
   [ "$(jq -c '[.issues[].number]' "$OUT")" = '[8]' ]
   contains "$stderr" "#9 is not open; skipped"
   [ "$(calls)" = "$(printf '%s\n' 'api graphql GroomIssue 8' 'api graphql GroomIssue 9')" ]
+}
+
+@test "an empty backlog, or --issue naming only a closed issue, writes an empty issue list (#3782)" {
+  run_evidence
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '.issues' "$OUT")" = '[]' ]
+  rm -f "$OUT"
+  issue 9 '.state = "CLOSED"'
+  run_evidence --issue 9
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '.issues' "$OUT")" = '[]' ]
+  contains "$stderr" "#9 is not open; skipped"
 }
 
 @test "without --issue every open issue appears, paging past 1,000 (1,200 open issues) (#3782)" {
@@ -214,14 +230,17 @@ run_evidence() { run --separate-stderr "$SCRIPT" --repo acme/widgets --out "$OUT
 
 @test "an issue with the epic label is never proven; its closing pull request is a hint (#3782)" {
   issue 12 ".labels.nodes = [{name: \"epic\"}] | .timelineItems.nodes = [$(pr 40 true 'a fix' 'Closes #12')]"
+  issue 13 '.labels.nodes = [{name: "epic"}, {name: "test-case"}] | .parent = {number: 11, state: "OPEN"}'
   run_evidence
   [ "$status" -eq 0 ]
   [ "$(entry 12 | jq -c '.proven')" = null ]
+  [ "$(entry 13 | jq -c '.proven')" = null ]
   [ "$(entry 12 | jq -c '[.hints[] | [.kind, .number, .closing_keyword]]')" = '[["pull-request",40,true]]' ]
 }
 
 @test "an issue with sub-issues is never proven, whatever else holds (#3782)" {
-  issue 12 ".subIssuesSummary.total = 3 | .labels.nodes = [{name: \"type:idea\"}] | .updatedAt = \"$(ago 400)\"
+  issue 12 ".subIssuesSummary.total = 3 | .labels.nodes = [{name: \"type:idea\"}, {name: \"test-case\"}]
+    | .parent = {number: 11, state: \"OPEN\"} | .updatedAt = \"$(ago 400)\"
     | .timelineItems.nodes = [$(pr 40 true 'a fix' 'Closes #12'),
       {__typename: \"MarkedAsDuplicateEvent\", createdAt: \"2026-02-01T00:00:00Z\",
         canonical: {number: 9}, duplicate: {number: 12}}]"
@@ -324,10 +343,33 @@ stamp_node() {
 @test "an untrusted stamp, or one an edit of the body postdates, is no hint (#3782)" {
   issue 51 ".comments.nodes = [$(stamp_node 2026-06-02T10:00:00Z NONE)]"
   issue 52 ".comments.nodes = [$(stamp_node 2026-05-01T10:00:00Z OWNER)] | .lastEditedAt = \"2026-06-01T00:00:00Z\""
+  issue 53 ".comments.nodes = [$(stamp_node 2026-06-02T10:00:00Z NONE claude-maintenance-acme User)]"
+  issue 54 ".comments.nodes = [$(stamp_node 2026-06-02T10:00:00Z NONE claude-maintenance-other Bot)]"
   run_evidence
   [ "$status" -eq 0 ]
   [ "$(entry 51 | jq -c '.hints')" = '[]' ]
   [ "$(entry 52 | jq -c '.hints')" = '[]' ]
+  [ "$(entry 53 | jq -c '.hints')" = '[]' ]
+  [ "$(entry 54 | jq -c '.hints')" = '[]' ]
+}
+
+@test "a label change after the stamp makes it stale, except of needs-refinement or blocked (#3782)" {
+  local node kind
+  node="$(stamp_node 2026-06-02T10:00:00Z OWNER)"
+  for kind in LabeledEvent UnlabeledEvent; do
+    echo '[]' > "$GH_DIR/issues.json"
+    issue 55 ".comments.nodes = [$node] | .timelineItems.nodes = [{__typename: \"$kind\",
+      createdAt: \"2026-06-03T00:00:00Z\", label: {name: \"bug\"}}]"
+    issue 56 ".comments.nodes = [$node] | .timelineItems.nodes = [{__typename: \"$kind\",
+      createdAt: \"2026-06-03T00:00:00Z\", label: {name: \"needs-refinement\"}}]"
+    issue 57 ".comments.nodes = [$node] | .timelineItems.nodes = [{__typename: \"$kind\",
+      createdAt: \"2026-06-03T00:00:00Z\", label: {name: \"blocked\"}}]"
+    run_evidence
+    [ "$status" -eq 0 ]
+    [ "$(entry 55 | jq -c '.hints')" = '[]' ]
+    [ "$(entry 56 | jq -c '[.hints[] | [.kind, .at]]')" = '[["readiness-stamp","2026-06-02T10:00:00Z"]]' ]
+    [ "$(entry 57 | jq -c '[.hints[] | [.kind, .at]]')" = '[["readiness-stamp","2026-06-02T10:00:00Z"]]' ]
+  done
 }
 
 @test "the readiness hint carries the newest trusted stamp's verdict, risk and time (#3782)" {
@@ -349,7 +391,7 @@ stamp_node() {
 @test "an existing groom/v1 block is a hint, read from a trusted facts comment past the first 100 (#3782)" {
   local facts
   facts="$(printf '<!-- groom/v1 -->\nOwned by the groomer.\n\n<details>\n<summary>f</summary>\n\n%s\n%s\n%s\n\n%s' \
-    '```json' '{"schema":"groom/v1","verdict":"keep"}' '```' '</details>')"
+    '```json' "$(jq -c . "$BLOCK")" '```' '</details>')"
   issue 60 '.comments.pageInfo.hasNextPage = true | .comments.nodes = [range(0; 100) | {body: "a remark",
     authorAssociation: "NONE", author: {login: "someone", __typename: "User"}}]'
   jq -n --arg f "$facts" '[range(0; 100) | {body: "a remark", authorAssociation: "NONE",
@@ -357,8 +399,43 @@ stamp_node() {
     author: {login: "claude-maintenance-acme", __typename: "Bot"}}]' > "$GH_DIR/comments-60.json"
   run_evidence
   [ "$status" -eq 0 ]
-  [ "$(entry 60 | jq -c '.hints')" = '[{"kind":"groom-facts","block":{"schema":"groom/v1","verdict":"keep"}}]' ]
+  [ "$(entry 60 | jq -c '.hints')" = "$(jq -c '[{kind: "groom-facts", block: .}]' "$BLOCK")" ]
   contains "$(calls)" 'api graphql GroomComments 60'
+}
+
+# facts_node <fenced text, or - for no fence> [<association>] — a groom/v1 facts comment node
+facts_node() {
+  local body
+  body="$(printf '<!-- groom/v1 -->\nOwned by the groomer.')"
+  if [ "$1" != - ]; then
+    body="$(printf '%s\n\n<details>\n<summary>f</summary>\n\n```json\n%s\n```\n\n</details>' "$body" "$1")"
+  fi
+  jq -nc --arg b "$body" --arg a "${2:-OWNER}" \
+    '{body: $b, authorAssociation: $a, author: {login: "maintainer", __typename: "User"}}'
+}
+
+@test "a facts comment groom-facts.zsh would not read is a hint whose block is null (#3782)" {
+  local valid
+  valid="$(jq -c . "$BLOCK")"
+  issue 62 ".comments.nodes = [$(facts_node '[1]')]"
+  issue 63 ".comments.nodes = [$(facts_node '{"schema": ')]"
+  issue 64 ".comments.nodes = [$(facts_node -)]"
+  issue 65 ".comments.nodes = [$(facts_node "$(jq -c '.schema = "groom/v2"' "$BLOCK")")]"
+  issue 66 ".comments.nodes = [$(facts_node "$valid"), $(facts_node "$valid")]"
+  run_evidence
+  [ "$status" -eq 0 ]
+  local n
+  for n in 62 63 64 65; do
+    [ "$(entry "$n" | jq -c '.hints')" = '[{"kind":"groom-facts","block":null}]' ]
+  done
+  [ "$(entry 66 | jq -c '.hints')" = '[{"kind":"groom-facts","block":null},{"kind":"groom-facts","block":null}]' ]
+}
+
+@test "an untrusted groom/v1 comment is no hint (#3782)" {
+  issue 67 ".comments.nodes = [$(facts_node "$(jq -c . "$BLOCK")" NONE)]"
+  run_evidence
+  [ "$status" -eq 0 ]
+  [ "$(entry 67 | jq -c '.hints')" = '[]' ]
 }
 
 @test "a timeline past its first 100 events is read in full (#3782)" {

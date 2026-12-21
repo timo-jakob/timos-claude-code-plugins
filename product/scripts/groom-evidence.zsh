@@ -39,14 +39,17 @@
 #     pull request that names the issue and did not prove it closed;
 #   {kind: "readiness-stamp", verdict, risk, at}  the newest trusted readiness
 #     stamp, when it is current: no edit of the body, rename of the title or
-#     label change postdates it;
+#     label change postdates it. A change of `needs-refinement` or `blocked` is
+#     no label change here: the stamp's key leaves both labels out;
 #   {kind: "groom-facts", block}  each trusted groom/v1 facts comment, its block
-#     null when it holds no readable JSON object.
+#     null when groom-facts.zsh would not read it: it holds no single JSON
+#     object, `groom-facts.zsh validate` refuses the object, or the issue has
+#     more than one facts comment.
 # A comment is trusted by readiness-stamp.zsh's rule, as groom-facts.zsh reads
 # it: author association OWNER, MEMBER or COLLABORATOR, or the maintenance App bot.
 #
 # Exit codes: 0 written · 2 usage · 3 a gh failure, an unreadable answer, or jq
-# or a sha256 tool missing. On 3 nothing is written to --out. 0 for -h or --help.
+# or a sha256 tool missing, or groom-facts.zsh failing to run. On 3 nothing is written to --out. 0 for -h or --help.
 
 emulate -L zsh
 zmodload zsh/datetime
@@ -109,8 +112,8 @@ readonly EVENT_FIELDS="__typename
   ... on MarkedAsDuplicateEvent { createdAt canonical { ... on Issue { number } ... on PullRequest { number } }
     duplicate { ... on Issue { number } ... on PullRequest { number } } }
   ... on UnmarkedAsDuplicateEvent { createdAt duplicate { ... on Issue { number } ... on PullRequest { number } } }
-  ... on LabeledEvent { createdAt }
-  ... on UnlabeledEvent { createdAt }
+  ... on LabeledEvent { createdAt label { name } }
+  ... on UnlabeledEvent { createdAt label { name } }
   ... on RenamedTitleEvent { createdAt }"
 readonly ISSUE_FIELDS="number title body state createdAt updatedAt lastEditedAt
   labels(first: 100) { nodes { name } }
@@ -213,7 +216,7 @@ def trusted:
       and ((.author.login // "") | lc | sub("\\[bot\\]$"; "")) == "claude-maintenance-" + ($repo | split("/")[0] | lc));
 def body: (.body // "") | gsub("\r"; "");
 def firstline: body | split("\n")[0] | sub("\\s+$"; "");
-def fence: body | capture("(?s)(?:^|\n)```json[ \t]*\n(?<j>.*?)\n```") | .j | fromjson? // null;
+def fence: (body | capture("(?s)(?:^|\n)```json[ \t]*\n(?<j>.*?)\n```") | .j | fromjson?) // null;
 def esc: gsub("\\."; "\\.");
 def closes($n):
   ("(?i)\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\\b:?\\s+(?:"
@@ -239,11 +242,15 @@ def pr: {number, title: (.title // ""), body: (.body // ""), merged: (.merged ==
       | select(.duplicate.number == $i.number)]
      | sort_by(.createdAt) | last) as $dup
   | ([$comments[] | select(trusted)]) as $mine
+  | ([$mine[] | select(firstline == "<!-- groom/v1 -->")]) as $facts
   | ([$mine[] | select(firstline | startswith("<!-- readiness-stamp/v1 "))
       | {at: (firstline | capture("\\bat=(?<a>[0-9TZ:-]+)") | .a), verdict: fence}
       | select(.at != null and (.verdict | type) == "object")] | sort_by(.at) | last) as $stamp
   | ([$i.createdAt, $i.lastEditedAt,
-      ($events[] | select(.__typename | IN("LabeledEvent", "UnlabeledEvent", "RenamedTitleEvent")) | .createdAt)]
+      ($events[] | select(.__typename == "RenamedTitleEvent"
+          or ((.__typename | IN("LabeledEvent", "UnlabeledEvent"))
+              and (.label.name // "" | IN("needs-refinement", "blocked") | not)))
+        | .createdAt)]
      | map(select(. != null)) | max) as $touched
   | (($now - ($i.updatedAt | fromdateiso8601)) / 86400 | floor) as $idle_for
   | (if ($labels | index("epic")) or (($i.subIssuesSummary.total // 0) > 0) then null
@@ -266,14 +273,33 @@ def pr: {number, title: (.title // ""), body: (.body // ""), merged: (.merged ==
         + (if $stamp != null and $stamp.at >= $touched
            then [{kind: "readiness-stamp", verdict: $stamp.verdict.verdict, risk: ($stamp.verdict.risk // null),
                   at: $stamp.at}] else [] end)
-        + [ $mine[] | select(firstline == "<!-- groom/v1 -->")
-            | {kind: "groom-facts", block: (fence | if type == "object" then . else null end)} ]) } ]
+        + [ $facts[] | {kind: "groom-facts", block: (fence
+              | if type == "object" and ($facts | length) == 1 then . else null end)} ]) } ]
 | sort_by(.number)
 | {schema: "groom-evidence/v1", repo: $repo, taken_at: ($now | todate), issues: .}'
 
-partial="$(mktemp "${out:h}/.groom-evidence.XXXXXX")" || fail "cannot write beside $out"
+local built="$work/built.json"
 jq -n --arg repo "$repo" --argjson idle "$idle" --argjson now "$EPOCHSECONDS" \
-  --slurpfile nodes "$nodes" --slurpfile extra "$extra" --slurpfile fps "$fps" "$PROGRAM" > "$partial" \
+  --slurpfile nodes "$nodes" --slurpfile extra "$extra" --slurpfile fps "$fps" "$PROGRAM" > "$built" \
+  || fail "could not build the evidence for $repo"
+
+# 5. The facts blocks groom-facts.zsh refuses, as <number>:<hint index> lines: their block becomes null.
+local refused="$work/refused.txt" at block rc
+: > "$refused"
+while IFS=$'\t' read -r num at block; do
+  print -r -- "$block" > "$work/block.json"
+  "${0:A:h}/groom-facts.zsh" validate --file "$work/block.json" >/dev/null 2>&1
+  rc=$?
+  if (( rc == 4 )); then print -r -- "$num:$at" >> "$refused"
+  elif (( rc != 0 )); then fail "groom-facts.zsh could not validate the facts of #$num"
+  fi
+done < <(jq -r '.issues[] | .number as $n | .hints | to_entries[]
+  | select(.value.kind == "groom-facts" and .value.block != null)
+  | "\($n)\t\(.key)\t\(.value.block | tojson)"' "$built")
+
+partial="$(mktemp "${out:h}/.groom-evidence.XXXXXX")" || fail "cannot write beside $out"
+jq --rawfile refused "$refused" 'reduce ($refused | split("\n")[] | select(. != "") | split(":") | map(tonumber))
+  as [$n, $h] (.; (.issues[] | select(.number == $n) | .hints[$h].block) = null)' "$built" > "$partial" \
   || fail "could not build the evidence for $repo"
 mv -f -- "$partial" "$out" || fail "cannot write $out"
 partial=""
