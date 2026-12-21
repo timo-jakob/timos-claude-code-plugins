@@ -408,7 +408,7 @@ valid() {
 # --- the contract section's load-bearing sentences ----------------------------
 
 section() {
-  sed -n '/^## Grooming rules contract (`grooming-rules\/v1`)/,/^## Agent model selection/p' \
+  sed -n '/^## Grooming rules contract (`grooming-rules\/v1`)/,/^## Grooming report contract/p' \
     "$REPO_ROOT/ARCHITECTURE.md"
 }
 

@@ -67,7 +67,9 @@ Your prompt gives you **one JSON object**:
   is neither. It can be long: search it for the issue's subject.
 - `batch` is the issues to judge. Each is an entry of the `groom-evidence/v1`
   document `product/scripts/groom-evidence.zsh` writes, plus the issue's
-  `body`. `proven` is `null`, since the scripts proved nothing about it.
+  `body`. `proven` is `null`, since the scripts proved nothing about it, except
+  on a `test-case` issue whose story could not be found, which arrives with its
+  `follows-parent` proof.
   `sub_issues` is how many native sub-issues it has; above 0 it is an epic
   (*Epics and test cases*).
 
