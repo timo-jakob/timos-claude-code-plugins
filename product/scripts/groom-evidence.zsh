@@ -17,10 +17,16 @@
 # fingerprint  the sha256 of the compact JSON {body, labels, state, title}, the
 #              labels sorted: it moves when the title, the body, a label or the
 #              state changes, and not when a comment is added.
-# parent       {number, state} of the native parent, the state lower-case, or null.
+# parent       {number, state} of the native parent, the state lower-case. A
+#              `test-case` issue without one takes the story its body names in the
+#              spin-out marker of test-case-spinout.zsh, a whole line of the body's
+#              leading comments: `<!-- test-case: story=<N> id=<id> -->`. Null when
+#              there is neither, the marker is malformed, or no issue of this
+#              repository but the test case itself has that number.
 # proven       null, or {verdict, evidence: [<string>]}, the first that holds of:
-#   follows-parent   a `test-case` issue with a parent; the evidence names the
-#                    parent and its state. A parent proves nothing for any other issue.
+#   follows-parent   a `test-case` issue with a parent, native or by its marker; the
+#                    evidence names the parent and its state. A parent proves
+#                    nothing for any other issue.
 #   close-done       a merged pull request whose title or body declares this
 #                    still-open issue closed with a closing keyword (close,
 #                    closes, closed, fix, fixes, fixed, resolve, resolves,
@@ -151,6 +157,16 @@ graphql() {
   }
 }
 
+# The story a test-case issue names in its spin-out marker, or null.
+readonly STORY_DEF='
+def marker_story:
+  if any(.labels.nodes[]?; .name == "test-case") then
+    . as $i | (.body // "") | gsub("\r"; "")
+    | (capture("^(?:<!--[^\n]*-->\n)*<!-- test-case: story=(?<n>[1-9][0-9]{0,8}) id=[^ \n]+ -->(?:\n|$)")
+        | .n | tonumber | select(. != $i.number)) // null
+  else null end;
+'
+
 # 1. The issue nodes, one compact node per line.
 local nodes="$work/nodes.jsonl"
 : > "$nodes"
@@ -191,7 +207,39 @@ while IFS=$'\t' read -r num kind; do
   mv -- "$extra.new" "$extra"
 done < "$overflow"
 
-# 3. The fingerprints: one file per issue, hashed in one call, as {"<n>": "<sha256>"}.
+# 3. The stories the test cases without a native parent name, as {"<n>": "<state>"}.
+# An issue already read gives its own state; the others, closed ones among them,
+# are looked up 50 to a call. gh exits 1 when GitHub knows no issue by one of the
+# numbers, so an answer whose every error is such a NOT_FOUND still counts.
+local stories="$work/stories.json" lookup="$work/lookup.txt"
+jq -s 'map({("\(.number)"): (.state | ascii_downcase)}) | add // {}' "$nodes" > "$stories" \
+  || fail "gh gave an unreadable issue node for $repo"
+jq -r --slurpfile s "$stories" "$STORY_DEF"'select(.parent == null) | marker_story
+  | select(. != null and ($s[0]["\(.)"] == null))' "$nodes" | sort -nu > "$lookup" \
+  || fail "could not read the test cases of $repo"
+local -a story_nums=("${(@f)$(<"$lookup")}") batch
+story_nums=(${story_nums:#})
+local fields why story
+while (( ${#story_nums} > 0 )); do
+  batch=("${(@)story_nums[1,50]}")
+  shift ${#batch} story_nums
+  fields=""
+  for story in "${batch[@]}"; do fields+=" s$story: issue(number: $story) { number state }"; done
+  : > "$work/gh.err"
+  gh api graphql -f "query=query GroomStories(\$owner: String!, \$name: String!) {
+  repository(owner: \$owner, name: \$name) {$fields } }" -F "owner=$owner" -F "name=$name" \
+    > "$work/batch.json" 2>"$work/gh.err" \
+    || jq -e '(.errors | type == "array" and length > 0 and all(.type == "NOT_FOUND"))
+        and (.data.repository | type == "object")' "$work/batch.json" >/dev/null 2>&1 \
+    || { why="$(head -n 1 "$work/gh.err")"; fail "gh failed reading the test cases' stories of $repo${why:+: $why}"; }
+  jq --slurpfile s "$stories" '$s[0] + (.data.repository | with_entries(.key |= ltrimstr("s"))
+      | with_entries(select(.value != null) | .value |= (.state | ascii_downcase)))' \
+    "$work/batch.json" > "$stories.new" 2>/dev/null \
+    || fail "gh gave an unreadable answer for the test cases' stories of $repo"
+  mv -- "$stories.new" "$stories"
+done
+
+# 4. The fingerprints: one file per issue, hashed in one call, as {"<n>": "<sha256>"}.
 local fpdir="$work/fp" fps="$work/fps.json"
 mkdir -p -- "$fpdir"
 local doc
@@ -207,7 +255,7 @@ else
   print -r -- '{}' > "$fps"
 fi
 
-# 4. The document.
+# 5. The document.
 readonly PROGRAM='
 def lc: ascii_downcase;
 def trusted:
@@ -226,12 +274,16 @@ def closes($n):
 def pr: {number, title: (.title // ""), body: (.body // ""), merged: (.merged == true),
   repo: (.repository.nameWithOwner // $repo)};
 
-($fps[0]) as $fp | ($extra[0]) as $more
+($fps[0]) as $fp | ($extra[0]) as $more | ($stories[0]) as $story_states
 | [ $nodes[] | . as $i | ($i.number | tostring) as $k
   | ($more[$k].comments // $i.comments.nodes // []) as $comments
   | ($more[$k].timeline // $i.timelineItems.nodes // []) as $events
   | [$i.labels.nodes[]?.name] as $labels
-  | (if $i.parent then {number: $i.parent.number, state: ($i.parent.state | lc)} else null end) as $parent
+  | ($i | marker_story) as $story
+  | (if $i.parent then {number: $i.parent.number, state: ($i.parent.state | lc)}
+     elif $story != null and $story_states["\($story)"] != null then
+       {number: $story, state: $story_states["\($story)"]}
+     else null end) as $parent
   | ([ ($events[] | select(.__typename == "CrossReferencedEvent") | .source),
        ($events[] | select(.__typename == "ConnectedEvent") | .subject),
        ($i.closedByPullRequestsReferences.nodes[]?) ]
@@ -280,10 +332,11 @@ def pr: {number, title: (.title // ""), body: (.body // ""), merged: (.merged ==
 
 local built="$work/built.json"
 jq -n --arg repo "$repo" --argjson idle "$idle" --argjson now "$EPOCHSECONDS" \
-  --slurpfile nodes "$nodes" --slurpfile extra "$extra" --slurpfile fps "$fps" "$PROGRAM" > "$built" \
+  --slurpfile nodes "$nodes" --slurpfile extra "$extra" --slurpfile fps "$fps" \
+  --slurpfile stories "$stories" "$STORY_DEF$PROGRAM" > "$built" \
   || fail "could not build the evidence for $repo"
 
-# 5. The facts blocks groom-facts.zsh refuses, as <number>:<hint index> lines: their block becomes null.
+# 6. The facts blocks groom-facts.zsh refuses, as <number>:<hint index> lines: their block becomes null.
 local refused="$work/refused.txt" at block rc
 : > "$refused"
 while IFS=$'\t' read -r num at block; do

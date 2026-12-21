@@ -2,7 +2,7 @@
 #
 # groom-evidence.zsh (#3782, epic #3197): the backlog groomer's evidence, what can
 # be proven about each open issue without AI. A stub `gh` answers the script's
-# four named GraphQL queries from $GH_DIR/issues.json, a list of GraphQL issue
+# five named GraphQL queries from $GH_DIR/issues.json, a list of GraphQL issue
 # nodes, and logs every call, so no test reaches GitHub.
 
 bats_require_minimum_version 1.5.0
@@ -29,6 +29,9 @@ setup() {
 #   GroomIssue     the node -F number names, or a GraphQL error when there is none
 #   GroomComments  $GH_DIR/comments-<n>.json, the issue's whole comment list, in one page
 #   GroomTimeline  $GH_DIR/timeline-<n>.json, the issue's whole timeline, in one page
+#   GroomStories   the state of each issue the query names, open or closed; as GitHub
+#                  does, null and a NOT_FOUND error, and exit 1, for a number with no
+#                  issue. GH_STORY_ERROR=<type> adds an error of that type.
 # Without --paginate a paged query answers its first page only: 25 issues, 100
 # comments or 100 events. GH_FAIL=<query name> fails that query, and
 # GH_NULL=<query name> answers it with a null repository; anything else exits 1.
@@ -68,6 +71,16 @@ case "$q" in
   GroomTimeline)
     jq -c --arg p "$paged" '{data: {repository: {issue: {timelineItems: {pageInfo: {hasNextPage: false,
       endCursor: null}, nodes: (if $p != "" then . else .[0:100] end)}}}}}' "$GH_DIR/timeline-$n.json" ;;
+  GroomStories)
+    jq -c --arg q "$(cat "$GH_DIR/query-$q")" --arg extra "${GH_STORY_ERROR:-}" '. as $all
+      | [$q | scan("s[0-9]+: issue\\(number: ([0-9]+)\\)") | .[0] | tonumber] as $want
+      | [$want[] | . as $n | {key: "s\($n)", value: ([$all[] | select(.number == $n) | {number, state}] | first)}] as $got
+      | ([$got[] | select(.value == null) | {type: "NOT_FOUND", path: ["repository", .key]}]
+          + (if $extra == "" then [] else [{type: $extra}] end)) as $errors
+      | {data: {repository: ($got | from_entries)}} + (if $errors == [] then {} else {errors: $errors} end)' \
+      "$i" > "$GH_DIR/stories.out"
+    cat "$GH_DIR/stories.out"
+    if grep -q '"errors"' "$GH_DIR/stories.out"; then echo "gh: Could not resolve" >&2; exit 1; fi ;;
   *) echo "stub gh: unexpected query: $*" >&2; exit 1 ;;
 esac
 EOF
@@ -104,6 +117,24 @@ pr() {
 
 # entry <number> — the output's entry for that issue, compact
 entry() { jq -c --argjson n "$1" '.issues[] | select(.number == $n)' "$OUT"; }
+
+# spun_body <story> — the body the real test-case-spinout.zsh gives a test case of that story
+spun_body() {
+  local dir="$BATS_TEST_TMPDIR/spin"
+  mkdir -p "$dir"
+  printf '%s\n' '#!/bin/sh' 'while [ $# -gt 0 ]; do' \
+    '  [ "$1" != --body ] || printf "%s" "$2" > "$SPIN_BODY"' '  shift' 'done' \
+    'echo https://github.com/acme/widgets/issues/900' > "$dir/gh"
+  chmod +x "$dir/gh"
+  echo '{"test_cases": [{"id": "tc-happy-export", "kind": "happy", "tooling": "cli", "shape": "export -> exit 0"}]}' \
+    > "$dir/spec.json"
+  SPIN_BODY="$dir/body" PATH="$dir:$PATH" "$REPO_ROOT/development/skills/refine-issue/scripts/test-case-spinout.zsh" \
+    --repo acme/widgets --story "$1" --spec "$dir/spec.json" >/dev/null 2>&1
+  cat "$dir/body"
+}
+
+# test_case <number> <body> — add one open test-case issue with that body and no native parent
+test_case() { issue "$1" ".labels.nodes = [{name: \"test-case\"}] | .body = $(jq -n --arg b "$2" '$b')"; }
 
 run_evidence() { run --separate-stderr "$SCRIPT" --repo acme/widgets --out "$OUT" "$@"; }
 
@@ -279,6 +310,130 @@ run_evidence() { run --separate-stderr "$SCRIPT" --repo acme/widgets --out "$OUT
     | .timelineItems.nodes = [$(pr 40 true 'a fix' 'Closes #20')]"
   run_evidence
   [ "$(entry 20 | jq -r '.proven.verdict')" = follows-parent ]
+}
+
+@test "a spun-out test-case with no native parent follows the open story its marker names (#3782)" {
+  issue 19
+  test_case 20 "$(spun_body 19)"
+  run_evidence
+  [ "$status" -eq 0 ]
+  [ "$(entry 20 | jq -c '[.parent, .proven]')" = \
+    '[{"number":19,"state":"open"},{"verdict":"follows-parent","evidence":["a test-case of #19, which is open"]}]' ]
+  lacks "$(calls)" GroomStories
+}
+
+@test "a spun-out test-case follows a closed story, which the open issues do not hold (#3782)" {
+  issue 18 '.state = "CLOSED"'
+  test_case 21 "$(spun_body 18)"
+  run_evidence
+  [ "$status" -eq 0 ]
+  [ "$(entry 21 | jq -c '[.parent, .proven]')" = \
+    '[{"number":18,"state":"closed"},{"verdict":"follows-parent","evidence":["a test-case of #18, which is closed"]}]' ]
+  [ "$(jq -c '[.issues[].number]' "$OUT")" = '[21]' ]
+}
+
+@test "--issue looks up a story it was not asked to read, and reads a marker with CRLF line ends (#3782)" {
+  issue 19
+  test_case 20 "$(spun_body 19 | sed $'s/$/\r/')"
+  run_evidence --issue 20
+  [ "$status" -eq 0 ]
+  [ "$(entry 20 | jq -c '.proven.evidence')" = '["a test-case of #19, which is open"]' ]
+  [ "$(jq -c '[.issues[].number]' "$OUT")" = '[20]' ]
+}
+
+@test "a native parent wins over the marker, and the marker's story is not looked up (#3782)" {
+  issue 18 '.state = "CLOSED"'
+  issue 19
+  test_case 20 "$(spun_body 18)"
+  test_case 21 "$(spun_body 19)"
+  jq 'map(if .number == 20 or .number == 21 then .parent = {number: 17, state: "OPEN"} else . end)' "$GH_DIR/issues.json" \
+    > "$GH_DIR/i.new"
+  mv "$GH_DIR/i.new" "$GH_DIR/issues.json"
+  run_evidence
+  [ "$(entry 20 | jq -c '[.parent.number, .proven.evidence]')" = '[17,["a test-case of #17, which is open"]]' ]
+  [ "$(entry 21 | jq -c '[.parent.number, .proven.evidence]')" = '[17,["a test-case of #17, which is open"]]' ]
+  lacks "$(calls)" GroomStories
+}
+
+@test "a test-case with no marker, or a malformed or misplaced one, stays unproven (#3782)" {
+  issue 18 '.state = "CLOSED"'
+  local n=20 good='<!-- test-case: story=18 id=tc-happy-export -->' body
+  for body in '' 'Parent story: #18' '<!-- test-case: story= id=tc-a -->' '<!-- test-case: story=x18 id=tc-a -->' \
+    '<!-- test-case: story=018 id=tc-a -->' '<!-- test-case: story=18 -->' '<!-- test-case: story=18 id= -->' \
+    '<!-- test-case: story=99999999999 id=tc-a -->' "The marker is $good" "$good trailing text" \
+    $'## Shape\n\n'"$good" '<!-- test-case: story=18 id=tc-a'; do
+    test_case "$n" "$body"
+    n=$((n + 1))
+  done
+  run_evidence
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '[.issues[] | select(.parent != null or .proven != null) | .number]' "$OUT")" = '[]' ]
+  [ "$(jq '.issues | length' "$OUT")" -eq 12 ]
+  lacks "$(calls)" GroomStories
+  test_case 40 "$good"
+  run_evidence
+  [ "$(entry 40 | jq -r '.proven.verdict')" = follows-parent ]
+}
+
+@test "a marker proves nothing for an issue without the test-case label (#3782)" {
+  issue 18 '.state = "CLOSED"'
+  issue 20 ".body = $(jq -n --arg b "$(spun_body 18)" '$b')"
+  run_evidence
+  [ "$status" -eq 0 ]
+  [ "$(entry 20 | jq -c '[.parent, .proven]')" = '[null,null]' ]
+  lacks "$(calls)" GroomStories
+}
+
+@test "an epic with the test-case label and a marker is never proven (#3782)" {
+  issue 19
+  test_case 20 "$(spun_body 19)"
+  jq 'map(if .number == 20 then .labels.nodes += [{name: "epic"}] else . end)' "$GH_DIR/issues.json" > "$GH_DIR/i.new"
+  mv "$GH_DIR/i.new" "$GH_DIR/issues.json"
+  run_evidence
+  [ "$(entry 20 | jq -c '.proven')" = null ]
+}
+
+@test "a story that does not exist, or the test case itself, stays unproven beside one that resolves (#3782)" {
+  issue 18 '.state = "CLOSED"'
+  test_case 20 "$(spun_body 404)"
+  test_case 21 "$(spun_body 18)"
+  test_case 22 "$(spun_body 22)"
+  run_evidence
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '[.issues[] | [.number, .parent.number, .proven.verdict]]' "$OUT")" = \
+    '[[20,null,null],[21,18,"follows-parent"],[22,null,null]]' ]
+}
+
+@test "stories are looked up once each, 50 to a call (#3782)" {
+  jq -n --arg t "$(ago 1)" '
+    def node: {title: "t", body: "", createdAt: "2026-01-05T09:00:00Z", updatedAt: $t, lastEditedAt: null,
+      labels: {nodes: []}, parent: null, subIssuesSummary: {total: 0},
+      comments: {pageInfo: {hasNextPage: false}, nodes: []},
+      timelineItems: {pageInfo: {hasNextPage: false}, nodes: []}, closedByPullRequestsReferences: {nodes: []}};
+    [range(1; 61) | . as $n | node + {number: $n, state: "CLOSED"}]
+    + [range(0; 120) | . as $k | node + {number: (100 + $k), state: "OPEN", labels: {nodes: [{name: "test-case"}]},
+        body: "<!-- test-case: story=\(1 + $k % 60) id=tc-a -->"}]' > "$GH_DIR/issues.json"
+  run_evidence
+  [ "$status" -eq 0 ]
+  [ "$(jq '[.issues[] | select(.proven.verdict == "follows-parent" and .parent.state == "closed")] | length' "$OUT")" -eq 120 ]
+  [ "$(calls | grep -c 'GroomStories')" -eq 2 ]
+}
+
+@test "a failed or unreadable story lookup exits 3 and leaves no output file (#3782)" {
+  issue 18 '.state = "CLOSED"'
+  test_case 20 "$(spun_body 18)"
+  test_case 21 "$(spun_body 404)"
+  GH_FAIL=GroomStories run_evidence
+  [ "$status" -eq 3 ]
+  [ ! -e "$OUT" ]
+  contains "$stderr" "gh failed reading the test cases' stories of acme/widgets: HTTP 502"
+  GH_STORY_ERROR=RATE_LIMITED run_evidence
+  [ "$status" -eq 3 ]
+  [ ! -e "$OUT" ]
+  GH_NULL=GroomStories run_evidence
+  [ "$status" -eq 3 ]
+  [ ! -e "$OUT" ]
+  contains "$stderr" "unreadable answer for the test cases' stories"
 }
 
 # --- close-duplicate ------------------------------------------------------------------
@@ -605,6 +760,10 @@ facts_node() {
   contains "$(cat "$GH_DIR/flat-GroomTimeline")" \
     "$at { issue(number: \$number) { timelineItems(first: 100, after: \$endCursor, itemTypes: ["
   contains "$(cat "$GH_DIR/flat-GroomTimeline")" "$paged nodes { __typename"
+  test_case 20 "$(spun_body 18)"
+  run_evidence
+  contains "$(tr -s '[:space:]' ' ' < "$GH_DIR/query-GroomStories")" \
+    "query GroomStories($vars) { $at { s18: issue(number: 18) { number state } } }"
 }
 
 @test "an issue that does not exist exits 3 and leaves no output file (#3782)" {
