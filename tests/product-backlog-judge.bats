@@ -228,6 +228,7 @@ json_block() { awk -v n="$1" '/^```json$/ { c++; f = (c == n); next } /^```$/ { 
 
 @test "evidence names a document's entry and never carries its text" {
   contains "$BODY" 'which may be public while a linked document is private. So **name a document'"'"'s entry, and never quote or paraphrase its text**'
+  contains "$BODY" 'a document by its path inside the checkout and its heading. The `architecture_positions` document outside the checkout is named by its file name and heading: **never write an absolute path into `evidence`.**'
 }
 
 @test "the example input has the interface's fields, and its entries are groom-evidence entries plus body" {

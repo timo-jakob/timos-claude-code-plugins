@@ -293,9 +293,12 @@ Return exactly one JSON object and nothing else. For the input above:
   `enabler`: that is what tells its `null` `charter_entry` from one left out.
 - `evidence` is one short sentence per source, naming the source: a pull request
   as `#<n>` (`owner/name#<n>` from another repository), an issue as `#<n>`, a
-  charter entry or rule by its id, a document by its path and heading. It ends
-  up in a comment on the issue, which may be public while a linked document is
-  private. So **name a document's entry, and never quote or paraphrase its
-  text**: say what the issue asks for, not what the entry says.
+  charter entry or rule by its id, a document by its path inside the checkout
+  and its heading. The `architecture_positions` document outside the checkout
+  is named by its file name and heading: **never write an absolute path into
+  `evidence`.** It ends up in a comment on the issue, which may be public while
+  a linked document is private. So **name a document's entry, and never quote
+  or paraphrase its text**: say what the issue asks for, not what the entry
+  says.
 - `proposed_rules` is an array of `{ "text", "catches" }`. Leave the key out
   when you propose none.
