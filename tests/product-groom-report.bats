@@ -362,11 +362,17 @@ whole_backlog() {
   issue 51
   issue 52
   issue 53
+  issue 54
+  issue 55
+  test_case 56 55 open
   verdict 50 close-duplicate '.duplicate_of = 51'
   verdict 51 close-duplicate '.duplicate_of = 50'
   verdict 52 close-duplicate '.duplicate_of = 53'
   verdict 53 keep
+  verdict 54 close-duplicate '.duplicate_of = 56'
+  verdict 55 close-superseded
   build
+  refused 54 "#56, the one that carries on, is proposed for closing too"
   refused 50 "#51, the one that carries on, is proposed for closing too"
   refused 51 "#50, the one that carries on, is proposed for closing too"
   [ "$(item 52 | jq -c '[.verdict, .tier, .duplicate_of]')" = '["close-duplicate","batch",53]' ]
@@ -576,7 +582,7 @@ section() {
   s="$(section)"
   contains "$s" "A \`follows-parent\` issue whose parent is open takes the parent's verdict and tier and is counted under the parent, not listed."
   contains "$s" "One whose parent is closed has no parent in the evidence to follow: it is a proven close of its own, listed under Proven closes with the script-proven items, verdict \`close-superseded\`, tier \`batch\`, and the gatherer's evidence naming the parent and its state."
-  contains "$s" "Such a test case takes the judge's verdict when there is one, and is otherwise left without a verdict."
+  contains "$s" "Such a test case is given to the judge although its \`proven\` is not \`null\`: it takes the judge's verdict when there is one, and is otherwise left without a verdict."
 }
 
 @test "the contract: the report closes nothing, and its sections, tiers and counts (#3784)" {
@@ -604,7 +610,7 @@ section() {
 @test "the contract: the drops and the exit codes (#3784)" {
   local s
   s="$(section)"
-  contains "$s" "**A verdict for a number that is not in the evidence is dropped**, with one stderr line naming it, and so is the judge's verdict on an issue a script already proved."
+  contains "$s" "**A verdict for a number that is not in the evidence is dropped**, with one stderr line naming it, and so is the judge's verdict on an issue a script settled: a proven close or \`idea-idle\`, or a test case that follows a parent in the evidence or has a closed parent."
   contains "$s" 'It exits 0 when the report is written, 2 on a usage error, 3 on an input it cannot read, and 4 when an issue is left with no verdict, naming each on stderr.'
   contains "$s" 'Two verdicts for one number are an unreadable input, and so is a `keep` or `refine` whose facts `groom-facts.zsh validate` refuses. On 2, 3 and 4 it writes no report.'
 }

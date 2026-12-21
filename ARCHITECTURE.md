@@ -10883,7 +10883,7 @@ An invented example with one item (`charter_version` is an illustrative digest):
 | `rule` | the grooming rule, for `close-not-worth-building` |
 | `charter_entry` | the contradicted charter entry, for `close-no-longer-wanted`; `null` for an Enabler |
 | `duplicate_of` | the issue that carries on, for `close-duplicate` |
-| `facts` | the `groom/v1` block to record on an issue the judge keeps or sends to refinement; `null` on every other item, so also on a refused close, which has no estimate and is judged again on the next run |
+| `facts` | the `groom/v1` block proposed for an issue the judge keeps or sends to refinement, whose `type` is the judge's proposal and is recorded as `null` unless the maintainer approves the types; `null` on every other item, so also on a refused close, which has no estimate and is judged again on the next run |
 
 **`tier`** is `batch` for `close-done`, `close-superseded` and
 `close-duplicate`, `rule` for `close-not-worth-building`, `single` for
@@ -10898,8 +10898,8 @@ under Proven closes with the script-proven items, verdict `close-superseded`,
 tier `batch`, and the gatherer's evidence naming the parent and its state.
 
 An open parent that is not in the evidence gives no verdict to follow. Such a
-test case takes the judge's verdict when there is one, and is otherwise left
-without a verdict.
+test case is given to the judge although its `proven` is not `null`: it takes
+the judge's verdict when there is one, and is otherwise left without a verdict.
 
 ### The guards
 
@@ -10931,7 +10931,8 @@ the report.
 
 - **A verdict for a number that is not in the evidence is dropped**, with one
   stderr line naming it, and so is the judge's verdict on an issue a script
-  already proved.
+  settled: a proven close or `idea-idle`, or a test case that follows a parent
+  in the evidence or has a closed parent.
 - It exits 0 when the report is written, 2 on a usage error, 3 on an input it
   cannot read, and 4 when an issue is left with no verdict, naming each on
   stderr. Two verdicts for one number are an unreadable input, and so is a
