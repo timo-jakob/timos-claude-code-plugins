@@ -278,7 +278,7 @@ run_evidence() { run --separate-stderr "$SCRIPT" --repo acme/widgets --out "$OUT
 }
 
 @test "an issue with sub-issues is never proven, whatever else holds (#3782)" {
-  issue 12 ".subIssuesSummary.total = 3 | .labels.nodes = [{name: \"type:idea\"}, {name: \"test-case\"}]
+  issue 12 ".subIssuesSummary.total = 1 | .labels.nodes = [{name: \"type:idea\"}, {name: \"test-case\"}]
     | .parent = {number: 11, state: \"OPEN\"} | .updatedAt = \"$(ago 400)\"
     | .timelineItems.nodes = [$(pr 40 true 'a fix' 'Closes #12'),
       {__typename: \"MarkedAsDuplicateEvent\", createdAt: \"2026-02-01T00:00:00Z\",
