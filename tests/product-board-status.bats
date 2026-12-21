@@ -207,7 +207,7 @@ status_of() {
 # --- the contract, stated once in ARCHITECTURE.md and on the reference page -----
 
 arch_section() {
-  sed -n '/^## Product board (#3621)/,/^## Agent model selection/p' "$REPO_ROOT/ARCHITECTURE.md"
+  sed -n '/^## Product board (#3621)/,/^## Grooming facts contract/p' "$REPO_ROOT/ARCHITECTURE.md"
 }
 
 @test "ARCHITECTURE.md's Product board states the board, the columns, the credential and skip-with-warning (#3621)" {
