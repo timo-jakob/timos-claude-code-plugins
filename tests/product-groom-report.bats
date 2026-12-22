@@ -357,6 +357,44 @@ whole_backlog() {
   refused 53 "#6 is not an open issue in the evidence"
 }
 
+@test "guard: --open lets a duplicate of an open issue the sweep left out close (#3821)" {
+  local open="$BATS_TEST_TMPDIR/evidence-all.json"
+  issue 50
+  issue 53 '.proven = {verdict: "close-duplicate", evidence: ["marked as a duplicate of #90"]}'
+  verdict 50 close-duplicate '.duplicate_of = 90'
+  jq '.issues += [{number: 90, title: "Note export 90", labels: [], created_at: "2026-10-02T08:00:00Z",
+    updated_at: "2026-10-02T08:00:00Z", fingerprint: "f90", parent: null, sub_issues: 0, proven: null,
+    hints: [{kind: "groom-facts", block: null}]}]' "$EV" > "$open"
+  build
+  refused 50 "#90 is not an open issue in the evidence"
+  refused 53 "#90 is not an open issue in the evidence"
+  build --open "$open"
+  [ "$status" -eq 0 ]
+  [ "$(item 50 | jq -c '[.verdict, .tier, .duplicate_of]')" = '["close-duplicate","batch",90]' ]
+  [ "$(item 53 | jq -c '[.verdict, .tier, .duplicate_of]')" = '["close-duplicate","batch",90]' ]
+  # the open issues decide no sweep: #90 is neither listed nor counted
+  [ -z "$(item 90)" ]
+  [ "$(block | jq -c '[.counts.open, .counts.listed]')" = '[2,2]' ]
+}
+
+@test "--open that cannot be read, is not evidence, or is another repo's exits 3 (#3821)" {
+  local open="$BATS_TEST_TMPDIR/evidence-all.json"
+  issue 50
+  verdict 50 keep
+  build --open "$BATS_TEST_TMPDIR/none.json"
+  [ "$status" -eq 3 ]
+  contains "$stderr" "cannot read the open issues"
+  echo '{"schema": "groom-evidence/v0"}' > "$open"
+  build --open "$open"
+  [ "$status" -eq 3 ]
+  contains "$stderr" "not a groom-evidence/v1 document: $open"
+  jq '.repo = "acme/other"' "$EV" > "$open"
+  build --open "$open"
+  [ "$status" -eq 3 ]
+  contains "$stderr" "the open issues are not those of the evidence's repo"
+  [ ! -e "$OUT" ]
+}
+
 @test "guard: a close-duplicate is refused when the one that carries on would close too (#3784)" {
   issue 50
   issue 51
@@ -510,7 +548,7 @@ whole_backlog() {
   local args
   for args in '' '--evidence e --verdicts v --rules none' '--evidence e --verdicts v --out o' \
     '--evidence e --rules none --out o' '--verdicts v --rules none --out o' '--bogus' '--evidence' \
-    '--evidence e --verdicts v --rules none --out /no/such/dir/o'; do
+    '--evidence e --verdicts v --rules none --out /no/such/dir/o' '--evidence e --open --verdicts v'; do
     # shellcheck disable=SC2086
     run --separate-stderr "$SCRIPT" $args
     [ "$status" -eq 2 ]
@@ -617,7 +655,8 @@ section() {
   contains "$s" 'on an issue with the `epic` label, with sub-issues (`sub_issues` above 0), with the `bug` or `type:bug` label, or with a security label, which is any label that has `security` as a word of its own; letter case does not matter;'
   contains "$s" 'that names no rule, and any close that names a rule which is not an active rule of the rules file;'
   contains "$s" 'with no `charter_entry`, or one that is not an active value, scope entry or non-goal of the charter. **An Enabler is exempt**: its `type` is `enabler`, its `charter_entry` is `null`'
-  contains "$s" 'whose `duplicate_of` is missing, is the issue itself, is not an open issue in the evidence, or is itself proposed for closing;'
+  contains "$s" 'whose `duplicate_of` is missing, is the issue itself, is not an open issue in the evidence or in `--open`, or is itself proposed for closing;'
+  contains "$s" '**`--evidence` is what the report sweeps; `--open`, when given, is every open issue of the same repository, as a second `groom-evidence/v1` document read by the duplicate guard alone (#3821).** A duplicate of an open issue the sweep left out then still closes; without `--open` the open issues are those of the evidence.'
   contains "$s" 'a close that cites no evidence.'
 }
 

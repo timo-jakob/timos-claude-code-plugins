@@ -58,6 +58,8 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
   # each step runs its own script
   contains "$(section '## Step 1 — the evidence')" '"<scripts>/groom-evidence.zsh" --repo <repo> --out <scratch>/evidence-all.json'
   contains "$(section '## Step 3 — build and render the report')" '"<scripts>/build-groom-report.zsh" --evidence <scratch>/evidence.json'
+  contains "$(section '## Step 3 — build and render the report')" '--open <scratch>/evidence-all.json --verdicts <scratch>/verdicts'
+  contains "$(section '## Step 3 — build and render the report')" '`--open` hands the builder every open issue of Step 1, so a duplicate of an issue this sweep left out, because it already has facts, still closes (#3821).'
   contains "$(section '## Step 3 — build and render the report')" '`"<scripts>/render-document.zsh" dist/product/grooming-report.md`'
   contains "$(section '## Step 7 — apply it')" '"<scripts>/apply-groom-report.zsh" --report dist/product/grooming-report.md \ --approved <scratch>/approved.json'
   contains "$(section '## Step 8 — sync the board')" '`"<scripts>/sync-board.zsh" --repo <repo> --issue <N>`'

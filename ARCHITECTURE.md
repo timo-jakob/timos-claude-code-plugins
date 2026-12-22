@@ -10917,14 +10917,20 @@ the judge's verdict when there is one, and is otherwise left without a verdict.
   its `type` is `enabler`, its `charter_entry` is `null`, and its evidence names
   the architecture document instead;
 - a `close-duplicate` whose `duplicate_of` is missing, is the issue itself, is
-  not an open issue in the evidence, or is itself proposed for closing;
+  not an open issue in the evidence or in `--open`, or is itself proposed for
+  closing;
 - a close that cites no evidence.
 
 ### The script (`build-groom-report.zsh`)
 
-`build-groom-report.zsh --evidence <evidence.json> --verdicts <dir> --rules
-<grooming-rules.md | none> --out <report.md>`. Every `*.json` file in the
-verdicts directory is one answer of the judge. The charter is the one the
+`build-groom-report.zsh --evidence <evidence.json> [--open <evidence-all.json>]
+--verdicts <dir> --rules <grooming-rules.md | none> --out <report.md>`. Every
+`*.json` file in the verdicts directory is one answer of the judge.
+**`--evidence` is what the report sweeps; `--open`, when given, is every open
+issue of the same repository, as a second `groom-evidence/v1` document read by
+the duplicate guard alone (#3821).** A duplicate of an open issue the sweep left
+out then still closes; without `--open` the open issues are those of the
+evidence. The charter is the one the
 product-document lookup finds from the current directory. The rules file and the
 charter must pass their own validators. A rule the judge proposes is not part of
 the report.

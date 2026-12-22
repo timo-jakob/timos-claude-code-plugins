@@ -153,8 +153,13 @@ Keep every answer's `proposed_rules`, with the batch it came from, for Step 4.
 ```bash
 mkdir -p dist/product
 "<scripts>/build-groom-report.zsh" --evidence <scratch>/evidence.json \
-  --verdicts <scratch>/verdicts --rules <rules-file> --out dist/product/grooming-report.md
+  --open <scratch>/evidence-all.json --verdicts <scratch>/verdicts --rules <rules-file> \
+  --out dist/product/grooming-report.md
 ```
+
+`--evidence` is what the report sweeps; `--open` hands the builder every open
+issue of Step 1, so a duplicate of an issue this sweep left out, because it
+already has facts, still closes (#3821).
 
 - **Exit 0** → relay each `dropped` stderr line once, then render.
 - **Exit 4** names each issue left with no verdict. Dispatch the judge once
