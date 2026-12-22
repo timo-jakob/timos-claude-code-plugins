@@ -546,11 +546,13 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
 @test "--changed sweeps exactly the issues groom-evidence --rests-on selects, through the sweep's report, approvals and apply (#3790)" {
   local c
   c="$(section '## Changed — judging again after a direction change')"
+  contains "$c" '`/product:groom-backlog --changed <id>[,<id>...]` judges again the open issues whose grooming facts rest on a charter entry a direction change has retired or rewritten, the ids `/product:define-charter`'"'"'s closing report names.'
   contains "$c" '**It is the sweep**, Steps 0 to 9, through the same report, the same five approvals and the same apply, with Step 1 selecting by the ids instead of by missing facts:'
   contains "$c" 'Read every open issue into `<scratch>/evidence-all.json` as Step 1 does, since Step 3'"'"'s `--open` takes it. Then, in place of Step 1'"'"'s filter that keeps only issues with no facts:'
   contains "$c" '```bash "<scripts>/groom-evidence.zsh" --repo <repo> --rests-on <ids> --out <scratch>/evidence.json ```'
   contains "$c" 'with `<ids>` the list as given. Its exits are Step 1'"'"'s.'
   contains "$c" 'It keeps exactly the open issues whose readable facts name one of the ids in `rests_on`, so an issue whose facts comment needs a human is never among them.'
+  contains "$c" '**The rest is the sweep'"'"'s.** The judge sees what Step 1 says it sees, and Steps 2 to 9 run unchanged.'
   contains "$c" 'Step 7'"'"'s apply writes the new facts of each issue kept or sent to refinement over the facts it had, and closes only what the maintainer approved.'
   contains "$c" 'An issue the maintainer did not approve keeps the facts it had, so the next `--changed` run over the same ids judges it again.'
 }
@@ -582,6 +584,7 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
   local report
   report="$(awk '$0 == "## Step 4 — the closing report" { f = 1; next } f && /^## / { exit } f' \
     "$REPO_ROOT/product/skills/define-charter/SKILL.md" | tr -s '[:space:]' ' ')"
-  contains "$report" '- **After a direction change that retires or rewrites an entry**, the command that judges again the open issues resting on it: `/product:groom-backlog --changed <id>[,<id>...]`, with the ids the change names in `retires` and `rewrites`, comma-separated.'
-  contains "$report" 'A change that only adds entries names no command, since no issue rests on an entry that is new.'
+  contains "$report" '- **After a direction change that retires or rewrites a scope entry**, the command that judges again the open issues resting on it: `/product:groom-backlog --changed <id>[,<id>...]`.'
+  contains "$report" 'Its ids, comma-separated, are the scope ids (`S-<n>`) that `charter_so_far` already holds and that a direction change this run added to the written block names in `affects`.'
+  contains "$report" 'With no such id the report names no command, since an issue'"'"'s facts rest on scope entries only, and none rests on an entry that is new.'
 }

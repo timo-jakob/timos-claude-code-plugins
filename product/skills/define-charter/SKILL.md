@@ -252,11 +252,13 @@ which the human drives.
   without one. The skill never edits the site configuration.
 - What changed: in create mode the entries written, in update mode the diff
   and any direction change recorded.
-- **After a direction change that retires or rewrites an entry**, the command
-  that judges again the open issues resting on it:
-  `/product:groom-backlog --changed <id>[,<id>...]`, with the ids the change
-  names in `retires` and `rewrites`, comma-separated. A change that only adds
-  entries names no command, since no issue rests on an entry that is new.
+- **After a direction change that retires or rewrites a scope entry**, the
+  command that judges again the open issues resting on it:
+  `/product:groom-backlog --changed <id>[,<id>...]`. Its ids, comma-separated,
+  are the scope ids (`S-<n>`) that `charter_so_far` already holds and that a
+  direction change this run added to the written block names in `affects`.
+  With no such id the report names no command, since an issue's facts rest on
+  scope entries only, and none rests on an entry that is new.
 
 ## Guardrails
 
