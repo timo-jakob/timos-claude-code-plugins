@@ -179,8 +179,8 @@ already has facts, still closes (#3821).
 
 - **Exit 0** → relay each `dropped` stderr line once, then render.
 - **Exit 4** names each issue left with no verdict. Dispatch the judge once
-  more with exactly those issues as one batch, written as
-  `<scratch>/verdicts/retry.json`, and build again. A second exit 4 is relayed
+  more with exactly those issues as one batch, written as `retry.json` in the
+  build's `--verdicts` directory, and build again. A second exit 4 is relayed
   and stops the run.
 - **Exit 2 or 3** → relay the stderr and stop the run. No report is written.
 

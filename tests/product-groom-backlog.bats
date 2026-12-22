@@ -225,7 +225,7 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
 @test "each script's failure branch is stated: one retry where it can help, else a stop" {
   contains "$BODY" 'Exit 0 goes on; exit 2 is your own call, fixed and run once more; exit 3 is relayed and stops the run (Step 9'"'"'s `failed`).'
   contains "$BODY" 'The answer is one JSON object with a `verdicts` array. When it is not, dispatch that batch once more; a second unreadable answer stops the run (Step 9'"'"'s `failed`).'
-  contains "$BODY" '**Exit 4** names each issue left with no verdict. Dispatch the judge once more with exactly those issues as one batch, written as `<scratch>/verdicts/retry.json`, and build again. A second exit 4 is relayed and stops the run.'
+  contains "$BODY" '**Exit 4** names each issue left with no verdict. Dispatch the judge once more with exactly those issues as one batch, written as `retry.json` in the build'\''s `--verdicts` directory, and build again. A second exit 4 is relayed and stops the run.'
   contains "$BODY" '**Exit 2 or 3** → relay the stderr and stop the run. No report is written.'
   contains "$BODY" 'On exit 3 `<rules>` is `[]` and `<rules-file>` is `none`. Any other exit is relayed and stops the run.'
   contains "$BODY" 'A failure is your own write'"'"'s: redo the write once; a second failure is relayed and stops the run, with the file put back as it was before this step, or deleted when this step created it, since an invalid rules file stops every later run.'
