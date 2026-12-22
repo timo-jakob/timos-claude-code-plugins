@@ -10607,9 +10607,12 @@ The backlog groomer (`/product:groom-backlog`) owns this comment and edits it in
 </details>
 ````
 
-`/product:groom-backlog` writes the facts comment of an issue that has none,
-through `apply-groom-report.zsh`. It leaves an issue that already has one alone,
-so `groom-facts.zsh` is the only way to correct an existing facts comment. The
+The no-argument `/product:groom-backlog` sweep writes the facts comment of an
+issue that has none, through `apply-groom-report.zsh`, and leaves an issue that
+already has one alone. `/product:groom-backlog --changed <id>[,<id>...]` (#3790)
+judges again the open issues whose facts name one of those ids in `rests_on`,
+and writes over their facts through that same script. Any other correction of
+an existing facts comment goes through `groom-facts.zsh`. The
 skill's intake of one issue, `/product:groom-backlog <N>` (#3787), goes through
 that script: it judges the issue again and writes over its facts, and
 `--firm` replaces only the estimate's grade, size and touches.
