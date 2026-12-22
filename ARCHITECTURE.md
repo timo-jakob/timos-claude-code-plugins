@@ -10939,6 +10939,18 @@ the report.
   `keep` or `refine` whose facts `groom-facts.zsh validate` refuses. On 2, 3 and
   4 it writes no report.
 
+### Applying the report (`apply-groom-report.zsh`)
+
+`product/scripts/apply-groom-report.zsh` (#3785) applies a report the
+maintainer approved: it closes the approved numbers whose issues are unchanged
+since the report and writes the facts of the issues that stay open. Each close
+posts one close comment first. **The close comment names the report it applies**:
+its first line is `<!-- groom-close/v1 -->` and its second
+`<!-- report_sha256: <the report's sha256> -->`. A trusted close comment stops a
+second one only when its second line names the report being applied, so the
+close comment of an earlier grooming, on an issue reopened since, stops nothing.
+The marker never counts an open issue as done.
+
 ## Agent model selection
 
 Every agent in a language plugin declares its model in frontmatter:

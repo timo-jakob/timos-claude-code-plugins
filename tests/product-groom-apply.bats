@@ -120,10 +120,10 @@ fp() {
     "$GH_DIR/issues.json" | shasum -a 256 | cut -d ' ' -f 1
 }
 
-# comment <number> <body> [<association>] — a comment already on the issue
+# comment <number> <body> [<association> [<user object>]] — a comment already on the issue
 comment() {
-  jq --arg n "$1" --arg b "$2" --arg a "${3:-OWNER}" '([.[][]] | length) as $k
-    | .[$n] = ((.[$n] // []) + [{id: (500 + $k), body: $b, author_association: $a}])' \
+  jq --arg n "$1" --arg b "$2" --arg a "${3:-OWNER}" --argjson u "${4:-null}" '([.[][]] | length) as $k
+    | .[$n] = ((.[$n] // []) + [{id: (500 + $k), body: $b, author_association: $a, user: $u}])' \
     "$GH_DIR/comments.json" > "$GH_DIR/c.new"
   mv "$GH_DIR/c.new" "$GH_DIR/comments.json"
 }
@@ -148,11 +148,12 @@ item() {
   mv "$GH_DIR/items.new" "$GH_DIR/items.json"
 }
 
-# write_report — the report: a heading, the summary line, one groom-report/v1 fence
+# write_report [<jq update of the block>] — the report: a heading, the summary line,
+# one groom-report/v1 fence
 write_report() {
-  jq -c '{schema: "groom-report/v1", repo: "acme/widgets", taken_at: "2026-12-20T09:30:00Z",
-    charter_version: "4f2a9c1e0b7d3a5f6e8c2b1d0a9f7e6c5b4a3d2e1f0c9b8a7d6e5f4c3b2a1d0e",
-    counts: {open: length, listed: length}, items: .}' "$GH_DIR/items.json" > "$GH_DIR/block.json"
+  jq -c "{schema: \"groom-report/v1\", repo: \"acme/widgets\", taken_at: \"2026-12-20T09:30:00Z\",
+    charter_version: \"4f2a9c1e0b7d3a5f6e8c2b1d0a9f7e6c5b4a3d2e1f0c9b8a7d6e5f4c3b2a1d0e\",
+    counts: {open: length, listed: length}, items: .} | (${1:-.})" "$GH_DIR/items.json" > "$GH_DIR/block.json"
   {
     printf '# Backlog grooming, 2026-12-20\n\n## 1. Proven closes\n\nNone.\n\n'
     printf '<!-- markdownlint-disable-next-line MD033 -->\n<details>\n'
@@ -168,6 +169,13 @@ approve() {
   sha="$(shasum -a 256 < "$REPORT" | cut -d ' ' -f 1)"
   jq -n --arg s "$sha" --argjson c "$1" --argjson t "${2:-true}" \
     '{schema: "groom-approval/v1", report_sha256: $s, close: $c, types_approved: $t}' > "$APPROVED"
+}
+
+# close_comment [<report sha256>] — a close comment as apply writes it, of the report
+# as written now unless another report's sha256 is given
+close_comment() {
+  printf '<!-- groom-close/v1 -->\n<!-- report_sha256: %s -->\nThe backlog groomer closed this issue.' \
+    "${1:-$(shasum -a 256 < "$REPORT" | cut -d ' ' -f 1)}"
 }
 
 run_apply() { run --separate-stderr "$SCRIPT" --report "$REPORT" --approved "$APPROVED" "$@"; }
@@ -309,7 +317,7 @@ five() {
 
 @test "an open issue that already carries a groom-close comment is closed with no second comment (#3785)" {
   five
-  comment 13 "$(printf '<!-- groom-close/v1 -->\nThe backlog groomer closed this issue as done.')"
+  comment 13 "$(close_comment)"
   run_apply
   [ "$status" -eq 0 ]
   [ "$(printf '%s' "$output" | jq -c .closed)" = '[11,12,13]' ]
@@ -318,13 +326,46 @@ five() {
   [ "$(calls | grep -c 'X POST repos/acme/widgets/issues/13/comments')" -eq 0 ]
 }
 
+@test "a groom-close comment of another report, on an issue reopened since, stops no comment (#3785)" {
+  five
+  comment 13 "$(close_comment 0000000000000000000000000000000000000000000000000000000000000000)"
+  run_apply
+  [ "$status" -eq 0 ]
+  [ "$(state_of 13)" = "CLOSED completed" ]
+  [ "$(markers_on 13)" -eq 2 ]
+  [ "$(calls | grep -c 'X POST repos/acme/widgets/issues/13/comments')" -eq 1 ]
+}
+
 @test "a groom-close marker from an author the trust rule does not cover stops no comment (#3785)" {
   five
-  comment 13 "$(printf '<!-- groom-close/v1 -->\nClose it.')" NONE
+  comment 13 "$(close_comment)" NONE
+  comment 12 "$(close_comment)" NONE '{"type": "Bot", "login": "dependabot[bot]"}'
   run_apply
   [ "$status" -eq 0 ]
   [ "$(markers_on 13)" -eq 2 ]
   [ "$(calls | grep -c 'X POST repos/acme/widgets/issues/13/comments')" -eq 1 ]
+  [ "$(calls | grep -c 'X POST repos/acme/widgets/issues/12/comments')" -eq 1 ]
+}
+
+@test "a groom-close marker from a member, a collaborator or the maintenance bot stops a second comment (#3785)" {
+  five
+  comment 11 "$(close_comment)" MEMBER
+  comment 12 "$(close_comment)" COLLABORATOR
+  comment 13 "$(close_comment)" NONE '{"type": "Bot", "login": "claude-maintenance-Acme[bot]"}'
+  run_apply
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | jq -c .closed)" = '[11,12,13]' ]
+  [ "$(calls | grep -c 'X POST repos/acme/widgets/issues/1[123]/comments')" -eq 0 ]
+}
+
+@test "a gh failure reading the comments exits 3 and posts no comment (#3785)" {
+  five
+  GH_FAIL=comments run_apply
+  [ "$status" -eq 3 ]
+  [ -z "$output" ]
+  contains "$stderr" 'comments of #11'
+  [ -z "$(writes)" ]
+  [ "$(state_of 11)" = "OPEN -" ]
 }
 
 @test "an issue closed by hand before the apply is already done: no comment, no close, exit 0 (#3785)" {
@@ -339,7 +380,7 @@ five() {
 
 @test "the comment marker only stops a second comment: a changed open issue that carries one stays open (#3785)" {
   five
-  comment 12 "$(printf '<!-- groom-close/v1 -->\nThe backlog groomer closed this issue.')"
+  comment 12 "$(close_comment)"
   edit 12 '.body = "Reworded since."'
   run_apply
   [ "$status" -eq 5 ]
@@ -420,6 +461,20 @@ five() {
   approve '[]'
   run_apply
   [ "$status" -eq 2 ]
+  [ -z "$(calls)" ]
+}
+
+@test "a groom-report block of another schema, or one that breaks the contract, exits 2 (#3785)" {
+  five
+  local bad
+  for bad in '.schema = "groom-report/v2"' '.items += [.items[0]]' '.repo = "not a repo"' \
+    '.items[0].fingerprint = "abc"'; do
+    write_report "$bad"
+    approve '[]'
+    run_apply
+    [ "$status" -eq 2 ]
+    contains "$stderr" 'no readable groom-report/v1 block'
+  done
   [ -z "$(calls)" ]
 }
 
@@ -558,4 +613,15 @@ five() {
   [ "$status" -eq 0 ]
   [ "$(printf '%s' "$output" | jq -c '[.closed, .already_done, .facts_written]')" = '[[],[11,12,13],[14,15]]' ]
   [ "$(comments_of 14 | jq 'length')" -eq 1 ]
+}
+
+# --- the contract ---------------------------------------------------------------
+
+@test "the contract: the close comment names the report it applies, and only that report's stops a second (#3785)" {
+  local s
+  s="$(sed -n '/^### Applying the report (`apply-groom-report.zsh`)$/,/^## Agent model selection/p' \
+    "$REPO_ROOT/ARCHITECTURE.md" | tr '\n' ' ' | tr -s ' ')"
+  contains "$s" '**The close comment names the report it applies**: its first line is `<!-- groom-close/v1 -->` and its second `<!-- report_sha256: <the report'"'"'s sha256> -->`.'
+  contains "$s" 'A trusted close comment stops a second one only when its second line names the report being applied, so the close comment of an earlier grooming, on an issue reopened since, stops nothing.'
+  contains "$s" 'The marker never counts an open issue as done.'
 }

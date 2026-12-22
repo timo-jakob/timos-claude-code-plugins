@@ -25,11 +25,14 @@
 #      It gets no comment and no fingerprint comparison.
 #   2. its fingerprint differs from the report's: skipped_changed, not closed.
 #   3. otherwise: the close comment is posted unless the issue already carries
-#      one, then the issue is closed, `close-done` as completed and every other
-#      close as not planned: closed.
-# The close comment's first line is `<!-- groom-close/v1 -->`. It counts only
-# from a trusted author, by readiness-stamp.zsh's rule as groom-facts.zsh reads
-# it, and it only stops a second comment: it never counts an open issue as done.
+#      this report's, then the issue is closed, `close-done` as completed and
+#      every other close as not planned: closed.
+# The close comment's first line is `<!-- groom-close/v1 -->` and its second
+# `<!-- report_sha256: <the report's sha256> -->`. It counts only from a trusted
+# author, by readiness-stamp.zsh's rule as groom-facts.zsh reads it, and only
+# when its second line names the report being applied: the close comment of an
+# earlier grooming, on an issue reopened since, stops nothing. It only stops a
+# second comment: it never counts an open issue as done.
 # Comments are not part of the fingerprint, so a comment an earlier run left
 # does not change it.
 #
@@ -48,7 +51,12 @@
 #   0 applied, skipped_changed empty
 #   2 usage, or an input refused as above; nothing applied
 #   3 a gh failure or a missing tool: it stops, prints no result and names on
-#     stderr what failed. Running it again is safe and finishes the rest.
+#     stderr what failed. Running it again repeats no close and no close
+#     comment, and finishes the rest once the failure is gone. These do not go
+#     away by themselves and need a human before the next run: an issue of the
+#     report that no longer resolves, and a facts write groom-facts.zsh refuses
+#     (its exit 3 for two facts comments on the issue, or for a writer the trust
+#     rule does not cover, which leaves one more facts comment on every run).
 #   5 applied, with skipped_changed non-empty
 # 0 for -h or --help.
 
@@ -109,7 +117,9 @@ jq -e -s 'length == 1 and (.[0] | type == "object"
     and length == (unique | length))
   and (.types_approved | type == "boolean"))' "$approved" >/dev/null 2>&1 \
   || refuse "not a groom-approval/v1 document: $approved"
-[[ "$(jq -r .report_sha256 "$approved")" == "$(sha "$report")" ]] \
+local report_sha
+report_sha="$(sha "$report")"
+[[ "$(jq -r .report_sha256 "$approved")" == "$report_sha" ]] \
   || refuse "the approval's report_sha256 does not match the report: it approved another version of it"
 
 # 2. The report's block: the json fence after its groom-report/v1 summary line.
@@ -189,21 +199,23 @@ reread() {
   fp="$(sha "$work/fp.doc")"
 }
 
-# has_marker <n> — whether a trusted close comment is on the issue already
+# has_marker <n> — whether a trusted close comment of this report is on the issue already
 has_marker() {
   gh api --paginate "repos/$repo/issues/$1/comments?per_page=100" > "$work/comments.json" 2>"$work/gh.err" \
     || fail "gh failed reading the comments of #$1 of $repo"
   local found
-  found="$(jq -rs --arg m "$MARKER" --arg owner "$owner" "$TRUSTED"'
+  found="$(jq -rs --arg m "$MARKER" --arg r "$STAMP" --arg owner "$owner" "$TRUSTED"'
     [.[] | if type == "array" then .[] else error("not a comment list") end
       | select(type == "object" and (.body | type) == "string")
-      | select(.body | gsub("\r"; "") | split("\n")[0] | sub("\\s+$"; "") == $m)
+      | select(.body | gsub("\r"; "") | split("\n") | map(sub("\\s+$"; "")) | .[0:2] == [$m, $r])
       | select(trusted($owner))] | length > 0' "$work/comments.json" 2>/dev/null)" \
     || fail "gh gave an unreadable comment list for #$1 of $repo"
   [[ "$found" == true ]]
 }
 
-# The close comment: the reason, the evidence as plain text, how to overrule it.
+# The close comment: the report it came from, the reason, the evidence as plain
+# text, how to overrule it.
+readonly STAMP="<!-- report_sha256: $report_sha -->"
 readonly COMMENT='
 def esc:
   gsub("[\\x00-\\x20\\x7f]+"; " ") | sub("^ "; "") | sub(" $"; "")
@@ -221,6 +233,7 @@ def esc:
        else "" end)
    else .verdict | esc end) as $reason
 | [ $marker,
+    $stamp,
     "The backlog groomer (`/product:groom-backlog`) closed this issue as \($reason), with the maintainer'"'"'s approval.",
     "",
     "Evidence:",
@@ -244,7 +257,7 @@ for n in $(jq -r '.close[]' "$approved"); do
   fi
   if (( dry == 0 )); then
     if ! has_marker "$n"; then
-      body="$(jq -r --argjson n "$n" --arg marker "$MARKER" "$COMMENT" "$work/block.json")" \
+      body="$(jq -r --argjson n "$n" --arg marker "$MARKER" --arg stamp "$STAMP" "$COMMENT" "$work/block.json")" \
         || fail "could not write the close comment for #$n"
       payload="$(jq -n --arg b "$body" '{body: $b}')"
       print -r -- "$payload" | gh api -X POST "repos/$repo/issues/$n/comments" --input - >/dev/null 2>&1 \
