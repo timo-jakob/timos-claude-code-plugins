@@ -104,6 +104,13 @@ and add each entry's `body`.
 
 ## Step 2 — dispatch the judge
 
+Start from an empty verdicts directory, so that no answer of an earlier run in
+this session is read again:
+
+```bash
+rm -rf <scratch>/verdicts && mkdir -p <scratch>/verdicts
+```
+
 Read the rules and the architecture document first:
 
 - **The rules.** `"<scripts>/resolve-product-doc.zsh" docs/product/grooming-rules.md`:
@@ -117,7 +124,8 @@ Read the rules and the architecture document first:
   exit 0, else the repository's `ARCHITECTURE.md` as an absolute path when it
   exists, else `null`.
 
-Cut the judge's entries, by number, into batches of at most 20. Dispatch one
+Cut the judge's entries, by number, into batches of at most 20. With no entry
+for the judge, dispatch nothing: Step 3 builds from the empty directory. Dispatch one
 **`backlog-judge`** agent per batch (Task tool,
 `subagent_type: product:backlog-judge`), up to five batches in one message, so
 they run in parallel. Its prompt is one JSON object, as the agent's *Input*
@@ -179,14 +187,41 @@ When the maintainer approves at least one, and `<rules-file>` is not a linked
 repository's:
 
 1. **Write the rules** to `docs/product/grooming-rules.md`, creating it when it
-   is missing, in the contract's layout. Each approved rule takes the next
+   is missing, in the contract's layout:
+
+   ```text
+   # Grooming rules
+
+   <!-- grooming-rules:prose:start -->
+   … one list item per rule: its id, *(retired)* when it is, and its text …
+   <!-- grooming-rules:prose:end -->
+
+   <!-- markdownlint-disable-next-line MD033 -->
+   <details>
+   <!-- markdownlint-disable-next-line MD033 -->
+   <summary>machine-readable grooming rules (<code>grooming-rules/v1</code>) — generated, do not hand-edit</summary>
+
+   <!-- a fenced ```json block holding the grooming-rules/v1 object:
+        { "schema": "grooming-rules/v1",
+          "provenance": { "generated_by": …, "generated_at": …, "prose_sha256": … },
+          "rules": [ { "id": …, "text": …, "status": …, "approved_at": … } ] } -->
+
+   </details>
+   ```
+
+   Each approved rule takes the next
    unused `GR-<n>`, `status` `active`, `approved_at` now in UTC, and its text as
    the maintainer approved it. Existing rules keep their ids and text. The
    prose lists every rule, and `provenance.prose_sha256` is
    `"<scripts>/prose-hash.zsh" --file <prose.txt>` over the bytes between the
-   sentinels, `generated_by` `the backlog groomer via /product:groom-backlog`.
+   sentinels, `generated_by` `the backlog groomer via /product:groom-backlog`,
+   `generated_at` now in UTC. From this write on, `<rules-file>` is
+   `docs/product/grooming-rules.md` and `<rules>` is its block's `rules`: item
+   3 passes both.
 2. **Validate** it with `validate-grooming-rules.zsh`. A failure is your own
-   write's: redo the write once; a second failure is relayed and stops the run.
+   write's: redo the write once; a second failure is relayed and stops the run,
+   with the file put back as it was before this step, or deleted when this step
+   created it, since an invalid rules file stops every later run.
 3. **Judge the caught issues again.** Dispatch the judge once with exactly the
    issues of Step 2's batches the approved rules catch, as one batch, the new `rules` in its input.
    Drop those issues' verdicts from the earlier answer files, write the new
@@ -250,12 +285,17 @@ unchanged. Report its stdout's lists.
   them again.** Nothing was closed or written for them.
 - **Exit 2** → nothing was applied. Relay the stderr; a refusal of
   `approved.json` is your own write's, fixed and run once more.
-- **Exit 3** → it stopped on a `gh` failure. Relay the stderr and say that
-  running the same command again finishes the rest and posts no second comment.
+- **Exit 3** → it stopped and printed no result. Relay the stderr. When it
+  names facts `groom-facts.zsh` could not write, or an issue that cannot be
+  found any more, say that it needs a human before the next run, and recommend
+  no re-run: a re-run can leave one more facts comment on that issue. For any
+  other `gh` failure, say that running the same command again, once the cause is
+  gone, finishes the rest and repeats no close and no close comment.
 
 ## Step 8 — sync the board
 
-For each number in `closed`, run
+For each number in `closed` and in `already_done`, and after a Step 7 exit 3
+for each number its stderr names as `closed so far`, run
 `"<scripts>/sync-board.zsh" --repo <repo> --issue <N>`. On exit 4 print one
 warning naming `gh auth refresh -h github.com -s project`; on exit 5 one saying
 the repository has no board yet; on any other non-zero exit one warning with its
