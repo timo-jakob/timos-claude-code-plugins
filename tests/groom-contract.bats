@@ -47,6 +47,7 @@ flat() { section | tr -s '[:space:]' ' '; }
   s="$(flat)"
   contains "$s" "The comment's first line is exactly \`<!-- groom/v1 -->\`. One sentence follows, saying the grooming skill owns the comment, then a collapsed \`<details>\` holding one fenced \`json\` object, the block:"
   contains "$s" '`/product:groom-backlog` writes the facts comment of an issue that has none, through `apply-groom-report.zsh`. It leaves an issue that already has one alone, so `groom-facts.zsh` is the only way to correct an existing facts comment.'
+  contains "$s" 'The skill'"'"'s intake of one issue, `/product:groom-backlog <N>` (#3787), goes through that script: it judges the issue again and writes over its facts, and `--firm` replaces only the estimate'"'"'s grade, size and touches.'
   contains "$s" "A comment is a facts comment only when its first line is the marker and its author is trusted by the readiness stamp's rule (*Readiness stamp contract*); one that merely quotes the marker further down, or comes from anyone else, is not."
   contains "$s" 'An issue with two facts comments is an error that `read` and `write` both report, naming both, and neither picks one.'
 }
@@ -62,6 +63,7 @@ flat() { section | tr -s '[:space:]' ' '; }
   contains "$s" '- `L`: more than one plugin or repo area;'
   contains "$s" '- `XL`: must be split before it is built.'
   contains "$s" 'The estimate stores no duration: turning a size into one belongs to the forecast (#3200).'
+  contains "$s" '`touches.plugins` the plugins it touches there. Outside a plugin repo it is empty at grade `rough`, and at grade `firm` it names the top-level directories the files lie in.'
 }
 
 @test "the example is the test fixture, and it validates (#3780)" {

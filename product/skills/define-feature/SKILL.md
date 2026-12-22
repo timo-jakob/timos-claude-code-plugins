@@ -140,14 +140,16 @@ them.
   change-log entry (`TC-<yyyy>-<mm>-<n>`) that calls for it.
   ```
 
-  Then go to Step 5 and report the relabel and the note.
+  After the note, run `/product:groom-backlog <N>` as *Groom the issue* in
+  Step 4 says. Then go to Step 5 and report the relabel and the note.
 - **Drop** — not worth building. Ask the human for the reason when they gave
   none; never write one for them. Post it with
   `gh issue comment <issue> --body-file <reason.md>`, a file holding
   `Dropped: <reason>`, so no shell expands it, then close the issue with
   `gh issue close <issue> --reason "not planned"`. Change
   no label: the closed issue keeps its one `type:idea`. Read no charter and
-  write no definition. Then go to Step 5 and report the close.
+  write no definition. Then go to Step 5 and report the close. The Drop ending
+  runs no intake: the issue is closed.
 
 **The relabel.** One edit swaps the type label, so the issue never carries two:
 
@@ -393,6 +395,17 @@ the human's `gh` auth:
 A failed `gh` call is reported with its stderr; the definition file stays
 written.
 
+**Groom the issue.** Once this step's edits are done, whether or not one failed,
+run `/product:groom-backlog <N>`, `<N>` being the issue's number: the intake
+that judges and estimates the issue and writes its grooming facts. A close
+verdict it asks about as the sweep does, so nothing closes without the human's
+yes. It runs after every session that reached this step: the Feature ending of
+an Idea, and an issue that was never an Idea, in create mode, in update mode and
+with `--reason`. The Enabler ending runs it too, after its note; the Drop ending
+does not. A session that stopped before writing runs none. When intake cannot
+run, print one line, `intake skipped: <why>; run /product:groom-backlog <N> later`,
+and this skill's own result stands.
+
 ## Step 5 — the closing report
 
 - **Both output paths**, the PDF and the ePub, as the renderer printed them,
@@ -408,6 +421,9 @@ written.
   strict build fails without one. The skill never edits the site configuration.
 - What changed: in create mode the definition written, in update mode the diff,
   and the issue edits made.
+- **The intake's result**, an Enabler's included: the verdict and estimate it
+  wrote, the close it asked about and the answer, or the line saying it was
+  skipped.
 - **On an Idea, its ending:** the Feature or Enabler relabel and the type label
   the issue now carries, the Enabler's note, or the drop's close and its
   reason. An Enabler or a drop reports only this: it wrote no definition and
@@ -425,7 +441,9 @@ written.
   exact definition, and only to the definition file, the `.gitignore` line, the
   rendered files under `dist/product/`, and the issue's link line and
   `needs-definition` label. On an Idea it also writes the ending the human
-  picked: the type label, the Enabler's note or the drop's close. The skill never runs `git commit` or `git push` and
+  picked: the type label, the Enabler's note or the drop's close. Through
+  `/product:groom-backlog <N>` it also writes the issue's grooming facts, and
+  closes the issue only on the human's yes. The skill never runs `git commit` or `git push` and
   opens no PR: the change lands through the normal PR flow, which the human
   drives.
 - **No charter, no guessing.** With no charter found, Step 0 stops and offers
