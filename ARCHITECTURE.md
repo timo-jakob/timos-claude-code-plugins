@@ -10890,7 +10890,7 @@ An invented example with one item (`charter_version` is an illustrative digest):
 | `rule` | the grooming rule, for `close-not-worth-building` |
 | `charter_entry` | the contradicted charter entry, for `close-no-longer-wanted`; `null` for an Enabler |
 | `duplicate_of` | the issue that carries on, for `close-duplicate` |
-| `facts` | the `groom/v1` block proposed for an issue the judge keeps or sends to refinement, whose `type` is the judge's proposal: unless the maintainer approves the types, `type` is recorded as `null` and `rests_on` as `[]`; `null` on every other item, so also on a refused close, which has no estimate and is judged again on the next run |
+| `facts` | the `groom/v1` block proposed for an issue the judge keeps or sends to refinement, whose `type` is the judge's proposal: unless the maintainer approves the types, `type` is recorded as `null` and `rests_on` as `[]`; `null` on every other item, so also on a refused close, which has no estimate |
 
 **`tier`** is `batch` for `close-done`, `close-superseded` and
 `close-duplicate`, `rule` for `close-not-worth-building`, `single` for

@@ -575,5 +575,6 @@ the same apply, with Step 1 selecting by the ids instead of by missing facts:
 3. **The rest is the sweep's.** The judge sees what Step 1 says it sees, and
    Steps 2 to 9 run unchanged. Step 7's apply writes the new facts of each
    issue kept or sent to refinement over the facts it had, and closes only what
-   the maintainer approved. An issue the maintainer did not approve keeps the
-   facts it had, so the next `--changed` run over the same ids judges it again.
+   the maintainer approved. An issue this run neither closes nor writes new
+   facts for keeps the facts it had, so the next run that Steps 5 and 7 say
+   judges it again is a `--changed` run over the same ids.

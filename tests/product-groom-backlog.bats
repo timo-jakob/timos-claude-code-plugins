@@ -554,7 +554,7 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
   contains "$c" 'It keeps exactly the open issues whose readable facts name one of the ids in `rests_on`, so an issue whose facts comment needs a human is never among them.'
   contains "$c" '**The rest is the sweep'"'"'s.** The judge sees what Step 1 says it sees, and Steps 2 to 9 run unchanged.'
   contains "$c" 'Step 7'"'"'s apply writes the new facts of each issue kept or sent to refinement over the facts it had, and closes only what the maintainer approved.'
-  contains "$c" 'An issue the maintainer did not approve keeps the facts it had, so the next `--changed` run over the same ids judges it again.'
+  contains "$c" 'An issue this run neither closes nor writes new facts for keeps the facts it had, so the next run that Steps 5 and 7 say judges it again is a `--changed` run over the same ids.'
 }
 
 @test "--changed over an id no issue rests on builds an empty report and calls no judge (#3790)" {
