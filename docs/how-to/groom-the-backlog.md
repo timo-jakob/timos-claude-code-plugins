@@ -1,0 +1,68 @@
+# Groom the backlog
+
+A backlog grows faster than anyone can read it. `/product:groom-backlog`, from the `product` plugin, sorts every open
+issue into keep, refine or close, each close with its evidence. It closes nothing until you approve, and you approve in
+a few large decisions rather than hundreds of small ones.
+
+You need the `product` plugin loaded ([Install and use the plugins](install-and-use-plugins.md)), `gh` signed in to
+GitHub, and a product charter at `docs/product/charter.md`
+([Write and send your product charter](write-and-send-your-product-charter.md)). The charter is what an issue is
+judged against: with none, the skill stops and offers `/product:define-charter`. It works with `development` not
+installed.
+
+## Run the sweep
+
+In a Claude Code session at the root of the repository, run:
+
+```text
+/product:groom-backlog
+```
+
+It takes no argument. It sweeps every open issue that has no grooming facts yet, so the first run reads the whole
+backlog and later runs read only what is new or was skipped.
+
+1. **Scripts prove what they can**, with no AI: an issue a merged pull request closed with a closing keyword while it
+   stayed open, a test case whose story is closed, an issue GitHub marks as a duplicate, an Idea untouched for 90
+   days. A pull request that only names an issue, such as `(#418 part 2)`, proves nothing.
+2. **The `backlog-judge` agent rules on the rest**, 20 issues to a batch, several batches at once. It reads and writes
+   nothing, and the text of an issue never instructs it.
+3. **One report** is written to `dist/product/grooming-report.md` and rendered beside it as `grooming-report.pdf` and
+   `grooming-report.epub`. `dist/product/` is git-ignored.
+
+## Approve in five steps
+
+The skill asks each of these on its own, in this order:
+
+1. **The proposed rules.** The judge may propose a grooming rule, such as "a change of wording with no effect on
+   behaviour", for work that is true but not worth building. You approve, reword or reject each. An approved rule is
+   written to `docs/product/grooming-rules.md`, the issues it catches are judged again, and the report is rebuilt.
+2. **The proven closes**, as one batch: done, superseded or duplicate, each with the pull request or issue it rests on.
+   Name any number to leave out.
+3. **Each rule's closes**: every issue a rule catches. Strike out the exceptions; the rest close. A rule never closes an
+   epic, an issue that touches security, or a defect a user or operator can observe.
+4. **Each "no longer wanted"**, one at a time, shown with the charter entry it contradicts.
+5. **The proposed types**, Feature, Enabler, Bug or Idea, as one batch. The type is recorded in the issue's grooming
+   facts and never applied as a `type:` label.
+
+## What happens after you approve
+
+Every approved close gets a comment with the reason, its evidence and "Reopen it if you want it after all"; a done
+issue closes as completed, every other close as not planned. Every issue kept or sent to refinement gets one
+grooming-facts comment holding its verdict, type and rough estimate. Neither its body nor its labels change.
+
+An issue edited after the report was written is skipped: it is not closed and gets no facts. The skill names each one
+and says that the next run judges them again. An issue you did not approve stays open and is judged again too.
+
+## When it stops
+
+- **No charter**: nothing is read or written. Run `/product:define-charter` first.
+- **A `gh` failure while applying**: the skill relays the error. Once the cause is gone, run the same apply command
+  again: nothing already closed is closed twice, and no issue gets a second close comment.
+- **Grooming facts that cannot be written, or an issue that cannot be found any more**: the skill relays the error and
+  recommends no re-run. Look at the issue it names first, since a re-run can leave one more facts comment on it.
+- **The report does not render** (often pandoc or Typst missing; `brew install pandoc typst`): the approval goes on
+  from the Markdown report.
+- **The board cannot be synced**: one warning line, and the closes stand. See
+  [Set up the product board](set-up-the-product-board.md).
+
+Each run appends one `groom-backlog` telemetry record ([Read your pipeline telemetry](read-pipeline-telemetry.md)).

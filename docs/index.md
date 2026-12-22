@@ -33,6 +33,7 @@ separate.
 - [Switch fable agents to opus when the fable budget runs out](how-to/switch-fable-agents-to-opus.md)
 - [Set a corner-case risk threshold](how-to/set-a-corner-case-risk-threshold.md)
 - [Write and send your product charter (PDF + ePub)](how-to/write-and-send-your-product-charter.md)
+- [Groom the backlog (`/product:groom-backlog`)](how-to/groom-the-backlog.md)
 - [Define a Feature (`/product:define-feature`)](how-to/define-a-feature.md)
 - [Make a Feature ready (the technical stage)](how-to/make-a-feature-ready.md)
 - [Declare a protection scheme](how-to/declare-a-protection-scheme.md)

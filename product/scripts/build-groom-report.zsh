@@ -2,10 +2,15 @@
 # The backlog groomer's report: one reviewable document from what the scripts
 # proved and what the judge ruled (#3784, epic #3197).
 #
-#   build-groom-report.zsh --evidence <evidence.json> --verdicts <dir>
-#     --rules <grooming-rules.md | none> --out <report.md>
+#   build-groom-report.zsh --evidence <evidence.json> [--open <evidence-all.json>]
+#     --verdicts <dir> --rules <grooming-rules.md | none> --out <report.md>
 #
-# --evidence  the groom-evidence/v1 document groom-evidence.zsh wrote.
+# --evidence  the groom-evidence/v1 document groom-evidence.zsh wrote: the
+#             issues this report sweeps.
+# --open      optional: a groom-evidence/v1 document of every open issue of the
+#             same repo, read only by the duplicate guard, so a duplicate of an
+#             open issue the sweep left out still closes (#3821). Without it the
+#             open issues are those of --evidence.
 # --verdicts  a directory of backlog-judge answers: every *.json file in it is
 #             one answer, {verdicts: [...]}. `proposed_rules` is not read here.
 # --rules     the repo's grooming-rules/v1 file, or the word `none`.
@@ -19,7 +24,7 @@
 # Exit codes:
 #   0 written; a dropped verdict is one stderr line
 #   2 usage
-#   3 an input it cannot read: the evidence, a judge answer, two verdicts for
+#   3 an input it cannot read: the evidence, the open issues, a judge answer, two verdicts for
 #     one number, a verdict whose facts groom-facts.zsh refuses, the rules, the
 #     charter, or a missing tool
 #   4 an issue left with no verdict, each named on stderr
@@ -31,18 +36,19 @@ set -uo pipefail
 local me="${0:t}" here="${0:A:h}"
 
 help() {
-  print -r -- "usage: $me --evidence <evidence.json> --verdicts <dir> --rules <file|none> --out <report.md>"
+  print -r -- "usage: $me --evidence <evidence.json> [--open <evidence-all.json>] --verdicts <dir> --rules <file|none> --out <report.md>"
 }
 usage() { help >&2; exit 2; }
 
-local evidence="" verdicts="" rules="" out=""
+local evidence="" open="" verdicts="" rules="" out=""
 while (( $# > 0 )); do
   case "$1" in
     -h|--help) help; exit 0 ;;
-    --evidence|--verdicts|--rules|--out)
+    --evidence|--open|--verdicts|--rules|--out)
       (( $# >= 2 )) && [[ -n "$2" && "$2" != --* ]] || { print -r -- "$me: $1 needs a value" >&2; usage; }
       case "$1" in
         --evidence) evidence="$2" ;;
+        --open) open="$2" ;;
         --verdicts) verdicts="$2" ;;
         --rules) rules="$2" ;;
         --out) out="$2" ;;
@@ -64,9 +70,8 @@ fail() { print -r -- "$me: $*" >&2; exit 3; }
 command -v jq >/dev/null 2>&1 || fail "jq is not on PATH"
 work="$(mktemp -d "${TMPDIR:-/tmp}/groom-report.XXXXXX")" || fail "cannot make a work dir"
 
-# 1. The evidence.
-[[ -f "$evidence" && -r "$evidence" ]] || fail "cannot read the evidence: $evidence"
-jq -e -s 'length == 1 and (.[0]
+# 1. The evidence, and the open issues the duplicate guard reads.
+readonly EVIDENCE_SHAPE='length == 1 and (.[0]
   | .schema == "groom-evidence/v1"
     and (.repo | type == "string" and test("^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$"))
     and (.taken_at | type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"))
@@ -78,8 +83,17 @@ jq -e -s 'length == 1 and (.[0]
       and (.proven == null or (.proven
         | (.verdict | IN("follows-parent", "close-done", "close-duplicate", "idea-idle"))
           and (.evidence | type == "array" and all(.[]; type == "string"))))))
-    and ([.issues[].number] | length == (unique | length)))' "$evidence" >/dev/null 2>&1 \
-  || fail "not a groom-evidence/v1 document: $evidence"
+    and ([.issues[].number] | length == (unique | length)))'
+[[ -f "$evidence" && -r "$evidence" ]] || fail "cannot read the evidence: $evidence"
+jq -e -s "$EVIDENCE_SHAPE" "$evidence" >/dev/null 2>&1 || fail "not a groom-evidence/v1 document: $evidence"
+if [[ -n "$open" ]]; then
+  [[ -f "$open" && -r "$open" ]] || fail "cannot read the open issues: $open"
+  jq -e -s "$EVIDENCE_SHAPE" "$open" >/dev/null 2>&1 || fail "not a groom-evidence/v1 document: $open"
+  jq -e -n --slurpfile e "$evidence" --slurpfile o "$open" '$e[0].repo == $o[0].repo' >/dev/null 2>&1 \
+    || fail "the open issues are not those of the evidence's repo: $open"
+else
+  open="$evidence"
+fi
 
 # 2. The judge's answers, as one verdict per line.
 [[ -d "$verdicts" && -r "$verdicts" ]] || fail "cannot read the verdicts directory: $verdicts"
@@ -133,6 +147,7 @@ def tier:
 | ([$rules[0].rules[] | select(.status == "active") | .id]) as $active
 | ([$c.values, $c.scope, $c.non_goals | .[]? | select(.status == "active") | .id]) as $entries
 | ($e.issues | map({key: "\(.number)", value: .}) | from_entries) as $issues
+| ([$e.issues[], $open[0].issues[]] | map({key: "\(.number)", value: true}) | from_entries) as $is_open
 | ([$judged[] | select($issues["\(.number)"] == null) | .number] | unique) as $unknown
 | ([$judged[] | select($issues["\(.number)"] != null)]) as $known
 | ([$known | group_by(.number)[] | select(length > 1) | .[0].number]) as $twice
@@ -184,7 +199,7 @@ def tier:
         (if $v == "close-duplicate" then
            if .duplicate_of == null then "it names no issue that carries on"
            elif .duplicate_of == $i.number then "it names the issue itself as the one that carries on"
-           elif $issues["\(.duplicate_of)"] == null then "#\(.duplicate_of) is not an open issue in the evidence"
+           elif $is_open["\(.duplicate_of)"] == null then "#\(.duplicate_of) is not an open issue in the evidence"
            else empty end
          else empty end),
         (if any(.evidence[]; test("\\S")) then empty else "it cites no evidence" end) ]
@@ -223,8 +238,8 @@ def tier:
               else null end) } }]
   }'
 local ruled="$work/ruled.json"
-jq -n --slurpfile evidence "$evidence" --slurpfile judged "$judged" --slurpfile rules "$work/rules.json" \
-  --slurpfile charter "$work/charter.json" "$RULINGS" > "$ruled" || fail "could not weigh the verdicts"
+jq -n --slurpfile evidence "$evidence" --slurpfile open "$open" --slurpfile judged "$judged" \
+  --slurpfile rules "$work/rules.json" --slurpfile charter "$work/charter.json" "$RULINGS" > "$ruled" || fail "could not weigh the verdicts"
 
 local n
 for n in $(jq -r '.unknown[]' "$ruled"); do
