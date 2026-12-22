@@ -584,7 +584,7 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
   local report
   report="$(awk '$0 == "## Step 4 — the closing report" { f = 1; next } f && /^## / { exit } f' \
     "$REPO_ROOT/product/skills/define-charter/SKILL.md" | tr -s '[:space:]' ' ')"
-  contains "$report" '- **After a direction change that retires or rewrites a scope entry**, the command that judges again the open issues resting on it: `/product:groom-backlog --changed <id>[,<id>...]`.'
+  contains "$report" '- **After a direction change that retires or rewrites a scope entry**, named once the charter validated, a failed render included, the command that judges again the open issues resting on it: `/product:groom-backlog --changed <id>[,<id>...]`.'
   contains "$report" 'Its ids, comma-separated, are the scope ids (`S-<n>`) that `charter_so_far` already holds and that a direction change this run added to the written block names in `affects`.'
   contains "$report" 'With no such id the report names no command, since an issue'"'"'s facts rest on scope entries only, and none rests on an entry that is new.'
 }

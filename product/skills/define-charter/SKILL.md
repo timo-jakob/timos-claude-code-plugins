@@ -252,7 +252,8 @@ which the human drives.
   without one. The skill never edits the site configuration.
 - What changed: in create mode the entries written, in update mode the diff
   and any direction change recorded.
-- **After a direction change that retires or rewrites a scope entry**, the
+- **After a direction change that retires or rewrites a scope entry**, named
+  once the charter validated, a failed render included, the
   command that judges again the open issues resting on it:
   `/product:groom-backlog --changed <id>[,<id>...]`. Its ids, comma-separated,
   are the scope ids (`S-<n>`) that `charter_so_far` already holds and that a
