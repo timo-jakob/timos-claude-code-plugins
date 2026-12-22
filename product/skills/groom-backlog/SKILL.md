@@ -17,7 +17,10 @@ description: >
   and `/product:define-feature` end by running it. `/product:groom-backlog <N>
   --firm --files <inventory.json>` turns a Ready story's file inventory into a
   firm estimate with no judge call. `/product:groom-backlog --plan` prints the
-  order of work and its lanes as a table, from the groom-plan/v1 plan. The
+  order of work and its lanes as a table, from the groom-plan/v1 plan.
+  `/product:groom-backlog --changed <id>[,<id>...]` judges again, through the
+  same report and approvals, the open issues whose facts rest on charter entries
+  a direction change retired or rewrote; `/product:define-charter` names it. The
   intelligence lives in the judge; this skill conducts and owns every write
   (epic #3197).
 disable-model-invocation: false
@@ -39,8 +42,8 @@ The contracts are ARCHITECTURE.md's: *Grooming facts contract (`groom/v1`)*,
 (`groom-report/v1`)* and *Grooming plan (`groom-plan/v1`)*. Each script's header states its own exits and document;
 read them there rather than restated here.
 
-**User input:** one of four forms; anything else prints
-`usage: /product:groom-backlog [<N> [--no-ask] | <N> --firm --files <inventory.json> | --plan]`
+**User input:** one of five forms; anything else prints
+`usage: /product:groom-backlog [<N> [--no-ask] | <N> --firm --files <inventory.json> | --plan | --changed <id>[,<id>...]]`
 and stops: nothing is read or written. `<N>` is the number of an issue of the
 session's repository.
 
@@ -53,6 +56,10 @@ session's repository.
   estimate from a file inventory* below.
 - **`--plan`: the order and the lanes**, *Plan — the order and the lanes*
   below.
+- **`--changed <id>[,<id>...]`: judging again after a direction change**,
+  *Changed — judging again after a direction change* below. The ids are one
+  comma-separated list of charter entry ids, such as `S-3,S-5`; a list of any
+  other shape is the usage above.
 
 Run every step from the repository root. `<scratch>` is the session's scratch
 directory, outside the repository. `<scripts>` is
@@ -537,3 +544,36 @@ record, and its one file goes to `<scratch>/plan.json`.
    `#<n>` with its `decisions`, and *Not placed*, each `#<n>` with its
    `reason`. An issue with no grooming facts is placed once
    `/product:groom-backlog <N>` has judged it.
+
+## Changed — judging again after a direction change
+
+`/product:groom-backlog --changed <id>[,<id>...]` judges again the open issues
+whose grooming facts rest on a charter entry a direction change has retired or
+rewritten, the ids `/product:define-charter`'s closing report names. **It is
+the sweep**, Steps 0 to 9, through the same report, the same five approvals and
+the same apply, with Step 1 selecting by the ids instead of by missing facts:
+
+1. **Select by the ids.** Read every open issue into
+   `<scratch>/evidence-all.json` as Step 1 does, since Step 3's `--open` takes
+   it. Then, in place of Step 1's filter that keeps only issues with no facts:
+
+   ```bash
+   "<scripts>/groom-evidence.zsh" --repo <repo> --rests-on <ids> --out <scratch>/evidence.json
+   ```
+
+   with `<ids>` the list as given. Its exits are Step 1's. It keeps exactly the
+   open issues whose readable facts name one of the ids in `rests_on`, so an
+   issue whose facts comment needs a human is never among them.
+2. **An id no issue rests on yields an empty report.** When `evidence.json`
+   holds no issue, Step 2 dispatches no judge, and Step 3 builds and renders
+   the report from the empty `verdicts` directory, as it always does: a report
+   of no issue. Say that no open issue rests on `<ids>` and that no judge was
+   called, give the report's path, and go to Step 9 as `success`, since there
+   is nothing to approve or apply. Step 1's sentence for an empty
+   `evidence.json`, which stops before any report, is the no-argument sweep's
+   alone.
+3. **The rest is the sweep's.** The judge sees what Step 1 says it sees, and
+   Steps 2 to 9 run unchanged. Step 7's apply writes the new facts of each
+   issue kept or sent to refinement over the facts it had, and closes only what
+   the maintainer approved. An issue the maintainer did not approve keeps the
+   facts it had, so the next `--changed` run over the same ids judges it again.

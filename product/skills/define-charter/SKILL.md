@@ -252,6 +252,11 @@ which the human drives.
   without one. The skill never edits the site configuration.
 - What changed: in create mode the entries written, in update mode the diff
   and any direction change recorded.
+- **After a direction change that retires or rewrites an entry**, the command
+  that judges again the open issues resting on it:
+  `/product:groom-backlog --changed <id>[,<id>...]`, with the ids the change
+  names in `retires` and `rewrites`, comma-separated. A change that only adds
+  entries names no command, since no issue rests on an entry that is new.
 
 ## Guardrails
 
