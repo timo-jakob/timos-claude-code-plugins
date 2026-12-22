@@ -527,7 +527,7 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
 @test "--plan prints the lanes as a table, then who waits on a person and what is not placed (#3788)" {
   local s
   s="$(section '## Plan — the order and the lanes')"
-  contains "$s" '**Print the lanes as a table**, one row per lane in the plan'"'"'s order, with the columns *Lane*, *Now* and *Queue*'
+  contains "$s" '**Print the lanes as a table**, one row per lane in the plan'"'"'s order, with the columns *Lane*, *Now* and *Queue*: `now` as `#<n>`, or `—` when nothing in the lane can run now, and `queue` as its numbers, `#<n>`, in order, separated by commas.'
   contains "$s" 'An issue that holds two lanes shows in both rows.'
   contains "$s" '*Waiting on a person*, each `#<n>` with its `decisions`, and *Not placed*, each `#<n>` with its `reason`.'
 }

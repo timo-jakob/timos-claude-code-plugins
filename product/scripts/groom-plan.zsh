@@ -19,8 +19,8 @@
 # is the plan's repository and the repository is a plugin repository (it has
 # `.claude-plugin/marketplace.json`), each plugin `touches.plugins` names is a
 # lane instead, so an issue that names two plugins occupies both. Walking the
-# order, an issue runs now when none of its blockers is open and none of its
-# lanes is taken yet; otherwise it queues in each of its lanes.
+# order, an issue runs now when no open issue of the same repository blocks it
+# and none of its lanes is taken yet; otherwise it queues in each of its lanes.
 #
 # Exit codes:
 #   0 the plan is written · 2 usage, or an --inputs file that cannot be read or

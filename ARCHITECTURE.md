@@ -10998,9 +10998,10 @@ lane instead, since two changes to one plugin collide on its version number, and
 an issue that names two plugins occupies both lanes. An issue that names no
 plugin keeps the repository as its lane.
 
-Walking the order, an issue **runs now** when none of its blockers is open and
-none of its lanes is taken yet. It then takes every one of its lanes. Any other
-issue with facts **queues** in each of its lanes, in the order's sequence.
+Walking the order, an issue **runs now** when no open issue of the same
+repository blocks it and none of its lanes is taken yet. It then takes every
+one of its lanes. Any other issue with facts **queues** in each of its lanes,
+in the order's sequence.
 
 ### The `groom-plan/v1` document
 

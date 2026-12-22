@@ -25,7 +25,8 @@ setup() {
 }
 
 # gh: one $GH_DIR/log line per call, its argv joined by spaces. It answers
-#   api graphql --paginate …                                    one page of the open issues
+#   api graphql --paginate …                                    the open issues, and a second page
+#                                                               from $GH_DIR/issues-2.json when it exists
 #   api --paginate repos/<r>/issues/<n>/comments?per_page=100   that issue's comments
 # anything else exits 1. GH_FAIL=graphql|comments fails that call.
 stub_gh() {
@@ -35,9 +36,13 @@ printf '%s\n' "$*" | tr '\n' ' ' | sed 's/ $//' >> "$GH_DIR/log"; echo >> "$GH_D
 case "$1 $2" in
   "api graphql")
     [ "${GH_FAIL:-}" != graphql ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
-    jq -c --argjson m "$(cat "$GH_DIR/marketplace")" \
-      '{data: {repository: {marketplace: (if $m then {__typename: "Blob"} else null end),
-        issues: {pageInfo: {hasNextPage: false, endCursor: null}, nodes: .}}}}' "$GH_DIR/issues.json" ;;
+    for page in "$GH_DIR/issues.json" "$GH_DIR/issues-2.json"; do
+      if [ -f "$page" ]; then
+        jq -c --argjson m "$(cat "$GH_DIR/marketplace")" \
+          '{data: {repository: {marketplace: (if $m then {__typename: "Blob"} else null end),
+            issues: {pageInfo: {hasNextPage: false, endCursor: null}, nodes: .}}}}' "$page"
+      fi
+    done ;;
   "api --paginate")
     [ "${GH_FAIL:-}" != comments ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
     n="${3%/comments*}"; n="${n##*/}"
@@ -75,11 +80,11 @@ q() { jq -c "$1" "$PLAN"; }
 # --- the order ---------------------------------------------------------------------
 
 @test "a blocked issue never precedes its blocker, whatever its priority (#3788)" {
-  issue 1 '' 2; issue 2 'priority: low'
-  facts 1 orders; facts 2 orders
+  issue 1 'priority: high' 2; issue 2 'priority: low'; issue 3
+  facts 1 orders; facts 2 orders; facts 3 orders
   plan
   [ "$status" -eq 0 ]
-  [ "$(q '.lanes')" = '[{"lane":"orders","now":2,"queue":[1]}]' ]
+  [ "$(q '.lanes')" = '[{"lane":"orders","now":3,"queue":[2,1]}]' ]
 }
 
 @test "a blocked issue does not run now even when its own lane is free (#3788)" {
@@ -107,17 +112,12 @@ q() { jq -c "$1" "$PLAN"; }
 }
 
 @test "a closed blocker or one in another repository orders nothing (#3788)" {
-  issue 1 '' 2
-  jq '.[0].blockedBy.nodes += [{number: 5, state: "CLOSED", repository: {nameWithOwner: "acme/widgets"}},
-    {number: 6, state: "OPEN", repository: {nameWithOwner: "acme/other"}}]' "$GH_DIR/issues.json" > "$GH_DIR/i.new"
+  issue 1
+  jq '.[0].blockedBy.nodes = [{number: 5, state: "CLOSED", repository: {nameWithOwner: "acme/widgets"}},
+    {number: 2, state: "OPEN", repository: {nameWithOwner: "acme/other"}}]' "$GH_DIR/issues.json" > "$GH_DIR/i.new"
   mv "$GH_DIR/i.new" "$GH_DIR/issues.json"
   issue 2 'priority: low'
   facts 1 orders; facts 2 billing
-  plan
-  [ "$status" -eq 0 ]
-  [ "$(q '[.lanes[] | {lane, now}]')" = '[{"lane":"billing","now":2},{"lane":"orders","now":null}]' ]
-  jq -c '.[0].blockedBy.nodes = []' "$GH_DIR/issues.json" > "$GH_DIR/i.new"
-  mv "$GH_DIR/i.new" "$GH_DIR/issues.json"
   plan
   [ "$status" -eq 0 ]
   [ "$(q '[.lanes[] | {lane, now}]')" = '[{"lane":"billing","now":2},{"lane":"orders","now":1}]' ]
@@ -148,6 +148,14 @@ q() { jq -c "$1" "$PLAN"; }
   plan
   [ "$status" -eq 0 ]
   [ "$(q '.lanes')" = '[{"lane":"billing","now":1,"queue":[3]},{"lane":"orders","now":1,"queue":[2]}]' ]
+}
+
+@test "an issue that names two plugins queues in both when one of them is taken (#3788)" {
+  issue 1; issue 2
+  facts 1 orders; facts 2 'orders,billing'
+  plan
+  [ "$status" -eq 0 ]
+  [ "$(q '.lanes')" = '[{"lane":"billing","now":null,"queue":[2]},{"lane":"orders","now":1,"queue":[2]}]' ]
 }
 
 @test "outside a plugin repository, and for an issue naming no plugin, the lane is the repository (#3788)" {
@@ -212,6 +220,17 @@ q() { jq -c "$1" "$PLAN"; }
   plan
   [ "$status" -eq 0 ]
   [ "$(q '.waiting_on_person')" = '[{"number":2,"decisions":["Whether refunds count"]},{"number":1,"decisions":["Which columns the export carries"]}]' ]
+}
+
+@test "an issue on a later page of the issue list is placed (#3788)" {
+  issue 1
+  cp "$GH_DIR/issues.json" "$GH_DIR/issues-2.json"
+  echo '[]' > "$GH_DIR/issues.json"
+  issue 2
+  facts 1 orders; facts 2 orders
+  plan
+  [ "$status" -eq 0 ]
+  [ "$(q '.lanes')" = '[{"lane":"orders","now":1,"queue":[2]}]' ]
 }
 
 @test "no open issue gives a plan with no lanes (#3788)" {
@@ -313,7 +332,7 @@ contract() {
   contains "$s" '**Filing order**, the issue number.'
   contains "$s" 'until then only empty arrays are accepted, and an `--inputs` file with empty arrays gives the same plan as none.'
   contains "$s" 'each plugin `touches.plugins` names is a lane instead, since two changes to one plugin collide on its version number, and an issue that names two plugins occupies both lanes.'
-  contains "$s" 'Walking the order, an issue **runs now** when none of its blockers is open and none of its lanes is taken yet. It then takes every one of its lanes.'
+  contains "$s" 'Walking the order, an issue **runs now** when no open issue of the same repository blocks it and none of its lanes is taken yet. It then takes every one of its lanes. Any other issue with facts **queues** in each of its lanes, in the order'"'"'s sequence.'
 }
 
 @test "the contract's example plan has the document's keys and follows its runs-now rule (#3788)" {
@@ -323,7 +342,8 @@ contract() {
   [ "$(jq -c '[.lanes[] | keys]' <<< "$example")" = '[["lane","now","queue"],["lane","now","queue"]]' ]
   [ "$(jq -c '[.lanes[].now]' <<< "$example")" = '[12,12]' ]
   contains "$(contract)" 'The example'"'"'s issue #12 names two plugins, so it runs now in both lanes, and #14 queues behind it in `orders`.'
-  contains "$(contract)" 'It exits 0 when the plan is written; 2 on a usage error, an `--inputs` file it cannot read or one that is not `{ "marks": [], "dates": [] }` with empty arrays; 3 on a `gh` failure; and 4 on a dependency cycle among the open issues'
+  contains "$(contract)" 'It exits 0 when the plan is written; 2 on a usage error, an `--inputs` file it cannot read or one that is not `{ "marks": [], "dates": [] }` with empty arrays; 3 on a `gh` failure; and 4 on a dependency cycle among the open issues, which it names on stderr as `dependency cycle: #2 is blocked by #3 is blocked by #2`. On 2, 3 and 4 it writes no plan.'
+  contains "$(contract)" 'writes the plan to `--out` and prints one line, `groom-plan: <n> lanes, <n> placed, <n> unplaced`.'
 }
 
 contract_raw() {
