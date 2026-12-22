@@ -35,7 +35,7 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
   [ "$output" = "name: groom-backlog" ]
   contains "$BODY" 'You are the **conductor** of `/product:groom-backlog`'
   contains "$BODY" '`/product:groom-backlog` with no argument sweeps every open issue of the session'"'"'s repository that has no facts yet'
-  contains "$BODY" '**User input:** one of four forms; anything else prints `usage: /product:groom-backlog [<N> [--no-ask] | <N> --firm --files <inventory.json> | --plan]` and stops: nothing is read or written.'
+  contains "$BODY" '**User input:** one of five forms; anything else prints `usage: /product:groom-backlog [<N> [--no-ask] | <N> --firm --files <inventory.json> | --plan | --changed <id>[,<id>...]]` and stops: nothing is read or written.'
   contains "$BODY" '- **`<N>`, optionally with `--no-ask`: intake of one issue**, *Intake — one issue* below.'
   contains "$BODY" '- **`<N> --firm --files <inventory.json>`: a firm estimate**, *Firm — the estimate from a file inventory* below.'
   contains "$BODY" '- **`--plan`: the order and the lanes**, *Plan — the order and the lanes* below.'
@@ -530,4 +530,61 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
   contains "$s" '**Print the lanes as a table**, one row per lane in the plan'"'"'s order, with the columns *Lane*, *Now* and *Queue*: `now` as `#<n>`, or `—` when nothing in the lane can run now, and `queue` as its numbers, `#<n>`, in order, separated by commas.'
   contains "$s" 'An issue that holds two lanes shows in both rows.'
   contains "$s" '*Waiting on a person*, each `#<n>` with its `decisions`, and *Not placed*, each `#<n>` with its `reason`.'
+}
+
+# --- --changed: judging again after a direction change (#3790) ----------------------
+
+@test "--changed is the fifth form, its ids one comma-separated list of charter entry ids (#3790)" {
+  contains "$BODY" '- **`--changed <id>[,<id>...]`: judging again after a direction change**, *Changed — judging again after a direction change* below. The ids are one comma-separated list of charter entry ids, such as `S-3,S-5`; a list of any other shape is the usage above.'
+  local n
+  n="$(grep -nxF -e '## Changed — judging again after a direction change' "$SKILL" | cut -d: -f1)"
+  [ -n "$n" ]
+  [ "$n" -gt "$(grep -nxF -e '## Plan — the order and the lanes' "$SKILL" | cut -d: -f1)" ]
+  contains "$(sed -n '/^description:/,/^disable-model-invocation:/p' "$SKILL" | tr -s '[:space:]' ' ')" '`/product:groom-backlog --changed <id>[,<id>...]` judges again, through the same report and approvals, the open issues whose facts rest on charter entries a direction change retired or rewrote; `/product:define-charter` names it.'
+}
+
+@test "--changed sweeps exactly the issues groom-evidence --rests-on selects, through the sweep's report, approvals and apply (#3790)" {
+  local c
+  c="$(section '## Changed — judging again after a direction change')"
+  contains "$c" '`/product:groom-backlog --changed <id>[,<id>...]` judges again the open issues whose grooming facts rest on a charter entry a direction change has retired or rewritten, the ids `/product:define-charter`'"'"'s closing report names.'
+  contains "$c" '**It is the sweep**, Steps 0 to 9, through the same report, the same five approvals and the same apply, with Step 1 selecting by the ids instead of by missing facts:'
+  contains "$c" 'Read every open issue into `<scratch>/evidence-all.json` as Step 1 does, since Step 3'"'"'s `--open` takes it. Then, in place of Step 1'"'"'s filter that keeps only issues with no facts:'
+  contains "$c" '```bash "<scripts>/groom-evidence.zsh" --repo <repo> --rests-on <ids> --out <scratch>/evidence.json ```'
+  contains "$c" 'with `<ids>` the list as given. Its exits are Step 1'"'"'s.'
+  contains "$c" 'It keeps exactly the open issues whose readable facts name one of the ids in `rests_on`, so an issue whose facts comment needs a human is never among them.'
+  contains "$c" '**The rest is the sweep'"'"'s.** The judge sees what Step 1 says it sees, and Steps 2 to 9 run unchanged.'
+  contains "$c" 'Step 7'"'"'s apply writes the new facts of each issue kept or sent to refinement over the facts it had, and closes only what the maintainer approved.'
+  contains "$c" 'An issue this run neither closes nor writes new facts for keeps the facts it had, so the next run that Steps 5 and 7 say judges it again is a `--changed` run over the same ids.'
+}
+
+@test "--changed over an id no issue rests on builds an empty report and calls no judge (#3790)" {
+  local c
+  c="$(section '## Changed — judging again after a direction change')"
+  contains "$c" '**An id no issue rests on yields an empty report.** When `evidence.json` holds no issue, Step 2 dispatches no judge, and Step 3 builds and renders the report from the empty `verdicts` directory, as it always does: a report of no issue.'
+  contains "$c" 'Say that no open issue rests on `<ids>` and that no judge was called, give the report'"'"'s path, and go to Step 9 as `success`, since there is nothing to approve or apply.'
+  contains "$c" 'Step 1'"'"'s sentence for an empty `evidence.json`, which stops before any report, is the no-argument sweep'"'"'s alone.'
+  contains "$(section '## Step 2 — dispatch the judge')" 'With no entry for the judge, dispatch nothing: Step 3 builds from the empty directory.'
+}
+
+@test "the report builder writes an empty report, with no item, from an empty selection and no verdict (#3790)" {
+  local dir="$BATS_TEST_TMPDIR/empty" out
+  mkdir -p "$HOME" "$dir/verdicts" "$dir/repo/docs/product"
+  cp "$REPO_ROOT/tests/fixtures/product-charter/charter.md" "$dir/repo/docs/product/charter.md"
+  cp "$REPO_ROOT/tests/fixtures/product-charter/principles.md" "$dir/repo/docs/principles.md"
+  cp "$REPO_ROOT/tests/fixtures/product-charter/personas.md" "$dir/repo/docs/personas.md"
+  echo '{"schema":"groom-evidence/v1","repo":"acme/widgets","taken_at":"2026-12-22T00:00:00Z","issues":[]}' > "$dir/evidence.json"
+  run --separate-stderr sh -c 'cd "$1" && "$2" --evidence "$3/evidence.json" --verdicts "$3/verdicts" --rules none --out "$3/report.md"' \
+    _ "$dir/repo" "$REPO_ROOT/product/scripts/build-groom-report.zsh" "$dir"
+  [ "$status" -eq 0 ]
+  out="$(awk '/^```json$/ { f = 1; next } /^```$/ { f = 0 } f' "$dir/report.md" | jq -c '[.counts.open, .counts.listed, (.items | length)]')"
+  [ "$out" = '[0,0,0]' ]
+}
+
+@test "define-charter's closing report names --changed with the ids a direction change retires or rewrites (#3790)" {
+  local report
+  report="$(awk '$0 == "## Step 4 — the closing report" { f = 1; next } f && /^## / { exit } f' \
+    "$REPO_ROOT/product/skills/define-charter/SKILL.md" | tr -s '[:space:]' ' ')"
+  contains "$report" '- **After a direction change that retires or rewrites a scope entry**, named once the charter validated, a failed render included, the command that judges again the open issues resting on it: `/product:groom-backlog --changed <id>[,<id>...]`.'
+  contains "$report" 'Its ids, comma-separated, are the scope ids (`S-<n>`) that `charter_so_far` already holds and that a direction change this run added to the written block names in `affects`.'
+  contains "$report" 'With no such id the report names no command, since an issue'"'"'s facts rest on scope entries only, and none rests on an entry that is new.'
 }

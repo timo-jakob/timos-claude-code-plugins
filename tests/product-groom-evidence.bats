@@ -812,3 +812,67 @@ facts_node() {
     contains "$output" "usage: groom-evidence.zsh --repo <owner/name>"
   done
 }
+
+# --- --rests-on: judging again after a direction change (#3790) --------------------------
+
+# rests_on_facts <id>... — a trusted facts comment node whose block rests on those ids, [] with none
+rests_on_facts() {
+  local ids
+  ids="$(jq -nc '$ARGS.positional' --args "$@")"
+  facts_node "$(jq -c --argjson r "$ids" '.rests_on = $r | if $r == [] then .type = "bug" else . end' "$BLOCK")"
+}
+
+@test "--rests-on selects exactly the open issues whose facts name one of the ids (#3790)" {
+  issue 70 ".comments.nodes = [$(rests_on_facts S-3)]"
+  issue 71 ".comments.nodes = [$(rests_on_facts S-5)]"
+  issue 72 ".comments.nodes = [$(rests_on_facts S-7 S-3)]"
+  issue 73
+  issue 74 ".comments.nodes = [$(rests_on_facts)]"
+  issue 75 ".comments.nodes = [$(facts_node "$(jq -c '.schema = "groom/v2"' "$BLOCK")")]"
+  issue 76 ".comments.nodes = [$(facts_node "$(jq -c . "$BLOCK")" NONE)]"
+  issue 77 ".comments.nodes = [$(rests_on_facts S-3), $(rests_on_facts S-3)]"
+  issue 78 ".state = \"CLOSED\" | .comments.nodes = [$(rests_on_facts S-3)]"
+  issue 79 ".comments.nodes = [$(rests_on_facts S-30)]"
+  run_evidence --rests-on S-3,S-7
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '[.issues[].number]' "$OUT")" = '[70,72]' ]
+  [ "$(entry 70 | jq -c '.hints')" = "$(jq -c '[{kind: "groom-facts", block: .}]' "$BLOCK")" ]
+  [ "$(calls)" = 'api graphql GroomOpen' ]
+  rm -f "$OUT"
+  run_evidence --rests-on S-5 --rests-on S-7
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ "$(jq -c '[.issues[].number]' "$OUT")" = '[71,72]' ]
+}
+
+@test "--rests-on an id no issue rests on writes an empty issue list (#3790)" {
+  issue 70 ".comments.nodes = [$(rests_on_facts S-3)]"
+  issue 73
+  run_evidence --rests-on S-9,NG-2
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '.issues' "$OUT")" = '[]' ]
+  [ "$(jq -r '.schema' "$OUT")" = groom-evidence/v1 ]
+}
+
+@test "--rests-on refuses a malformed id list, and --issue beside it, calling no gh (#3790)" {
+  local ids
+  for ids in '' 's-3' 'S-0' 'S-3,' ',S-3' 'S-3,,S-4' 'S3' 'S-3 S-4' '--out'; do
+    run --separate-stderr "$SCRIPT" --repo acme/widgets --out "$OUT" --rests-on "$ids"
+    [ "$status" -eq 2 ]
+  done
+  run --separate-stderr "$SCRIPT" --repo acme/widgets --out "$OUT" --rests-on S-3 --issue 7
+  [ "$status" -eq 2 ]
+  contains "$stderr" '--rests-on and --issue cannot be combined'
+  run --separate-stderr "$SCRIPT" --repo acme/widgets --out "$OUT" --issue 7 --rests-on S-3
+  [ "$status" -eq 2 ]
+  [ -z "$(calls)" ]
+  [ ! -e "$OUT" ]
+}
+
+@test "the usage and the header document --rests-on (#3790)" {
+  run --separate-stderr "$SCRIPT" --help
+  [ "$status" -eq 0 ]
+  contains "$output" '[--issue <N>... | --rests-on <id>[,<id>...]]'
+  contains "$(sed -n 's/^#  *//p' "$SCRIPT" | tr -s '[:space:]' ' ')" '--rests-on reads every open issue and keeps only those with a readable facts block whose rests_on names one of the ids, given comma-separated, each a charter entry id such as S-3, and repeatable (#3790)'
+  contains "$(sed -n 's/^#  *//p' "$SCRIPT" | tr -s '[:space:]' ' ')" 'An id no issue rests on keeps none, and the issue list is empty. --rests-on and --issue are not combined.'
+}

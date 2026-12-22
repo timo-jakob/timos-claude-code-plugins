@@ -2,7 +2,8 @@
 # The backlog groomer's evidence: what can be proven about each open issue
 # without AI (#3782, epic #3197).
 #
-#   groom-evidence.zsh --repo <owner/name> [--issue <N>]... [--idle-days 90] --out <evidence.json>
+#   groom-evidence.zsh --repo <owner/name> [--issue <N>... | --rests-on <id>[,<id>...]] [--idle-days 90]
+#                      --out <evidence.json>
 #
 # It only reads GitHub, and writes one groom-evidence/v1 document to --out:
 #
@@ -13,6 +14,11 @@
 # one entry per open issue, by number. Without --issue it reads every open
 # issue, page by page, with no cap at 1,000; with --issue it reads only those,
 # and a named issue that is not open is skipped with one stderr line.
+# --rests-on reads every open issue and keeps only those with a readable facts
+# block whose rests_on names one of the ids, given comma-separated, each a charter
+# entry id such as S-3, and repeatable (#3790): the issues a direction change that
+# retired or rewrote those entries leaves to be judged again. An id no issue rests
+# on keeps none, and the issue list is empty. --rests-on and --issue are not combined.
 #
 # fingerprint  the sha256 of the compact JSON {body, labels, state, title}, the
 #              labels sorted: it moves when the title, the body, a label or the
@@ -66,22 +72,27 @@ set -uo pipefail
 local me="${0:t}"
 
 help() {
-  print -r -- "usage: $me --repo <owner/name> [--issue <N>]... [--idle-days 90] --out <evidence.json>"
+  print -r -- "usage: $me --repo <owner/name> [--issue <N>... | --rests-on <id>[,<id>...]] [--idle-days 90] --out <evidence.json>"
 }
 usage() { help >&2; exit 2; }
 
 local repo="" out="" idle=90
-local -a wanted
+local -a wanted rests
+local id
 while (( $# > 0 )); do
   case "$1" in
     -h|--help) help; exit 0 ;;
-    --repo|--issue|--idle-days|--out)
+    --repo|--issue|--rests-on|--idle-days|--out)
       (( $# >= 2 )) && [[ -n "$2" && "$2" != --* ]] || { print -r -- "$me: $1 needs a value" >&2; usage; }
       case "$1" in
         --repo) repo="$2" ;;
         --issue)
           [[ "$2" =~ '^[1-9][0-9]*$' ]] || { print -r -- "$me: --issue must be a positive number: $2" >&2; usage; }
           (( ${wanted[(Ie)$2]} )) || wanted+=("$2") ;;
+        --rests-on)
+          [[ "$2" =~ '^[A-Z]+-[1-9][0-9]*(,[A-Z]+-[1-9][0-9]*)*$' ]] \
+            || { print -r -- "$me: --rests-on must be charter entry ids such as S-3, comma-separated: $2" >&2; usage; }
+          for id in "${(@s:,:)2}"; do (( ${rests[(Ie)$id]} )) || rests+=("$id"); done ;;
         --idle-days)
           [[ "$2" =~ '^[1-9][0-9]*$' ]] || { print -r -- "$me: --idle-days must be a positive number: $2" >&2; usage; }
           idle="$2" ;;
@@ -95,6 +106,8 @@ done
 [[ "$repo" =~ '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$' ]] \
   || { print -r -- "$me: --repo must be owner/name: $repo" >&2; usage; }
 [[ -n "$out" ]] || { print -r -- "$me: --out is required" >&2; usage; }
+(( ${#wanted} == 0 || ${#rests} == 0 )) \
+  || { print -r -- "$me: --rests-on and --issue cannot be combined" >&2; usage; }
 [[ -d "${out:h}" ]] || { print -r -- "$me: no such directory for --out: ${out:h}" >&2; usage; }
 
 command -v jq >/dev/null 2>&1 || { print -r -- "$me: jq is not on PATH" >&2; exit 3; }
@@ -353,9 +366,13 @@ done < <(jq -r '.issues[] | .number as $n | .hints | to_entries[]
   | select(.value.kind == "groom-facts" and .value.block != null)
   | "\($n)\t\(.key)\t\(.value.block | tojson)"' "$built")
 
+# 7. With --rests-on, only the issues whose readable facts rest on one of the ids.
 partial="$(mktemp "${out:h}/.groom-evidence.XXXXXX")" || fail "cannot write beside $out"
-jq --rawfile refused "$refused" 'reduce ($refused | split("\n")[] | select(. != "") | split(":") | map(tonumber))
-  as [$n, $h] (.; (.issues[] | select(.number == $n) | .hints[$h].block) = null)' "$built" > "$partial" \
+jq --rawfile refused "$refused" --argjson rests "$(jq -nc '$ARGS.positional' --args "${rests[@]}")" \
+  'reduce ($refused | split("\n")[] | select(. != "") | split(":") | map(tonumber))
+    as [$n, $h] (.; (.issues[] | select(.number == $n) | .hints[$h].block) = null)
+  | if $rests == [] then . else .issues |= map(select(any(.hints[]; .kind == "groom-facts"
+      and (.block | type) == "object" and any(.block.rests_on[]?; IN($rests[]))))) end' "$built" > "$partial" \
   || fail "could not build the evidence for $repo"
 mv -f -- "$partial" "$out" || fail "cannot write $out"
 partial=""

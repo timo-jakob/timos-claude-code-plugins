@@ -10607,9 +10607,12 @@ The backlog groomer (`/product:groom-backlog`) owns this comment and edits it in
 </details>
 ````
 
-`/product:groom-backlog` writes the facts comment of an issue that has none,
-through `apply-groom-report.zsh`. It leaves an issue that already has one alone,
-so `groom-facts.zsh` is the only way to correct an existing facts comment. The
+The no-argument `/product:groom-backlog` sweep writes the facts comment of an
+issue that has none, through `apply-groom-report.zsh`, and leaves an issue that
+already has one alone. `/product:groom-backlog --changed <id>[,<id>...]` (#3790)
+judges again the open issues whose facts name one of those ids in `rests_on`,
+and writes over their facts through that same script. Any other correction of
+an existing facts comment goes through `groom-facts.zsh`. The
 skill's intake of one issue, `/product:groom-backlog <N>` (#3787), goes through
 that script: it judges the issue again and writes over its facts, and
 `--firm` replaces only the estimate's grade, size and touches.
@@ -10887,7 +10890,7 @@ An invented example with one item (`charter_version` is an illustrative digest):
 | `rule` | the grooming rule, for `close-not-worth-building` |
 | `charter_entry` | the contradicted charter entry, for `close-no-longer-wanted`; `null` for an Enabler |
 | `duplicate_of` | the issue that carries on, for `close-duplicate` |
-| `facts` | the `groom/v1` block proposed for an issue the judge keeps or sends to refinement, whose `type` is the judge's proposal: unless the maintainer approves the types, `type` is recorded as `null` and `rests_on` as `[]`; `null` on every other item, so also on a refused close, which has no estimate and is judged again on the next run |
+| `facts` | the `groom/v1` block proposed for an issue the judge keeps or sends to refinement, whose `type` is the judge's proposal: unless the maintainer approves the types, `type` is recorded as `null` and `rests_on` as `[]`; `null` on every other item, so also on a refused close, which has no estimate |
 
 **`tier`** is `batch` for `close-done`, `close-superseded` and
 `close-duplicate`, `rule` for `close-not-worth-building`, `single` for

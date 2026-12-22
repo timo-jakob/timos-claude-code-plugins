@@ -46,7 +46,8 @@ flat() { section | tr -s '[:space:]' ' '; }
   local s
   s="$(flat)"
   contains "$s" "The comment's first line is exactly \`<!-- groom/v1 -->\`. One sentence follows, saying the grooming skill owns the comment, then a collapsed \`<details>\` holding one fenced \`json\` object, the block:"
-  contains "$s" '`/product:groom-backlog` writes the facts comment of an issue that has none, through `apply-groom-report.zsh`. It leaves an issue that already has one alone, so `groom-facts.zsh` is the only way to correct an existing facts comment.'
+  contains "$s" 'The no-argument `/product:groom-backlog` sweep writes the facts comment of an issue that has none, through `apply-groom-report.zsh`, and leaves an issue that already has one alone.'
+  contains "$s" '`/product:groom-backlog --changed <id>[,<id>...]` (#3790) judges again the open issues whose facts name one of those ids in `rests_on`, and writes over their facts through that same script. Any other correction of an existing facts comment goes through `groom-facts.zsh`.'
   contains "$s" 'The skill'"'"'s intake of one issue, `/product:groom-backlog <N>` (#3787), goes through that script: it judges the issue again and writes over its facts, and `--firm` replaces only the estimate'"'"'s grade, size and touches.'
   contains "$s" "A comment is a facts comment only when its first line is the marker and its author is trusted by the readiness stamp's rule (*Readiness stamp contract*); one that merely quotes the marker further down, or comes from anyone else, is not."
   contains "$s" 'An issue with two facts comments is an error that `read` and `write` both report, naming both, and neither picks one.'
