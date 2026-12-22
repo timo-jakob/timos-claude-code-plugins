@@ -10609,7 +10609,10 @@ The backlog groomer (`/product:groom-backlog`) owns this comment and edits it in
 
 `/product:groom-backlog` writes the facts comment of an issue that has none,
 through `apply-groom-report.zsh`. It leaves an issue that already has one alone,
-so `groom-facts.zsh` is the only way to correct an existing facts comment.
+so `groom-facts.zsh` is the only way to correct an existing facts comment. The
+skill's intake of one issue, `/product:groom-backlog <N>` (#3787), goes through
+that script: it judges the issue again and writes over its facts, and
+`--firm` replaces only the estimate's grade, size and touches.
 
 A comment is a facts comment only when its first line is the marker and its
 author is trusted by the readiness stamp's rule (*Readiness stamp contract*);

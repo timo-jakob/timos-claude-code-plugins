@@ -53,6 +53,32 @@ grooming-facts comment holding its verdict, type and rough estimate. Neither its
 An issue edited after the report was written is skipped: it is not closed and gets no facts. The skill names each one
 and says that the next run judges them again. An issue you did not approve stays open and is judged again too.
 
+## Groom one issue
+
+```text
+/product:groom-backlog 418
+```
+
+judges and estimates that one open issue at once: one judge call, and its grooming facts written when it stays open.
+The type it records is the issue's own `type:` label, or none when it has none. A proposed close is shown with its
+evidence and closes only on your yes, with the same comment and the same unchanged-issue check as the sweep. On a closed
+issue it says so in one line and writes nothing.
+
+`/product:capture-idea` and `/product:define-feature` end by running it for the issue they filed or defined, so a new
+issue is groomed without a sweep. After capturing an idea it asks nothing: a proposed close is named in one line and
+left for the next run you attend. When it cannot run, for instance with no charter, the skill still finishes and prints
+one line saying grooming was skipped and the command to run later.
+
+Once a story is Ready and its files are known,
+
+```text
+/product:groom-backlog 418 --firm --files inventory.json
+```
+
+turns its rough estimate into a firm one from the file inventory, `{"files": [...]}`, with no judge call. Files in one
+plugin or area are `S` up to three and `M` above; files in more than one are `L`. An issue with no grooming facts yet is
+left alone: groom it first.
+
 ## When it stops
 
 - **No charter**: nothing is read or written. Run `/product:define-charter` first.
