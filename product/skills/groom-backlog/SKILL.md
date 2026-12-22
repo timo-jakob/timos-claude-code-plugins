@@ -295,8 +295,11 @@ unchanged. Report its stdout's lists.
 ## Step 8 — sync the board
 
 For each number in `closed` and in `already_done`, and after a Step 7 exit 3
-for each number its stderr names as `closed so far`, run
-`"<scripts>/sync-board.zsh" --repo <repo> --issue <N>`. On exit 4 print one
+for each number in `approved.json`'s `close`, run
+`"<scripts>/sync-board.zsh" --repo <repo> --issue <N>`. An exit 3 prints no
+result, and not every one of its messages names the issues closed so far, so
+sync the whole approved list: the script derives each card from the issue's
+state, so a number left open keeps its open column. On exit 4 print one
 warning naming `gh auth refresh -h github.com -s project`; on exit 5 one saying
 the repository has no board yet; on any other non-zero exit one warning with its
 stderr. A sync failure never stops the run.

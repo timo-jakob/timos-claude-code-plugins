@@ -175,7 +175,8 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
   s="$(section '## Step 7 — apply it')"
   contains "$s" '**Exit 5** → applied, with some issues skipped because they changed since the report. Name each number in `skipped_changed` and say: **The next run judges them again.**'
   contains "$s" '**Exit 3** → it stopped and printed no result. Relay the stderr. When it names facts `groom-facts.zsh` could not write, or an issue that cannot be found any more, say that it needs a human before the next run, and recommend no re-run: a re-run can leave one more facts comment on that issue. For any other `gh` failure, say that running the same command again, once the cause is gone, finishes the rest and repeats no close and no close comment.'
-  contains "$(section '## Step 8 — sync the board')" 'For each number in `closed` and in `already_done`, and after a Step 7 exit 3 for each number its stderr names as `closed so far`, run'
+  contains "$(section '## Step 8 — sync the board')" 'For each number in `closed` and in `already_done`, and after a Step 7 exit 3 for each number in `approved.json`'"'"'s `close`, run'
+  contains "$(section '## Step 8 — sync the board')" 'sync the whole approved list: the script derives each card from the issue'"'"'s state, so a number left open keeps its open column.'
 }
 
 @test "one groom-backlog record per run, never fatal" {
