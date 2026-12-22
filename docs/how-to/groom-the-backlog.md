@@ -91,4 +91,5 @@ left alone: groom it first.
 - **The board cannot be synced**: one warning line, and the closes stand. See
   [Set up the product board](set-up-the-product-board.md).
 
-Each run appends one `groom-backlog` telemetry record ([Read your pipeline telemetry](read-pipeline-telemetry.md)).
+Each sweep that gets past the charter check appends one `groom-backlog` telemetry record
+([Read your pipeline telemetry](read-pipeline-telemetry.md)). Grooming one issue and `--firm` append none.

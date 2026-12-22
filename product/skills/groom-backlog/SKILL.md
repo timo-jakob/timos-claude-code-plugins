@@ -395,8 +395,8 @@ record: Step 9's record is the sweep's.
    Write its answer to `<scratch>/intake-<N>/verdicts/batch-1.json` after
    Step 2's two checks. Any other entry is one a script settled: no judge is
    dispatched for it, and step 4 builds from the empty `verdicts` directory. A
-   rule the judge proposes is not asked about at intake: the next sweep asks
-   it.
+   rule the judge proposes is neither asked about nor kept at intake: no sweep
+   reads this answer.
 4. **The report of that one issue:**
 
    ```bash
@@ -435,7 +435,7 @@ record: Step 9's record is the sweep's.
      rule does not cover, say the issue needs a human.
    - **`keep` or `refine` with `facts` `null`**: a guard refused a close, and
      the first string of its `evidence` says why. Print that reason in one line
-     and write nothing: the next run judges the issue again.
+     and write nothing.
    - **A close**, tier `batch`, `rule` or `single`. With `--no-ask`, print one
      line,
      `#<N>: <verdict> — <its evidence, joined by "; ">; nothing closed, the next attended run asks.`,
@@ -452,7 +452,7 @@ record: Step 9's record is the sweep's.
      does. Apply posts the close comment with its reason and evidence, and
      skips an issue changed since the report. **A no writes nothing.**
    - **`idea-idle`**: print that the Idea is idle, with its evidence, and write
-     nothing; the next sweep lists it under *Ideas to analyse or drop*.
+     nothing.
 
 **Called at a skill's ending**, intake's stop is never that skill's failure: the
 caller prints one line saying intake was skipped, why, and the command to run
