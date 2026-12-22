@@ -79,6 +79,19 @@ turns its rough estimate into a firm one from the file inventory, `{"files": [..
 plugin or area are `S` up to three and `M` above; files in more than one are `L`. An issue with no grooming facts yet is
 left alone: groom it first.
 
+## See the order of work
+
+```text
+/product:groom-backlog --plan
+```
+
+prints one table row per lane: what runs now and what queues behind it. The order puts an issue after every open issue
+that blocks it, then `priority: high` before no priority label before `priority: low`, then the issue filed first. In a
+plugin repository each plugin is a lane, since two changes to one plugin collide on its version number; anywhere else
+the repository is the lane. Below the table it lists the issues waiting on a decision from a person, and the open issues
+it could not place, most often because they have no grooming facts yet. It writes nothing. A dependency cycle stops it,
+naming the cycle, until one of its `blockedBy` links is removed.
+
 ## When it stops
 
 - **No charter**: nothing is read or written. Run `/product:define-charter` first.
@@ -92,4 +105,4 @@ left alone: groom it first.
   [Set up the product board](set-up-the-product-board.md).
 
 Each sweep that gets past the charter check appends one `groom-backlog` telemetry record
-([Read your pipeline telemetry](read-pipeline-telemetry.md)). Grooming one issue and `--firm` append none.
+([Read your pipeline telemetry](read-pipeline-telemetry.md)). Grooming one issue, `--firm` and `--plan` append none.

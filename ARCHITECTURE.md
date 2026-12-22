@@ -10961,6 +10961,86 @@ second one only when its second line names the report being applied, so the
 close comment of an earlier grooming, on an issue reopened since, stops nothing.
 The marker never counts an open issue as done.
 
+## Grooming plan (`groom-plan/v1`)
+
+The grooming plan is one order of work over a repository's open issues and the
+lanes that work runs in (epic #3197). `product/scripts/groom-plan.zsh` (#3788)
+is its one implementation, and `/product:groom-backlog --plan` runs it. It
+reads every open issue's `groom/v1` facts (*Grooming facts contract*), its
+native `blockedBy` edges and its `priority:` labels, and writes the plan to a
+file. It writes nothing to GitHub.
+
+### The order
+
+The order is, in this sequence:
+
+1. **Declared dependencies.** A blocked issue never comes before its blocker.
+   Only an edge to an open issue of the same repository orders anything: a
+   closed blocker has landed, and one in another repository is not in this
+   plan. An open issue with no facts still holds back the issues it blocks.
+2. **Priority**: `priority: high`, then no priority label, then
+   `priority: low`. An issue carrying both labels counts as `high`.
+3. **Filing order**, the issue number.
+
+The must-precede and must-by-date marks and the dates belong to the forecast
+(#3200), and the order takes them as data: `--inputs` names a file
+`{ "marks": [], "dates": [] }`. #3200 defines their entries, so until then only
+empty arrays are accepted, and an `--inputs` file with empty arrays gives the
+same plan as none.
+
+### The lanes
+
+A **lane** is a set of issues that cannot run at once without colliding. An
+issue's lane is its facts' `estimate.touches.repo`. When that is the plan's own
+repository and the repository is a plugin repository (it has
+`.claude-plugin/marketplace.json`), each plugin `touches.plugins` names is a
+lane instead, since two changes to one plugin collide on its version number, and
+an issue that names two plugins occupies both lanes. An issue that names no
+plugin keeps the repository as its lane.
+
+Walking the order, an issue **runs now** when none of its blockers is open and
+none of its lanes is taken yet. It then takes every one of its lanes. Any other
+issue with facts **queues** in each of its lanes, in the order's sequence.
+
+### The `groom-plan/v1` document
+
+```json
+{
+  "schema": "groom-plan/v1",
+  "repo": "acme/widgets",
+  "taken_at": "2026-12-21T08:00:00Z",
+  "lanes": [
+    { "lane": "billing", "now": 12, "queue": [15] },
+    { "lane": "orders", "now": 12, "queue": [14, 17] }
+  ],
+  "waiting_on_person": [ { "number": 17, "decisions": ["Which columns the export carries"] } ],
+  "unplaced": [ { "number": 19, "reason": "no grooming facts" } ]
+}
+```
+
+| Field | Value |
+| --- | --- |
+| `schema` | `"groom-plan/v1"` |
+| `repo` | the repository, `owner/name` |
+| `taken_at` | when the plan was taken, UTC `YYYY-MM-DDTHH:MM:SSZ` |
+| `lanes` | one entry per lane, sorted by name: `lane`, `now` (the issue number that runs now, or `null`) and `queue` (the issue numbers that wait, in order) |
+| `waiting_on_person` | every placed issue whose estimate names decisions, in order, with those `decisions` |
+| `unplaced` | every open issue the plan cannot place, by number, with its `reason`: `no grooming facts`, or `facts unreadable: <why>` when `groom-facts.zsh read` refuses the facts comment |
+
+The example's issue #12 names two plugins, so it runs now in both lanes,
+and #14 queues behind it in `orders`.
+
+### The script (`groom-plan.zsh`)
+
+`groom-plan.zsh --repo <owner/name> [--inputs <inputs.json>] --out <plan.json>`
+writes the plan to `--out` and prints one line,
+`groom-plan: <n> lanes, <n> placed, <n> unplaced`. It exits 0 when the plan is
+written; 2 on a usage error, an `--inputs` file it cannot read or one that is
+not `{ "marks": [], "dates": [] }` with empty arrays; 3 on a `gh` failure; and
+4 on a dependency cycle among the open issues, which it names on stderr as
+`dependency cycle: #2 is blocked by #3 is blocked by #2`. On 2, 3 and 4 it
+writes no plan.
+
 ## Agent model selection
 
 Every agent in a language plugin declares its model in frontmatter:

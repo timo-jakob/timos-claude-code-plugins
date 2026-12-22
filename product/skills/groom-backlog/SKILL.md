@@ -16,8 +16,10 @@ description: >
   when it stays open and a close asked as in the sweep; `/product:capture-idea`
   and `/product:define-feature` end by running it. `/product:groom-backlog <N>
   --firm --files <inventory.json>` turns a Ready story's file inventory into a
-  firm estimate with no judge call. The intelligence lives in the judge; this
-  skill conducts and owns every write (epic #3197).
+  firm estimate with no judge call. `/product:groom-backlog --plan` prints the
+  order of work and its lanes as a table, from the groom-plan/v1 plan. The
+  intelligence lives in the judge; this skill conducts and owns every write
+  (epic #3197).
 disable-model-invocation: false
 ---
 
@@ -33,12 +35,12 @@ GitHub write, and Step 7 closes only the numbers the maintainer approved in
 Step 5, from a report that still matches each issue.
 
 The contracts are ARCHITECTURE.md's: *Grooming facts contract (`groom/v1`)*,
-*Grooming rules contract (`grooming-rules/v1`)* and *Grooming report contract
-(`groom-report/v1`)*. Each script's header states its own exits and document;
+*Grooming rules contract (`grooming-rules/v1`)*, *Grooming report contract
+(`groom-report/v1`)* and *Grooming plan (`groom-plan/v1`)*. Each script's header states its own exits and document;
 read them there rather than restated here.
 
-**User input:** one of three forms; anything else prints
-`usage: /product:groom-backlog [<N> [--no-ask] | <N> --firm --files <inventory.json>]`
+**User input:** one of four forms; anything else prints
+`usage: /product:groom-backlog [<N> [--no-ask] | <N> --firm --files <inventory.json> | --plan]`
 and stops: nothing is read or written. `<N>` is the number of an issue of the
 session's repository.
 
@@ -49,6 +51,8 @@ session's repository.
   issue* below.
 - **`<N> --firm --files <inventory.json>`: a firm estimate**, *Firm — the
   estimate from a file inventory* below.
+- **`--plan`: the order and the lanes**, *Plan — the order and the lanes*
+  below.
 
 Run every step from the repository root. `<scratch>` is the session's scratch
 directory, outside the repository. `<scripts>` is
@@ -512,3 +516,24 @@ telemetry record.
    `verdict`, `type`, `evidence`, `rests_on`, `missing`, `estimate.decisions`
    and `judged` stay as they stand, since nothing was judged again. Its exits
    are intake's write's. On exit 0 print the firm size and its areas.
+
+## Plan — the order and the lanes
+
+`/product:groom-backlog --plan` prints the order of work over the repository's
+open issues and the lanes it runs in, from `groom-plan.zsh` (#3788). **`--plan`
+writes nothing**: it makes no judge call, no GitHub write and no telemetry
+record, and its one file goes to `<scratch>/plan.json`.
+
+1. **Take the plan:**
+   `"<scripts>/groom-plan.zsh" --repo <repo> --out <scratch>/plan.json`.
+   Exit 4 is a dependency cycle: relay the stderr line that names it, say the
+   cycle must be broken before there is an order, and stop. An exit 2 is your
+   own call, fixed and run once more; an exit 3 is relayed and stops.
+2. **Print the lanes as a table**, one row per lane in the plan's order, with
+   the columns *Lane*, *Now* and *Queue*: `now` as `#<n>`, or `—` when nothing
+   in the lane can run now, and `queue` as its numbers, `#<n>`, in order, separated
+   by commas. An issue that holds two lanes shows in both rows.
+3. **Then the two lists, when not empty**: *Waiting on a person*, each
+   `#<n>` with its `decisions`, and *Not placed*, each `#<n>` with its
+   `reason`. An issue with no grooming facts is placed once
+   `/product:groom-backlog <N>` has judged it.

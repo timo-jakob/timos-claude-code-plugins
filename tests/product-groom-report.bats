@@ -624,7 +624,7 @@ TITLES
 # --- the contract ---------------------------------------------------------------
 
 section() {
-  sed -n '/^## Grooming report contract (`groom-report\/v1`)$/,/^## Agent model selection/p' "$REPO_ROOT/ARCHITECTURE.md" \
+  awk 'f && /^## /{exit} /^## Grooming report contract \(`groom-report\/v1`\)$/{f=1} f' "$REPO_ROOT/ARCHITECTURE.md" \
     | flat
 }
 
@@ -670,7 +670,7 @@ section() {
 
 @test "the contract's example block is one the script could have written (#3784)" {
   local example
-  example="$(sed -n '/^## Grooming report contract/,/^## Agent model selection/p' "$REPO_ROOT/ARCHITECTURE.md" \
+  example="$(awk 'f && /^## /{exit} /^## Grooming report contract/{f=1} f' "$REPO_ROOT/ARCHITECTURE.md" \
     | sed -n '/^```json$/,/^```$/p' | sed '1d;$d')"
   whole_backlog
   build

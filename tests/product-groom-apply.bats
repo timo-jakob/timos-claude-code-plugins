@@ -619,7 +619,7 @@ five() {
 
 @test "the contract: the close comment names the report it applies, and only that report's stops a second (#3785)" {
   local s
-  s="$(sed -n '/^### Applying the report (`apply-groom-report.zsh`)$/,/^## Agent model selection/p' \
+  s="$(awk 'f && /^## /{exit} /^### Applying the report \(`apply-groom-report.zsh`\)$/{f=1} f' \
     "$REPO_ROOT/ARCHITECTURE.md" | tr '\n' ' ' | tr -s ' ')"
   contains "$s" '**The close comment names the report it applies**: its first line is `<!-- groom-close/v1 -->` and its second `<!-- report_sha256: <the report'"'"'s sha256> -->`.'
   contains "$s" 'A trusted close comment stops a second one only when its second line names the report being applied, so the close comment of an earlier grooming, on an issue reopened since, stops nothing.'

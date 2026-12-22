@@ -35,9 +35,10 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
   [ "$output" = "name: groom-backlog" ]
   contains "$BODY" 'You are the **conductor** of `/product:groom-backlog`'
   contains "$BODY" '`/product:groom-backlog` with no argument sweeps every open issue of the session'"'"'s repository that has no facts yet'
-  contains "$BODY" '**User input:** one of three forms; anything else prints `usage: /product:groom-backlog [<N> [--no-ask] | <N> --firm --files <inventory.json>]` and stops: nothing is read or written.'
+  contains "$BODY" '**User input:** one of four forms; anything else prints `usage: /product:groom-backlog [<N> [--no-ask] | <N> --firm --files <inventory.json> | --plan]` and stops: nothing is read or written.'
   contains "$BODY" '- **`<N>`, optionally with `--no-ask`: intake of one issue**, *Intake — one issue* below.'
   contains "$BODY" '- **`<N> --firm --files <inventory.json>`: a firm estimate**, *Firm — the estimate from a file inventory* below.'
+  contains "$BODY" '- **`--plan`: the order and the lanes**, *Plan — the order and the lanes* below.'
 }
 
 @test "nothing closes before the maintainer approves" {
@@ -72,7 +73,7 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
 @test "every script the skill names ships in product's own scripts directory" {
   local s got
   got="$(grep -o '"<scripts>/[a-z-]*\.zsh"' "$SKILL" | sed 's|"<scripts>/||; s|"||' | LC_ALL=C sort -u | tr '\n' ' ')"
-  [ "$got" = "apply-groom-report.zsh build-groom-report.zsh emit-telemetry.zsh groom-evidence.zsh groom-facts.zsh prose-hash.zsh render-document.zsh resolve-product-doc.zsh sync-board.zsh validate-charter.zsh validate-grooming-rules.zsh " ]
+  [ "$got" = "apply-groom-report.zsh build-groom-report.zsh emit-telemetry.zsh groom-evidence.zsh groom-facts.zsh groom-plan.zsh prose-hash.zsh render-document.zsh resolve-product-doc.zsh sync-board.zsh validate-charter.zsh validate-grooming-rules.zsh " ]
   contains "$BODY" '`<scripts>` is `<skill-base-dir>/../../scripts`, this plugin'"'"'s own scripts.'
   for s in $got; do
     [ -x "$SKILL_DIR/../../scripts/$s" ]
@@ -510,4 +511,23 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
   printf '%s' '[{"files":[]}]' > "$inv"
   run jq -e "$f" "$inv"
   [ "$status" -ne 0 ]
+}
+
+# --- --plan (#3788) --------------------------------------------------------------------
+
+@test "--plan writes nothing and takes the plan from groom-plan.zsh (#3788)" {
+  local s
+  s="$(section '## Plan — the order and the lanes')"
+  contains "$s" '**`--plan` writes nothing**: it makes no judge call, no GitHub write and no telemetry record, and its one file goes to `<scratch>/plan.json`.'
+  contains "$s" '`"<scripts>/groom-plan.zsh" --repo <repo> --out <scratch>/plan.json`.'
+  contains "$s" 'Exit 4 is a dependency cycle: relay the stderr line that names it, say the cycle must be broken before there is an order, and stop.'
+  contains "$s" 'An exit 2 is your own call, fixed and run once more; an exit 3 is relayed and stops.'
+}
+
+@test "--plan prints the lanes as a table, then who waits on a person and what is not placed (#3788)" {
+  local s
+  s="$(section '## Plan — the order and the lanes')"
+  contains "$s" '**Print the lanes as a table**, one row per lane in the plan'"'"'s order, with the columns *Lane*, *Now* and *Queue*'
+  contains "$s" 'An issue that holds two lanes shows in both rows.'
+  contains "$s" '*Waiting on a person*, each `#<n>` with its `decisions`, and *Not placed*, each `#<n>` with its `reason`.'
 }
