@@ -297,7 +297,7 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
   contains "$s" '**A yes closes it through the sweep'"'"'s apply**: write `<scratch>/intake-<N>/approved.json` as Step 6 does, over `<scratch>/intake-<N>/report.md`, with `close` `[<N>]` and `types_approved` `false`, run `"<scripts>/apply-groom-report.zsh" --report <scratch>/intake-<N>/report.md --approved <scratch>/intake-<N>/approved.json`, read its exits as Step 7 does, and sync the board for `<N>` as Step 8 does.'
   contains "$s" 'Apply posts the close comment with its reason and evidence, and skips an issue changed since the report. **A no writes nothing.**'
   contains "$s" '- **A close**, tier `batch`, `rule` or `single`. With `--no-ask`, print one line, `#<N>: <verdict> — <its evidence, joined by "; ">; nothing closed, the next attended run asks.`, and write nothing.'
-  contains "$s" 'A duplicate needs the issue that carries on'
+  contains "$s" '**A duplicate needs the issue that carries on**: when the judge'"'"'s answer names a `duplicate_of` `<M>`, or the entry'"'"'s `proven` is a `close-duplicate` whose evidence names `duplicate of #<M>`, first run `"<scripts>/groom-evidence.zsh" --repo <repo> --issue <N> --issue <M> --out <scratch>/intake-<N>/open.json` and add `--open <scratch>/intake-<N>/open.json` to the build, so its duplicate guard sees whether `#<M>` is open.'
   contains "$s" '"<scripts>/groom-evidence.zsh" --repo <repo> --issue <N> --issue <M> --out <scratch>/intake-<N>/open.json'
   contains "$s" 'When that call exits 3, `#<M>` could not be read: build without `--open`, and the guard refuses the close, since `#<M>` is not an open issue in the evidence.'
 }
