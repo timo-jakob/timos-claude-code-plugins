@@ -362,9 +362,10 @@ and writes the `groom/v1` facts at once when the verdict is `keep` or `refine`.
 It asks the maintainer only about a close. The skills that file or define an
 issue end by running it: `/product:capture-idea` with `--no-ask`, and
 `/product:define-feature`. Every file it writes goes under
-`<scratch>/intake-<N>/`, which it starts empty, so no file of a sweep or of an
-earlier intake is read. Intake emits no telemetry record: Step 9's record is the
-sweep's.
+`<scratch>/intake-<N>/`, which it starts empty with
+`rm -rf <scratch>/intake-<N> && mkdir -p <scratch>/intake-<N>/verdicts`, so no
+file of a sweep or of an earlier intake is read. Intake emits no telemetry
+record: Step 9's record is the sweep's.
 
 1. **The charter, as Step 0 finds it.** With no charter, intake stops, writes
    nothing and offers `/product:define-charter`, as the sweep does. A charter
@@ -392,9 +393,10 @@ sweep's.
    `subagent_type: product:backlog-judge`) with Step 2's input object, its
    `batch` holding this one entry.
    Write its answer to `<scratch>/intake-<N>/verdicts/batch-1.json` after
-   Step 2's two checks. Any other entry is one a script settled, and no judge
-   is dispatched for it. A rule the judge proposes is not asked about at
-   intake: the next sweep asks it.
+   Step 2's two checks. Any other entry is one a script settled: no judge is
+   dispatched for it, and step 4 builds from the empty `verdicts` directory. A
+   rule the judge proposes is not asked about at intake: the next sweep asks
+   it.
 4. **The report of that one issue:**
 
    ```bash
@@ -408,8 +410,10 @@ sweep's.
    evidence names `duplicate of #<M>`, first run
    `"<scripts>/groom-evidence.zsh" --repo <repo> --issue <N> --issue <M> --out <scratch>/intake-<N>/open.json`
    and add `--open <scratch>/intake-<N>/open.json` to the build, so its
-   duplicate guard sees whether `#<M>` is open. Then write the report's
-   `groom-report/v1` block, the one fenced `json` object inside its
+   duplicate guard sees whether `#<M>` is open. When that call exits 3,
+   `#<M>` could not be read: build without `--open`, and the guard refuses the
+   close, since `#<M>` is not an open issue in the evidence. Then write the
+   report's `groom-report/v1` block, the one fenced `json` object inside its
    `<details>`, to `<scratch>/intake-<N>/report.json`.
 5. **Act on its one item**, by its verdict:
    - **`keep` or `refine`, with `facts`: write them at once.** The type is the
@@ -461,7 +465,9 @@ story's declared file inventory into a firm estimate. **`--firm` makes no judge
 call**: it dispatches no agent, reads no charter and judges nothing again.
 `<inventory.json>` is the size inventory `/development:refine-issue` declares,
 `{"files": [<repo-relative paths>]}`. Every file it writes goes under
-`<scratch>/firm-<N>/`, and it emits no telemetry record.
+`<scratch>/firm-<N>/`, which it starts empty with
+`rm -rf <scratch>/firm-<N> && mkdir -p <scratch>/firm-<N>`, and it emits no
+telemetry record.
 
 1. **The facts already there:**
    `"<scripts>/groom-facts.zsh" read --repo <repo> --issue <N> > <scratch>/firm-<N>/facts.json`.
@@ -478,15 +484,17 @@ call**: it dispatches no agent, reads no charter and judges nothing again.
 
    ```bash
    plugins=null
-   [ -f .claude-plugin/marketplace.json ] && plugins="$(jq -nc '[$ARGS.positional[] | split("/")[0]]' --args */.claude-plugin/plugin.json)"
+   [ -f .claude-plugin/marketplace.json ] && plugins="$(find . -mindepth 3 -maxdepth 3 -path './*/.claude-plugin/plugin.json' | jq -Rnc '[inputs | split("/")[1]] | if length == 0 then null else . end')"
    jq --arg repo <repo> --argjson plugins "$plugins" '(.files | length) as $n | [.files[] | split("/") | select(length > 1) | .[0] | select(IN("tests", "docs") | not) | select(test("^[a-z0-9][a-z0-9-]*$")) | select($plugins == null or IN($plugins[]))] | unique as $a | {size: (if ($a | length) > 1 then "L" elif $n <= 3 then "S" else "M" end), touches: {repo: $repo, plugins: $a}}' \
      <inventory.json> > <scratch>/firm-<N>/estimate.json
    ```
 
    `touches.repo` is `<repo>`. `touches.plugins` lists the distinct plugin
    directories the files lie in, or, in a repository with no
-   `.claude-plugin/marketplace.json`, the distinct top-level directories. Each
-   is an area. Files under `tests/` and `docs/`, and files at the repository
+   `.claude-plugin/marketplace.json`, the distinct top-level directories. A
+   plugin repository with no `.claude-plugin/plugin.json` one level below its
+   root is read as one with no plugins. When a command of this step fails,
+   stop: nothing is written. Each is an area. Files under `tests/` and `docs/`, and files at the repository
    root, count towards no area, and so does a top-level directory that is no
    plugin in a plugin repository, or whose name is not lower-case letters,
    digits and hyphens, such as `.github`, which the facts cannot name. The

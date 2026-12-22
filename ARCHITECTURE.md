@@ -10646,9 +10646,10 @@ are known. `size` is one of:
 - `XL`: must be split before it is built.
 
 `touches.repo` is the repository (`owner/name`) and `touches.plugins` the
-plugins it touches there, empty outside a plugin repo. `decisions` names each
-decision the work needs from a person. The estimate stores no duration: turning
-a size into one belongs to the forecast (#3200).
+plugins it touches there. Outside a plugin repo it is empty at grade `rough`,
+and at grade `firm` it names the top-level directories the files lie in.
+`decisions` names each decision the work needs from a person. The estimate
+stores no duration: turning a size into one belongs to the forecast (#3200).
 
 **An example**, for an invented issue: #418 in `acme/widgets` asks for a CSV
 export of the order list. It is a Feature resting on the charter's scope entry

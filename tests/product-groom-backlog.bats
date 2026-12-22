@@ -265,11 +265,12 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
   [ -n "$s" ]
   contains "$s" '`/product:groom-backlog <N>` judges and estimates one open issue of the session'"'"'s repository: it gathers that issue'"'"'s evidence, makes one judge call, and writes the `groom/v1` facts at once when the verdict is `keep` or `refine`. It asks the maintainer only about a close.'
   contains "$s" '"<scripts>/groom-evidence.zsh" --repo <repo> --issue <N> --out <scratch>/intake-<N>/evidence.json'
-  contains "$s" 'dispatch one **`backlog-judge`** agent (Task tool, `subagent_type: product:backlog-judge`) with Step 2'"'"'s input object, its `batch` holding this one entry.'
+  contains "$s" 'When the entry'"'"'s `proven` is `null`, or it is a `follows-parent` test case whose parent is open, which is never in this evidence, dispatch one **`backlog-judge`** agent (Task tool, `subagent_type: product:backlog-judge`) with Step 2'"'"'s input object, its `batch` holding this one entry.'
   contains "$s" '"<scripts>/build-groom-report.zsh" --evidence <scratch>/intake-<N>/evidence.json \ --verdicts <scratch>/intake-<N>/verdicts --rules <rules-file> --out <scratch>/intake-<N>/report.md'
   contains "$s" '- **`keep` or `refine`, with `facts`: write them at once.**'
   contains "$s" '"<scripts>/groom-facts.zsh" write --repo <repo> --issue <N> --file <scratch>/intake-<N>/facts.json'
-  contains "$s" 'Every file it writes goes under `<scratch>/intake-<N>/`, which it starts empty, so no file of a sweep or of an earlier intake is read.'
+  contains "$s" 'Every file it writes goes under `<scratch>/intake-<N>/`, which it starts empty with `rm -rf <scratch>/intake-<N> && mkdir -p <scratch>/intake-<N>/verdicts`, so no file of a sweep or of an earlier intake is read.'
+  contains "$s" 'Any other entry is one a script settled: no judge is dispatched for it, and step 4 builds from the empty `verdicts` directory.'
   contains "$s" 'Facts that can be read are judged again and written over: intake is how an issue'"'"'s facts follow a change to it.'
   # exactly one judge dispatch in the intake section
   run grep -c 'subagent_type: product:backlog-judge' <<< "$s"
@@ -295,9 +296,10 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
   contains "$s" 'Otherwise, at an attended run, show it with its evidence and ask as Step 5 asks that tier'
   contains "$s" '**A yes closes it through the sweep'"'"'s apply**: write `<scratch>/intake-<N>/approved.json` as Step 6 does, over `<scratch>/intake-<N>/report.md`, with `close` `[<N>]` and `types_approved` `false`, run `"<scripts>/apply-groom-report.zsh" --report <scratch>/intake-<N>/report.md --approved <scratch>/intake-<N>/approved.json`, read its exits as Step 7 does, and sync the board for `<N>` as Step 8 does.'
   contains "$s" 'Apply posts the close comment with its reason and evidence, and skips an issue changed since the report. **A no writes nothing.**'
-  contains "$s" 'With `--no-ask`, print one line, `#<N>: <verdict> — <its evidence, joined by "; ">; nothing closed, the next attended run asks.`, and write nothing.'
+  contains "$s" '- **A close**, tier `batch`, `rule` or `single`. With `--no-ask`, print one line, `#<N>: <verdict> — <its evidence, joined by "; ">; nothing closed, the next attended run asks.`, and write nothing.'
   contains "$s" 'A duplicate needs the issue that carries on'
   contains "$s" '"<scripts>/groom-evidence.zsh" --repo <repo> --issue <N> --issue <M> --out <scratch>/intake-<N>/open.json'
+  contains "$s" 'When that call exits 3, `#<M>` could not be read: build without `--open`, and the guard refuses the close, since `#<M>` is not an open issue in the evidence.'
 }
 
 @test "intake records the type the issue's label carries, and never asks for one or applies a label (#3787)" {
@@ -365,6 +367,9 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
   local s f facts="$BATS_TEST_TMPDIR/facts.json" est="$BATS_TEST_TMPDIR/est.json"
   s="$(section '## Firm — the estimate from a file inventory')"
   contains "$s" '`verdict`, `type`, `evidence`, `rests_on`, `missing`, `estimate.decisions` and `judged` stay as they stand, since nothing was judged again.'
+  contains "$s" '<inventory.json> > <scratch>/firm-<N>/estimate.json'
+  contains "$s" 'jq --slurpfile e <scratch>/firm-<N>/estimate.json'
+  contains "$s" '<scratch>/firm-<N>/facts.json > <scratch>/firm-<N>/firm.json "<scripts>/groom-facts.zsh" write --repo <repo> --issue <N> --file <scratch>/firm-<N>/firm.json'
   f="$(grep -oF '.estimate.grade = "firm" | .estimate.size = $e[0].size | .estimate.touches = $e[0].touches' "$SKILL")"
   [ -n "$f" ]
   printf '%s' '{"schema":"groom/v1","verdict":"refine","type":"feature","evidence":["e"],"rests_on":["S-1"],"missing":["m"],"estimate":{"grade":"rough","size":"S","touches":{"repo":"a/b","plugins":[]},"decisions":["d"]},"judged":{"at":"t","charter_version":"c","by":"backlog-judge"}}' > "$facts"
@@ -409,8 +414,33 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
 @test "--firm takes the plugin directories from the repository's plugin manifests (#3787)" {
   local s
   s="$(section '## Firm — the estimate from a file inventory')"
-  contains "$s" '[ -f .claude-plugin/marketplace.json ] && plugins="$(jq -nc '"'"'[$ARGS.positional[] | split("/")[0]]'"'"' --args */.claude-plugin/plugin.json)"'
+  contains "$s" 'plugins=null [ -f .claude-plugin/marketplace.json ] && plugins="$(find . -mindepth 3 -maxdepth 3 -path '"'"'./*/.claude-plugin/plugin.json'"'"' | jq -Rnc '"'"'[inputs | split("/")[1]] | if length == 0 then null else . end'"'"')"'
+  contains "$s" 'A plugin repository with no `.claude-plugin/plugin.json` one level below its root is read as one with no plugins. When a command of this step fails, stop: nothing is written.'
   contains "$s" '`touches.repo` is `<repo>`. `touches.plugins` lists the distinct plugin directories the files lie in, or, in a repository with no `.claude-plugin/marketplace.json`, the distinct top-level directories.'
+}
+
+@test "--firm's plugin list is null with no marketplace or no plugin one level down (#3787)" {
+  local line sh d="$BATS_TEST_TMPDIR/repo"
+  line="$(grep -F 'plugins="$(find . -mindepth 3' "$SKILL" | sed 's/^ *//')"
+  [ -n "$line" ]
+  for sh in bash zsh; do
+    rm -rf "$d"
+    mkdir -p "$d/product/.claude-plugin" "$d/development/.claude-plugin" "$d/scripts"
+    touch "$d/product/.claude-plugin/plugin.json" "$d/development/.claude-plugin/plugin.json"
+    # no marketplace: the default stands
+    run "$sh" -c 'cd "$1" && plugins=null; eval "$2"; printf "%s" "$plugins"' _ "$d" "$line"
+    [ "$output" = "null" ]
+    mkdir -p "$d/.claude-plugin"
+    touch "$d/.claude-plugin/marketplace.json"
+    run "$sh" -c 'cd "$1" && plugins=null; eval "$2"; printf "%s" "$plugins" | jq -c sort' _ "$d" "$line"
+    [ "$output" = '["development","product"]' ]
+    # a marketplace whose plugins do not sit one level down
+    rm -rf "$d/product" "$d/development"
+    mkdir -p "$d/plugins/product/.claude-plugin"
+    touch "$d/plugins/product/.claude-plugin/plugin.json"
+    run "$sh" -c 'cd "$1" && plugins=null; eval "$2"; printf "%s" "$plugins"' _ "$d" "$line"
+    [ "$output" = "null" ]
+  done
 }
 
 # --- the callers (#3787) -------------------------------------------------------------
@@ -446,6 +476,7 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
   contains "$step4" 'When intake cannot run, print one line, `intake skipped: <why>; run /product:groom-backlog <N> later`, and this skill'"'"'s own result stands.'
   contains "$ideas" 'After the note, run `/product:groom-backlog <N>` as *Groom the issue* in Step 4 says. Then go to Step 5 and report the relabel and the note.'
   contains "$ideas" 'Then go to Step 5 and report the close. The Drop ending runs no intake: the issue is closed.'
+  contains "$(tr -s '[:space:]' ' ' < "$d")" 'Through `/product:groom-backlog <N>` it also writes the issue'"'"'s grooming facts, and closes the issue only on the human'"'"'s yes.'
 }
 
 @test "intake's remaining arms: an unreadable facts comment, a refused close, an idle Idea, no record (#3787)" {
@@ -462,7 +493,7 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
   contains "$s" 'Intake emits no telemetry record: Step 9'"'"'s record is the sweep'"'"'s.'
   contains "$s" 'Read the rules and the architecture document as Step 2 does, whatever follows: the report needs `<rules-file>`.'
   contains "$s" 'An exit 2 or 4 is your own write'"'"'s, fixed and run once more. An exit 3 is relayed and stops; when it names two facts comments, or a writer the trust rule does not cover, say the issue needs a human.'
-  contains "$f" 'Every file it writes goes under `<scratch>/firm-<N>/`, and it emits no telemetry record.'
+  contains "$f" 'Every file it writes goes under `<scratch>/firm-<N>/`, which it starts empty with `rm -rf <scratch>/firm-<N> && mkdir -p <scratch>/firm-<N>`, and it emits no telemetry record.'
   contains "$f" 'fails, say the inventory cannot be read and stop: nothing is written.'
 }
 

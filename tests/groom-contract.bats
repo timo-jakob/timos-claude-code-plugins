@@ -63,6 +63,7 @@ flat() { section | tr -s '[:space:]' ' '; }
   contains "$s" '- `L`: more than one plugin or repo area;'
   contains "$s" '- `XL`: must be split before it is built.'
   contains "$s" 'The estimate stores no duration: turning a size into one belongs to the forecast (#3200).'
+  contains "$s" '`touches.plugins` the plugins it touches there. Outside a plugin repo it is empty at grade `rough`, and at grade `firm` it names the top-level directories the files lie in.'
 }
 
 @test "the example is the test fixture, and it validates (#3780)" {
