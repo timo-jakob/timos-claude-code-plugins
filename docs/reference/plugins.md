@@ -1201,8 +1201,8 @@ which checks a `grooming-rules/v1` file (`docs/product/grooming-rules.md`), the
 rules the maintainer approved for closing an issue as not worth building
 (ARCHITECTURE.md, *Grooming rules contract*). The grooming judge — the
 `backlog-judge` agent, which rules on a batch of open issues the evidence
-scripts could prove nothing about and writes nothing; no shipped command
-dispatches it yet, since `/product:groom-backlog` comes with epic #3197.
+scripts could prove nothing about and writes nothing; `/product:groom-backlog`
+dispatches it.
 
 **Skills:**
 
@@ -1213,6 +1213,7 @@ dispatches it yet, since `/product:groom-backlog` comes with epic #3197.
 | Define Charter | `/product:define-charter` | **Interactive** — writes or updates a product's `charter/v1` document (`docs/product/charter.md`): what the product is for, who it serves, what wins when goals conflict, what it builds and deliberately does not, and how that direction has changed. Loops the `charter-definer` agent with you (evidence-grounded candidate values, scope items and non-goals, plus questions), then writes the **human-approved** prose + machine block to the working tree, validates it and renders it to a PDF and an ePub. Two modes, inferred: create, and update (refine it or record a direction change). It does not commit or push. Ships in the `product` plugin. |
 | Define Feature | `/product:define-feature` | **Interactive** — defines one Feature from the product side in its `feature-definition/v1` document (`docs/product/features/<issue>/definition.md`): who it is for, why it exists, the use case, the acceptance criteria, the non-functional targets and what is out, never how it is built. Reads the charter and the persona registry and stops with no charter; loops the `feature-definer` agent with you, then writes the **human-approved** definition to the working tree, validates it, runs the `definition-gate` agent, stamps its verdict, renders it to a PDF and an ePub and puts one link line to it in the issue. `--reason` reopens a definition the technical stage sent back and removes `needs-definition` once the gate passes it. It does not commit or push. Ships in the `product` plugin. |
 | Define Personas | `/product:define-personas` | **Interactive** — creates or updates a repo's `personas/v1` registry (`docs/personas.md`): who actually uses each surface and what they type into it. Loops the `persona-definer` agent with you (repo-grounded candidate personas + Socratic questions), then writes back the **human-approved** prose + machine block to the working tree (lands via the normal PR flow). The registry feeds `refine-issue`'s realistic test-data generation and the readiness gate's advisory persona-reference check. Ships in the `product` plugin. |
+| Groom Backlog | `/product:groom-backlog` | **Interactive** — sweeps every open issue that has no grooming facts yet: scripts prove what they can, the `backlog-judge` agent rules on the rest, and one report is rendered to a PDF and an ePub. Closes only what the maintainer approved, in five separate approval steps, and writes the `groom/v1` facts of the issues that stay open. Stops with no charter. It never edits an issue's body or labels, and does not commit or push. Ships in the `product` plugin. See [Groom the backlog](../how-to/groom-the-backlog.md). |
 
 **Agents:**
 

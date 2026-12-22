@@ -10607,9 +10607,9 @@ The backlog groomer (`/product:groom-backlog`) owns this comment and edits it in
 </details>
 ````
 
-`/product:groom-backlog` is the sweep skill epic #3197 plans and has not
-shipped yet: until it ships, `groom-facts.zsh` is the only way to write or
-correct a facts comment.
+`/product:groom-backlog` writes the facts comment of an issue that has none,
+through `apply-groom-report.zsh`. It leaves an issue that already has one alone,
+so `groom-facts.zsh` is the only way to correct an existing facts comment.
 
 A comment is a facts comment only when its first line is the marker and its
 author is trusted by the readiness stamp's rule (*Readiness stamp contract*);

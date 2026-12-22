@@ -58,7 +58,8 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
   # each step runs its own script
   contains "$(section '## Step 1 — the evidence')" '"<scripts>/groom-evidence.zsh" --repo <repo> --out <scratch>/evidence-all.json'
   contains "$(section '## Step 3 — build and render the report')" '"<scripts>/build-groom-report.zsh" --evidence <scratch>/evidence.json'
-  contains "$(section '## Step 3 — build and render the report')" '--open <scratch>/evidence-all.json --verdicts <scratch>/verdicts'
+  contains "$(section '## Step 3 — build and render the report')" '```bash mkdir -p dist/product "<scripts>/build-groom-report.zsh"'
+  contains "$(section '## Step 3 — build and render the report')" '--open <scratch>/evidence-all.json --verdicts <scratch>/verdicts --rules <rules-file> \ --out dist/product/grooming-report.md ```'
   contains "$(section '## Step 3 — build and render the report')" '`--open` hands the builder every open issue of Step 1, so a duplicate of an issue this sweep left out, because it already has facts, still closes (#3821).'
   contains "$(section '## Step 3 — build and render the report')" '`"<scripts>/render-document.zsh" dist/product/grooming-report.md`'
   contains "$(section '## Step 7 — apply it')" '"<scripts>/apply-groom-report.zsh" --report dist/product/grooming-report.md \ --approved <scratch>/approved.json'
@@ -82,6 +83,7 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
   contains "$s" '"<scripts>/resolve-product-doc.zsh" docs/product/charter.md'
   contains "$s" '**exit 3** (no charter anywhere) → **stop.** Say that grooming judges the backlog against the product'"'"'s charter and there is none, and offer `/product:define-charter` to write one. No sweep runs without a charter.'
   contains "$s" 'On any other exit, relay its stderr and stop: an invalid charter is no yardstick.'
+  contains "$s" '**exit 1, 2, 4 or 5** → relay the lookup'"'"'s stderr and stop.'
   contains "$s" 'A stop in this step emits no telemetry record: the sweep never started.'
 }
 
@@ -90,6 +92,7 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
   s="$(section '## Step 1 — the evidence')"
   contains "$s" '**Keep only the issues with no facts yet.** An issue with a `groom-facts` hint has been judged before, or carries a facts comment no script can read; either way this sweep leaves it alone:'
   contains "$s" "jq '.issues |= map(select(all(.hints[]; .kind != \"groom-facts\")))'"
+  contains "$s" 'Read the bodies of those issues with one call, `gh issue list --repo <repo> --state open --limit 100000 --json number,body`, and add each entry'"'"'s `body`.'
 }
 
 @test "the jq filter keeps an issue with no facts and drops one with a facts hint, readable or not" {
@@ -186,6 +189,15 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
   s="$(section '## Step 9 — emit one telemetry record')"
   contains "$s" 'Once per run, at whichever ending it reaches after Step 0, emit one `groom-backlog` record'
   contains "$s" '**Telemetry is never fatal**'
+}
+
+@test "the closing report names the report, what was done, the rules file and the comments that need a human" {
+  local s
+  s="$(section '## The closing report')"
+  contains "$s" '- The report and its renders, by path.'
+  contains "$s" '- What was closed, what was written, what was skipped and why.'
+  contains "$s" '- The rules file, when Step 4 wrote it: it is an uncommitted change that lands through a PR; when the repository has a `mkdocs.yml`, the page needs a nav entry, since a strict build fails without one.'
+  contains "$s" '- Each issue whose facts comment needs a human (Step 1).'
 }
 
 @test "product's emitter and its sink library are byte-identical copies of development's" {
