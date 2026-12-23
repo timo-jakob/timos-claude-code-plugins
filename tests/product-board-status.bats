@@ -214,7 +214,7 @@ arch_section() {
   local s
   s="$(arch_section | tr -s '[:space:]' ' ')"
   contains "$s" 'the open project linked to the repository whose title is `<name> board`'
-  contains "$s" 'When the run itself creates the GitHub repository, bootstrap creates it, its Status options, its Type, Size and Lane fields and its views with `development/scripts/board/create-board.zsh` (#3622, #3794), which then runs `sync-board.zsh --all`.'
+  contains "$s" 'When the run itself creates the GitHub repository, bootstrap creates it, its Status options, its Work type, Size and Lane fields and its views with `development/scripts/board/create-board.zsh` (#3622, #3794), which then runs `sync-board.zsh --all`.'
   contains "$s" '**The board is a view of issue state, never a second source of truth: nobody moves a card by hand.**'
   contains "$s" 'Its Status column has six options, in this order: To analyse, Defined, Ready, In progress, In test and Done.'
   contains "$s" 'An epic with no sub-issues is never In test by its sub-issues: none closed of none is not all closed, so only a merged closing PR puts it there.'
@@ -222,24 +222,24 @@ arch_section() {
   contains "$s" '**The credential** is the person'"'"'s own `gh auth` with the `project` scope. Nothing is stored, and no App, workflow or repository secret is used.'
   contains "$s" 'reports a failed sync as one warning line and still succeeds'
   contains "$s" '4 when the token lacks the `project` scope, with a stderr line naming `gh auth refresh -h github.com -s project`, and 5 when no board is linked, with a stderr line naming the development plugin'"'"'s `create-board.zsh`.'
-  contains "$s" '3 when it cannot complete the sync (a `gh` call that fails or gives an answer it cannot read, an issue that does not exist, a board with no Status field or no option the rule named, facts the rule refuses, a Defined check that cannot complete, grooming facts it cannot read, a Type, Size or Lane field of another kind or with no option the facts named, or a missing `gh`, `jq` or sibling script)'
+  contains "$s" '3 when it cannot complete the sync (a `gh` call that fails or gives an answer it cannot read, an issue that does not exist, a board with no Status field or no option the rule named, facts the rule refuses, a Defined check that cannot complete, grooming facts it cannot read, a Work type, Size or Lane field of another kind or with no option the facts named, or a missing `gh`, `jq` or sibling script)'
 }
 
-@test "ARCHITECTURE.md and the reference page state Type, Size and Lane, their sources, the lane rule and the clearing rule (#3793)" {
+@test "ARCHITECTURE.md and the reference page state Work type, Size and Lane, their sources, the lane rule and the clearing rule (#3793)" {
   local a p rec
   a="$(arch_section | tr -s '[:space:]' ' ')"
   p="$(tr -s '[:space:]' ' ' < "$REPO_ROOT/docs/reference/product-board.md")"
   rec='The board'"'"'s Lane text field shows the lanes an issue occupies by the rule of *Grooming plan (`groom-plan/v1`)*, derived from its `groom/v1` facts'"'"' `estimate.touches` on every sync: one lane alone, several in `touches.plugins` order joined by ", ", and empty when the issue has no facts.'
   contains "$a" "$rec"
   contains "$p" "$rec"
-  contains "$a" 'Beside Status the board has three fields: Type, a single-select with Feature, Enabler, Bug and Idea; Size, a single-select with S, M, L and XL; and Lane, a text field.'
-  contains "$a" 'The sync creates any of them the board lacks before it syncs the first issue, and on every sync it sets each one from the issue'"'"'s `groom/v1` facts (*Grooming facts contract*), read with `groom-facts.zsh read`, and from nothing else: Type from `type` (feature, enabler, bug and idea are Feature, Enabler, Bug and Idea), Size from `estimate.size`, and Lane from `estimate.touches`.'
+  contains "$a" 'Beside Status the board has three fields: Work type, a single-select with Feature, Enabler, Bug and Idea; Size, a single-select with S, M, L and XL; and Lane, a text field.'
+  contains "$a" 'The sync creates any of them the board lacks before it syncs the first issue, and on every sync it sets each one from the issue'"'"'s `groom/v1` facts (*Grooming facts contract*), read with `groom-facts.zsh read`, and from nothing else: Work type from `type` (feature, enabler, bug and idea are Feature, Enabler, Bug and Idea), Size from `estimate.size`, and Lane from `estimate.touches`.'
   contains "$a" '**The clearing rule:** with no facts the sync clears all three, and a fact that is absent, such as `type: null`, clears its own field, so no field keeps a value its facts no longer support.'
   contains "$a" 'Lane is derived, never stored in `groom/v1`.'
   contains "$a" 'Bootstrap'"'"'s `create-board.zsh` creates the three fields, with these options, when it creates a board, and reuses any the board already has, so a re-run never duplicates one (#3794).'
   contains "$a" 'Development'"'"'s copy of `sync-board.zsh` is byte-identical to product'"'"'s, and development carries a copy of `groom-facts.zsh` in `development/scripts/product/`, so the development skills set and clear the three fields with no product plugin installed.'
   lacks "$a" 'lags product'"'"'s'
-  contains "$p" '| Type | single-select: Feature, Enabler, Bug, Idea | the facts'"'"' `type`: feature, enabler, bug and idea are Feature, Enabler, Bug and Idea |'
+  contains "$p" '| Work type | single-select: Feature, Enabler, Bug, Idea | the facts'"'"' `type`: feature, enabler, bug and idea are Feature, Enabler, Bug and Idea |'
   contains "$p" '| Size | single-select: S, M, L, XL | the facts'"'"' `estimate.size` |'
   contains "$p" '| Lane | text | the lanes the issue occupies, from the facts'"'"' `estimate.touches` |'
   contains "$p" 'an issue that touches this repository has one lane per plugin it names, so one touching `product` and `development` shows `product, development`; any other issue'"'"'s lane is its `touches.repo`.'
@@ -269,7 +269,7 @@ arch_section() {
   grep -qF '| 4 | the `gh` token lacks the `project` scope: run `gh auth refresh -h github.com -s project` |' "$page"
   grep -qF '| 5 | no board is linked to the repository: stderr names `create-board.zsh` of the `development` plugin, which creates it, or create it by hand as [The board](#the-board) says |' "$page"
   contains "$(tr -s '[:space:]' ' ' < "$page")" 'When the run itself creates the GitHub repository, bootstrap creates it with `development/scripts/board/create-board.zsh` (#3622); otherwise, run that script as [Set up the product board](../how-to/set-up-the-product-board.md) says.'
-  grep -qF '| 3 | the sync cannot complete: a `gh` call failed or gave an answer it cannot read, the issue does not exist, the board has no Status field or no option the rule named, the rule refused the facts, the Defined check could not complete, the grooming facts could not be read, a Type, Size or Lane field is of another kind or has no option the facts named, or `gh`, `jq` or a sibling script is missing |' "$page"
+  grep -qF '| 3 | the sync cannot complete: a `gh` call failed or gave an answer it cannot read, the issue does not exist, the board has no Status field or no option the rule named, the rule refused the facts, the Defined check could not complete, the grooming facts could not be read, a Work type, Size or Lane field is of another kind or has no option the facts named, or `gh`, `jq` or a sibling script is missing |' "$page"
   contains "$(tr -s '[:space:]' ' ' < "$page")" '`#<N> <status>`, `#<N> archive`, or `#<N> not on the board` for a closed issue the board does not hold.'
   contains "$(tr -s '[:space:]' ' ' < "$page")" '`--repo` is matched without regard to case: the sync takes the repository'"'"'s own spelling from GitHub, so the board it looks for is `<name> board` in that spelling.'
   contains "$(tr -s '[:space:]' ' ' < "$page")" '2 when it is given an argument or stdin is not exactly one object holding every fact with its type'
