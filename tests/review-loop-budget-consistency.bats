@@ -1002,7 +1002,7 @@ _outside_moved_spans() {  # $1 = file
   grep_site "$ARCH_PANEL_DUTIES" 'added the missing thing there or elsewhere, which confirms the entry'
   # the rule's own sentence, and the half of each claim the needles below stop short of
   grep_site "$CARRY" 'the carried site or anywhere else, the entry is confirmed there'
-  grep_site "$CARRY" 'the owner checks the carried file:line and finds it unchanged, it has observed'
+  grep_site "$CARRY" 'Otherwise, when the owner checks the carried file:line and finds it unchanged, it has observed'
   grep_site "$CARRY" 'the omission still present, so it re-raises the entry, citing that file:line'
   grep_site "$CARRY" 'without checking the carried site; an unchanged site the owner checked is an'
   grep_site "$CARRY" 'so the owner applies it to every carried omission alike'
