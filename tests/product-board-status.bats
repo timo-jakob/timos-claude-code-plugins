@@ -214,7 +214,7 @@ arch_section() {
   local s
   s="$(arch_section | tr -s '[:space:]' ' ')"
   contains "$s" 'the open project linked to the repository whose title is `<name> board`'
-  contains "$s" 'When the run itself creates the GitHub repository, bootstrap creates it, its Status options and its views with `development/scripts/board/create-board.zsh` (#3622), which then runs `sync-board.zsh --all`.'
+  contains "$s" 'When the run itself creates the GitHub repository, bootstrap creates it, its Status options, its Type, Size and Lane fields and its views with `development/scripts/board/create-board.zsh` (#3622, #3794), which then runs `sync-board.zsh --all`.'
   contains "$s" '**The board is a view of issue state, never a second source of truth: nobody moves a card by hand.**'
   contains "$s" 'Its Status column has six options, in this order: To analyse, Defined, Ready, In progress, In test and Done.'
   contains "$s" 'An epic with no sub-issues is never In test by its sub-issues: none closed of none is not all closed, so only a merged closing PR puts it there.'
@@ -236,14 +236,18 @@ arch_section() {
   contains "$a" 'The sync creates any of them the board lacks before it syncs the first issue, and on every sync it sets each one from the issue'"'"'s `groom/v1` facts (*Grooming facts contract*), read with `groom-facts.zsh read`, and from nothing else: Type from `type` (feature, enabler, bug and idea are Feature, Enabler, Bug and Idea), Size from `estimate.size`, and Lane from `estimate.touches`.'
   contains "$a" '**The clearing rule:** with no facts the sync clears all three, and a fact that is absent, such as `type: null`, clears its own field, so no field keeps a value its facts no longer support.'
   contains "$a" 'Lane is derived, never stored in `groom/v1`.'
-  contains "$a" 'Development'"'"'s copy of `sync-board.zsh` lags product'"'"'s, setting Status alone, until part 2 of #3789 lands.'
+  contains "$a" 'Bootstrap'"'"'s `create-board.zsh` creates the three fields, with these options, when it creates a board, and reuses any the board already has, so a re-run never duplicates one (#3794).'
+  contains "$a" 'Development'"'"'s copy of `sync-board.zsh` is byte-identical to product'"'"'s, and development carries a copy of `groom-facts.zsh` in `development/scripts/product/`, so the development skills set and clear the three fields with no product plugin installed.'
+  lacks "$a" 'lags product'"'"'s'
   contains "$p" '| Type | single-select: Feature, Enabler, Bug, Idea | the facts'"'"' `type`: feature, enabler, bug and idea are Feature, Enabler, Bug and Idea |'
   contains "$p" '| Size | single-select: S, M, L, XL | the facts'"'"' `estimate.size` |'
   contains "$p" '| Lane | text | the lanes the issue occupies, from the facts'"'"' `estimate.touches` |'
   contains "$p" 'an issue that touches this repository has one lane per plugin it names, so one touching `product` and `development` shows `product, development`; any other issue'"'"'s lane is its `touches.repo`.'
   contains "$p" '**The clearing rule.** An issue with no facts has all three fields cleared, and a fact that is absent, such as `type: null`, clears its own field while the others are set, so no field keeps a value its facts no longer support.'
   contains "$p" 'A board that lacks any of the three gets it created on the next sync.'
-  contains "$p" 'The `development` plugin'"'"'s copy of the sync sets Status alone until part 2 of #3789 lands.'
+  contains "$p" 'Bootstrap'"'"'s `create-board.zsh` creates the three fields when it creates a board, and reuses any the board already has, so a re-run never duplicates one.'
+  contains "$p" 'The `development` plugin'"'"'s copy of the sync is byte-identical to this one, so the development skills set and clear the three fields with no `product` plugin installed.'
+  lacks "$p" 'sets Status alone'
 }
 
 @test "the rule table is the same six rows in ARCHITECTURE.md and on the reference page (#3621)" {

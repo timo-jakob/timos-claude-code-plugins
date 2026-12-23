@@ -14,6 +14,15 @@
 #     matches, ignoring case, keeps its id, so the cards that carry it keep it;
 #     any other option is removed. Options already exactly these six, in this
 #     order, are left alone;
+#   - creates each of these fields the project lacks, matched by exact name
+#     (#3794):
+#       Type  SINGLE_SELECT  Feature, Enabler, Bug, Idea
+#       Size  SINGLE_SELECT  S, M, L, XL
+#       Lane  TEXT
+#     with the options, colours and kinds sync-board.zsh gives a field it
+#     creates. A field the project already has is reused as it is, and must be of
+#     that kind. Every field it creates is read back from the API's answer with
+#     its name, kind and options, and must match;
 #   - creates each of these views the project lacks, matched by exact name, and
 #     sets its filter:
 #       Ideas inbox  TABLE  is:open label:"type:idea"
@@ -34,16 +43,18 @@
 # The credential is the person's own `gh auth` with the `project` scope.
 #
 # Prints, in order: `project created <title>` or `project present <title>`;
-# `status options set` or `status options present`; for each view, in the order
-# above, `view created <name>`, `view filter set <name>` or
+# `status options set` or `status options present`; for each field, in the
+# order above, `field created <name>` or `field present <name>`; for each view,
+# in the order above, `view created <name>`, `view filter set <name>` or
 # `view present <name>`; then sync-board.zsh's own lines.
 #
 # Exit codes:
-#   0 — the board exists, has its options and views, and was synced
+#   0 — the board exists, has its options, fields and views, and was synced
 #   2 — usage error
 #   3 — a `gh` call failed or answered with no single JSON object, the project
-#       has no single-select Status field, a read-back does not match,
-#       sync-board.zsh failed, or gh, jq or sync-board.zsh is missing
+#       has no single-select Status field, a Type, Size or Lane field is of
+#       another kind, a read-back does not match, sync-board.zsh failed, or gh,
+#       jq or sync-board.zsh is missing
 #   4 — the gh token lacks the `project` scope; stderr names
 #       `gh auth refresh -h github.com -s project`
 
@@ -94,6 +105,13 @@ typeset -a OPTIONS=(
   'In progress|YELLOW|An open closing PR, or some sub-issues done'
   'In test|ORANGE|Merged, or every sub-issue closed, and still open'
   'Done|GREEN|Closed as completed'
+)
+# The fields: name|kind|options, each option name:colour (#3794). sync-board.zsh
+# creates a field it finds missing with these same options and colours.
+typeset -a FIELDS=(
+  'Type|SINGLE_SELECT|Feature:BLUE Enabler:PURPLE Bug:RED Idea:YELLOW'
+  'Size|SINGLE_SELECT|S:GREEN M:YELLOW L:ORANGE XL:RED'
+  'Lane|TEXT|'
 )
 # The views: name|layout|filter.
 typeset -a VIEWS=(
@@ -161,10 +179,13 @@ fi
 
 graphql "project read" 'query($p: ID!) { node(id: $p) { ... on ProjectV2 {
   field(name: "Status") { ... on ProjectV2SingleSelectField { id options { id name } } }
+  fields(first: 100) { nodes { ... on ProjectV2FieldCommon { name dataType } } }
   views(first: 100) { nodes { id name layout filter } } } } }' -f p="$project_id"
 print -r -- "$REPLY" > "$tmp/project.json"
 jq -e '.data.node.views.nodes | type == "array"' "$tmp/project.json" >/dev/null 2>&1 \
   || fail "gh project read answered with no view list for '$board_title'"
+jq -e '.data.node.fields.nodes | type == "array"' "$tmp/project.json" >/dev/null 2>&1 \
+  || fail "gh project read answered with no field list for '$board_title'"
 field_id="$(jq -r '.data.node.field.id // empty' "$tmp/project.json")"
 [[ -n "$field_id" ]] || fail "the board '$board_title' has no single-select Status field"
 
@@ -196,6 +217,40 @@ else
     || fail "the Status options read back are not To analyse, Defined, Ready, In progress, In test, Done"
   print -r -- "status options set"
 fi
+
+# --- the Type, Size and Lane fields (#3794) ---------------------------------
+local fname dtype kind opts names listed have_type
+for entry in "${FIELDS[@]}"; do
+  fname="${entry%%|*}" rest="${entry#*|}"
+  dtype="${rest%%|*}" rest="${rest#*|}"
+  kind="${${dtype:l}//_/-}"
+  have_type="$(jq -r --arg n "$fname" 'first(.data.node.fields.nodes[] | select(.name? == $n) | .dataType) // empty' \
+    "$tmp/project.json")"
+  if [[ -n "$have_type" ]]; then
+    [[ "$have_type" == "$dtype" ]] || fail "the board's $fname field is not a $kind field"
+    print -r -- "field present $fname"
+    continue
+  fi
+  opts="$(jq -cn '[$ARGS.positional[] | split(":") | {name: .[0], color: .[1], description: ""}]' \
+    --args ${=rest})" || fail "jq cannot build the $fname options"
+  names="$(print -r -- "$opts" | jq -c 'map(.name)')"
+  listed="$(print -r -- "$opts" | jq -r 'map(.name) | join(", ")')"
+  # an array of objects is no -f/-F value, so the request goes whole on --input
+  jq -n --arg p "$project_id" --arg n "$fname" --arg d "$dtype" --argjson o "$opts" '{query: "mutation($p: ID!, $n: String!, $d: ProjectV2CustomFieldType!, $o: [ProjectV2SingleSelectFieldOptionInput!]) {
+    createProjectV2Field(input: {projectId: $p, name: $n, dataType: $d, singleSelectOptions: $o}) {
+      projectV2Field { ... on ProjectV2FieldCommon { id name dataType }
+        ... on ProjectV2SingleSelectField { options { name } } } } }",
+    variables: ({p: $p, n: $n, d: $d} + if $d == "SINGLE_SELECT" then {o: $o} else {} end)}' \
+    > "$tmp/field.json" || fail "jq cannot build the $fname field request"
+  gh_call "creation of the $fname field" api graphql --input "$tmp/field.json"
+  print -r -- "$REPLY" | jq -es 'length == 1 and (.[0] | type == "object")' >/dev/null 2>&1 \
+    || fail "gh creation of the $fname field answered with no single JSON object"
+  print -r -- "$REPLY" | jq -e --arg n "$fname" --arg d "$dtype" --argjson o "$names" \
+    '.data.createProjectV2Field.projectV2Field | (.id | type == "string") and .name == $n and .dataType == $d
+      and ([.options[]?.name] == $o)' >/dev/null 2>&1 \
+    || fail "the $fname field read back is not a $kind field${listed:+ with the options $listed}"
+  print -r -- "field created $fname"
+done
 
 # --- the views --------------------------------------------------------------
 # set_filter <view id> <name> <layout> <filter> — sets the filter and checks the
