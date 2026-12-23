@@ -34,17 +34,17 @@ ready_branch() {
   contains "$branch" 'Step 1'"'"'s `READY` shortcut takes this step too, since it runs this branch.'
 }
 
-@test "a verdict with no inventory falls back to Step 2's, then skips in one line (#3791)" {
+@test "a verdict with an absent or empty inventory falls back to Step 2's, then skips in one line (#3791)" {
   local branch
   branch="$(ready_branch)"
-  contains "$branch" 'A verdict with no `size.inventory` takes the declared inventory Step 2'"'"'s size check sized in this run; with neither, print `no declared file inventory: no firm estimate for #<N>.` and go on.'
+  contains "$branch" 'A verdict whose `size.inventory` is absent or `[]` takes the declared inventory Step 2'"'"'s size check last sized in this run; when that is absent or names no file either, print `no declared file inventory: no firm estimate for #<N>.` and go on.'
 }
 
 @test "a missing product plugin is one line, and refinement never fails over grooming (#3791)" {
   local branch
   branch="$(ready_branch)"
   contains "$branch" 'When the `product` plugin is not installed — the Skill tool lists no `product:groom-backlog` — print `product plugin not installed: no firm estimate for #<N>.` and go on.'
-  contains "$branch" '**Refinement never fails over grooming:** whatever `--firm` prints or stops on, the run'"'"'s outcome, the label and Step 7'"'"'s record stay as they are.'
+  contains "$branch" '**Refinement never fails over grooming:** whatever `--firm` prints or stops on, the run'"'"'s outcome, the label and Step 7'"'"'s record stay as they are, and the flow goes on from here exactly as if `--firm` had not run: a stop inside groom-backlog ends only the firm estimate, never this run.'
 }
 
 @test "the firm estimate runs only after a removal that set refined-ready, never on a still-set label (#3791)" {
