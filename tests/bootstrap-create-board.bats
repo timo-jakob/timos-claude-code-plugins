@@ -31,6 +31,7 @@ setup() {
   # a new project: GitHub's default Status options and its default view
   jq -n '{data: {node: {field: {id: "F_1", options: [
     {id: "o_todo", name: "Todo"}, {id: "o_ip", name: "In Progress"}, {id: "o_done", name: "Done"}]},
+    fields: {nodes: [{name: "Title", dataType: "TITLE"}, {name: "Status", dataType: "SINGLE_SELECT"}]},
     views: {nodes: [{id: "V_0", name: "View 1", layout: "TABLE_LAYOUT", filter: null}]}}}}' > "$FIX/read.json"
   six_options > "$FIX/options.json"
   readback V_Ideas_inbox 'Ideas inbox' TABLE_LAYOUT 'is:open label:"type:idea"'
@@ -59,7 +60,10 @@ stub_sync() {
 # gh: one $GH_DIR/log line per call, its argv joined by spaces with the
 # query=… argument replaced by query=<kind> and saved whole to
 # $GH_DIR/query-<kind>; an --input file is logged as --input <options> and
-# saved to $GH_DIR/input-options. It answers $FIX/<kind>.json (a view's
+# saved to $GH_DIR/input-options, unless it creates a field: then it is logged
+# as --input <field NAME>, saved to $GH_DIR/input-field-NAME, and answered with
+# $FIX/field-NAME.json, else with the field it asked for, id PVTF_NAME (its
+# kind is field-NAME). It answers $FIX/<kind>.json (a view's
 # creation answers its id, V_<name with _ for spaces>; a filter answers
 # $FIX/filter-<view id>.json), else {"data":{}}. GH_FAIL=<kind> fails that
 # call; GH_SCOPE=<kind> refuses it for want of the project scope, printing
@@ -71,7 +75,16 @@ stub_gh() {
 kind=""; view=""; vname=""; line=""; next_input=0
 for a in "$@"; do
   if [ "$next_input" = 1 ]; then
-    cp "$a" "$GH_DIR/input-options"; kind=options; a="<options>"; next_input=0
+    if grep -q createProjectV2Field "$a"; then
+      fn="$(jq -r '.variables.n' "$a")"
+      cp "$a" "$GH_DIR/input-field-$fn"; kind="field-$fn"; a="<field $fn>"
+      [ -f "$FIX/field-$fn.json" ] || jq '{data: {createProjectV2Field: {projectV2Field: ({id: ("PVTF_" + .variables.n),
+        name: .variables.n, dataType: .variables.d} + if .variables.d == "SINGLE_SELECT"
+        then {options: [.variables.o[] | {name}]} else {} end)}}}' "$GH_DIR/input-field-$fn" > "$GH_DIR/answer-$fn"
+    else
+      cp "$a" "$GH_DIR/input-options"; kind=options; a="<options>"
+    fi
+    next_input=0
   fi
   case "$a" in
     --input) next_input=1 ;;
@@ -106,6 +119,7 @@ if [ "$kind" = view ]; then
   exit 0
 fi
 f="$FIX/$kind.json"; [ "$kind" = filter ] && f="$FIX/filter-$view.json"
+case "$kind" in field-*) [ -f "$f" ] || f="$GH_DIR/answer-${kind#field-}" ;; esac
 if [ -f "$f" ]; then cat "$f"; else echo '{"data":{}}'; fi
 EOF
   chmod +x "$BIN/gh"
@@ -123,6 +137,8 @@ complete_board() {
   jq '.data.repository.projectsV2.nodes += [{id: "PVT_1", title: "widgets board", closed: false}]' \
     "$FIX/lookup.json" > "$FIX/l2" && mv "$FIX/l2" "$FIX/lookup.json"
   jq -n --argjson n "$SIX" '{data: {node: {field: {id: "F_1", options: [$n[] | {id: ("o_" + .), name: .}]},
+    fields: {nodes: [{name: "Title", dataType: "TITLE"}, {name: "Status", dataType: "SINGLE_SELECT"},
+      {name: "Type", dataType: "SINGLE_SELECT"}, {name: "Size", dataType: "SINGLE_SELECT"}, {name: "Lane", dataType: "TEXT"}]},
     views: {nodes: [
       {id: "V_i", name: "Ideas inbox", layout: "TABLE_LAYOUT", filter: "is:open label:\"type:idea\""},
       {id: "V_b", name: "Backlog", layout: "BOARD_LAYOUT", filter: "is:open -label:\"type:idea\""},
@@ -135,10 +151,12 @@ complete_board() {
   run "$SCRIPT" --repo acme/widgets
   [ "$status" -eq 0 ]
   [ "$output" = "$(printf '%s\n' 'project created widgets board' 'status options set' \
+    'field created Type' 'field created Size' 'field created Lane' \
     'view created Ideas inbox' 'view created Backlog' 'view created Epics' '#7 To analyse')" ]
   [ "$(calls)" = "$(printf '%s\n' "$LOOKUP" \
     'api graphql -f query=<create> -f o=U_1 -f r=R_1 -f t=widgets board' \
     "$(q_read PVT_new)" 'api graphql --input <options>' \
+    'api graphql --input <field Type>' 'api graphql --input <field Size>' 'api graphql --input <field Lane>' \
     "$(q_view PVT_new 'Ideas inbox' TABLE_LAYOUT)" "$(q_filter V_Ideas_inbox 'is:open label:"type:idea"')" \
     "$(q_view PVT_new Backlog BOARD_LAYOUT)" "$(q_filter V_Backlog 'is:open -label:"type:idea"')" \
     "$(q_view PVT_new Epics BOARD_LAYOUT)" "$(q_filter V_Epics 'is:open label:epic')")" ]
@@ -153,6 +171,7 @@ complete_board() {
   q="$(cat "$GH_DIR/query-read")"
   for f in 'node(id: $p) { ... on ProjectV2 {' \
     'field(name: "Status") { ... on ProjectV2SingleSelectField { id options { id name } } }' \
+    'fields(first: 100) { nodes { ... on ProjectV2FieldCommon { name dataType } } }' \
     'views(first: 100) { nodes { id name layout filter } }'; do
     contains "$q" "$f"
   done
@@ -205,6 +224,7 @@ complete_board() {
   run "$SCRIPT" --repo acme/widgets
   [ "$status" -eq 0 ]
   [ "$output" = "$(printf '%s\n' 'project present widgets board' 'status options present' \
+    'field present Type' 'field present Size' 'field present Lane' \
     'view present Ideas inbox' 'view present Backlog' 'view present Epics' '#7 To analyse')" ]
   [ "$(calls)" = "$(printf '%s\n' "$LOOKUP" "$(q_read PVT_1)")" ]
   [ "$(cat "$GH_DIR/sync")" = "--repo acme/widgets --all --repo-dir ." ]
@@ -218,6 +238,7 @@ complete_board() {
   run "$SCRIPT" --repo acme/widgets --repo-dir /co
   [ "$status" -eq 0 ]
   [ "$output" = "$(printf '%s\n' 'project present widgets board' 'status options present' \
+    'field present Type' 'field present Size' 'field present Lane' \
     'view present Ideas inbox' 'view filter set Backlog' 'view created Epics' '#7 To analyse')" ]
   [ "$(calls)" = "$(printf '%s\n' "$LOOKUP" "$(q_read PVT_1)" \
     "$(q_filter V_b 'is:open -label:"type:idea"')" \
@@ -241,6 +262,7 @@ complete_board() {
   run "$SCRIPT" --repo acme/widgets
   [ "$status" -eq 0 ]
   [ "$output" = "$(printf '%s\n' 'project present widgets board' 'status options present' \
+    'field present Type' 'field present Size' 'field present Lane' \
     'view present Ideas inbox' 'view present Backlog' 'view present Epics' '#7 To analyse')" ]
   [ "$(calls)" = "$(printf '%s\n' "$LOOKUP" "$(q_read PVT_1)")" ]
 }
@@ -266,6 +288,135 @@ complete_board() {
   [ "$status" -eq 0 ]
   starts_with "$output" 'project present Widgets board'
   [ "$(cat "$GH_DIR/sync")" = "--repo ACME/Widgets --all --repo-dir ." ]
+}
+
+# --- the Type, Size and Lane fields -------------------------------------------------
+
+# has_fields <name:kind…> — the complete board's read answer with exactly these custom fields beside Title and Status
+has_fields() {
+  complete_board
+  jq '.data.node.fields.nodes = [{name: "Title", dataType: "TITLE"}, {name: "Status", dataType: "SINGLE_SELECT"}]
+    + [$ARGS.positional[] | split(":") | {name: .[0], dataType: .[1]}]' "$FIX/read.json" --args "$@" > "$FIX/r2" \
+    && mv "$FIX/r2" "$FIX/read.json"
+}
+
+@test "fields on a new board: Type and Size are single-selects with their options and colours in order, Lane a text field with none (#3794)" {
+  run "$SCRIPT" --repo acme/widgets
+  [ "$status" -eq 0 ]
+  local t="$GH_DIR/input-field-Type" z="$GH_DIR/input-field-Size" l="$GH_DIR/input-field-Lane"
+  [ "$(jq -c '.variables | [.p, .n, .d]' "$t")" = '["PVT_new","Type","SINGLE_SELECT"]' ]
+  [ "$(jq -c '[.variables.o[] | .name + ":" + .color]' "$t")" = '["Feature:BLUE","Enabler:PURPLE","Bug:RED","Idea:YELLOW"]' ]
+  [ "$(jq -c '.variables | [.p, .n, .d]' "$z")" = '["PVT_new","Size","SINGLE_SELECT"]' ]
+  [ "$(jq -c '[.variables.o[] | .name + ":" + .color]' "$z")" = '["S:GREEN","M:YELLOW","L:ORANGE","XL:RED"]' ]
+  [ "$(jq -c '.variables | [.p, .n, .d, has("o")]' "$l")" = '["PVT_new","Lane","TEXT",false]' ]
+  contains "$(jq -r '.query' "$t")" 'createProjectV2Field(input: {projectId: $p, name: $n, dataType: $d, singleSelectOptions: $o})'
+  contains "$(jq -r '.query' "$t")" 'mutation($p: ID!, $n: String!, $d: ProjectV2CustomFieldType!, $o: [ProjectV2SingleSelectFieldOptionInput!])'
+  contains "$(jq -r '.query' "$t")" 'projectV2Field { ... on ProjectV2FieldCommon { id name dataType }'
+  contains "$(jq -r '.query' "$t")" '... on ProjectV2SingleSelectField { options { name } } } } }'
+}
+
+@test "fields on a new board are the ones sync-board.zsh creates on a board that lacks them, option for option (#3794)" {
+  run "$SCRIPT" --repo acme/widgets
+  [ "$status" -eq 0 ]
+  local sync f want
+  sync="$(cat "$REPO_ROOT/development/scripts/board/sync-board.zsh")"
+  for f in Type Size Lane; do
+    want="$(jq -r '"ensure_field " + .variables.n + " " + .variables.d
+      + ([.variables.o[]? | " '"'"'" + .name + "|" + .color + "'"'"'"] | join(""))' "$GH_DIR/input-field-$f")"
+    contains "$sync" "$want"$'\n'
+  done
+}
+
+@test "fields on a re-run: only the missing ones are created, and none is created twice (#3794)" {
+  has_fields Type:SINGLE_SELECT Lane:TEXT
+  run "$SCRIPT" --repo acme/widgets
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf '%s\n' 'project present widgets board' 'status options present' \
+    'field present Type' 'field created Size' 'field present Lane' \
+    'view present Ideas inbox' 'view present Backlog' 'view present Epics' '#7 To analyse')" ]
+  [ "$(calls)" = "$(printf '%s\n' "$LOOKUP" "$(q_read PVT_1)" 'api graphql --input <field Size>')" ]
+  [ ! -e "$GH_DIR/input-field-Type" ]
+  [ ! -e "$GH_DIR/input-field-Lane" ]
+}
+
+@test "fields are matched by exact name: a 'type' field is another field, so Type is created (#3794)" {
+  has_fields type:SINGLE_SELECT Size:SINGLE_SELECT Lane:TEXT
+  run "$SCRIPT" --repo acme/widgets
+  [ "$status" -eq 0 ]
+  contains "$output" 'field created Type'
+  [ "$(calls)" = "$(printf '%s\n' "$LOOKUP" "$(q_read PVT_1)" 'api graphql --input <field Type>')" ]
+}
+
+@test "exit 3: a present field of another kind names it, and no view is created and nothing synced (#3794)" {
+  has_fields Type:SINGLE_SELECT Size:SINGLE_SELECT Lane:SINGLE_SELECT
+  jq '.data.node.views.nodes = []' "$FIX/read.json" > "$FIX/r2" && mv "$FIX/r2" "$FIX/read.json"
+  run --separate-stderr "$SCRIPT" --repo acme/widgets
+  [ "$status" -eq 3 ]
+  [ "$stderr" = "create-board.zsh: the board's Lane field is not a text field" ]
+  run grep -c '<view>' "$GH_DIR/log"
+  [ "$output" = 0 ]
+  [ ! -e "$GH_DIR/sync" ]
+  has_fields Type:TEXT
+  run --separate-stderr "$SCRIPT" --repo acme/widgets
+  [ "$status" -eq 3 ]
+  [ "$stderr" = "create-board.zsh: the board's Type field is not a single-select field" ]
+  [ ! -e "$GH_DIR/input-field-Size" ]
+}
+
+@test "exit 3: a created field read back with another name, kind, options or no id names it, and no view is created (#3794)" {
+  echo '{"data":{"createProjectV2Field":{"projectV2Field":{"id":"F_s","name":"Size","dataType":"SINGLE_SELECT","options":[{"name":"S"},{"name":"M"},{"name":"L"}]}}}}' > "$FIX/field-Size.json"
+  run --separate-stderr "$SCRIPT" --repo acme/widgets
+  [ "$status" -eq 3 ]
+  [ "$stderr" = "create-board.zsh: the Size field read back is not a single-select field with the options S, M, L, XL" ]
+  run grep -c '<view>' "$GH_DIR/log"
+  [ "$output" = 0 ]
+  [ ! -e "$GH_DIR/sync" ]
+  rm "$FIX/field-Size.json"
+  echo '{"data":{"createProjectV2Field":{"projectV2Field":{"id":"F_l","name":"Lane","dataType":"SINGLE_SELECT","options":[]}}}}' > "$FIX/field-Lane.json"
+  run --separate-stderr "$SCRIPT" --repo acme/widgets
+  [ "$status" -eq 3 ]
+  [ "$stderr" = "create-board.zsh: the Lane field read back is not a text field" ]
+  echo '{"data":{"createProjectV2Field":{"projectV2Field":{"id":"F_l","name":"Lanes","dataType":"TEXT"}}}}' > "$FIX/field-Lane.json"
+  run --separate-stderr "$SCRIPT" --repo acme/widgets
+  [ "$status" -eq 3 ]
+  echo '{"data":{"createProjectV2Field":{"projectV2Field":{"name":"Lane","dataType":"TEXT"}}}}' > "$FIX/field-Lane.json"
+  run --separate-stderr "$SCRIPT" --repo acme/widgets
+  [ "$status" -eq 3 ]
+  [ "$stderr" = "create-board.zsh: the Lane field read back is not a text field" ]
+  echo '{"data":{"createProjectV2Field":{"projectV2Field":{"id":"F_l","name":"Lane","dataType":"TEXT"}}}}' > "$FIX/field-Lane.json"
+  run --separate-stderr "$SCRIPT" --repo acme/widgets
+  [ "$status" -eq 0 ]
+}
+
+@test "exit 3: a field creation failing, or answering with no single object, names the field and creates no view (#3794)" {
+  GH_FAIL=field-Type run --separate-stderr "$SCRIPT" --repo acme/widgets
+  [ "$status" -eq 3 ]
+  [ "$stderr" = "create-board.zsh: gh creation of the Type field failed for acme/widgets: HTTP 502: Bad Gateway" ]
+  [ ! -e "$GH_DIR/input-field-Size" ]
+  printf '{}\n{}\n' > "$FIX/field-Type.json"
+  run --separate-stderr "$SCRIPT" --repo acme/widgets
+  [ "$status" -eq 3 ]
+  [ "$stderr" = "create-board.zsh: gh creation of the Type field answered with no single JSON object" ]
+  run grep -c '<view>' "$GH_DIR/log"
+  [ "$output" = 0 ]
+  [ ! -e "$GH_DIR/sync" ]
+}
+
+@test "exit 4: a field creation refused for want of the project scope is exit 4 (#3794)" {
+  GH_SCOPE=field-Lane run --separate-stderr "$SCRIPT" --repo acme/widgets
+  [ "$status" -eq 4 ]
+  [ "$stderr" = "create-board.zsh: the gh token lacks the project scope; run: gh auth refresh -h github.com -s project" ]
+  [ ! -e "$GH_DIR/sync" ]
+}
+
+@test "exit 3: a project read with no field list creates no field and no view (#3794)" {
+  jq '.data.node.fields = null' "$FIX/read.json" > "$FIX/r2" && mv "$FIX/r2" "$FIX/read.json"
+  run --separate-stderr "$SCRIPT" --repo acme/widgets
+  [ "$status" -eq 3 ]
+  [ "$output" = 'project created widgets board' ]
+  [ "$stderr" = "create-board.zsh: gh project read answered with no field list for 'widgets board'" ]
+  [ "$(tail -n 1 "$GH_DIR/log")" = "$(q_read PVT_new)" ]
+  [ ! -e "$GH_DIR/sync" ]
 }
 
 # --- exits --------------------------------------------------------------------------
@@ -362,6 +513,7 @@ complete_board() {
   run "$SCRIPT" --repo acme/widgets
   [ "$status" -eq 0 ]
   [ "$output" = "$(printf '%s\n' 'project present widgets board' 'status options present' \
+    'field present Type' 'field present Size' 'field present Lane' \
     'view present Ideas inbox' 'view created Backlog' 'view present Epics' '#7 To analyse')" ]
   [ "$(calls)" = "$(printf '%s\n' "$LOOKUP" "$(q_read PVT_1)" \
     "$(q_view PVT_1 Backlog BOARD_LAYOUT)" "$(q_filter V_Backlog 'is:open -label:"type:idea"')")" ]
@@ -449,26 +601,22 @@ complete_board() {
 
 @test "development's board and product scripts are byte-identical copies of product's, and executable (#3622)" {
   local f
-  # board/sync-board is out of the cmp loop until part 2 of #3789 lands (#3793):
-  # product's sync sets Type, Size and Lane, and development's copy lags it
-  for f in board/board-status product/feature-defined product/validate-feature-definition \
-    product/definition-digest product/prose-hash product/resolve-product-doc; do
+  for f in board/board-status board/sync-board product/feature-defined product/validate-feature-definition \
+    product/definition-digest product/prose-hash product/resolve-product-doc product/groom-facts; do
     [ -x "$REPO_ROOT/development/scripts/$f.zsh" ]
     cmp "$REPO_ROOT/development/scripts/$f.zsh" "$REPO_ROOT/product/scripts/${f#*/}.zsh"
   done
-  [ -x "$REPO_ROOT/development/scripts/board/sync-board.zsh" ]
-  # until then the lagging copy is pinned whole, as product's sync was before #3793
-  [ "$(shasum -a 256 < "$REPO_ROOT/development/scripts/board/sync-board.zsh" | cut -d' ' -f1)" = 00664aeba395fb1fd9af6b53ce8c52da37bbe8a4ea08ee2a34f4c957f87db4d9 ]
   [ -x "$REPO_ROOT/development/scripts/board/create-board.zsh" ]
 }
 
-@test "the product copies are every product script feature-defined.zsh invokes, directly or through another (#3622)" {
+@test "the product copies are every product script feature-defined.zsh invokes, directly or through another, and the groom-facts.zsh the sync reads (#3622, #3794)" {
   local f got
   got="$(cd "$REPO_ROOT/development/scripts/product" && for f in *.zsh; do
     grep -o '\$here/[a-z-]*\.zsh' "$f"; done | sed 's|\$here/||' | LC_ALL=C sort -u | tr '\n' ' ')"
   [ "$got" = "definition-digest.zsh prose-hash.zsh resolve-product-doc.zsh validate-feature-definition.zsh " ]
+  contains "$(cat "$REPO_ROOT/development/scripts/board/sync-board.zsh")" 'facts_reader="${here:h}/product/groom-facts.zsh"'
   [ "$(ls "$REPO_ROOT/development/scripts/product" | LC_ALL=C sort | tr '\n' ' ')" = \
-    "definition-digest.zsh feature-defined.zsh prose-hash.zsh resolve-product-doc.zsh validate-feature-definition.zsh " ]
+    "definition-digest.zsh feature-defined.zsh groom-facts.zsh prose-hash.zsh resolve-product-doc.zsh validate-feature-definition.zsh " ]
 }
 
 @test "the cmp pin fails when either side of a copy changes alone (#3622)" {
@@ -481,14 +629,20 @@ complete_board() {
   [ "$status" -eq 1 ]
 }
 
-@test "the development copy of sync-board.zsh finds feature-defined.zsh in ../product/ (#3622)" {
+@test "the development copy of sync-board.zsh finds feature-defined.zsh and groom-facts.zsh in ../product/ (#3622, #3794)" {
   local d="$BATS_TEST_TMPDIR/dev"
   mkdir -p "$d/board" "$d/product"
   cp "$REPO_ROOT/development/scripts/board/sync-board.zsh" "$REPO_ROOT/development/scripts/board/board-status.zsh" "$d/board/"
   printf '#!/bin/sh\nexit 1\n' > "$d/product/feature-defined.zsh"
+  printf '#!/bin/sh\nexit 1\n' > "$d/product/groom-facts.zsh"
   GH_FAIL=lookup run --separate-stderr "$d/board/sync-board.zsh" --repo acme/widgets --all
   [ "$status" -eq 3 ]
   contains "$stderr" 'gh project lookup failed'
+  rm "$d/product/groom-facts.zsh"
+  run --separate-stderr "$d/board/sync-board.zsh" --repo acme/widgets --all
+  [ "$status" -eq 3 ]
+  starts_with "$stderr" 'sync-board.zsh: groom-facts.zsh is missing beside sync-board.zsh and in /'
+  ends_with "$stderr" '/dev/product'
   rm "$d/product/feature-defined.zsh"
   run --separate-stderr "$d/board/sync-board.zsh" --repo acme/widgets --all
   [ "$status" -eq 3 ]
@@ -508,10 +662,10 @@ SKILL_BLOCK() { sed -n '/^\*\*Then the product board (#3622)\.\*\*/,/^### 4c/p' 
   [ -x "$REPO_ROOT/development/skills/bootstrap/../../scripts/board/create-board.zsh" ]
   contains "$b" 'Except on a State D run, after the type-labels call, whatever its exit, give the repo its product board (ARCHITECTURE.md, *Product board*) — the project the views filter by those labels:'
   contains "$b" 'A State D run never runs this board call, not even after the type-labels call its issue-forms gap-fill runs, and its plan shows no Product board line. That holds for a repo'"'"'s first bootstrap too, when its GitHub repo already existed. Every State D run reports this one line in Step 5 instead, as a note and not a TODO: ```text product board: this run did not set it up; if the repo has no board, run create-board.zsh --repo <owner>/<repo> as https://timo-jakob.github.io/timos-claude-code-plugins/how-to/set-up-the-product-board/ describes ```'
-  contains "$b" 'Through the GraphQL API, with no template copy, the script finds the open project titled `<repo> board` linked to the repo, or creates one under the repo'"'"'s owner and links it; sets the Status options to To analyse, Defined, Ready, In progress, In test and Done, in that order, removing any other option the project has; creates any missing view — Ideas inbox, Backlog and Epics — and sets its filter; then runs `sync-board.zsh --all`. A re-run creates nothing twice. Relay its output lines.'
+  contains "$b" 'Through the GraphQL API, with no template copy, the script finds the open project titled `<repo> board` linked to the repo, or creates one under the repo'"'"'s owner and links it; sets the Status options to To analyse, Defined, Ready, In progress, In test and Done, in that order, removing any other option the project has; creates any missing field — Type, Size and Lane; creates any missing view — Ideas inbox, Backlog and Epics — and sets its filter; then runs `sync-board.zsh --all`. A re-run creates nothing twice. Relay its output lines.'
   contains "$b" '**Exit 0** — the board is set up and synced.'
   contains "$b" '**Exit 4** — the `gh` token lacks the `project` scope, whether the first call or a later one met it, so the board may be absent or only partly set up. Print exactly this one warning line, and complete the rest of the run: ```text warning: the product board was not set up: the gh token lacks the project scope; run gh auth refresh -h github.com -s project, then re-run create-board.zsh ``` '
-  contains "$b" '**Exit 3** — a `gh` call that failed or gave an answer the script cannot read, a project with no Status field, a read-back that does not match, a failed sync, or a missing `gh`, `jq` or `sync-board.zsh` (stderr names it): do not retry; report it in Step 5 as a TODO to re-run the command. When stderr names `origin/HEAD`, the TODO is `git -C "<repo-path>" remote set-head origin --auto` first, then the re-run.'
+  contains "$b" '**Exit 3** — a `gh` call that failed or gave an answer the script cannot read, a project with no Status field, a read-back that does not match, a failed sync, or a missing `gh`, `jq` or `sync-board.zsh` (stderr names it): do not retry; report it in Step 5 as a TODO to re-run the command. When stderr names `origin/HEAD`, the TODO is `git -C "<repo-path>" remote set-head origin --auto` first, then the re-run. When stderr says the board'"'"'s Type, Size or Lane field is not a single-select or a text field, the TODO is to rename or remove that field on the board first, then the re-run.'
   contains "$b" '**Exit 2** — your own malformed call: fix it and re-run once.'
   contains "$b" '**Any other exit** — the script did not run to its end: do not retry; report it in Step 5 as a TODO naming the exit, to re-run the command.'
   lacks "$b" 'was not created'
@@ -555,9 +709,11 @@ PAGE() { tr -s '[:space:]' ' ' < "$REPO_ROOT/docs/how-to/set-up-the-product-boar
   contains "$p" '`<development-plugin-dir>` is the installed `development` plugin'"'"'s directory. `--repo-dir <dir>` names the checkout that the sync reads to decide whether a Feature is Defined. It defaults to `.`.'
   contains "$p" '1. It looks for an open project titled `widgets board` that is linked to `acme/widgets`. When there is none, it creates one under `acme` and links it to the repository.'
   contains "$p" '2. It sets the Status field'"'"'s options to To analyse, Defined, Ready, In progress, In test and Done, in that order. An existing option with the same name, ignoring case, keeps its identity, so cards already showing it keep it. Any other option is removed.'
-  contains "$p" '3. It creates each view the project lacks, and sets its filter.'
-  contains "$p" '4. It runs `sync-board.zsh --all`, which puts every open issue on the board and sets each card'"'"'s Status.'
-  contains "$p" 'Each step prints one line: `project created widgets board` or `project present widgets board`; `status options set` or `status options present`; and for each view `view created <name>`, `view filter set <name>` or `view present <name>`. The sync'"'"'s own lines follow, one per issue. Running it again creates nothing twice. A view you already have is left alone, unless its filter is empty: then the script sets the filter.'
+  contains "$p" 'The script does five things, in order:'
+  contains "$p" '3. It creates each of the Type, Size and Lane fields the project lacks: Type with the options Feature, Enabler, Bug and Idea, Size with S, M, L and XL, and Lane as a text field. A field you already have is kept as it is.'
+  contains "$p" '4. It creates each view the project lacks, and sets its filter.'
+  contains "$p" '5. It runs `sync-board.zsh --all`, which puts every open issue on the board and sets each card'"'"'s Status.'
+  contains "$p" 'Each step prints one line: `project created widgets board` or `project present widgets board`; `status options set` or `status options present`; for each field `field created <name>` or `field present <name>`; and for each view `view created <name>`, `view filter set <name>` or `view present <name>`. The sync'"'"'s own lines follow, one per issue. Running it again creates nothing twice. A view you already have is left alone, unless its filter is empty: then the script sets the filter.'
   contains "$p" '| Ideas inbox | table | `is:open label:"type:idea"` | the open Ideas, waiting to be promoted or dropped |'
   contains "$p" '| Backlog | board | `is:open -label:"type:idea"` | every other open issue, in Status columns |'
   contains "$p" '| Epics | board | `is:open label:epic` | the open epics, in Status columns |'
@@ -568,9 +724,9 @@ PAGE() { tr -s '[:space:]' ' ' < "$REPO_ROOT/docs/how-to/set-up-the-product-boar
 @test "the how-to page's exit table is every exit the script has, as the script's header states them (#3622)" {
   local p h
   p="$(PAGE)"
-  contains "$p" '| 0 | the board exists, has its options and views, and was synced |'
+  contains "$p" '| 0 | the board exists, has its options, fields and views, and was synced |'
   contains "$p" '| 2 | usage error |'
-  contains "$p" '| 3 | a `gh` call failed or gave an answer the script cannot read, the project has no Status field, an option or view read back from GitHub does not match, the sync failed, or `gh`, `jq` or `sync-board.zsh` is missing |'
+  contains "$p" '| 3 | a `gh` call failed or gave an answer the script cannot read, the project has no Status field, a Type, Size or Lane field it already has is of another kind, an option, field or view read back from GitHub does not match, the sync failed, or `gh`, `jq` or `sync-board.zsh` is missing |'
   contains "$p" '| 4 | the `gh` token lacks the `project` scope: run `gh auth refresh -h github.com -s project` |'
   [ "$(grep -cE '^\| [0-9] \|' "$REPO_ROOT/docs/how-to/set-up-the-product-board.md")" -eq 4 ]
   h="$(sed -n '/^# Exit codes:/,/^$/p' "$REPO_ROOT/development/scripts/board/create-board.zsh" | grep -oE '^#   [0-9]' | tr -d '# ' | tr '\n' ' ')"
@@ -580,15 +736,20 @@ PAGE() { tr -s '[:space:]' ' ' < "$REPO_ROOT/docs/how-to/set-up-the-product-boar
   contains "$h" "'Ideas inbox|TABLE_LAYOUT|is:open label:\"type:idea\"'"
   contains "$h" "'Backlog|BOARD_LAYOUT|is:open -label:\"type:idea\"'"
   contains "$h" "'Epics|BOARD_LAYOUT|is:open label:epic'"
+  # and so are the fields
+  contains "$h" "'Type|SINGLE_SELECT|Feature:BLUE Enabler:PURPLE Bug:RED Idea:YELLOW'"
+  contains "$h" "'Size|SINGLE_SELECT|S:GREEN M:YELLOW L:ORANGE XL:RED'"
+  contains "$h" "'Lane|TEXT|'"
 }
 
 @test "ARCHITECTURE.md and the reference page say when bootstrap creates the board with create-board.zsh (#3622)" {
   local a r
   a="$(sed -n '/^## Product board (#3621)/,/^## /p' "$REPO_ROOT/ARCHITECTURE.md" | tr -s '[:space:]' ' ')"
-  contains "$a" 'When the run itself creates the GitHub repository, bootstrap creates it, its Status options and its views with `development/scripts/board/create-board.zsh` (#3622), which then runs `sync-board.zsh --all`.'
+  contains "$a" 'When the run itself creates the GitHub repository, bootstrap creates it, its Status options, its Type, Size and Lane fields and its views with `development/scripts/board/create-board.zsh` (#3622, #3794), which then runs `sync-board.zsh --all`.'
   lacks "$a" 'until then it is created by hand'
   r="$(tr -s '[:space:]' ' ' < "$REPO_ROOT/docs/reference/product-board.md")"
   contains "$r" 'When the run itself creates the GitHub repository, bootstrap creates it with `development/scripts/board/create-board.zsh` (#3622); otherwise, run that script as [Set up the product board](../how-to/set-up-the-product-board.md) says.'
+  contains "$r" 'The script also creates the Type, Size and Lane fields of [Type, Size and Lane](#type-size-and-lane) (#3794).'
 }
 
 @test "bootstrap fetches before the board call, passes the checkout, and its plan names the board (#3622)" {
@@ -597,7 +758,7 @@ PAGE() { tr -s '[:space:]' ' ' < "$REPO_ROOT/docs/how-to/set-up-the-product-boar
   contains "$b" '```bash git -C "<repo-path>" fetch origin "<skill-base-dir>/../../scripts/board/create-board.zsh" --repo "<owner>/<repo>" --repo-dir "<repo-path>" ```'
   contains "$b" 'The fetch is there because the sync reads `origin/HEAD` of `<repo-path>` to decide whether a Feature is Defined. Skip it for a repo Q1 just created; when it fails, run the board command all the same.'
   s="$(tr -s '[:space:]' ' ' < "$REPO_ROOT/development/skills/bootstrap/SKILL.md")"
-  contains "$s" 'Product board: create or reuse the "<repo> board" GitHub Project under <owner>, linked to the repo: Status options set to To analyse, Defined, Ready, In progress, In test and Done, any other option removed; views Ideas inbox, Backlog and Epics; every open issue synced (Step 4b.5). Confirming the plan authorizes it. (Omit this line when no GitHub repo will exist, and on a State D run, which does not create the board: Step 4b.5 says how such a repo gets it.)'
+  contains "$s" 'Product board: create or reuse the "<repo> board" GitHub Project under <owner>, linked to the repo: Status options set to To analyse, Defined, Ready, In progress, In test and Done, any other option removed; fields Type, Size and Lane; views Ideas inbox, Backlog and Epics; every open issue synced (Step 4b.5). Confirming the plan authorizes it. (Omit this line when no GitHub repo will exist, and on a State D run, which does not create the board: Step 4b.5 says how such a repo gets it.)'
   # the sync's Defined check is what reads origin/HEAD, and names set-head when it cannot
   contains "$(cat "$REPO_ROOT/development/scripts/product/feature-defined.zsh")" 'local repo="" issue="" ref="origin/HEAD"'
   contains "$(cat "$REPO_ROOT/development/scripts/product/feature-defined.zsh")" '(for origin/HEAD: git remote set-head origin --auto)'

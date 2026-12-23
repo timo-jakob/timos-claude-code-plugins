@@ -10515,9 +10515,9 @@ from there.
 Each product has one GitHub Project, its **board**: the open project linked to
 the repository whose title is `<name> board`, where `<name>` is the
 repository's name. When the run itself creates the GitHub repository,
-bootstrap creates it, its Status options and its views with
-`development/scripts/board/create-board.zsh` (#3622), which then runs
-`sync-board.zsh --all`. **The board is a view of issue state,
+bootstrap creates it, its Status options, its Type, Size and Lane fields and
+its views with `development/scripts/board/create-board.zsh` (#3622, #3794),
+which then runs `sync-board.zsh --all`. **The board is a view of issue state,
 never a second source of truth: nobody moves a card by hand.** Its Status
 column has six options, in this order: To analyse, Defined, Ready,
 In progress, In test and Done.
@@ -10576,8 +10576,13 @@ and empty when the issue has no facts.
 **The clearing rule:** with no facts the sync clears all three, and a fact that
 is absent, such as `type: null`, clears its own field, so no field keeps a value
 its facts no longer support. Lane is derived, never stored in `groom/v1`. An
-archived item's fields are not touched. Development's copy of `sync-board.zsh`
-lags product's, setting Status alone, until part 2 of #3789 lands.
+archived item's fields are not touched. Bootstrap's `create-board.zsh` creates
+the three fields, with these options, when it creates a board, and reuses any
+the board already has, so a re-run never duplicates one (#3794).
+Development's copy of `sync-board.zsh` is byte-identical to product's, and
+development carries a copy of `groom-facts.zsh` in
+`development/scripts/product/`, so the development skills set and clear the
+three fields with no product plugin installed.
 
 **The credential** is the person's own `gh auth` with the `project` scope.
 Nothing is stored, and no App, workflow or repository secret is used.

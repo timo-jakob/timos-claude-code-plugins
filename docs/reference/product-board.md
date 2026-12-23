@@ -9,7 +9,8 @@ a card by hand. The `product` plugin ships the rule and the script that applies 
 The board is the open project linked to the repository whose title is `<name> board`, where `<name>` is the
 repository's name. When the run itself creates the GitHub repository, bootstrap creates it with
 `development/scripts/board/create-board.zsh` (#3622); otherwise, run that script as
-[Set up the product board](../how-to/set-up-the-product-board.md) says. Its Status field has six options,
+[Set up the product board](../how-to/set-up-the-product-board.md) says. The script also creates the Type, Size and
+Lane fields of [Type, Size and Lane](#type-size-and-lane) (#3794). Its Status field has six options,
 in this order: To analyse, Defined, Ready, In progress, In test and Done. To create the board by hand instead, give
 it that title, link it to the repository, and set those six options in that order.
 
@@ -96,4 +97,6 @@ shows `product, development`; any other issue's lane is its `touches.repo`.
 **The clearing rule.** An issue with no facts has all three fields cleared, and a fact that is absent, such as
 `type: null`, clears its own field while the others are set, so no field keeps a value its facts no longer support.
 A board that lacks any of the three gets it created on the next sync. An archived item's fields are not touched.
-The `development` plugin's copy of the sync sets Status alone until part 2 of #3789 lands.
+Bootstrap's `create-board.zsh` creates the three fields when it creates a board, and reuses any the board already
+has, so a re-run never duplicates one. The `development` plugin's copy of the sync is byte-identical to this one, so
+the development skills set and clear the three fields with no `product` plugin installed.
