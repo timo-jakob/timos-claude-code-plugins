@@ -779,16 +779,21 @@ PAGE() { tr -s '[:space:]' ' ' < "$REPO_ROOT/docs/how-to/set-up-the-product-boar
   contains "$h" "'Type|SINGLE_SELECT|Feature:BLUE Enabler:PURPLE Bug:RED Idea:YELLOW'"
   contains "$h" "'Size|SINGLE_SELECT|S:GREEN M:YELLOW L:ORANGE XL:RED'"
   contains "$h" "'Lane|TEXT|'"
+  # the page says Work type, and names the script's own name for that field (#3846)
+  h="$(sed -n "s/^  '\([^|]*\)|SINGLE_SELECT|Feature:.*/\1/p" "$REPO_ROOT/development/scripts/board/create-board.zsh")"
+  contains "$p" "Until #3847, the script still names the Work type field \`$h\`."
 }
 
 @test "ARCHITECTURE.md and the reference page say when bootstrap creates the board with create-board.zsh (#3622)" {
   local a r
   a="$(sed -n '/^## Product board (#3621)/,/^## /p' "$REPO_ROOT/ARCHITECTURE.md" | tr -s '[:space:]' ' ')"
   contains "$a" 'When the run itself creates the GitHub repository, bootstrap creates it, its Status options, its Work type, Size and Lane fields and its views with `development/scripts/board/create-board.zsh` (#3622, #3794), which then runs `sync-board.zsh --all`.'
+  contains "$a" 'Until #3847, `create-board.zsh` still names the Work type field `Type`.'
   lacks "$a" 'until then it is created by hand'
   r="$(tr -s '[:space:]' ' ' < "$REPO_ROOT/docs/reference/product-board.md")"
   contains "$r" 'When the run itself creates the GitHub repository, bootstrap creates it with `development/scripts/board/create-board.zsh` (#3622); otherwise, run that script as [Set up the product board](../how-to/set-up-the-product-board.md) says.'
   contains "$r" 'The script also creates the Work type, Size and Lane fields of [Work type, Size and Lane](#work-type-size-and-lane) (#3794).'
+  contains "$r" 'Until #3847, the script still names the Work type field `Type`.'
 }
 
 @test "bootstrap fetches before the board call, passes the checkout, and its plan names the board (#3622)" {

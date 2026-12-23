@@ -39,6 +39,7 @@ The script does five things, in order:
    option is removed.
 3. It creates each of the Work type, Size and Lane fields the project lacks: Work type with the options Feature,
    Enabler, Bug and Idea, Size with S, M, L and XL, and Lane as a text field. A field you already have is kept as it is.
+   Until #3847, the script still names the Work type field `Type`.
 4. It creates each view the project lacks, and sets its filter.
 5. It runs `sync-board.zsh --all`, which puts every open issue on the board and sets each card's Status.
 
