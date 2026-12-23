@@ -10517,8 +10517,7 @@ the repository whose title is `<name> board`, where `<name>` is the
 repository's name. When the run itself creates the GitHub repository,
 bootstrap creates it, its Status options, its Work type, Size and Lane fields and
 its views with `development/scripts/board/create-board.zsh` (#3622, #3794),
-which then runs `sync-board.zsh --all`. Until #3847, `create-board.zsh` still
-names the Work type field `Type`. **The board is a view of issue state,
+which then runs `sync-board.zsh --all`. **The board is a view of issue state,
 never a second source of truth: nobody moves a card by hand.** Its Status
 column has six options, in this order: To analyse, Defined, Ready,
 In progress, In test and Done.

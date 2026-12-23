@@ -1239,7 +1239,8 @@ Bootstrap plan:
   Product board:    create or reuse the "<repo> board" GitHub Project under
                     <owner>, linked to the repo: Status options set to To
                     analyse, Defined, Ready, In progress, In test and Done,
-                    any other option removed; fields Type, Size and Lane;
+                    any other option removed; fields Work type, Size and
+                    Lane;
                     views Ideas inbox, Backlog and Epics; every open issue
                     synced (Step 4b.5). Confirming the
                     plan authorizes it. (Omit this line when no GitHub repo
@@ -7223,9 +7224,8 @@ Through the GraphQL API, with no template copy, the script finds the open projec
 titled `<repo> board` linked to the repo, or creates one under the repo's owner
 and links it; sets the Status options to To analyse, Defined, Ready,
 In progress, In test and Done, in that order, removing any other option the
-project has; creates any missing field — Type, Size and Lane; creates any
-missing view — Ideas
-inbox, Backlog and Epics — and sets its filter; then runs
+project has; creates any missing field — Work type, Size and Lane; creates
+any missing view — Ideas inbox, Backlog and Epics — and sets its filter; then runs
 `sync-board.zsh --all`. A re-run creates nothing twice. Relay its output lines.
 
 - **Exit 0** — the board is set up and synced.
@@ -7243,8 +7243,8 @@ inbox, Backlog and Epics — and sets its filter; then runs
   do not retry; report it in Step 5 as a TODO to re-run the command. When
   stderr names `origin/HEAD`, the TODO is
   `git -C "<repo-path>" remote set-head origin --auto` first, then the re-run.
-  When stderr says the board's Type, Size or Lane field is not a single-select
-  or a text field, the TODO is to rename or remove that field on the board
+  When stderr says the board's Work type, Size or Lane field is not a
+  single-select or a text field, the TODO is to rename or remove that field on the board
   first, then the re-run.
 - **Exit 2** — your own malformed call: fix it and re-run once.
 - **Any other exit** — the script did not run to its end: do not retry; report
