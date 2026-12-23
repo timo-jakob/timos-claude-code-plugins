@@ -18,7 +18,20 @@
 #   - adds the issue when it is open and not on the board, restores an
 #     archived item, and sets Status to the option the rule named, or archives
 #     the item when the rule says `archive`. A closed issue that is not on the
-#     board is left off it.
+#     board is left off it;
+#   - then sets the item's Type, Size and Lane from the issue's groom/v1 facts,
+#     read with `groom-facts.zsh read` (ARCHITECTURE.md, *Grooming facts
+#     contract*): Type from `type` (feature, enabler, bug and idea are Feature,
+#     Enabler, Bug and Idea), Size from `estimate.size`, and Lane from
+#     `estimate.touches` by the lane rule of ARCHITECTURE.md's *Grooming plan
+#     (`groom-plan/v1`)*: in a plugin repository (one with
+#     `.claude-plugin/marketplace.json`) whose own name `touches.repo` is, each
+#     plugin `touches.plugins` names, in that order, joined by ", "; otherwise
+#     `touches.repo`. With no facts all three are cleared, and a fact that is
+#     absent, such as `type: null`, clears its own field.
+# Before the first issue it creates any of Type (single-select: Feature,
+# Enabler, Bug, Idea), Size (single-select: S, M, L, XL) and Lane (text) that
+# the board lacks.
 # GitHub matches <owner/name> without regard to case, so the script takes the
 # repository's own spelling (`nameWithOwner`) from the project lookup and uses
 # it from then on: for the board title, the board's items and every message.
@@ -35,7 +48,9 @@
 # Nothing is stored, and no App or workflow token is used.
 #
 # board-status.zsh is read beside this script; feature-defined.zsh beside it or
-# in ../product/, so the copy under development/scripts/board/ finds it too.
+# in ../product/, so the copy under development/scripts/board/ finds it too;
+# groom-facts.zsh beside it or in ../product/, which development/scripts/product/
+# does not carry until part 2 of #3789 lands.
 #
 # Prints one line per synced issue: `#<N> <status>` when it set Status,
 # `#<N> archive` when the board holds the item and the rule says `archive`, or
@@ -47,8 +62,9 @@
 #   2 — usage error
 #   3 — a `gh` call failed or answered with no single JSON object, the issue
 #       does not exist, the board has no Status option the rule named, the
-#       Defined check could not complete, or gh, jq or a sibling script is
-#       missing
+#       Defined check could not complete, the grooming facts could not be read,
+#       a Type, Size or Lane field is of another kind or lacks the option the
+#       facts named, or gh, jq or a sibling script is missing
 #   4 — the gh token lacks the `project` scope; stderr names
 #       `gh auth refresh -h github.com -s project`
 #   5 — no open project titled `<name> board` is linked to the repository;
@@ -100,6 +116,9 @@ rule="$here/board-status.zsh"
 defined_check="$here/feature-defined.zsh"
 [[ -r "$defined_check" ]] || defined_check="${here:h}/product/feature-defined.zsh"
 [[ -r "$defined_check" ]] || fail "feature-defined.zsh is missing beside $me and in ${here:h}/product"
+facts_reader="$here/groom-facts.zsh"
+[[ -r "$facts_reader" ]] || facts_reader="${here:h}/product/groom-facts.zsh"
+[[ -r "$facts_reader" ]] || fail "groom-facts.zsh is missing beside $me and in ${here:h}/product"
 
 owner="${repo%%/*}"
 name="${repo#*/}"
@@ -141,7 +160,10 @@ graphql() {
 graphql "project lookup" 'query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) { nameWithOwner projectsV2(first: 100) { nodes {
     id title closed
-    field(name: "Status") { ... on ProjectV2SingleSelectField { id options { id name } } } } } } }' \
+    field(name: "Status") { ... on ProjectV2SingleSelectField { id options { id name } } }
+    fields(first: 100) { nodes { ... on ProjectV2FieldCommon { id name dataType }
+      ... on ProjectV2SingleSelectField { options { id name } } } } } }
+  marketplace: object(expression: "HEAD:.claude-plugin/marketplace.json") { __typename } } }' \
   -f owner="$owner" -f name="$name"
 print -r -- "$REPLY" | jq -e '.data.repository.projectsV2.nodes | type == "array"' >/dev/null 2>&1 \
   || fail "gh project lookup answered with no project list for $repo"
@@ -161,6 +183,42 @@ fi
 project_id="$(print -r -- "$board" | jq -r '.id')"
 field_id="$(print -r -- "$board" | jq -r '.field.id // empty')"
 [[ -n "$field_id" ]] || fail "the board '$board_title' has no single-select Status field"
+plugin_repo="$(print -r -- "$REPLY" | jq -r '.data.repository.marketplace != null')"
+
+# --- the Type, Size and Lane fields -----------------------------------------
+# ensure_field <name> <SINGLE_SELECT|TEXT> [<option>|<color>…] — the board's
+# field of that name as one JSON object {id, name, dataType, options?} in
+# FIELD, created first when the board lacks it
+ensure_field() {
+  local fname="$1" dtype="$2"; shift 2
+  local entry opts='[]'
+  FIELD="$(print -r -- "$board" | jq -c --arg n "$fname" 'first(.fields.nodes[]? | select(.name? == $n)) // empty')"
+  if [[ -z "$FIELD" ]]; then
+    for entry in "$@"; do
+      opts="$(jq -c --arg n "${entry%%|*}" --arg c "${entry#*|}" \
+        '. + [{name: $n, color: $c, description: ""}]' <<< "$opts")" || fail "jq cannot build the $fname options"
+    done
+    # an array of objects is no -f/-F value, so the request goes whole on --input
+    jq -n --arg p "$project_id" --arg n "$fname" --arg d "$dtype" --argjson o "$opts" '{query: "mutation($p: ID!, $n: String!, $d: ProjectV2CustomFieldType!, $o: [ProjectV2SingleSelectFieldOptionInput!]) {
+      createProjectV2Field(input: {projectId: $p, name: $n, dataType: $d, singleSelectOptions: $o}) {
+        projectV2Field { ... on ProjectV2FieldCommon { id name dataType }
+          ... on ProjectV2SingleSelectField { options { id name } } } } }",
+      variables: ({p: $p, n: $n, d: $d} + if $d == "SINGLE_SELECT" then {o: $o} else {} end)}' \
+      > "$tmp/field.json" || fail "jq cannot build the $fname field request"
+    gh_call "creation of the $fname field" api graphql --input "$tmp/field.json"
+    one_object "creation of the $fname field"
+    FIELD="$(print -r -- "$REPLY" | jq -c '.data.createProjectV2Field.projectV2Field // empty | select(.id | type == "string")')"
+    [[ -n "$FIELD" ]] || fail "gh creation of the $fname field answered with no field id"
+  fi
+  [[ "$(print -r -- "$FIELD" | jq -r '.dataType')" == "$dtype" ]] \
+    || fail "the board's $fname field is not a ${${dtype:l}//_/-} field"
+}
+ensure_field Type SINGLE_SELECT 'Feature|BLUE' 'Enabler|PURPLE' 'Bug|RED' 'Idea|YELLOW'
+type_field="$FIELD"
+ensure_field Size SINGLE_SELECT 'S|GREEN' 'M|YELLOW' 'L|ORANGE' 'XL|RED'
+size_field="$FIELD"
+ensure_field Lane TEXT
+lane_field="$FIELD"
 
 # --- the issues to sync -----------------------------------------------------
 local -a numbers
@@ -189,7 +247,7 @@ else
 fi
 
 # --- one issue at a time ----------------------------------------------------
-local n facts state item_id archived col option_id
+local n facts state item_id archived col option_id groom values fname field value fid
 local -i rc
 for n in $numbers; do
   graphql "issue #$n" 'query($owner: String!, $name: String!, $number: Int!) {
@@ -249,11 +307,32 @@ for n in $numbers; do
     continue
   fi
 
+  if [[ -z "$item_id" && "$state" != OPEN ]]; then
+    print -r -- "#$n not on the board"
+    continue
+  fi
+
+  # the grooming facts, read before any write so a failed read changes nothing
+  rc=0
+  groom="$(zsh "$facts_reader" read --repo "$repo" --issue "$n" 2>"$tmp/err")" || rc=$?
+  case $rc in
+    0) ;;
+    1) groom='null' ;;
+    *) fail "the grooming facts of #$n could not be read (exit $rc): $(head -n 1 "$tmp/err")" ;;
+  esac
+  values="$(print -r -- "$groom" | jq -c --arg r "$repo" --argjson plugin_repo "$plugin_repo" '
+    (if type == "object" then . else {} end) as $g
+    | ($g.estimate.touches // null) as $t
+    | { type: ({feature: "Feature", enabler: "Enabler", bug: "Bug", idea: "Idea"}[$g.type // ""] // ""),
+        size: ($g.estimate.size // ""),
+        lane: (if $t == null then ""
+               elif $plugin_repo and (($t.repo // "") | ascii_downcase) == ($r | ascii_downcase)
+                    and ($t.plugins // [] | length) > 0
+               then $t.plugins | reduce .[] as $p ([]; if index([$p]) then . else . + [$p] end) | join(", ")
+               else $t.repo // "" end) }' 2>/dev/null)" \
+    || fail "the grooming facts of #$n are not a groom/v1 block jq can read"
+
   if [[ -z "$item_id" ]]; then
-    if [[ "$state" != OPEN ]]; then
-      print -r -- "#$n not on the board"
-      continue
-    fi
     graphql "add of #$n" 'mutation($p: ID!, $c: ID!) {
       addProjectV2ItemById(input: {projectId: $p, contentId: $c}) { item { id } } }' \
       -f p="$project_id" -f c="$(jq -r '.data.repository.issue.id' "$tmp/issue.json")"
@@ -271,6 +350,33 @@ for n in $numbers; do
     updateProjectV2ItemFieldValue(input: {projectId: $p, itemId: $i, fieldId: $f,
       value: {singleSelectOptionId: $o}}) { projectV2Item { id } } }' \
     -f p="$project_id" -f i="$item_id" -f f="$field_id" -f o="$option_id"
+
+  # Type, Size and Lane: set from the facts, or cleared when the fact is absent
+  for fname in Type Size Lane; do
+    case $fname in
+      Type) field="$type_field" value="$(print -r -- "$values" | jq -r '.type')" ;;
+      Size) field="$size_field" value="$(print -r -- "$values" | jq -r '.size')" ;;
+      Lane) field="$lane_field" value="$(print -r -- "$values" | jq -r '.lane')" ;;
+    esac
+    fid="$(print -r -- "$field" | jq -r '.id')"
+    if [[ -z "$value" ]]; then
+      graphql "clear of $fname on #$n" 'mutation($p: ID!, $i: ID!, $f: ID!) {
+        clearProjectV2ItemFieldValue(input: {projectId: $p, itemId: $i, fieldId: $f}) { projectV2Item { id } } }' \
+        -f p="$project_id" -f i="$item_id" -f f="$fid"
+    elif [[ $fname == Lane ]]; then
+      graphql "Lane of #$n" 'mutation($p: ID!, $i: ID!, $f: ID!, $t: String!) {
+        updateProjectV2ItemFieldValue(input: {projectId: $p, itemId: $i, fieldId: $f,
+          value: {text: $t}}) { projectV2Item { id } } }' \
+        -f p="$project_id" -f i="$item_id" -f f="$fid" -f t="$value"
+    else
+      option_id="$(print -r -- "$field" | jq -r --arg s "$value" 'first(.options[]? | select(.name == $s) | .id) // empty')"
+      [[ -n "$option_id" ]] || fail "the board's $fname field has no option '$value'"
+      graphql "$fname of #$n" 'mutation($p: ID!, $i: ID!, $f: ID!, $o: String!) {
+        updateProjectV2ItemFieldValue(input: {projectId: $p, itemId: $i, fieldId: $f,
+          value: {singleSelectOptionId: $o}}) { projectV2Item { id } } }' \
+        -f p="$project_id" -f i="$item_id" -f f="$fid" -f o="$option_id"
+    fi
+  done
   print -r -- "#$n $col"
 done
 exit 0

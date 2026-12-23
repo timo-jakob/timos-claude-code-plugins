@@ -449,11 +449,16 @@ complete_board() {
 
 @test "development's board and product scripts are byte-identical copies of product's, and executable (#3622)" {
   local f
-  for f in board/board-status board/sync-board product/feature-defined product/validate-feature-definition \
+  # board/sync-board is out of the cmp loop until part 2 of #3789 lands (#3793):
+  # product's sync sets Type, Size and Lane, and development's copy lags it
+  for f in board/board-status product/feature-defined product/validate-feature-definition \
     product/definition-digest product/prose-hash product/resolve-product-doc; do
     [ -x "$REPO_ROOT/development/scripts/$f.zsh" ]
     cmp "$REPO_ROOT/development/scripts/$f.zsh" "$REPO_ROOT/product/scripts/${f#*/}.zsh"
   done
+  [ -x "$REPO_ROOT/development/scripts/board/sync-board.zsh" ]
+  # until then the lagging copy is pinned whole, as product's sync was before #3793
+  [ "$(shasum -a 256 < "$REPO_ROOT/development/scripts/board/sync-board.zsh" | cut -d' ' -f1)" = 00664aeba395fb1fd9af6b53ce8c52da37bbe8a4ea08ee2a34f4c957f87db4d9 ]
   [ -x "$REPO_ROOT/development/scripts/board/create-board.zsh" ]
 }
 
@@ -468,8 +473,8 @@ complete_board() {
 
 @test "the cmp pin fails when either side of a copy changes alone (#3622)" {
   local a="$BATS_TEST_TMPDIR/a.zsh" b="$BATS_TEST_TMPDIR/b.zsh"
-  cp "$REPO_ROOT/product/scripts/sync-board.zsh" "$a"
-  cp "$REPO_ROOT/development/scripts/board/sync-board.zsh" "$b"
+  cp "$REPO_ROOT/product/scripts/board-status.zsh" "$a"
+  cp "$REPO_ROOT/development/scripts/board/board-status.zsh" "$b"
   cmp "$a" "$b"
   printf '# drift\n' >> "$b"
   run cmp "$a" "$b"

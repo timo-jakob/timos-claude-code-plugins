@@ -68,10 +68,32 @@ from GitHub, so the board it looks for is `<name> board` in that spelling.
 | --- | --- |
 | 0 | synced |
 | 2 | usage error |
-| 3 | the sync cannot complete: a `gh` call failed or gave an answer it cannot read, the issue does not exist, the board has no Status field or no option the rule named, the rule refused the facts, the Defined check could not complete, or `gh`, `jq` or a sibling script is missing |
+| 3 | the sync cannot complete: a `gh` call failed or gave an answer it cannot read, the issue does not exist, the board has no Status field or no option the rule named, the rule refused the facts, the Defined check could not complete, the grooming facts could not be read, a Type, Size or Lane field is of another kind or has no option the facts named, or `gh`, `jq` or a sibling script is missing |
 | 4 | the `gh` token lacks the `project` scope: run `gh auth refresh -h github.com -s project` |
 | 5 | no board is linked to the repository: stderr names `create-board.zsh` of the `development` plugin, which creates it, or create it by hand as [The board](#the-board) says |
 
 It uses your own `gh auth` with the `project` scope. Nothing is stored, and no App or workflow token is involved.
 `/product:capture-idea` runs it for each Idea it files; a failed sync there is one warning line, and the Idea is still
 filed.
+
+## Type, Size and Lane
+
+Beside Status the board has three fields, which the sync sets on every call from the issue's `groom/v1` facts, the
+facts comment the backlog groomer writes, and from nothing else:
+
+| Field | Kind | Value |
+| --- | --- | --- |
+| Type | single-select: Feature, Enabler, Bug, Idea | the facts' `type`: feature, enabler, bug and idea are Feature, Enabler, Bug and Idea |
+| Size | single-select: S, M, L, XL | the facts' `estimate.size` |
+| Lane | text | the lanes the issue occupies, from the facts' `estimate.touches` |
+
+The board's Lane text field shows the lanes an issue occupies by the rule of *Grooming plan (`groom-plan/v1`)*, derived
+from its `groom/v1` facts' `estimate.touches` on every sync: one lane alone, several in `touches.plugins` order joined
+by ", ", and empty when the issue has no facts. In a plugin repository (one with `.claude-plugin/marketplace.json`),
+an issue that touches this repository has one lane per plugin it names, so one touching `product` and `development`
+shows `product, development`; any other issue's lane is its `touches.repo`.
+
+**The clearing rule.** An issue with no facts has all three fields cleared, and a fact that is absent, such as
+`type: null`, clears its own field while the others are set, so no field keeps a value its facts no longer support.
+A board that lacks any of the three gets it created on the next sync. An archived item's fields are not touched.
+The `development` plugin's copy of the sync sets Status alone until part 2 of #3789 lands.
