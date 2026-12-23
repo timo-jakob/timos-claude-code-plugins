@@ -7987,6 +7987,26 @@ the `needs-split` label — and the script's header states the ownership rules i
 full. The human override is retired: `overridden` survives only in older
 records.
 
+**Shared copies (#3848).** Some scripts ship as byte-identical copies in two
+plugins, so that one plugin works without the other installed, and a fix to
+such a script must change both copies in one PR; no split helps, since each
+half alone fails the copy's `cmp` test. A shared copy is the same file, so
+changing both sides counts once. The pairs are declared in one checked-in
+registry, `.claude-plugin/shared-copies.json`: one JSON object whose `copies`
+is an array of two-element arrays of repo-relative paths. The script reads it
+as it reads the marketplace manifest — the default path under the working
+directory, `--copies` to name another, and a missing default file meaning no
+pairs; an explicit `--copies` that is missing is a usage error (exit 2), and a
+registry of any other shape a runtime error (exit 3). The primary plugin is
+still chosen first, from every owned file. When the inventory lists both paths
+of a registered pair and the primary plugin owns one of them, the other does
+not count toward the plugin trigger. Every path still counts toward the file
+total and the bootstrap rule. Listing one side alone exempts nothing, and a pair
+never exempts any other file. The verdict's `shared_copies` counts the
+exempted paths. `tests/shared-copies-sweep.bats` asserts that every registered
+pair is byte-identical on the tree, so the registry cannot list two files that
+differ.
+
 **Telemetry.** Every verdict appends one `kind: "run"` record on the
 `story-preflight` pipeline — an open identifier, so no schema change — through
 the shared emitter, with `ts` stamping the pre-flight's start and `wall_s`

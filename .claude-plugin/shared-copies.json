@@ -1,0 +1,21 @@
+{
+  "copies": [
+    ["product/scripts/validate-protection-scheme.zsh", "development/scripts/protection/validate-protection-scheme.zsh"],
+    ["product/scripts/duration-seconds.zsh", "development/scripts/protection/duration-seconds.zsh"],
+    ["product/scripts/validate-protection-needs.zsh", "development/scripts/protection/validate-protection-needs.zsh"],
+    ["product/scripts/protection-requirements.zsh", "development/scripts/protection/protection-requirements.zsh"],
+    ["product/scripts/check-feature-kinds.zsh", "development/scripts/protection/check-feature-kinds.zsh"],
+    ["product/scripts/prose-hash.zsh", "development/scripts/protection/prose-hash.zsh"],
+    ["product/scripts/resolve-product-doc.zsh", "development/scripts/protection/resolve-product-doc.zsh"],
+    ["product/scripts/board-status.zsh", "development/scripts/board/board-status.zsh"],
+    ["product/scripts/sync-board.zsh", "development/scripts/board/sync-board.zsh"],
+    ["product/scripts/feature-defined.zsh", "development/scripts/product/feature-defined.zsh"],
+    ["product/scripts/validate-feature-definition.zsh", "development/scripts/product/validate-feature-definition.zsh"],
+    ["product/scripts/definition-digest.zsh", "development/scripts/product/definition-digest.zsh"],
+    ["product/scripts/prose-hash.zsh", "development/scripts/product/prose-hash.zsh"],
+    ["product/scripts/resolve-product-doc.zsh", "development/scripts/product/resolve-product-doc.zsh"],
+    ["product/scripts/groom-facts.zsh", "development/scripts/product/groom-facts.zsh"],
+    ["development/scripts/telemetry/emit-telemetry.zsh", "product/scripts/emit-telemetry.zsh"],
+    ["development/scripts/telemetry/telemetry-sink-lib.zsh", "product/scripts/telemetry-sink-lib.zsh"]
+  ]
+}

@@ -613,7 +613,8 @@ JSON document`, an unreadable inventory), rewrite the inventory and re-run
 emit the run's record (§7) and stop — never proceed to the first edit.
 
 It stops on any of three triggers: `files` — more than 20 files; `plugin` — any
-owned file outside the primary plugin, a tie for primary included;
+owned file outside the primary plugin, a tie for primary included, but not the
+other side of a registered shared copy (`.claude-plugin/shared-copies.json`, #3848);
 `bootstrap-straddle` — a bootstrap template with an owned file outside the
 bootstrap skill (its plugin's `plugin.json` excepted). **Record every verdict** as one `story-preflight` run
 record:
