@@ -5,7 +5,8 @@
 # stub `gh` answers from fixtures and logs every call, its GraphQL query
 # replaced by the query's kind, so no test reaches GitHub. The script runs from
 # a copy beside a stub sync-board.zsh. The second half pins development's
-# byte-identical copies of the board and product scripts, and the docs.
+# byte-identical copies of the board and product scripts, sync-board.zsh once
+# its Work type rename is undone (#3846), and the docs.
 
 bats_require_minimum_version 1.5.0
 
@@ -599,14 +600,52 @@ has_fields() {
 
 # --- the copies -----------------------------------------------------------------------
 
-@test "development's board and product scripts are byte-identical copies of product's, and executable (#3622)" {
+@test "development's board and product scripts but sync-board.zsh are byte-identical copies of product's, and executable (#3622)" {
   local f
-  for f in board/board-status board/sync-board product/feature-defined product/validate-feature-definition \
+  for f in board/board-status product/feature-defined product/validate-feature-definition \
     product/definition-digest product/prose-hash product/resolve-product-doc product/groom-facts; do
     [ -x "$REPO_ROOT/development/scripts/$f.zsh" ]
     cmp "$REPO_ROOT/development/scripts/$f.zsh" "$REPO_ROOT/product/scripts/${f#*/}.zsh"
   done
   [ -x "$REPO_ROOT/development/scripts/board/create-board.zsh" ]
+}
+
+# normalise_sync <file> — product's sync-board.zsh with the #3846 rename undone:
+# every 'Work type' (quotes included) becomes Type, then every remaining
+# Work type becomes Type. Interim, until #3847 copies development's again.
+normalise_sync() { sed -e "s/'Work type'/Type/g" -e 's/Work type/Type/g' "$1"; }
+# same_sync <product copy> <development copy> — cmp's exit on the two, normalised
+same_sync() { normalise_sync "$1" | cmp -s - "$2"; }
+
+@test "sync-board.zsh: product's copy with the Work type rename undone is byte-identical to development's (#3622, #3846)" {
+  local p="$REPO_ROOT/product/scripts/sync-board.zsh" d="$REPO_ROOT/development/scripts/board/sync-board.zsh"
+  [ -x "$d" ]
+  normalise_sync "$p" | cmp - "$d"
+  contains "$(cat "$p")" "ensure_field 'Work type' SINGLE_SELECT"
+}
+
+@test "the normalised sync-board.zsh pin fails when either copy changes in any other way (#3846)" {
+  local p="$REPO_ROOT/product/scripts/sync-board.zsh" d="$REPO_ROOT/development/scripts/board/sync-board.zsh"
+  local a="$BATS_TEST_TMPDIR/a.zsh" b="$BATS_TEST_TMPDIR/b.zsh" e
+  cp "$d" "$b"
+  same_sync "$p" "$b"
+  # product's copy: a reordered word, the name double-quoted, an appended line
+  for e in 's/Size Lane/Lane Size/' "s/'Work type' SINGLE_SELECT/\"Work type\" SINGLE_SELECT/" '$s/$/ # drift/'; do
+    sed -e "$e" "$p" > "$a"
+    run cmp -s "$a" "$p"
+    [ "$status" -eq 1 ]
+    run same_sync "$a" "$b"
+    [ "$status" -eq 1 ]
+  done
+  # development's copy: an appended line, and a Type renamed there alone
+  printf '# drift\n' >> "$b"
+  run same_sync "$p" "$b"
+  [ "$status" -eq 1 ]
+  sed -e 's/^ensure_field Type /ensure_field Kind /' "$d" > "$b"
+  run cmp -s "$b" "$d"
+  [ "$status" -eq 1 ]
+  run same_sync "$p" "$b"
+  [ "$status" -eq 1 ]
 }
 
 @test "the product copies are every product script feature-defined.zsh invokes, directly or through another, and the groom-facts.zsh the sync reads (#3622, #3794)" {
@@ -710,7 +749,7 @@ PAGE() { tr -s '[:space:]' ' ' < "$REPO_ROOT/docs/how-to/set-up-the-product-boar
   contains "$p" '1. It looks for an open project titled `widgets board` that is linked to `acme/widgets`. When there is none, it creates one under `acme` and links it to the repository.'
   contains "$p" '2. It sets the Status field'"'"'s options to To analyse, Defined, Ready, In progress, In test and Done, in that order. An existing option with the same name, ignoring case, keeps its identity, so cards already showing it keep it. Any other option is removed.'
   contains "$p" 'The script does five things, in order:'
-  contains "$p" '3. It creates each of the Type, Size and Lane fields the project lacks: Type with the options Feature, Enabler, Bug and Idea, Size with S, M, L and XL, and Lane as a text field. A field you already have is kept as it is.'
+  contains "$p" '3. It creates each of the Work type, Size and Lane fields the project lacks: Work type with the options Feature, Enabler, Bug and Idea, Size with S, M, L and XL, and Lane as a text field. A field you already have is kept as it is.'
   contains "$p" '4. It creates each view the project lacks, and sets its filter.'
   contains "$p" '5. It runs `sync-board.zsh --all`, which puts every open issue on the board and sets each card'"'"'s Status.'
   contains "$p" 'Each step prints one line: `project created widgets board` or `project present widgets board`; `status options set` or `status options present`; for each field `field created <name>` or `field present <name>`; and for each view `view created <name>`, `view filter set <name>` or `view present <name>`. The sync'"'"'s own lines follow, one per issue. Running it again creates nothing twice. A view you already have is left alone, unless its filter is empty: then the script sets the filter.'
@@ -726,7 +765,7 @@ PAGE() { tr -s '[:space:]' ' ' < "$REPO_ROOT/docs/how-to/set-up-the-product-boar
   p="$(PAGE)"
   contains "$p" '| 0 | the board exists, has its options, fields and views, and was synced |'
   contains "$p" '| 2 | usage error |'
-  contains "$p" '| 3 | a `gh` call failed or gave an answer the script cannot read, the project has no Status field, a Type, Size or Lane field it already has is of another kind, an option, field or view read back from GitHub does not match, the sync failed, or `gh`, `jq` or `sync-board.zsh` is missing |'
+  contains "$p" '| 3 | a `gh` call failed or gave an answer the script cannot read, the project has no Status field, a Work type, Size or Lane field it already has is of another kind, an option, field or view read back from GitHub does not match, the sync failed, or `gh`, `jq` or `sync-board.zsh` is missing |'
   contains "$p" '| 4 | the `gh` token lacks the `project` scope: run `gh auth refresh -h github.com -s project` |'
   [ "$(grep -cE '^\| [0-9] \|' "$REPO_ROOT/docs/how-to/set-up-the-product-board.md")" -eq 4 ]
   h="$(sed -n '/^# Exit codes:/,/^$/p' "$REPO_ROOT/development/scripts/board/create-board.zsh" | grep -oE '^#   [0-9]' | tr -d '# ' | tr '\n' ' ')"
@@ -745,11 +784,11 @@ PAGE() { tr -s '[:space:]' ' ' < "$REPO_ROOT/docs/how-to/set-up-the-product-boar
 @test "ARCHITECTURE.md and the reference page say when bootstrap creates the board with create-board.zsh (#3622)" {
   local a r
   a="$(sed -n '/^## Product board (#3621)/,/^## /p' "$REPO_ROOT/ARCHITECTURE.md" | tr -s '[:space:]' ' ')"
-  contains "$a" 'When the run itself creates the GitHub repository, bootstrap creates it, its Status options, its Type, Size and Lane fields and its views with `development/scripts/board/create-board.zsh` (#3622, #3794), which then runs `sync-board.zsh --all`.'
+  contains "$a" 'When the run itself creates the GitHub repository, bootstrap creates it, its Status options, its Work type, Size and Lane fields and its views with `development/scripts/board/create-board.zsh` (#3622, #3794), which then runs `sync-board.zsh --all`.'
   lacks "$a" 'until then it is created by hand'
   r="$(tr -s '[:space:]' ' ' < "$REPO_ROOT/docs/reference/product-board.md")"
   contains "$r" 'When the run itself creates the GitHub repository, bootstrap creates it with `development/scripts/board/create-board.zsh` (#3622); otherwise, run that script as [Set up the product board](../how-to/set-up-the-product-board.md) says.'
-  contains "$r" 'The script also creates the Type, Size and Lane fields of [Type, Size and Lane](#type-size-and-lane) (#3794).'
+  contains "$r" 'The script also creates the Work type, Size and Lane fields of [Work type, Size and Lane](#work-type-size-and-lane) (#3794).'
 }
 
 @test "bootstrap fetches before the board call, passes the checkout, and its plan names the board (#3622)" {
