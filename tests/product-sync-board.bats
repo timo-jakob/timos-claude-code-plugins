@@ -519,6 +519,9 @@ q_clears() { printf '%s\n' "$(q_clear "$1" F_type)" "$(q_clear "$1" F_size)" "$(
   q="$(cat "$GH_DIR/query-text")"
   contains "$q" 'updateProjectV2ItemFieldValue(input: {projectId: $p, itemId: $i, fieldId: $f,'
   contains "$q" 'value: {text: $t}}) { projectV2Item { id } }'
+  q="$(cat "$GH_DIR/query-status")"
+  contains "$q" 'updateProjectV2ItemFieldValue(input: {projectId: $p, itemId: $i, fieldId: $f,'
+  contains "$q" 'value: {singleSelectOptionId: $o}}) { projectV2Item { id } }'
   local t s
   for t in feature:O_feat enabler:O_enab bug:O_bug idea:O_idea; do
     for s in S:O_s M:O_m L:O_l XL:O_xl; do
