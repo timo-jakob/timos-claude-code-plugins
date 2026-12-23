@@ -4060,7 +4060,10 @@ never the absence of a fix, and an unconfirmed entry is a count the reviewer
 reports, never a finding it writes. A missing paragraph, arm or check counts
 too (#1616): a carried omission whose file:line the owner checked and found
 unchanged is observed still present, so it is re-raised, unless the fix pass
-added the missing thing there or elsewhere, which confirms the entry. *(The
+added the missing thing there or elsewhere, which confirms the entry. An
+omission whose need the fix pass removed is confirmed too, never re-raised
+(#3764): the text that required the missing thing is gone, or was rewritten so
+that nothing is missing any more. *(The
 panels' prompt lines gain this clause in the later parts of #1616.)* Each reviewer's
 triple counts its own entries, so the TOTALs sum to the carry's length. *(Retired by #2010: the #1583
 rule that every reviewer accounts for every entry, one outcome per reviewer,
