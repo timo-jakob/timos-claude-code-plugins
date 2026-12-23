@@ -10555,10 +10555,29 @@ synced, 2 on a usage error, 3 when it cannot complete the sync (a `gh` call
 that fails or gives an answer it cannot
 read, an issue that does not exist, a board with no Status field or no option
 the rule named, facts the rule refuses, a Defined check that cannot complete,
-or a missing `gh`, `jq` or sibling script), 4 when the token lacks the
-`project` scope, with a stderr line naming
+grooming facts it cannot read, a Type, Size or Lane field of another kind or
+with no option the facts named, or a missing `gh`, `jq` or sibling script), 4
+when the token lacks the `project` scope, with a stderr line naming
 `gh auth refresh -h github.com -s project`, and 5 when no board is linked, with
 a stderr line naming the development plugin's `create-board.zsh`.
+
+**Type, Size and Lane (#3793).** Beside Status the board has three fields:
+Type, a single-select with Feature, Enabler, Bug and Idea; Size, a
+single-select with S, M, L and XL; and Lane, a text field. The sync creates any
+of them the board lacks before it syncs the first issue, and on every sync it
+sets each one from the issue's `groom/v1` facts (*Grooming facts contract*),
+read with `groom-facts.zsh read`, and from nothing else: Type from `type`
+(feature, enabler, bug and idea are Feature, Enabler, Bug and Idea), Size from
+`estimate.size`, and Lane from `estimate.touches`. The board's Lane text field
+shows the lanes an issue occupies by the rule of *Grooming plan
+(`groom-plan/v1`)*, derived from its `groom/v1` facts' `estimate.touches` on
+every sync: one lane alone, several in `touches.plugins` order joined by ", ",
+and empty when the issue has no facts.
+**The clearing rule:** with no facts the sync clears all three, and a fact that
+is absent, such as `type: null`, clears its own field, so no field keeps a value
+its facts no longer support. Lane is derived, never stored in `groom/v1`. An
+archived item's fields are not touched. Development's copy of `sync-board.zsh`
+lags product's, setting Status alone, until part 2 of #3789 lands.
 
 **The credential** is the person's own `gh auth` with the `project` scope.
 Nothing is stored, and no App, workflow or repository secret is used.
