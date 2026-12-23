@@ -47,9 +47,10 @@
 # The credential is the person's own `gh auth` with the `project` scope.
 # Nothing is stored, and no App or workflow token is used.
 #
-# board-status.zsh is read beside this script; feature-defined.zsh and
-# groom-facts.zsh beside it or in ../product/, so the copy under
-# development/scripts/board/ finds them too.
+# board-status.zsh is read beside this script; feature-defined.zsh beside it or
+# in ../product/, so the copy under development/scripts/board/ finds it too;
+# groom-facts.zsh beside it or in ../product/, which development/scripts/product/
+# does not carry until part 2 of #3789 lands.
 #
 # Prints one line per synced issue: `#<N> <status>` when it set Status,
 # `#<N> archive` when the board holds the item and the rule says `archive`, or

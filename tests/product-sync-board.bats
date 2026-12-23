@@ -295,6 +295,8 @@ q_clears() { printf '%s\n' "$(q_clear "$1" F_type)" "$(q_clear "$1" F_size)" "$(
   run "$SCRIPT" --repo acme/widgets --issue 7
   [ "$output" = "#7 To analyse" ]
   [ "$(tail -n 1 "$GH_DIR/defined")" = "--repo-dir . --issue 7" ]
+  # the type label sets no Type: with no grooming facts all three are cleared (#3793)
+  [ "$(tail -n 3 "$GH_DIR/log")" = "$(q_clears PVTI_7)" ]
 }
 
 @test "a Defined check that cannot complete is exit 3; a closed feature is never checked (#3621)" {
@@ -592,6 +594,9 @@ q_clears() { printf '%s\n' "$(q_clear "$1" F_type)" "$(q_clear "$1" F_size)" "$(
   [ "$(jq -c '.variables' "$GH_DIR/create-Size")" = '{"p":"PVT_1","n":"Size","d":"SINGLE_SELECT","o":[{"name":"S","color":"GREEN","description":""},{"name":"M","color":"YELLOW","description":""},{"name":"L","color":"ORANGE","description":""},{"name":"XL","color":"RED","description":""}]}' ]
   [ "$(jq -c '.variables' "$GH_DIR/create-Lane")" = '{"p":"PVT_1","n":"Lane","d":"TEXT"}' ]
   contains "$(jq -r '.query' "$GH_DIR/create-Lane")" 'createProjectV2Field(input: {projectId: $p, name: $n, dataType: $d, singleSelectOptions: $o})'
+  contains "$(jq -r '.query' "$GH_DIR/create-Type")" 'mutation($p: ID!, $n: String!, $d: ProjectV2CustomFieldType!, $o: [ProjectV2SingleSelectFieldOptionInput!]) {'
+  contains "$(jq -r '.query' "$GH_DIR/create-Type")" 'projectV2Field { ... on ProjectV2FieldCommon { id name dataType }'
+  contains "$(jq -r '.query' "$GH_DIR/create-Type")" '... on ProjectV2SingleSelectField { options { id name } } } } }'
   # only the missing one is created; --all with nothing to sync still creates it
   jq '.data.repository.projectsV2.nodes[2].fields.nodes += [{id: "F_type", name: "Type", dataType: "SINGLE_SELECT", options: []},
     {id: "F_size", name: "Size", dataType: "SINGLE_SELECT", options: []}]' "$FIX/projects.json" > "$FIX/p" && mv "$FIX/p" "$FIX/projects.json"

@@ -457,6 +457,8 @@ complete_board() {
     cmp "$REPO_ROOT/development/scripts/$f.zsh" "$REPO_ROOT/product/scripts/${f#*/}.zsh"
   done
   [ -x "$REPO_ROOT/development/scripts/board/sync-board.zsh" ]
+  # until then the lagging copy is pinned whole, as product's sync was before #3793
+  [ "$(shasum -a 256 < "$REPO_ROOT/development/scripts/board/sync-board.zsh" | cut -d' ' -f1)" = 00664aeba395fb1fd9af6b53ce8c52da37bbe8a4ea08ee2a34f4c957f87db4d9 ]
   [ -x "$REPO_ROOT/development/scripts/board/create-board.zsh" ]
 }
 
