@@ -1583,6 +1583,25 @@ its removal ends, whichever way it ends.
   fi
   ```
 
+  **Then take a firm estimate (#3791).** Once `STATE_OUTCOME` is
+  `refined-ready`, write the Ready verdict's declared file inventory, its
+  `size.inventory`, as `{"files": [ … ]}` to `<firm-inventory.json>` outside
+  the repository, and run
+  `/product:groom-backlog <N> --firm --files <firm-inventory.json>` with the
+  Skill tool, relaying the line it prints. Step 1's `READY` shortcut takes this
+  step too, since it runs this branch. A verdict whose `size.inventory` is
+  absent or `[]` takes the declared inventory Step 2's size check last sized in
+  this run; when that is absent or names no file either, print
+  `no declared file inventory: no firm estimate for #<N>.` and go on.
+  When the `product` plugin is not installed — the Skill tool lists no
+  `product:groom-backlog` — print
+  `product plugin not installed: no firm estimate for #<N>.` and go on.
+  **Refinement never fails over grooming:** whatever `--firm` prints or stops
+  on, the run's outcome, the label and Step 7's record stay as they are, and
+  the flow goes on from here exactly as if `--firm` had not run: a stop inside
+  groom-backlog ends only the firm estimate, never this run. A run whose
+  removal failed, with `STATE_OUTCOME` left empty, takes no firm estimate.
+
   **If both attempts fail and the label is still there:** tell the human it could
   not be removed, do
   **not** post Step 6's trail as though it had been, and end this issue's flow.
