@@ -586,12 +586,12 @@ go_format() {
   local f="$REPO_ROOT/development-swift/agents/swift6-compliance.md" format panel
   format="$(awk '/^## Reporting Format$/ { f = 1; next } f && /^## / { exit } f' "$f" | flatten)"
   [ -n "$format" ]
-  # the agent's evidence rule wins for a carried entry when the build did not run
-  contains "$format" 'On a round whose prompt carries a `Fix verification` line, a carried entry whose compiler claim you could not check because that build did not run is reported `unconfirmed` in your carry triple: never re-raised without a quoted diagnostic, and never left out of the triple.'
+  # the agent's evidence rule wins for a carried entry, whatever kept the claim from being checked
+  contains "$format" 'On a round whose prompt carries a `Fix verification` line, a carried entry whose compiler claim you could not check is reported `unconfirmed` in your carry triple: never re-raised without a quoted diagnostic, and never left out of the triple.'
   # the rule is stated once, in the agent, and the panel's line is left as it was
   panel="$REPO_ROOT/development-swift/skills/review/SKILL.md"
   grep -Fq -e 'a carried omission whose file:line you checked and found unchanged is observed still present, so re-raise it,' -- "$panel"
-  run -1 grep -Fq -e 'that build did not run' -- "$panel"
+  run -1 grep -Fq -e 'in your carry triple' -- "$panel"
 }
 
 @test "#3167 swift-resilience-reviewer does not report a violation it cannot prove" {
