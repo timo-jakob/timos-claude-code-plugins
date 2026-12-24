@@ -449,6 +449,15 @@ test-cases/101.md'
   [ "$(listing)" = "$EXPECTED_FILES" ]
 }
 
+@test "a reference-document lookup that fails exits 3 and names the document" {
+  local dev="$TMP/development" real="$REPO_ROOT/development/skills/resolve-issue/scripts"
+  mkdir -p "$dev/skills/resolve-issue/scripts" "$dev/scripts/reference-docs"
+  ln -s "$real/read-story-spec.zsh" "$real/plan-acceptance-tests.zsh" "$dev/skills/resolve-issue/scripts/"
+  printf 'print -u2 boom\nexit 1\n' > "$dev/scripts/reference-docs/resolve-reference-doc.zsh"
+  build --development "$dev"
+  refused 3 "build-bundle: the lookup of docs/personas.md failed (1): boom"
+}
+
 @test "the script runs with no gh on PATH" {
   local bin
   bin="$(path_with zsh jq git mktemp rm mkdir cp cat awk)"

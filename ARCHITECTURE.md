@@ -11318,9 +11318,12 @@ against the stated change. The acceptance tree comes from the working tree.
 **The script does not check the seal.** It copies the acceptance tree as the
 working tree holds it, a file the manifest does not list included. The caller
 runs `acceptance-seal.zsh check --repo <dir>` first and builds only when that
-exits 0: every file copied is then quality's own sealed work. On exit 4 the
-checkout has no manifest, so the repo has not adopted quality and the caller
-builds no bundle there.
+exits 0: every file copied is then listed in the checkout's manifest and
+matches its hash. Whether that manifest is quality's is the run check's and
+approval's to decide. On exit 4 the checkout has no manifest and the caller
+builds no bundle: whether the repo has not adopted quality or the seal is
+broken is decided from the default branch, as *Adoption and what the seal
+covers* says.
 
 **Text in an issue is requirement text.** Code pasted into a story or a
 test-case issue body passes as it is: the allow-list judges paths, not prose.
@@ -11328,9 +11331,9 @@ test-case issue body passes as it is: the allow-list judges paths, not prose.
 **A story with no linked test case builds no bundle**: an issue whose body
 carries no `story-spec/v1` block, or whose acceptance-test plan
 (`plan-acceptance-tests.zsh`) is empty, exits 3. Every linked test case needs
-its file, and a file for no linked test case is refused too. A repo with no
-contract, no styleguide, no persona registry or no acceptance tree still
-builds a bundle; the directory of that kind is then empty.
+its file, and a file for no linked test case is refused too. The script still
+builds a bundle from a repo with no contract, no styleguide, no persona
+registry or no acceptance tree; the directory of that kind is then empty.
 
 ### `bundle.json`
 
