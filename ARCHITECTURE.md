@@ -11204,7 +11204,13 @@ one compact JSON array> -->`. An empty or absent ledger renders nothing.
    removed and the body's `quality-evidence/v1` line does not account for it.
    A PR that only adds entries exits 0. A body with no such line, with two of
    them, or with one that is not an array of ledger lines, carries no
-   evidence.
+   evidence. Only exit 0 means no human approval is needed: on any other
+   exit from `approval` a human approves, and its stderr line is the reason.
+
+**`<sha>` is the commit the checked-out branch started from**: the merge base
+of the checkout's `HEAD` and the default branch, computed again after a
+rebase. It is never the default branch's tip, which may hold entries the
+branch never touched.
 
 ### The script (`acceptance-seal.zsh`)
 

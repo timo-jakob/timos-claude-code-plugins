@@ -221,7 +221,7 @@ path_with() {
   [ ! -e "$T/$EXPORT" ]
 }
 
-@test "seal in a repo with no manifest exits 4 and copies nothing" {
+@test "seal in a checkout with no manifest exits 4 and copies nothing" {
   rm "$M"
   author "$EXPORT" '# exports one row per order'
   seal

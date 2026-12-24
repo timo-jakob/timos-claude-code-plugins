@@ -83,6 +83,8 @@ block() {
   contains "$SECTION" 'A commit with no manifest has no entries, and an absent ledger has no lines.'
   contains "$SECTION" 'it exits 1, with one line `acceptance-seal: human-approval: <path>` per entry, when an entry that exists in the manifest at `<sha>` was changed or removed and the body'"'"'s `quality-evidence/v1` line does not account for it.'
   contains "$SECTION" 'A PR that only adds entries exits 0. A body with no such line, with two of them, or with one that is not an array of ledger lines, carries no evidence.'
+  contains "$SECTION" 'Only exit 0 means no human approval is needed: on any other exit from `approval` a human approves, and its stderr line is the reason.'
+  contains "$SECTION" '**`<sha>` is the commit the checked-out branch started from**: the merge base of the checkout'"'"'s `HEAD` and the default branch, computed again after a rebase. It is never the default branch'"'"'s tip, which may hold entries the branch never touched.'
 }
 
 @test "every rule the section names is one the script reports, and the script reports no other" {
