@@ -193,6 +193,7 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
   s="$(section '## Step 8 — sync the board')"
   contains "$s" 'Run it also for each number in apply'"'"'s `facts_written`, since the script derives each card'"'"'s Work type, Size and Lane from the facts just written.'
   contains "$s" 'Each number is synced once, even when it is in more than one of these lists.'
+  contains "$s" 'After that exit 3 sync also each report item whose verdict is `keep` or `refine` and whose `facts` is not `null`: the script derives each card from the facts the issue has, so one whose facts were not written keeps its fields.'
   # the warning and never-stops rules stay as they were
   contains "$s" 'On exit 4 print one warning naming `gh auth refresh -h github.com -s project`; on exit 5 one saying the repository has no board yet; on any other non-zero exit one warning with its stderr.'
   contains "$s" 'A sync failure never stops the run.'

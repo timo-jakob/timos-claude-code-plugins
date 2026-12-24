@@ -334,7 +334,10 @@ type, Size and Lane from the facts just written. Each number is synced once,
 even when it is in more than one of these lists. An exit 3 prints no
 result, and not every one of its messages names the issues closed so far, so
 sync the whole approved list: the script derives each card from the issue's
-state, so a number left open keeps its open column. On exit 4 print one
+state, so a number left open keeps its open column. After that exit 3 sync
+also each report item whose verdict is `keep` or `refine` and whose `facts` is
+not `null`: the script derives each card from the facts the issue has, so one
+whose facts were not written keeps its fields. On exit 4 print one
 warning naming `gh auth refresh -h github.com -s project`; on exit 5 one saying
 the repository has no board yet; on any other non-zero exit one warning with its
 stderr. A sync failure never stops the run.
