@@ -50,6 +50,7 @@ PLUGINS = [
     "development-spring",
     "development-swift",
     "product",
+    "quality",
 ]
 
 _FRONTMATTER = re.compile(r"^---\n(.*?)\n---", re.S)

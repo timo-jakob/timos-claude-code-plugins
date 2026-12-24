@@ -1103,7 +1103,7 @@ rstep() {
   readme="$REPO_ROOT/README.md"
   [ -f "$readme" ]
   [ -n "$PLUGIN_NAMES" ]
-  table="$(grep -E '^\| \*\*(development|product)' "$readme")"
+  table="$(grep -E '^\| \*\*(development|product|quality)' "$readme")"
   [ -n "$table" ]
 
   while read -r name; do

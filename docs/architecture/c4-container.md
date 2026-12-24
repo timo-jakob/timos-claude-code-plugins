@@ -19,7 +19,7 @@ fire; a topic plugin composes alongside the language plugin for that run.
 > services, and build images. Run here it finds exactly **one** container —
 > `tests` (`tests/Dockerfile`, the bats-in-Docker test runner, #263) — which
 > this diagram **declares**, so there is no `detected_not_declared` drift. The
-> fifteen **plugins**, by contrast, are the product's real deployable units but
+> sixteen **plugins**, by contrast, are the product's real deployable units but
 > are not Docker/compose-detectable, so they read as `declared_not_detected` —
 > a direction the pipeline **escalates for human judgement, never auto-removes**
 > (removing a declared container is an architectural statement). That asymmetry
@@ -64,6 +64,7 @@ C4Container
         }
 
         Container(product, "product", "Claude Code plugin", "Product side — charter, persona registry, rendering; outside the language/topic model, never dispatched")
+        Container(quality, "quality", "Claude Code plugin", "Quality side — the seal on acceptance tests (acceptance-seal/v1); reads requirements, never implementation code; outside the language/topic model, never dispatched")
     }
 
     Container(tests, "tests", "Docker image", "bats-in-Docker test runner (tests/Dockerfile, #263)")
@@ -94,8 +95,8 @@ C4Container
     UpdateLayoutConfig($c4ShapeInRow="2", $c4BoundaryInRow="2")
 ```
 
-The **declared container set** is the sixteen `Container(...)` entries above —
-the fifteen installed plugins plus the `tests` runner image — recoverable by the
+The **declared container set** is the seventeen `Container(...)` entries above —
+the sixteen installed plugins plus the `tests` runner image — recoverable by the
 `c4/v1` parser (`extract-declared-containers.zsh`) without a Mermaid engine.
 `github` and `maint_app` are `System_Ext` — outside the marketplace's container
 boundary, so outside the system this diagram decomposes and therefore outside
