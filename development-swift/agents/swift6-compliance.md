@@ -99,6 +99,10 @@ If you could not run that build at all, or it failed for a reason other than Swi
 report: name the command and the error, and state that the Swift 6 Compliance dimension was not verified. Still emit
 `[]`.
 
+On a round whose prompt carries a `Fix verification` line, a carried entry whose compiler claim you could not check
+because that build did not run is reported `unconfirmed` in your carry triple: never re-raised without a quoted
+diagnostic, and never left out of the triple.
+
 ## Migrate mode (#447)
 
 Active only when your prompt sets `mode: migrate`. You run in a
