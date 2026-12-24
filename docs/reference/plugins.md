@@ -1249,5 +1249,6 @@ every file under `tests/acceptance/` and the story that produced it
 | `acceptance-seal.zsh check --repo --base --ledger` | the run check: integrity, and every manifest difference against the base needs a ledger line, else it is `unaccounted` |
 | `acceptance-seal.zsh evidence` | renders the PR body's **Quality evidence** section from the ledger, ending in one hidden `quality-evidence/v1` line |
 | `acceptance-seal.zsh approval` | exits 1 for a PR that changes or removes an entry existing on its base without that evidence, so a human approves it; its exit 0 means no human approval is needed only when integrity also exits 0 |
+| `build-bundle.zsh` | assembles the requirements bundle outside the repository, the only input quality's agent gets: the story and its test-case issues, the Feature definition, the personas, the contracts as they are at the branch base, the styleguides and the existing acceptance tests; an input that resolves anywhere else exits 5 (ARCHITECTURE.md, *Requirements bundle contract (`requirements-bundle/v1`)*) |
 
 The plugin ships no skill and no agent yet.
