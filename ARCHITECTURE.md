@@ -11204,8 +11204,10 @@ one compact JSON array> -->`. An empty or absent ledger renders nothing.
    removed and the body's `quality-evidence/v1` line does not account for it.
    A PR that only adds entries exits 0. A body with no such line, with two of
    them, or with one that is not an array of ledger lines, carries no
-   evidence. Only exit 0 means no human approval is needed: on any other
-   exit from `approval` a human approves, and its stderr line is the reason.
+   evidence. `approval` compares manifests only and hashes no file, so its
+   exit 0 means no human approval is needed only when integrity also exits 0
+   on the same checkout: on any other exit from either a human approves, and
+   the stderr line is the reason.
 
 **`<sha>` is the commit the checked-out branch started from**: the merge base
 of the checkout's `HEAD` and the default branch, computed again after a
@@ -11227,7 +11229,7 @@ acceptance-seal.zsh approval --repo <dir> --base <sha> --body-file <pr-body.md>
 | `seal` | sealed; stdout `acceptance-seal: sealed: <n> added, <n> changed, <n> removed` | — | the checkout has no manifest |
 | `check` | intact; stdout `acceptance-seal: intact` | the seal is broken, one stderr line per finding | the checkout has no manifest |
 | `evidence` | the section is printed, or there is nothing to print | — | — |
-| `approval` | no human approval is needed | a human approves, one stderr line per entry | — |
+| `approval` | no human approval is needed when integrity also exits 0 | a human approves, one stderr line per entry | — |
 
 Every mode exits 2 on a usage error and 3 on a runtime error: `jq` or a
 SHA-256 tool missing, a file or directory it cannot read or write, a manifest

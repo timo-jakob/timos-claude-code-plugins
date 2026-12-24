@@ -83,7 +83,7 @@ block() {
   contains "$SECTION" 'A commit with no manifest has no entries, and an absent ledger has no lines.'
   contains "$SECTION" 'it exits 1, with one line `acceptance-seal: human-approval: <path>` per entry, when an entry that exists in the manifest at `<sha>` was changed or removed and the body'"'"'s `quality-evidence/v1` line does not account for it.'
   contains "$SECTION" 'A PR that only adds entries exits 0. A body with no such line, with two of them, or with one that is not an array of ledger lines, carries no evidence.'
-  contains "$SECTION" 'Only exit 0 means no human approval is needed: on any other exit from `approval` a human approves, and its stderr line is the reason.'
+  contains "$SECTION" '`approval` compares manifests only and hashes no file, so its exit 0 means no human approval is needed only when integrity also exits 0 on the same checkout: on any other exit from either a human approves, and the stderr line is the reason.'
   contains "$SECTION" '**`<sha>` is the commit the checked-out branch started from**: the merge base of the checkout'"'"'s `HEAD` and the default branch, computed again after a rebase. It is never the default branch'"'"'s tip, which may hold entries the branch never touched.'
 }
 
@@ -101,7 +101,7 @@ block() {
   contains "$SECTION" '| `seal` | sealed; stdout `acceptance-seal: sealed: <n> added, <n> changed, <n> removed` | — | the checkout has no manifest |'
   contains "$SECTION" '| `check` | intact; stdout `acceptance-seal: intact` | the seal is broken, one stderr line per finding | the checkout has no manifest |'
   contains "$SECTION" '| `evidence` | the section is printed, or there is nothing to print | — | — |'
-  contains "$SECTION" '| `approval` | no human approval is needed | a human approves, one stderr line per entry | — |'
+  contains "$SECTION" '| `approval` | no human approval is needed when integrity also exits 0 | a human approves, one stderr line per entry | — |'
   contains "$SECTION" 'Every mode exits 2 on a usage error and 3 on a runtime error'
   contains "$SECTION" 'On 2, 3 and 4 nothing is printed on stdout.'
   contains "$SECTION" 'It also exits 3 for a path it is asked both to seal and to remove, for a `--remove` path that is neither sealed nor present, and for a `--from` that holds no file when no `--remove` is given: a caller with nothing to seal does not call `seal`.'
@@ -111,7 +111,7 @@ block() {
   contains "$header" 'seal 0 sealed, stdout `acceptance-seal: sealed: <n> added, <n> changed, <n> removed` · 4 the checkout has no manifest'
   contains "$header" 'check 0 intact, stdout `acceptance-seal: intact` · 1 broken'
   contains "$header" '· 4 the checkout has no manifest evidence 0 printed, or nothing to print'
-  contains "$header" 'approval 0 no human approval needed · 1 a human approves'
+  contains "$header" 'approval 0 no human approval needed when check --repo also exits 0 · 1 a human approves'
   contains "$header" 'all 2 usage · 3 runtime'
 }
 

@@ -38,8 +38,9 @@
 #             changed, unlisted or missing, and unaccounted in the run check
 #             · 4 the checkout has no manifest
 #   evidence  0 printed, or nothing to print
-#   approval  0 no human approval needed · 1 a human approves, one stderr line
-#             per entry, `acceptance-seal: human-approval: <path>`
+#   approval  0 no human approval needed when check --repo also exits 0 · 1 a
+#             human approves, one stderr line per entry,
+#             `acceptance-seal: human-approval: <path>`
 #   all       2 usage · 3 runtime: jq or a SHA-256 tool missing, a directory or
 #             file that cannot be read or written, a manifest or ledger that is
 #             malformed, a --from entry that cannot be sealed, a --base that is

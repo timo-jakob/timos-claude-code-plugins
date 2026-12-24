@@ -1248,6 +1248,6 @@ every file under `tests/acceptance/` and the story that produced it
 | `acceptance-seal.zsh check --repo` | integrity: reports a `changed`, an `unlisted` and a `missing` file, each by rule and path; exits 4 when the checkout has no manifest, which in an adopted repo is a broken seal |
 | `acceptance-seal.zsh check --repo --base --ledger` | the run check: integrity, and every manifest difference against the base needs a ledger line, else it is `unaccounted` |
 | `acceptance-seal.zsh evidence` | renders the PR body's **Quality evidence** section from the ledger, ending in one hidden `quality-evidence/v1` line |
-| `acceptance-seal.zsh approval` | exits 1 for a PR that changes or removes an entry existing on its base without that evidence, so a human approves it; only exit 0 means no human approval is needed |
+| `acceptance-seal.zsh approval` | exits 1 for a PR that changes or removes an entry existing on its base without that evidence, so a human approves it; its exit 0 means no human approval is needed only when integrity also exits 0 |
 
 The plugin ships no skill and no agent yet.
