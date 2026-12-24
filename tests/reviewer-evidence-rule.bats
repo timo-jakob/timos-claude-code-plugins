@@ -47,6 +47,11 @@ setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   # repo-relative, so the non-vacuity fixture can resolve it inside its own tree
   EXEMPTIONS_REL='tests/reviewer-evidence-rule.exemptions'
+  # Agents outside the roster that hold no Bash ON PURPOSE, one `path | reason`
+  # per line (#3833). They are not reviewers: no review loop dispatches them, so
+  # no decided pass would run a `decides:` command, and holding no shell is the
+  # point of them. Gated by its own test below, so an entry cannot go stale.
+  NO_SHELL_AGENTS='quality/agents/acceptance-author.md | the blind acceptance-test author (#3833) writes tests from a requirements bundle and is kept from running anything by design; no review loop dispatches it, so no decided pass would run a `decides:` command'
   # #2055 split review-loop.md into shards; the decided pass is its own shard.
   REFERENCE="$REPO_ROOT/development/skills/resolve-issue/reference/review-loop/decided-pass.md"
   EXPLANATION="$REPO_ROOT/docs/explanation/review-loop.md"
@@ -150,6 +155,12 @@ read_only_agents_in() {
     [ "$(tool_set_of "$root/$f")" = "Glob Grep Read " ] || continue
     printf '%s\n' "$f"
   done < <(agent_files_in "$root")
+}
+
+# Print the path of every NO_SHELL_AGENTS entry, sorted.
+no_shell_agents() {
+  printf '%s\n' "$NO_SHELL_AGENTS" | grep -vE '^[[:space:]]*$' \
+    | sed 's/[[:space:]]*|.*$//; s/^[[:space:]]*//' | LC_ALL=C sort
 }
 
 # Print the path of every entry in the work tree $1's exemption list, sorted.
@@ -517,9 +528,10 @@ $victim" ]
       return 1
     }
     # either it declares Bash, or it declares no tools: key at all (inheriting
-    # everything, which includes Bash)
+    # everything, which includes Bash), or it is a no-shell agent named, with its
+    # reason, in NO_SHELL_AGENTS
     if [ -n "$tools" ]; then
-      printf '%s' "$tools" | grep -qw 'Bash' || {
+      printf '%s' "$tools" | grep -qw 'Bash' || no_shell_agents | grep -qxF -- "$f" || {
         printf '%s is neither read-only-with-the-rule nor Bash-holding: tools: %s\n' \
           "$f" "$tools" >&2
         return 1
@@ -529,6 +541,23 @@ $victim" ]
     [ "$status" -ne 0 ]
   done < <(agent_files_in "$REPO_ROOT")
   # there really are non-roster agents to have checked
+  [ "$n" -gt 0 ]
+}
+
+@test "#3833 every NO_SHELL_AGENTS entry is a tracked agent outside the roster, holding no Bash, with a reason" {
+  local line f reason tools n=0
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    n=$((n + 1))
+    f="${line%% |*}"
+    reason="${line#*| }"
+    [ "$reason" != "$line" ] && [ -n "$reason" ] || { printf 'no reason: %s\n' "$line" >&2; return 1; }
+    agent_files_in "$REPO_ROOT" | grep -qxF -- "$f" || { printf 'not a tracked agent: %s\n' "$f" >&2; return 1; }
+    read_only_agents_in "$REPO_ROOT" | grep -qxF -- "$f" && { printf 'in the roster: %s\n' "$f" >&2; return 1; }
+    tools="$(tool_set_of "$REPO_ROOT/$f")"
+    [ -n "$tools" ] || { printf 'declares no tools: key, so it holds Bash: %s\n' "$f" >&2; return 1; }
+    printf '%s' "$tools" | grep -qw 'Bash' && { printf 'holds Bash: %s\n' "$f" >&2; return 1; }
+  done <<< "$NO_SHELL_AGENTS"
   [ "$n" -gt 0 ]
 }
 

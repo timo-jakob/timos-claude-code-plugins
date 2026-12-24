@@ -397,7 +397,12 @@ writes the code those tests check.
   checker. The requirements bundle
   ([`requirements-bundle/v1`](#requirements-bundle-contract-requirements-bundlev1), #3832):
   `quality/scripts/build-bundle.zsh`, which assembles the only input its agent
-  gets.
+  gets. The agent `quality:acceptance-author` (#3833), which writes a story's
+  acceptance tests from that bundle, its verdict
+  ([`acceptance-author/v1`](#acceptance-author-verdict-acceptance-authorv1)) and
+  the dispute
+  ([`acceptance-dispute/v1`](#acceptance-dispute-acceptance-disputev1)) by which
+  anyone else says a sealed test is wrong or broken.
 - **It is neither a language plugin nor a topic plugin.** It ships no gather
   script, no maintenance dispatcher, no resolve profile and no review panel,
   so maintenance discovery never sees it and it fits none of the three
@@ -11388,6 +11393,191 @@ it and, on any exit but 0, leaves nothing of it behind.
 | 2 | usage: a flag missing, unknown or given twice, a `--repo` that is no directory, an `--out` that exists or lies inside `--repo` |
 | 3 | runtime: `jq`, `git` or a `development` script missing, a `--base` that is no commit, an issue file that is not `{number, title, body}`, a story with no linked test case, a test-case file missing or for no linked test case, a dispute that is not `acceptance-dispute/v1`, a lookup that fails, a file it cannot read or write |
 | 5 | an input resolves outside the allow-list; stderr `build-bundle: outside the allow-list: <input> (resolves to <where>)` |
+
+## Acceptance author verdict (`acceptance-author/v1`)
+
+`quality:acceptance-author` (`quality/agents/acceptance-author.md`, #3833)
+writes a story's acceptance tests before anyone writes its code (epic #3830).
+**Its tools are exactly Read, Write, Glob and Grep: it has no shell.** Its
+brief is one line, the path of a requirements bundle, and the bundle is its
+whole world. It writes its tests under the bundle's `out/` directory and its
+verdict to `out/verdict.json`, and it writes nowhere else.
+
+**It never invents an interface and never guesses an expected result.** Every
+command, flag, path, status code, field and visible label a test uses, and
+every result it asserts, comes from the bundle. Where the bundle leaves either
+open, the verdict is `unclear`.
+
+### The verdict
+
+```json
+{
+  "schema": "acceptance-author/v1",
+  "verdict": "written",
+  "tests": [
+    { "path": "tests/acceptance/cli/test_tc_1_export_orders.py", "test_case": "TC-1",
+      "criterion": "Exporting a day's orders writes one CSV row per order" }
+  ],
+  "helpers": [],
+  "removed": [],
+  "questions": [],
+  "reason": ""
+}
+```
+
+| Field | Value |
+| --- | --- |
+| `schema` | `"acceptance-author/v1"` |
+| `verdict` | `written`, `unclear`, `corrected` or `stands` |
+| `tests` | one `{path, test_case, criterion}` per test written: `path` the test's path from the repo root under `tests/acceptance/`, `test_case` the plan entry's `id`, `criterion` the acceptance criterion it checks, by id or quoted |
+| `helpers` | paths of the helpers written beside the tests, under `tests/acceptance/` |
+| `removed` | paths of existing acceptance tests the story makes obsolete |
+| `questions` | what refinement has to answer, one question per gap |
+| `reason` | why a disputed test stands |
+
+Absent arrays read as `[]` and an absent `reason` as `""`. A path written
+`tests/acceptance/<p>` lives in the bundle at `out/<p>`; it is sealed at
+`tests/acceptance/<p>`. `out/verdict.json` is no test: the caller takes it
+out of `out/` before it seals that directory.
+
+| Verdict | What it carries |
+| --- | --- |
+| `written` | one test per planned test case, each in its plan entry's `dir`; `removed` lists the tests the story makes obsolete. `tests` or `removed` is non-empty |
+| `unclear` | `questions`, at least one; no test, helper or removal |
+| `corrected` | only with a dispute in the bundle: the disputed test rewritten in `tests`, or listed in `removed` |
+| `stands` | only with a dispute in the bundle: a non-empty `reason`; no test, helper or removal |
+
+**`unclear` carries the questions that refinement has to answer.** The run
+ends as a readiness failure ends: the questions are posted, the story gets
+`needs-refinement`, and no test is guessed.
+
+**A story that changes or removes behaviour removes the test that pins it.**
+The old test goes in `removed`, and the story's own planned case gets its new
+test in `tests`; `written` never rewrites a test for a case the story did not
+plan.
+
+### The validator (`validate-author-verdict.zsh`)
+
+```text
+validate-author-verdict.zsh <bundle>
+```
+
+It reads `bundle.json`'s `plan`, `out/verdict.json`, the files under `out/`
+and `acceptance/`, and whether `dispute.json` exists, and writes nothing. Exit
+0 prints `acceptance-author: valid: <verdict>`. Exit 1 prints one stderr line
+per finding, `acceptance-author: <rule>: <detail>`:
+
+| Rule | The verdict is refused when |
+| --- | --- |
+| `schema` | `out/verdict.json` is missing, not one JSON object, not `acceptance-author/v1`, names another verdict, has a field of the wrong type, or is `unclear` or `stands` and writes or removes a test |
+| `missing-field` | `written` or `corrected` has neither `tests` nor `removed`; `unclear` has no question; `stands` has no `reason`; a test has no `path`, `test_case` or `criterion` |
+| `unplanned-test` | a test's `test_case` is no `id` of the plan, or a file under `out/` is named by no test or helper |
+| `uncovered-case` | on `written`, a planned test case has no test |
+| `wrong-dir` | a test is not under its plan entry's `dir`, or a test, helper or removed path is not a clean path under `tests/acceptance/` (no empty, `.` or `..` segment, no control character, never `tests/acceptance/SEALED.json`) |
+| `no-dispute` | `corrected` or `stands` with no `dispute.json` in the bundle |
+| `file-missing` | a test or helper is not in `out/`, or a removed path is not in the bundle's `acceptance/` |
+
+On `corrected`, the test whose path is the dispute's `test` is held to no plan
+entry: it may be a test an earlier story sealed. When `schema` refuses the
+verdict, no other rule is reported. Exit 2 is a usage error, and exit 3 a
+runtime one: `jq` missing, a `bundle.json` that is missing or not
+`requirements-bundle/v1`, or a `dispute.json` that is not
+`acceptance-dispute/v1`. On every exit but 0 nothing is printed on stdout.
+
+### The dry run (`dry-run-tests.zsh`)
+
+```text
+dry-run-tests.zsh --repo <dir> --from <bundle>/out --tooling <cli|curl|grpcurl|playwright>
+```
+
+The agent has no shell, so its tests first meet a runner here, before they are
+sealed. **The script formats each new test and runs the surface's runner over
+it in collect-only mode, from `--repo`.** No implementation exists yet, so
+only what the runner checks without running a test is an error: a file that
+does not parse, an import that fails, a file that declares no test. Every
+regular file in the tooling's surface directory under `--from` (`cli/`,
+`rest/`, `grpc/` or `web/`) is a test:
+
+| File | Formatter, when the repo has it | Collect-only run |
+| --- | --- | --- |
+| `*.bats` | none | `bats --count`, and the file parsed as the bash bats makes of it |
+| `*.py` | `ruff format` | `python3 -m pytest --collect-only` |
+| `*.spec.ts`, `*.spec.js`, `*.test.ts`, `*.test.js` (`playwright` only) | `node_modules/.bin/prettier` | `node_modules/.bin/playwright test --list` |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | every test collects, or the surface directory holds none; nothing on stdout |
+| 1 | one JSON line per error on stdout, `{path, line, message}`: `path` as it will be sealed, `line` a number or `null` |
+| 2 | usage: a flag missing, unknown or given twice, an unknown tooling, a `--repo` or `--from` that is no directory |
+| 3 | no runner: a test of a kind the tooling has no runner for, or a runner the repo lacks; stderr names it. Checked before any file is formatted |
+
+An error goes back to the agent as a `defect` dispute.
+
+## Acceptance dispute (`acceptance-dispute/v1`)
+
+A **dispute** is how anyone but quality says a sealed acceptance test is wrong
+or broken (#3833, epic #3830). The session that builds the product may read
+and run sealed tests and never edits them; when it believes one is wrong, it
+writes a dispute, and the run hands it to `quality:acceptance-author` in a
+rebuilt bundle. **A dispute carries requirement text, what the product does at
+its outside interface and runner error lines: never code, and never a path of
+the implementation.**
+
+```json
+{
+  "schema": "acceptance-dispute/v1",
+  "kind": "wrong",
+  "test": "tests/acceptance/cli/test_tc_1_export_orders.py",
+  "requirement": "Exporting a day's orders writes one CSV row per order",
+  "observed": "orders-export --day 2026-03-02 writes a header row, then one row per order"
+}
+```
+
+| Field | Value |
+| --- | --- |
+| `schema` | `"acceptance-dispute/v1"` |
+| `kind` | `wrong`: the test contradicts a requirement; `defect`: the test itself is broken |
+| `test` | the disputed test's path from the repo root, under `tests/acceptance/` |
+| `requirement` | `wrong` only: the requirement text the test contradicts, quoted |
+| `observed` | `wrong` only: what the product does at its outside interface |
+| `errors` | `defect` only: the runner's error lines, each naming the test file |
+
+No other field is allowed. The agent answers a `wrong` dispute `corrected`,
+`stands` or `unclear`, and a `defect` dispute `corrected`; what the product
+does is never by itself a reason to change a test.
+
+### The validator (`validate-dispute.zsh`)
+
+```text
+validate-dispute.zsh --repo <dir> --bundle <dir> <dispute.json>
+```
+
+`--repo` is the checkout whose manifest lists the sealed tests. `--bundle` is
+the story's requirements bundle; its **requirement documents** are
+`story.md`, `story-spec.json`, `definition.md` and every file under
+`test-cases/`, `personas/`, `contracts/` and `styleguide/`, never its
+acceptance tests or a dispute. Exit 0 prints
+`acceptance-dispute: valid: <kind>: <test>`. Exit 1 prints one stderr line per
+finding, `acceptance-dispute: <rule>: <detail>`:
+
+| Rule | The dispute is refused when |
+| --- | --- |
+| `schema` | it is not one JSON object, not `acceptance-dispute/v1`, has another `kind`, no `test`, an unknown field, or a field of the other kind; a `wrong` dispute with no `requirement` or `observed`, a `defect` dispute with no `errors` |
+| `not-sealed` | `test` is not an entry of the checkout's `tests/acceptance/SEALED.json`, or the checkout has none |
+| `requirement-not-found` | the quoted `requirement` appears in none of the requirement documents |
+| `foreign-error-line` | a `defect` error line does not name the test file, its path below `tests/acceptance/` |
+| `source-path` | any field names a tracked path outside `tests/acceptance/` |
+
+When `schema` refuses the dispute, no other rule is reported.
+`requirement-not-found` compares with every run of whitespace read as one
+space, and reads a JSON document's strings, unescaped. **A field names a
+tracked path** when a word of it written with path characters is a file `git
+ls-files` lists, or a directory holding one, written with a slash; a bare
+word like `docs` in a sentence names nothing. Exit 2 is a usage error, and
+exit 3 a runtime one: `jq` or `git` missing, a dispute that cannot be read, a
+`--repo` that is no git work tree, a manifest that is not
+`acceptance-seal/v1`, or a `--bundle` that is not `requirements-bundle/v1`. On
+every exit but 0 nothing is printed on stdout.
 
 ## Agent model selection
 
