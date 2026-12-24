@@ -467,6 +467,16 @@ test-cases/101.md'
   [ "$(listing)" = "$EXPECTED_FILES" ]
 }
 
+@test "a build that fails after creating --out exits 3 and leaves nothing of it behind" {
+  local bin
+  bin="$(path_with zsh jq git mktemp rm mkdir cat awk)"
+  printf '#!/bin/sh\nexit 1\n' > "$bin/cp"
+  chmod +x "$bin/cp"
+  PATH="$bin" run --separate-stderr "$bin/zsh" "$S" --repo "$R" --base "$BASE" --issue-file "$ISSUE" \
+    --test-case-dir "$TC" --out "$OUT"
+  refused 3 "build-bundle: cannot write: $OUT/personas/personas.md"
+}
+
 # ---- the contract -----------------------------------------------------------
 
 @test "ARCHITECTURE.md carries the section Requirements bundle contract (requirements-bundle/v1)" {
