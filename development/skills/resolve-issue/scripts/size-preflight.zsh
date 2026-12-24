@@ -20,7 +20,8 @@
 # The three thresholds — each a strict comparison, so a test can straddle it:
 #   1. files      — more than MAX_FILES distinct files stops (20 passes, 21 stops).
 #   2. plugin     — ANY owned file outside the primary plugin stops, and so does
-#                   a tie for primary (a tie IS a straddling change).
+#                   a tie for primary (a tie IS a straddling change). Copy-only
+#                   plugins take no part (Shared copies, below).
 #   3. bootstrap-straddle — a path under BOOTSTRAP_TEMPLATES together with an
 #                   OWNED path outside BOOTSTRAP_SKILL stops. The bootstrap skill
 #                   edited with its own templates passes, and so does the
@@ -36,6 +37,25 @@
 # and the plugin rule cannot fire. A declared `plugins` that disagrees with the
 # derived set is a malformed inventory (exit 3).
 #
+# Shared copies (#3848): some scripts ship as byte-identical copies in two
+# plugins, so that one plugin works without the other installed, and a fix to
+# one must change both in the same PR. The pairs are declared in one registry,
+# .claude-plugin/shared-copies.json — one JSON object whose `copies` is an
+# array of two-element arrays of repo-relative paths. A pair is LISTED when the
+# inventory lists both of its paths; listing one side alone changes nothing. A
+# plugin is COPY-ONLY when it owns a side of a listed pair and every file it
+# owns in the inventory is either such a side or its own
+# <plugin>/.claude-plugin/plugin.json, the version bump every content change
+# carries. Copy-only plugins take no part in the plugin trigger: a shared copy
+# is the same file, so changing both sides counts once. The trigger and the
+# primary plugin are judged among the plugins that remain. When every owning
+# plugin is copy-only the trigger cannot fire, and primary_plugin is the one
+# owning the most files, a tie going to the first in name order. A plugin with
+# any other owned file is not copy-only and counts in full. Every path still
+# counts toward the files total and the bootstrap-straddle rule. A missing
+# DEFAULT registry means no pairs; an explicit --copies that is missing is a
+# usage error.
+#
 # A repo with NO marketplace manifest — every app repo resolve-issue runs in —
 # has no known plugins: unless the change creates one, every path is unowned and
 # only the files trigger can fire. That holds only for the DEFAULT manifest
@@ -49,7 +69,10 @@
 #
 # Output (exits 0 and 1 only), one object:
 #   { "verdict": "pass"|"stop", "triggers": [...], "files": N, "plugins": N,
-#     "primary_plugin": "<name>"|null, "unowned": N }
+#     "primary_plugin": "<name>"|null, "unowned": N, "shared_copies": N }
+# "plugins" counts every owning plugin, copy-only ones included;
+# "shared_copies" is how many listed pair sides sit in copy-only plugins other
+# than the primary plugin.
 # "overridden" is never a verdict here: this script judges size, the human
 # overrides, and the session records that (SKILL.md §2).
 #
@@ -62,16 +85,19 @@
 #       names the triggers. Not an error.
 #   2 — usage error (unknown/dangling flag, a missing or unreadable inventory,
 #       an explicit --manifest that is missing or unreadable, a default manifest
-#       that exists but is unreadable, no --file with a terminal on stdin).
-#   3 — runtime error (invalid JSON, jq missing, a malformed inventory or
-#       manifest).
+#       that exists but is unreadable, an explicit --copies that is missing or
+#       unreadable, a default registry that exists but is unreadable, no --file
+#       with a terminal on stdin).
+#   3 — runtime error (invalid JSON, jq missing, a malformed inventory,
+#       manifest or registry).
 # Exits 2 and 3 print NOTHING on stdout — never read an empty document as a pass.
 #
 # Usage:
-#   size-preflight.zsh --file <inventory.json> [--manifest <marketplace.json>]
+#   size-preflight.zsh --file <inventory.json> [--manifest <marketplace.json>] [--copies <shared-copies.json>]
 #   size-preflight.zsh < inventory.json
 #   size-preflight.zsh -h
-# --manifest defaults to .claude-plugin/marketplace.json under the cwd.
+# --manifest defaults to .claude-plugin/marketplace.json under the cwd, and
+# --copies to .claude-plugin/shared-copies.json under the cwd.
 
 emulate -L zsh
 set -euo pipefail
@@ -81,15 +107,20 @@ typeset -r BOOTSTRAP_TEMPLATES="development/skills/bootstrap/templates/"
 typeset -r BOOTSTRAP_SKILL="development/skills/bootstrap/"
 
 local file="" manifest=".claude-plugin/marketplace.json" manifest_explicit=0
+local copies=".claude-plugin/shared-copies.json" copies_explicit=0
 while (( $# > 0 )); do
   case "$1" in
-    --file|--manifest)
+    --file|--manifest|--copies)
       (( $# >= 2 )) && [[ -n "$2" ]] \
         || { print -u2 "size-preflight.zsh: $1 needs a value"; exit 2; }
-      if [[ "$1" == --file ]]; then file="$2"; else manifest="$2"; manifest_explicit=1; fi
+      case "$1" in
+        --file) file="$2" ;;
+        --manifest) manifest="$2"; manifest_explicit=1 ;;
+        --copies) copies="$2"; copies_explicit=1 ;;
+      esac
       shift 2 ;;
     -h|--help)
-      print -u2 -r -- "usage: size-preflight.zsh [--file <inventory.json>] [--manifest <marketplace.json>]  (else reads stdin)"
+      print -u2 -r -- "usage: size-preflight.zsh [--file <inventory.json>] [--manifest <marketplace.json>] [--copies <shared-copies.json>]  (else reads stdin)"
       print -u2 -r -- "exit 0 pass, 1 stop-and-ask (verdict on stdout for both), 2 usage, 3 runtime."
       exit 0 ;;
     *) print -u2 "size-preflight.zsh: unknown arg: $1"; exit 2 ;;
@@ -105,6 +136,10 @@ fi
 if (( manifest_explicit )); then
   [[ -f "$manifest" && -r "$manifest" ]] \
     || { print -u2 "size-preflight.zsh: marketplace manifest not found or unreadable: $manifest"; exit 2; }
+fi
+if (( copies_explicit )); then
+  [[ -f "$copies" && -r "$copies" ]] \
+    || { print -u2 "size-preflight.zsh: shared-copies registry not found or unreadable: $copies"; exit 2; }
 fi
 command -v jq >/dev/null 2>&1 || { print -u2 "size-preflight.zsh: jq not found on PATH"; exit 3; }
 
@@ -125,6 +160,19 @@ if [[ -e "$manifest" ]]; then
     || { print -u2 "size-preflight.zsh: marketplace manifest is not valid JSON: $manifest"; exit 3; }
   [[ "$plugins_json" != "[]" ]] \
     || { print -u2 "size-preflight.zsh: marketplace manifest lists no local plugins: $manifest"; exit 3; }
+fi
+
+# The registered shared copies. A default registry that is absent means none;
+# one that is present must be exactly one object whose `copies` is an array of
+# two-element string arrays.
+local pairs_json="[]"
+if [[ -e "$copies" ]]; then
+  [[ -r "$copies" ]] || { print -u2 "size-preflight.zsh: shared-copies registry unreadable: $copies"; exit 2; }
+  pairs_json="$(jq -cse 'if length == 1 and (.[0] | type) == "object"
+                          and (.[0].copies | type) == "array"
+                          and all(.[0].copies[]; type == "array" and length == 2 and all(.[]; type == "string"))
+                         then .[0].copies else error("malformed") end' "$copies" 2>/dev/null)" \
+    || { print -u2 "size-preflight.zsh: shared-copies registry is not one object with a copies array of two-element string arrays: $copies"; exit 3; }
 fi
 
 # One path normalisation, shared by the shape check and the verdict, and one
@@ -152,7 +200,7 @@ problem="$(print -r -- "$inv" | jq -r "$NORM"'
 
 local verdict
 verdict="$(print -r -- "$inv" | jq -c \
-  --argjson known "$plugins_json" --argjson max "$MAX_FILES" \
+  --argjson known "$plugins_json" --argjson max "$MAX_FILES" --argjson pairs "$pairs_json" \
   --arg tpl "$BOOTSTRAP_TEMPLATES" --arg bs "$BOOTSTRAP_SKILL" "$NORM"'
   ([.files[] | norm] | unique) as $files
   # the templates ship in this plugin, whose version bump is not a straddle
@@ -163,16 +211,31 @@ verdict="$(print -r -- "$inv" | jq -c \
   | [$files[] | {path: ., owner: (split("/")[0] as $s
                    | if ($owners | index($s)) then $s else null end)}] as $rows
   | [$rows[] | select(.owner != null)] as $owned
-  | ($owned | group_by(.owner) | map({p: .[0].owner, n: length})) as $counts
-  | ([$counts[].n] | max // 0) as $top
-  | [$counts[] | select(.n == $top) | .p] as $leaders
-  | (if ($leaders | length) == 1 then $leaders[0] else null end) as $primary
+  # the sides of every registered pair the inventory lists in full
+  | ([$pairs[] | map(norm) | select(all(.[]; . as $p | $files | index($p))) | .[]] | unique) as $listed
+  # copy-only: owns a listed side, and nothing but listed sides and its manifest
+  | ($owned | group_by(.owner)
+     | map(.[0].owner as $o
+           | {p: $o, n: length,
+              copy: (any(.[]; .path as $p | $listed | index($p))
+                     and all(.[]; .path as $p
+                             | ($listed | index($p)) or $p == ($o + "/.claude-plugin/plugin.json")))})) as $counts
+  | [$counts[] | select(.copy | not)] as $rest
+  | ([$rest[].n] | max // 0) as $top
+  | [$rest[] | select(.n == $top) | .p] as $leaders
+  | (if ($rest | length) == 0 then ($counts | sort_by([-.n, .p]) | .[0].p // null)
+     elif ($leaders | length) == 1 then $leaders[0]
+     else null end) as $primary
   | ([$owned[].owner] | unique) as $distinct
+  | [$counts[] | select(.copy and .p != $primary) | .p] as $copy_only
+  | [$owned[] | select(.owner as $o | $copy_only | index($o)) | .path
+     | select(. as $p | $listed | index($p))] as $exempt
+  | [$rest[].p] as $counted
   | ((.plugins // null) as $declared
      | if $declared == null or (($declared | unique) == $distinct) then null
        else "declared plugins \($declared | unique) disagree with the derived \($distinct)" end) as $mismatch
   | [ (if ($files | length) > $max then "files" else empty end),
-      (if ($distinct | length) > 1 then "plugin" else empty end),
+      (if ($counted | length) > 1 then "plugin" else empty end),
       (if any($files[]; under($tpl))
           and any($owned[]; (.path | under($bs) or . == $tpl_manifest) | not)
        then "bootstrap-straddle" else empty end) ] as $triggers
@@ -182,7 +245,8 @@ verdict="$(print -r -- "$inv" | jq -c \
              files: ($files | length),
              plugins: ($distinct | length),
              primary_plugin: $primary,
-             unowned: ([$rows[] | select(.owner == null)] | length) } }')" \
+             unowned: ([$rows[] | select(.owner == null)] | length),
+             shared_copies: ($exempt | length) } }')" \
   || { print -u2 "size-preflight.zsh: failed to compute the verdict"; exit 3; }
 
 # Unpack once, guarded: a jq failure here is a runtime error (exit 3), never
