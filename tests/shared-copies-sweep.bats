@@ -79,5 +79,8 @@ sweep() {
     jq -e --arg a "development/scripts/telemetry/$f.zsh" --arg b "product/scripts/$f.zsh" \
       'any(.copies[]; . == [$a, $b])' "$REG" >/dev/null || { echo "unregistered: $f (telemetry)"; false; }
   done
-  [ "$(jq '.copies | length' "$REG")" -eq 17 ]
+  jq -e 'any(.copies[]; . == ["product/scripts/resolve-product-doc.zsh",
+    "development/scripts/reference-docs/resolve-product-doc.zsh"])' "$REG" >/dev/null
+  jq -e 'any(.copies[]; . == ["product/scripts/prose-hash.zsh",
+    "development/skills/refine-issue/scripts/story-spec-prose-hash.zsh"])' "$REG" >/dev/null
 }

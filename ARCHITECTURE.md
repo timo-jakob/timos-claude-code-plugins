@@ -7997,15 +7997,21 @@ is an array of two-element arrays of repo-relative paths. The script reads it
 as it reads the marketplace manifest — the default path under the working
 directory, `--copies` to name another, and a missing default file meaning no
 pairs; an explicit `--copies` that is missing is a usage error (exit 2), and a
-registry of any other shape a runtime error (exit 3). The primary plugin is
-still chosen first, from every owned file. When the inventory lists both paths
-of a registered pair and the primary plugin owns one of them, the other does
-not count toward the plugin trigger. Every path still counts toward the file
-total and the bootstrap rule. Listing one side alone exempts nothing, and a pair
-never exempts any other file. The verdict's `shared_copies` counts the
-exempted paths. `tests/shared-copies-sweep.bats` asserts that every registered
-pair is byte-identical on the tree, so the registry cannot list two files that
-differ.
+registry of any other shape a runtime error (exit 3). A pair is *listed* when
+the inventory lists both of its paths; listing one side alone changes nothing.
+A plugin is *copy-only* when it owns a side of a listed pair and every file it
+owns in the inventory is either such a side or its own
+`<plugin>/.claude-plugin/plugin.json`, the version bump every content change
+carries. Copy-only plugins take no part in the plugin trigger, which is judged,
+with the primary plugin, among the plugins that remain. When every owning
+plugin is copy-only the trigger cannot fire, and `primary_plugin` is the one
+owning the most files, a tie going to the first in name order. A plugin with
+any other owned file is not copy-only and counts in full. Every path still
+counts toward the file total and the bootstrap rule. The verdict's
+`shared_copies` counts the listed pair sides in copy-only plugins other than
+the primary plugin. `tests/shared-copies-sweep.bats` asserts that every
+registered pair is byte-identical on the tree, so the registry cannot list two
+files that differ.
 
 **Telemetry.** Every verdict appends one `kind: "run"` record on the
 `story-preflight` pipeline — an open identifier, so no schema change — through

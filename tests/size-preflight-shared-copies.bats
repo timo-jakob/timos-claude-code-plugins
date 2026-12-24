@@ -2,10 +2,10 @@
 #
 # The size pre-flight's shared-copies exemption (#3848). Some scripts ship as
 # byte-identical copies in two plugins, and a fix must change both in one PR,
-# so the plugin trigger counts a registered pair once: when the inventory lists
-# both paths and the primary plugin owns one, the other does not count toward
-# the plugin trigger. Every path still counts toward the files total. The
-# registry is .claude-plugin/shared-copies.json, or --copies.
+# so a plugin that owns only sides of pairs the inventory lists in full, and
+# its own plugin.json, takes no part in the plugin trigger. Every path still
+# counts toward the files total. The registry is
+# .claude-plugin/shared-copies.json, or --copies.
 
 bats_require_minimum_version 1.5.0
 
@@ -35,8 +35,8 @@ preflight() {
   run --separate-stderr zsh "$S" --file "$INV" --manifest "$MANIFEST" --copies "$1"
 }
 
-# The development-primary inventory around one registered pair: two more
-# development files, so development is the plurality, and one unowned test.
+# The inventory around one registered pair: development's manifest beside its
+# copy, so development owns the most files, and one unowned test.
 pair_inventory() {
   inventory "$DEV_COPY" "$PROD_COPY" development/.claude-plugin/plugin.json \
     .claude-plugin/marketplace.json tests/protection-technical-stage.bats "$@"
@@ -72,16 +72,39 @@ pair_inventory() {
   preflight "$REG"
   [ "$status" -eq 1 ]
   printf '%s' "$output" | jq -e '.verdict == "stop" and .triggers == ["plugin"]
-    and .primary_plugin == "development" and .shared_copies == 1' >/dev/null
+    and .primary_plugin == "development" and .shared_copies == 0' >/dev/null
 }
 
-@test "a pair the primary plugin owns neither side of exempts nothing" {
-  printf '{"copies": [["product/scripts/a.zsh", "development-go/scripts/a.zsh"]]}\n' > "$REG"
-  inventory product/scripts/a.zsh development-go/scripts/a.zsh development/a.md development/b.md
+@test "#3570's shape passes: both copies, both plugin.json, the marketplace and a test" {
+  pair_inventory product/.claude-plugin/plugin.json
+  preflight "$REG"
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | jq -e '.verdict == "pass" and .triggers == [] and .files == 6
+    and .primary_plugin == "development" and .plugins == 2 and .shared_copies == 1' >/dev/null
+}
+
+@test "a pair side, its plugin.json and one other owned file is not copy-only: plugin stops" {
+  pair_inventory product/.claude-plugin/plugin.json product/scripts/duration-seconds.zsh \
+    development/skills/resolve-issue/SKILL.md
   preflight "$REG"
   [ "$status" -eq 1 ]
-  printf '%s' "$output" | jq -e '.triggers == ["plugin"] and .primary_plugin == "development"
-    and .shared_copies == 0' >/dev/null
+  printf '%s' "$output" | jq -e '.verdict == "stop" and .triggers == ["plugin"] and .shared_copies == 0' >/dev/null
+}
+
+@test "a pair registered in the other order, in a product-primary story: pass" {
+  printf '{"copies": [["%s", "%s"]]}\n' "$DEV_COPY" "$PROD_COPY" > "$REG"
+  inventory "$PROD_COPY" "$DEV_COPY" product/.claude-plugin/plugin.json product/skills/define-feature/SKILL.md
+  preflight "$REG"
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | jq -e '.verdict == "pass" and .primary_plugin == "product" and .shared_copies == 1' >/dev/null
+}
+
+@test "a copy-only plugin's path still counts toward the bootstrap-straddle rule" {
+  printf '{"copies": [["development/skills/bootstrap/templates/x.zsh", "product/x.zsh"]]}\n' > "$REG"
+  inventory development/skills/bootstrap/templates/x.zsh product/x.zsh development/skills/bootstrap/templates/y.zsh
+  preflight "$REG"
+  [ "$status" -eq 1 ]
+  printf '%s' "$output" | jq -e '.triggers == ["bootstrap-straddle"] and .shared_copies == 1' >/dev/null
 }
 
 @test "a pair is matched after path normalisation" {
@@ -104,6 +127,21 @@ pair_inventory() {
   run --separate-stderr bash -c 'cd "$1" && zsh "$2" --file "$3"' _ "$w" "$S" "$INV"
   [ "$status" -eq 0 ]
   printf '%s' "$output" | jq -e '.verdict == "pass" and .shared_copies == 1' >/dev/null
+}
+
+@test "a default registry that exists but cannot be read is a usage error (exit 2)" {
+  [ "$(id -u)" -ne 0 ] || skip "root reads a mode-000 file"
+  local w="$BATS_TEST_TMPDIR/locked-repo"
+  mkdir -p "$w/.claude-plugin"
+  cp "$MANIFEST" "$w/.claude-plugin/marketplace.json"
+  cp "$REG" "$w/.claude-plugin/shared-copies.json"
+  chmod 000 "$w/.claude-plugin/shared-copies.json"
+  pair_inventory
+  run --separate-stderr bash -c 'cd "$1" && zsh "$2" --file "$3"' _ "$w" "$S" "$INV"
+  chmod 600 "$w/.claude-plugin/shared-copies.json"
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  contains "$stderr" 'shared-copies registry unreadable'
 }
 
 @test "a malformed registry is a runtime error: exit 3, nothing on stdout" {
@@ -147,7 +185,19 @@ pair_inventory() {
   s="$(awk '/^## Story size pre-flight/{f=1; next} f && /^## /{exit} f' "$ARCH" | tr '\n' ' ' | tr -s ' ')"
   contains "$s" '**Shared copies (#3848).**'
   contains "$s" '`.claude-plugin/shared-copies.json`'
-  contains "$s" 'the other does not count toward the plugin trigger'
-  contains "$s" 'Every path still counts toward the file total'
-  contains "$s" '`--copies`'
+  contains "$s" 'an explicit `--copies` that is missing is a usage error (exit 2), and a registry of any other shape a runtime error (exit 3)'
+  contains "$s" 'A pair is *listed* when the inventory lists both of its paths; listing one side alone changes nothing.'
+  contains "$s" 'A plugin is *copy-only* when it owns a side of a listed pair and every file it owns in the inventory is either such a side or its own `<plugin>/.claude-plugin/plugin.json`'
+  contains "$s" 'Copy-only plugins take no part in the plugin trigger, which is judged, with the primary plugin, among the plugins that remain.'
+  contains "$s" 'When every owning plugin is copy-only the trigger cannot fire, and `primary_plugin` is the one owning the most files, a tie going to the first in name order.'
+  contains "$s" 'A plugin with any other owned file is not copy-only and counts in full.'
+  contains "$s" 'Every path still counts toward the file total and the bootstrap rule.'
+  contains "$s" 'The verdict'"'"'s `shared_copies` counts the listed pair sides in copy-only plugins other than the primary plugin.'
+  contains "$s" '`tests/shared-copies-sweep.bats` asserts that every registered pair is byte-identical on the tree'
+}
+
+@test "SKILL.md section 2's plugin trigger names the shared-copy exemption" {
+  local s
+  s="$(tr '\n' ' ' < "$REPO_ROOT/development/skills/resolve-issue/SKILL.md" | tr -s ' ')"
+  contains "$s" 'but never for a plugin whose only owned files are both-sides-listed shared copies (`.claude-plugin/shared-copies.json`, #3848) and its own `plugin.json`;'
 }

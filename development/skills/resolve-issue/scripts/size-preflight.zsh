@@ -20,7 +20,8 @@
 # The three thresholds — each a strict comparison, so a test can straddle it:
 #   1. files      — more than MAX_FILES distinct files stops (20 passes, 21 stops).
 #   2. plugin     — ANY owned file outside the primary plugin stops, and so does
-#                   a tie for primary (a tie IS a straddling change).
+#                   a tie for primary (a tie IS a straddling change). Copy-only
+#                   plugins take no part (Shared copies, below).
 #   3. bootstrap-straddle — a path under BOOTSTRAP_TEMPLATES together with an
 #                   OWNED path outside BOOTSTRAP_SKILL stops. The bootstrap skill
 #                   edited with its own templates passes, and so does the
@@ -40,15 +41,20 @@
 # plugins, so that one plugin works without the other installed, and a fix to
 # one must change both in the same PR. The pairs are declared in one registry,
 # .claude-plugin/shared-copies.json — one JSON object whose `copies` is an
-# array of two-element arrays of repo-relative paths. When the inventory lists
-# BOTH paths of a registered pair and one of them is owned by the primary
-# plugin, the other does not count toward the plugin trigger: a shared copy is
-# the same file, so changing both sides counts once. The primary plugin is
-# still chosen first, from every owned file, and every path still counts
-# toward the files total and the bootstrap-straddle rule. Listing one side
-# alone, or a pair neither side of which the primary plugin owns, exempts
-# nothing, and a pair never exempts any other file. A missing DEFAULT registry
-# means no pairs; an explicit --copies that is missing is a usage error.
+# array of two-element arrays of repo-relative paths. A pair is LISTED when the
+# inventory lists both of its paths; listing one side alone changes nothing. A
+# plugin is COPY-ONLY when it owns a side of a listed pair and every file it
+# owns in the inventory is either such a side or its own
+# <plugin>/.claude-plugin/plugin.json, the version bump every content change
+# carries. Copy-only plugins take no part in the plugin trigger: a shared copy
+# is the same file, so changing both sides counts once. The trigger and the
+# primary plugin are judged among the plugins that remain. When every owning
+# plugin is copy-only the trigger cannot fire, and primary_plugin is the one
+# owning the most files, a tie going to the first in name order. A plugin with
+# any other owned file is not copy-only and counts in full. Every path still
+# counts toward the files total and the bootstrap-straddle rule. A missing
+# DEFAULT registry means no pairs; an explicit --copies that is missing is a
+# usage error.
 #
 # A repo with NO marketplace manifest — every app repo resolve-issue runs in —
 # has no known plugins: unless the change creates one, every path is unowned and
@@ -64,8 +70,9 @@
 # Output (exits 0 and 1 only), one object:
 #   { "verdict": "pass"|"stop", "triggers": [...], "files": N, "plugins": N,
 #     "primary_plugin": "<name>"|null, "unowned": N, "shared_copies": N }
-# "plugins" counts every owning plugin; "shared_copies" is how many paths the
-# registry exempted from the plugin trigger.
+# "plugins" counts every owning plugin, copy-only ones included;
+# "shared_copies" is how many listed pair sides sit in copy-only plugins other
+# than the primary plugin.
 # "overridden" is never a verdict here: this script judges size, the human
 # overrides, and the session records that (SKILL.md §2).
 #
@@ -204,20 +211,26 @@ verdict="$(print -r -- "$inv" | jq -c \
   | [$files[] | {path: ., owner: (split("/")[0] as $s
                    | if ($owners | index($s)) then $s else null end)}] as $rows
   | [$rows[] | select(.owner != null)] as $owned
-  | ($owned | group_by(.owner) | map({p: .[0].owner, n: length})) as $counts
-  | ([$counts[].n] | max // 0) as $top
-  | [$counts[] | select(.n == $top) | .p] as $leaders
-  | (if ($leaders | length) == 1 then $leaders[0] else null end) as $primary
+  # the sides of every registered pair the inventory lists in full
+  | ([$pairs[] | map(norm) | select(all(.[]; . as $p | $files | index($p))) | .[]] | unique) as $listed
+  # copy-only: owns a listed side, and nothing but listed sides and its manifest
+  | ($owned | group_by(.owner)
+     | map(.[0].owner as $o
+           | {p: $o, n: length,
+              copy: (any(.[]; .path as $p | $listed | index($p))
+                     and all(.[]; .path as $p
+                             | ($listed | index($p)) or $p == ($o + "/.claude-plugin/plugin.json")))})) as $counts
+  | [$counts[] | select(.copy | not)] as $rest
+  | ([$rest[].n] | max // 0) as $top
+  | [$rest[] | select(.n == $top) | .p] as $leaders
+  | (if ($rest | length) == 0 then ($counts | sort_by([-.n, .p]) | .[0].p // null)
+     elif ($leaders | length) == 1 then $leaders[0]
+     else null end) as $primary
   | ([$owned[].owner] | unique) as $distinct
-  # a registered pair listed in full: the side the primary plugin does not own
-  # is exempt from the plugin trigger, when the primary plugin owns the other
-  | ($rows | map({key: .path, value: .owner}) | from_entries) as $owner_of
-  | ([$pairs[] | map(norm) | select(all(.[]; . as $p | $files | index($p)))
-      | . as $pr | range(2) as $i
-      | select($primary != null and $owner_of[$pr[1 - $i]] == $primary
-               and $owner_of[$pr[$i]] != null and $owner_of[$pr[$i]] != $primary)
-      | $pr[$i]] | unique) as $exempt
-  | ([$owned[] | select(.path as $p | $exempt | index($p) | not) | .owner] | unique) as $counted
+  | [$counts[] | select(.copy and .p != $primary) | .p] as $copy_only
+  | [$owned[] | select(.owner as $o | $copy_only | index($o)) | .path
+     | select(. as $p | $listed | index($p))] as $exempt
+  | [$rest[].p] as $counted
   | ((.plugins // null) as $declared
      | if $declared == null or (($declared | unique) == $distinct) then null
        else "declared plugins \($declared | unique) disagree with the derived \($distinct)" end) as $mismatch
