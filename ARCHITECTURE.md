@@ -11103,9 +11103,13 @@ the contract's one implementation: the manifest's only writer and its checker.
 ### Adoption and what the seal covers
 
 **A repo has adopted quality when `tests/acceptance/SEALED.json` exists on its
-default branch.** Nothing else means adopted. In a repo that has not adopted,
-`seal` and `check` exit 4 and change nothing. Adoption adds the manifest once,
+default branch.** Nothing else means adopted. Adoption adds the manifest once,
 with `"files": {}`.
+
+**Exit 4 describes the checkout, never adoption.** `seal` and `check` exit 4
+and change nothing when the checkout at `--repo` has no manifest. A caller
+decides adoption from the default branch. In an adopted repo an exit 4 is a
+broken seal: the checkout deleted the manifest.
 
 **The seal covers every file under `tests/acceptance/` except `SEALED.json`
 itself**: the tests, and the helpers and fixtures beside them. Only the
@@ -11149,9 +11153,11 @@ and in the ledger. A file whose entry already holds its hash changes nothing.
 `seal` never takes a manifest from the directory it copies from.
 
 **A human may edit a sealed test and run `seal` by hand, and a human then
-approves that PR.** Its body carries no quality evidence for the changed
-entry, so `approval` exits 1 for it. An automated PR never edits a sealed file
-and never runs `seal`.
+approves that PR.** The ledger of a `seal` run by hand is never rendered into
+a PR body, so that body carries no quality evidence for the changed entry and
+`approval` exits 1 for it. Outside the quality run, no automated session edits
+a sealed file or runs `seal`. The quality run's `seal` is the only automated
+writer, and its PR carries the evidence.
 
 ### The ledger and the quality evidence
 
@@ -11175,7 +11181,7 @@ appends one line per manifest entry it added, changed or removed:
 says what the entry is now**: the same hash and story, or `removed` when the
 entry is gone. An earlier line for the same path accounts for nothing.
 
-`evidence` renders the ledger as the PR body's **Quality evidence** section,
+`evidence` renders a quality run's ledger as the PR body's **Quality evidence** section,
 which ends in one hidden line, `<!-- quality-evidence/v1: <the ledger lines as
 one compact JSON array> -->`. An empty or absent ledger renders nothing.
 
@@ -11212,8 +11218,8 @@ acceptance-seal.zsh approval --repo <dir> --base <sha> --body-file <pr-body.md>
 
 | Mode | Exit 0 | Exit 1 | Exit 4 |
 | --- | --- | --- | --- |
-| `seal` | sealed; stdout `acceptance-seal: sealed: <n> added, <n> changed, <n> removed` | — | the repo has not adopted |
-| `check` | intact; stdout `acceptance-seal: intact` | the seal is broken, one stderr line per finding | the repo has not adopted |
+| `seal` | sealed; stdout `acceptance-seal: sealed: <n> added, <n> changed, <n> removed` | — | the checkout has no manifest |
+| `check` | intact; stdout `acceptance-seal: intact` | the seal is broken, one stderr line per finding | the checkout has no manifest |
 | `evidence` | the section is printed, or there is nothing to print | — | — |
 | `approval` | no human approval is needed | a human approves, one stderr line per entry | — |
 
@@ -11222,8 +11228,10 @@ SHA-256 tool missing, a file or directory it cannot read or write, a manifest
 or ledger that is malformed, a `--from` entry that is not a regular file or
 that names the manifest, or a `--base` that is no commit of the repo. On 2, 3
 and 4 nothing is printed on stdout. `seal` checks everything it can before it
-copies the first file, and refuses a path it is asked both to seal and to
-remove.
+copies the first file. It also exits 3 for a path it is asked both to seal and
+to remove, for a `--remove` path that is neither sealed nor present, and for a
+`--from` that holds no file when no `--remove` is given: a caller with nothing
+to seal does not call `seal`.
 
 ## Agent model selection
 

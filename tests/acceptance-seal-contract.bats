@@ -46,7 +46,8 @@ block() {
 
 @test "the section says what adopted means, and that nothing else does" {
   contains "$SECTION" '**A repo has adopted quality when `tests/acceptance/SEALED.json` exists on its default branch.** Nothing else means adopted.'
-  contains "$SECTION" 'In a repo that has not adopted, `seal` and `check` exit 4 and change nothing.'
+  contains "$SECTION" '**Exit 4 describes the checkout, never adoption.** `seal` and `check` exit 4 and change nothing when the checkout at `--repo` has no manifest.'
+  contains "$SECTION" 'A caller decides adoption from the default branch. In an adopted repo an exit 4 is a broken seal: the checkout deleted the manifest.'
   contains "$SECTION" 'Adoption adds the manifest once, with `"files": {}`.'
 }
 
@@ -64,8 +65,9 @@ block() {
 }
 
 @test "the section says a human may reseal and that a human then approves" {
-  contains "$SECTION" '**A human may edit a sealed test and run `seal` by hand, and a human then approves that PR.** Its body carries no quality evidence for the changed entry, so `approval` exits 1 for it.'
-  contains "$SECTION" 'An automated PR never edits a sealed file and never runs `seal`.'
+  contains "$SECTION" '**A human may edit a sealed test and run `seal` by hand, and a human then approves that PR.** The ledger of a `seal` run by hand is never rendered into a PR body, so that body carries no quality evidence for the changed entry and `approval` exits 1 for it.'
+  contains "$SECTION" 'Outside the quality run, no automated session edits a sealed file or runs `seal`. The quality run'"'"'s `seal` is the only automated writer, and its PR carries the evidence.'
+  contains "$SECTION" '`evidence` renders a quality run'"'"'s ledger as the PR body'"'"'s **Quality evidence** section,'
 }
 
 @test "the section says when the ledger accounts for an entry" {
@@ -94,18 +96,19 @@ block() {
 }
 
 @test "the section's exit codes are the script's" {
-  contains "$SECTION" '| `seal` | sealed; stdout `acceptance-seal: sealed: <n> added, <n> changed, <n> removed` | — | the repo has not adopted |'
-  contains "$SECTION" '| `check` | intact; stdout `acceptance-seal: intact` | the seal is broken, one stderr line per finding | the repo has not adopted |'
+  contains "$SECTION" '| `seal` | sealed; stdout `acceptance-seal: sealed: <n> added, <n> changed, <n> removed` | — | the checkout has no manifest |'
+  contains "$SECTION" '| `check` | intact; stdout `acceptance-seal: intact` | the seal is broken, one stderr line per finding | the checkout has no manifest |'
   contains "$SECTION" '| `evidence` | the section is printed, or there is nothing to print | — | — |'
   contains "$SECTION" '| `approval` | no human approval is needed | a human approves, one stderr line per entry | — |'
   contains "$SECTION" 'Every mode exits 2 on a usage error and 3 on a runtime error'
   contains "$SECTION" 'On 2, 3 and 4 nothing is printed on stdout.'
+  contains "$SECTION" 'It also exits 3 for a path it is asked both to seal and to remove, for a `--remove` path that is neither sealed nor present, and for a `--from` that holds no file when no `--remove` is given: a caller with nothing to seal does not call `seal`.'
   # the script's own header states the same codes, mode by mode
   local header
   header="$(sed -n '/^# Exit codes:/,/^$/p' "$S" | sed 's/^# \{0,1\}//' | tr -s '[:space:]' ' ')"
-  contains "$header" 'seal 0 sealed, stdout `acceptance-seal: sealed: <n> added, <n> changed, <n> removed` · 4 the repo has not adopted (no manifest)'
+  contains "$header" 'seal 0 sealed, stdout `acceptance-seal: sealed: <n> added, <n> changed, <n> removed` · 4 the checkout has no manifest'
   contains "$header" 'check 0 intact, stdout `acceptance-seal: intact` · 1 broken'
-  contains "$header" '· 4 the repo has not adopted (no manifest) evidence 0 printed, or nothing to print'
+  contains "$header" '· 4 the checkout has no manifest evidence 0 printed, or nothing to print'
   contains "$header" 'approval 0 no human approval needed · 1 a human approves'
   contains "$header" 'all 2 usage · 3 runtime'
 }

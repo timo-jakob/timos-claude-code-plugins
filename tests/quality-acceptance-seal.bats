@@ -227,7 +227,7 @@ path_with() {
   seal
   [ "$status" -eq 4 ]
   [ -z "$output" ]
-  contains "$stderr" "acceptance-seal: not adopted: "
+  contains "$stderr" "acceptance-seal: no manifest: "
   [ ! -e "$T/$EXPORT" ]
   [ ! -e "$M" ]
 }
@@ -415,12 +415,12 @@ acceptance-seal: unlisted: helpers.bash
 acceptance-seal: missing: web/checkout.spec.ts" ]
 }
 
-@test "check in a repo with no manifest exits 4: the repo has not adopted" {
+@test "check in a checkout with no manifest exits 4" {
   rm "$M"
   check
   [ "$status" -eq 4 ]
   [ -z "$output" ]
-  contains "$stderr" "acceptance-seal: not adopted: $R has no tests/acceptance/SEALED.json"
+  contains "$stderr" "acceptance-seal: no manifest: $R has no tests/acceptance/SEALED.json"
   rm -rf "$T"
   check
   [ "$status" -eq 4 ]
@@ -477,6 +477,12 @@ acceptance-seal: missing: web/checkout.spec.ts" ]
   [ "$status" -eq 1 ]
   [ "$stderr" = "acceptance-seal: unlisted: .hidden
 acceptance-seal: unlisted: cli/link.bats" ]
+  # a file that cannot be hashed still counts
+  rm "$T/.hidden" "$T/cli/link.bats"
+  ln -s "$BATS_TEST_TMPDIR/gone" "$T/cli/dangling.bats"
+  check
+  [ "$status" -eq 1 ]
+  [ "$stderr" = "acceptance-seal: unlisted: cli/dangling.bats" ]
 }
 
 @test "check usage errors exit 2 with nothing on stdout" {
@@ -737,6 +743,24 @@ acceptance-seal: unlisted: cli/extra.bats" ]
   run --separate-stderr zsh "$S" check --repo "$plain" --base "$BASE" --ledger "$LEDGER"
   [ "$status" -eq 3 ]
   contains "$stderr" "acceptance-seal: not a git work tree: $plain"
+}
+
+@test "the run check and approval stop with exit 3 on a base whose manifest is malformed" {
+  sealed_on_base
+  cp "$M" "$BATS_TEST_TMPDIR/valid.json"
+  printf 'not json\n' > "$M"
+  commit "a corrupt manifest"
+  BASE="$(git -C "$R" rev-parse HEAD)"
+  cp "$BATS_TEST_TMPDIR/valid.json" "$M"
+  run_check
+  [ "$status" -eq 3 ]
+  [ -z "$output" ]
+  [ "$stderr" = "acceptance-seal: not an acceptance-seal/v1 manifest: tests/acceptance/SEALED.json at $BASE" ]
+  : > "$BODY"
+  approval
+  [ "$status" -eq 3 ]
+  [ -z "$output" ]
+  [ "$stderr" = "acceptance-seal: not an acceptance-seal/v1 manifest: tests/acceptance/SEALED.json at $BASE" ]
 }
 
 # ---- evidence ---------------------------------------------------------------

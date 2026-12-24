@@ -32,18 +32,20 @@
 #
 # Exit codes:
 #   seal      0 sealed, stdout `acceptance-seal: sealed: <n> added, <n> changed,
-#             <n> removed` · 4 the repo has not adopted (no manifest)
+#             <n> removed` · 4 the checkout has no manifest
 #   check     0 intact, stdout `acceptance-seal: intact` · 1 broken, one stderr
 #             line per finding, `acceptance-seal: <rule>: <path>`, with rule
 #             changed, unlisted or missing, and unaccounted in the run check
-#             · 4 the repo has not adopted (no manifest)
+#             · 4 the checkout has no manifest
 #   evidence  0 printed, or nothing to print
 #   approval  0 no human approval needed · 1 a human approves, one stderr line
 #             per entry, `acceptance-seal: human-approval: <path>`
 #   all       2 usage · 3 runtime: jq or a SHA-256 tool missing, a directory or
 #             file that cannot be read or written, a manifest or ledger that is
 #             malformed, a --from entry that cannot be sealed, a --base that is
-#             no commit of the repo
+#             no commit of the repo; and in seal a path to both seal and
+#             remove, a --remove path neither sealed nor present, and a --from
+#             holding no file when no --remove is given
 
 emulate -L zsh
 set -uo pipefail
@@ -226,7 +228,7 @@ seal)
   [[ -d "$repo" ]] || die 3 "not a directory: $repo"
   [[ -d "$from" && -r "$from" ]] || die 3 "not a directory: $from"
   m="$repo/$tree/$manifest_name"
-  [[ -e "$m" ]] || die 4 "not adopted: $repo has no $tree/$manifest_name"
+  [[ -e "$m" ]] || die 4 "no manifest: $repo has no $tree/$manifest_name"
   files="$(read_manifest "$m")" || exit 3
   pick_hasher
 
@@ -306,7 +308,7 @@ check)
   fi
   [[ -d "$repo" ]] || die 3 "not a directory: $repo"
   m="$repo/$tree/$manifest_name"
-  [[ -e "$m" ]] || die 4 "not adopted: $repo has no $tree/$manifest_name"
+  [[ -e "$m" ]] || die 4 "no manifest: $repo has no $tree/$manifest_name"
   files="$(read_manifest "$m")" || exit 3
   pick_hasher
   present="$(scan_tree "$repo" "$files")" || die 3 "could not read: $repo/$tree"
