@@ -386,7 +386,7 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
 @test "--firm replaces only the estimate's grade, size and touches (#3787)" {
   local s f facts="$BATS_TEST_TMPDIR/facts.json" est="$BATS_TEST_TMPDIR/est.json"
   s="$(section '## Firm — the estimate from a file inventory')"
-  contains "$s" '`verdict`, `type`, `evidence`, `rests_on`, `missing`, `estimate.decisions` and `judged` stay as they stand, since nothing was judged again.'
+  contains "$s" '`verdict`, `type`, `evidence`, `rests_on`, `missing`, `estimate.decisions` and `judged` stay as they stand, since nothing was judged again. Its exits are intake'"'"'s write'"'"'s.'
   contains "$s" '<inventory.json> > <scratch>/firm-<N>/estimate.json'
   contains "$s" 'jq --slurpfile e <scratch>/firm-<N>/estimate.json'
   contains "$s" '<scratch>/firm-<N>/facts.json > <scratch>/firm-<N>/firm.json "<scripts>/groom-facts.zsh" write --repo <repo> --issue <N> --file <scratch>/firm-<N>/firm.json'
