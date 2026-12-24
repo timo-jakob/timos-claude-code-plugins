@@ -1224,3 +1224,30 @@ dispatches it.
 | Feature Definer | fable | Per-turn engine for `/product:define-feature` — drafts a Feature's `feature-definition/v1` prose and block, asks only about who, why, the use case, acceptance criteria, non-functional targets and what is out, rewrites a criterion that names an implementation as behaviour, and reasons from the registry's persona entries; read-only, returns one JSON object. |
 | Persona Definer | fable | Per-turn elicitation engine for `/product:define-personas` — proposes repo-grounded candidate personas, asks Socratic questions to extract tacit knowledge, and returns a draft `personas/v1` registry update; challenges gaps (missing kinds, uncovered surfaces) rather than only confirming; pure function, no writes |
 | Protection Assessor | fable | Per-turn engine for `/product:assess-protection-needs` — proposes the kinds of information the product holds, a level and a scenario per class worded from the scheme's own criteria, the components and what each contributes, each with what it rests on; challenges an unnamed kind, personal data at the lowest level, many users' records in one store and a class no component breaks; lists every level the human has not confirmed and never decides one; pure function, no writes |
+
+## quality
+
+The quality part of the family, beside `product` and `development`. Its one
+rule: it reads documents that describe behaviour from outside, and never
+implementation code. It is not a language plugin and not a topic plugin. It
+ships no gather script, no maintenance dispatcher, no resolve profile and no
+review panel, so `/development:maintenance` never discovers it.
+ARCHITECTURE.md's section *The `quality` plugin — reads requirements, never
+implementation code* states the boundary.
+
+**What's built.** The seal on a repo's acceptance tests —
+`quality/scripts/acceptance-seal.zsh`, the only writer of the manifest
+`tests/acceptance/SEALED.json` and its checker. A repo has adopted quality when
+that manifest exists on its default branch. The manifest lists the SHA-256 of
+every file under `tests/acceptance/` and the story that produced it
+(ARCHITECTURE.md, *Acceptance seal contract (`acceptance-seal/v1`)*).
+
+| Piece | What it is |
+| --- | --- |
+| `acceptance-seal.zsh seal` | copies a directory of tests into `tests/acceptance/`, removes the paths it is told to, rewrites the manifest and appends one ledger line per entry it added, changed or removed |
+| `acceptance-seal.zsh check --repo` | integrity: reports a `changed`, an `unlisted` and a `missing` file, each by rule and path; exits 4 when the checkout has no manifest, which in an adopted repo is a broken seal |
+| `acceptance-seal.zsh check --repo --base --ledger` | the run check: integrity, and every manifest difference against the base needs a ledger line, else it is `unaccounted` |
+| `acceptance-seal.zsh evidence` | renders the PR body's **Quality evidence** section from the ledger, ending in one hidden `quality-evidence/v1` line |
+| `acceptance-seal.zsh approval` | exits 1 for a PR that changes or removes an entry existing on its base without that evidence, so a human approves it; its exit 0 means no human approval is needed only when integrity also exits 0 |
+
+The plugin ships no skill and no agent yet.

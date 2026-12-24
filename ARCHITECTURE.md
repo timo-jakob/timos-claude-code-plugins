@@ -26,6 +26,7 @@ development-composition  ← topic: composition repo type (constellation manifes
 development-shell        ← topic: shell repo type (shell scripts, container files, bats tests; review panel first, #3626)
 development-…            ← future topics: …
 product                  ← outside the language/topic model: charter, personas, rendering (see below)
+quality                  ← outside the language/topic model: the seal on acceptance tests (see below)
 ```
 
 All plugins live in this monorepo. End users install whichever subset
@@ -261,8 +262,9 @@ by surfacing a category error.
 
 ### The `product` plugin — outside the language/topic model
 
-`product` (directory `product/`, #3202) is the one plugin in this marketplace
-that is not a `development*` plugin, and its name says so on purpose. It holds
+`product` (directory `product/`, #3202) is one of the two plugins in this
+marketplace that are not `development*` plugins (`quality`, below, is the
+other), and its name says so on purpose. It holds
 the product side of the family: what a product is for and who uses it, rather
 than how its code is built and kept healthy.
 
@@ -376,6 +378,27 @@ than how its code is built and kept healthy.
 - **Old provenance stays valid.** A `personas/v1` block whose
   `provenance.generated_by` names `/development:define-personas` stays valid.
   The string is informational, and no validator may reject the old value.
+
+### The `quality` plugin — reads requirements, never implementation code
+
+`quality` (directory `quality/`, epic #3830) is the third part of the family,
+beside `product` and `development`. It owns the tests that decide whether a
+story's outside behaviour is right, and it is kept apart from the part that
+writes the code those tests check.
+
+- **Its one rule.** **A `quality` skill or agent takes documents that describe
+  behaviour from outside as its input, and never implementation code.** A
+  diff, a commit log, a source path or an implementing session's plan is not
+  an input either.
+- **What it owns.** The seal on a repo's acceptance tests
+  ([`acceptance-seal/v1`](#acceptance-seal-contract-acceptance-sealv1), #3831):
+  the manifest `tests/acceptance/SEALED.json` and
+  `quality/scripts/acceptance-seal.zsh`, the manifest's only writer and its
+  checker.
+- **It is neither a language plugin nor a topic plugin.** It ships no gather
+  script, no maintenance dispatcher, no resolve profile and no review panel,
+  so maintenance discovery never sees it and it fits none of the three
+  categories in the table above.
 
 ### Linked reference documents
 
@@ -11097,6 +11120,154 @@ not `{ "marks": [], "dates": [] }` with empty arrays; 3 on a `gh` failure; and
 4 on a dependency cycle among the open issues, which it names on stderr as
 `dependency cycle: #2 is blocked by #3 is blocked by #2`. On 2, 3 and 4 it
 writes no plan.
+
+## Acceptance seal contract (`acceptance-seal/v1`)
+
+The seal keeps a repo's acceptance tests out of the hands of the session that
+writes the code they check (epic #3830). A manifest committed beside the tests
+records every sealed file, and `quality/scripts/acceptance-seal.zsh` (#3831) is
+the contract's one implementation: the manifest's only writer and its checker.
+
+### Adoption and what the seal covers
+
+**A repo has adopted quality when `tests/acceptance/SEALED.json` exists on its
+default branch.** Nothing else means adopted. Adoption adds the manifest once,
+with `"files": {}`.
+
+**Exit 4 describes the checkout, never adoption.** `seal` and `check` exit 4
+and change nothing when the checkout at `--repo` has no manifest. A caller
+decides adoption from the default branch. In an adopted repo an exit 4 is a
+broken seal: the checkout deleted the manifest.
+
+**The seal covers every file under `tests/acceptance/` except `SEALED.json`
+itself**: the tests, and the helpers and fixtures beside them. Only the
+`SEALED.json` directly under `tests/acceptance/` is the manifest; a file of
+that name in a subdirectory is a file like any other. A file git ignores and
+the manifest does not list, such as a test runner's cache, is not counted. How
+the system under test is started, and the CI job that runs the tree, live
+outside `tests/acceptance/` and are not sealed.
+
+### The manifest
+
+```json
+{
+  "schema": "acceptance-seal/v1",
+  "files": {
+    "cli/export-orders.bats": {
+      "sha256": "0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d",
+      "story": 412
+    }
+  }
+}
+```
+
+| Field | Value |
+| --- | --- |
+| `schema` | `"acceptance-seal/v1"` |
+| `files` | one entry per sealed file, keyed by its path relative to `tests/acceptance/`, keys sorted; `{}` when nothing is sealed yet |
+| `files.<path>.sha256` | the SHA-256 of the file's bytes, 64 lowercase hex digits |
+| `files.<path>.story` | the number of the story whose run last sealed the file |
+
+A path has no leading slash, no empty, `.` or `..` segment and no control
+character.
+
+### Who writes the manifest
+
+**Only `acceptance-seal.zsh seal` writes the manifest.** No agent, session or
+other script edits `SEALED.json` once adoption has added it. `seal` copies the
+files it is given into `tests/acceptance/`, removes the paths it is told to
+remove, and records each entry it added, changed or removed in the manifest
+and in the ledger. A file whose entry already holds its hash changes nothing.
+`seal` never takes a manifest from the directory it copies from.
+
+**A human may edit a sealed test and run `seal` by hand, and a human then
+approves that PR.** The ledger of a `seal` run by hand is never rendered into
+a PR body, so that body carries no quality evidence for the changed entry and
+`approval` exits 1 for it. Outside the quality run, no automated session edits
+a sealed file or runs `seal`. The quality run's `seal` is the only automated
+writer, and its PR carries the evidence.
+
+### The ledger and the quality evidence
+
+The **ledger** is a JSON Lines file a run keeps outside the repository. `seal`
+appends one line per manifest entry it added, changed or removed:
+
+```json
+{"ts":"2026-12-23T10:15:00Z","story":412,"path":"cli/export-orders.bats","change":"added","sha256":"0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d","verdict":"written"}
+```
+
+| Field | Value |
+| --- | --- |
+| `ts` | when `seal` ran, UTC `YYYY-MM-DDTHH:MM:SSZ` |
+| `story` | the `--story` the call was given |
+| `path` | the entry's path, relative to `tests/acceptance/` |
+| `change` | `added`, `changed` or `removed` |
+| `sha256` | the entry's new hash, `null` when `change` is `removed` |
+| `verdict` | the `--verdict` the call was given, `written` or `corrected` |
+
+**The ledger accounts for a manifest entry when its last line for that path
+says what the entry is now**: the same hash and story, or `removed` when the
+entry is gone. An earlier line for the same path accounts for nothing.
+
+`evidence` renders a quality run's ledger as the PR body's **Quality evidence** section,
+which ends in one hidden line, `<!-- quality-evidence/v1: <the ledger lines as
+one compact JSON array> -->`. An empty or absent ledger renders nothing.
+
+### The three checks
+
+1. **Integrity**, `check --repo <dir>`: every file under `tests/acceptance/` is
+   listed and matches its hash, and every listed file exists. It reports one
+   line per file, `acceptance-seal: <rule>: <path>`, with the rule `changed`,
+   `unlisted` or `missing`. It needs no git history, so a CI job can run it on
+   any checkout.
+2. **The run check**, `check --repo <dir> --base <sha> --ledger <file>`:
+   integrity, and every manifest entry that differs from the manifest at
+   `<sha>` is accounted for by the ledger. One that is not is reported with
+   the rule `unaccounted`. A sealed test and its manifest hash edited by hand
+   to agree pass integrity and fail here. A commit with no manifest has no
+   entries, and an absent ledger has no lines.
+3. **Approval**, `approval --repo <dir> --base <sha> --body-file <pr-body.md>`:
+   it exits 1, with one line `acceptance-seal: human-approval: <path>` per
+   entry, when an entry that exists in the manifest at `<sha>` was changed or
+   removed and the body's `quality-evidence/v1` line does not account for it.
+   A PR that only adds entries exits 0. A body with no such line, with two of
+   them, or with one that is not an array of ledger lines, carries no
+   evidence. `approval` compares manifests only and hashes no file, so its
+   exit 0 means no human approval is needed only when integrity also exits 0
+   on the same checkout: on any other exit from either a human approves, and
+   the stderr line is the reason.
+
+**`<sha>` is the commit the checked-out branch started from**: the merge base
+of the checkout's `HEAD` and the default branch, computed again after a
+rebase. It is never the default branch's tip, which may hold entries the
+branch never touched.
+
+### The script (`acceptance-seal.zsh`)
+
+```text
+acceptance-seal.zsh seal --repo <dir> --story <N> --from <dir> --ledger <file>
+    --verdict <written|corrected> [--remove <path>]…
+acceptance-seal.zsh check --repo <dir> [--base <sha> --ledger <file>]
+acceptance-seal.zsh evidence --ledger <file>
+acceptance-seal.zsh approval --repo <dir> --base <sha> --body-file <pr-body.md>
+```
+
+| Mode | Exit 0 | Exit 1 | Exit 4 |
+| --- | --- | --- | --- |
+| `seal` | sealed; stdout `acceptance-seal: sealed: <n> added, <n> changed, <n> removed` | — | the checkout has no manifest |
+| `check` | intact; stdout `acceptance-seal: intact` | the seal is broken, one stderr line per finding | the checkout has no manifest |
+| `evidence` | the section is printed, or there is nothing to print | — | — |
+| `approval` | no human approval is needed when integrity also exits 0 | a human approves, one stderr line per entry | — |
+
+Every mode exits 2 on a usage error and 3 on a runtime error: `jq` or a
+SHA-256 tool missing, a file or directory it cannot read or write, a manifest
+or ledger that is malformed, a `--from` entry that is not a regular file or
+that names the manifest, or a `--base` that is no commit of the repo. On 2, 3
+and 4 nothing is printed on stdout. `seal` checks everything it can before it
+copies the first file. It also exits 3 for a path it is asked both to seal and
+to remove, for a `--remove` path that is neither sealed nor present, and for a
+`--from` that holds no file when no `--remove` is given: a caller with nothing
+to seal does not call `seal`.
 
 ## Agent model selection
 
