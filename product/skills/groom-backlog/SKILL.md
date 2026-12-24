@@ -446,7 +446,10 @@ record: Step 9's record is the sweep's.
      "<scripts>/groom-facts.zsh" write --repo <repo> --issue <N> --file <scratch>/intake-<N>/facts.json
      ```
 
-     On exit 0 print the verdict, the type and the rough estimate it wrote. An
+     On exit 0 print the verdict, the type and the rough estimate it wrote,
+     then sync the board for `<N>` as Step 8 does, with its warnings: the
+     script derives the card's Work type, Size and Lane from the facts just
+     written, and a sync failure never stops intake. An
      exit 2 or 4 is your own write's, fixed and run once more. An exit 3 is
      relayed and stops; when it names two facts comments, or a writer the trust
      rule does not cover, say the issue needs a human.
@@ -528,7 +531,10 @@ telemetry record.
 
    `verdict`, `type`, `evidence`, `rests_on`, `missing`, `estimate.decisions`
    and `judged` stay as they stand, since nothing was judged again. Its exits
-   are intake's write's. On exit 0 print the firm size and its areas.
+   are intake's write's. On exit 0 print the firm size and its areas, then
+   sync the board for `<N>` as Step 8 does, with its warnings, so the card's
+   Size and Lane follow the firm estimate; a sync failure never stops
+   `--firm`.
 
 ## Plan — the order and the lanes
 

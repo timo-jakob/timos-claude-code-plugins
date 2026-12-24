@@ -199,6 +199,14 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
   contains "$s" 'A sync failure never stops the run.'
 }
 
+@test "intake and --firm sync the board after each facts write, a sync failure stopping neither (#3876)" {
+  local s
+  s="$(section '## Intake — one issue')"
+  contains "$s" 'On exit 0 print the verdict, the type and the rough estimate it wrote, then sync the board for `<N>` as Step 8 does, with its warnings: the script derives the card'"'"'s Work type, Size and Lane from the facts just written, and a sync failure never stops intake.'
+  s="$(section '## Firm — the estimate from a file inventory')"
+  contains "$s" 'On exit 0 print the firm size and its areas, then sync the board for `<N>` as Step 8 does, with its warnings, so the card'"'"'s Size and Lane follow the firm estimate; a sync failure never stops `--firm`.'
+}
+
 @test "one groom-backlog record per run, never fatal" {
   local s
   s="$(section '## Step 9 — emit one telemetry record')"
