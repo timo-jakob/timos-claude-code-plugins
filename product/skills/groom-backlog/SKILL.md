@@ -328,7 +328,10 @@ unchanged. Report its stdout's lists.
 
 For each number in `closed` and in `already_done`, and after a Step 7 exit 3
 for each number in `approved.json`'s `close`, run
-`"<scripts>/sync-board.zsh" --repo <repo> --issue <N>`. An exit 3 prints no
+`"<scripts>/sync-board.zsh" --repo <repo> --issue <N>`. Run it also for each
+number in apply's `facts_written`, since the script derives each card's Work
+type, Size and Lane from the facts just written. Each number is synced once,
+even when it is in more than one of these lists. An exit 3 prints no
 result, and not every one of its messages names the issues closed so far, so
 sync the whole approved list: the script derives each card from the issue's
 state, so a number left open keeps its open column. On exit 4 print one

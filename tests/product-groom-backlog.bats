@@ -188,6 +188,16 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
   contains "$(section '## Step 8 — sync the board')" 'sync the whole approved list: the script derives each card from the issue'"'"'s state, so a number left open keeps its open column.'
 }
 
+@test "Step 8 also syncs every issue apply wrote facts for, each number once (#3876)" {
+  local s
+  s="$(section '## Step 8 — sync the board')"
+  contains "$s" 'Run it also for each number in apply'"'"'s `facts_written`, since the script derives each card'"'"'s Work type, Size and Lane from the facts just written.'
+  contains "$s" 'Each number is synced once, even when it is in more than one of these lists.'
+  # the warning and never-stops rules stay as they were
+  contains "$s" 'On exit 4 print one warning naming `gh auth refresh -h github.com -s project`; on exit 5 one saying the repository has no board yet; on any other non-zero exit one warning with its stderr.'
+  contains "$s" 'A sync failure never stops the run.'
+}
+
 @test "one groom-backlog record per run, never fatal" {
   local s
   s="$(section '## Step 9 — emit one telemetry record')"
