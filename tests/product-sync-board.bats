@@ -613,8 +613,13 @@ q_clears() { printf '%s\n' "$(q_clear "$1" F_type)" "$(q_clear "$1" F_size)" "$(
   [ "$(wc -l < "$GH_DIR/log")" -eq 4 ]
 }
 
-@test "the sync never sends a field create named Type: a fresh board, or one holding a Type field, gets Work type (#3846)" {
-  local orig="$FIX/projects.orig" f
+@test "the sync never sends a field create named Type: a fresh board, or one holding a Type field, gets Work type, from product's copy and development's (#3846, #3847)" {
+  local orig="$FIX/projects.orig" f s dev="$BATS_TEST_TMPDIR/development/scripts"
+  # development's own copy, beside board-status.zsh, with the stubs in ../product/
+  mkdir -p "$dev/board"
+  cp "$REPO_ROOT/development/scripts/board/sync-board.zsh" "$REPO_ROOT/development/scripts/board/board-status.zsh" "$dev/board/"
+  stub_defined "$dev/product" 1
+  stub_facts "$dev/product"
   cp "$FIX/projects.json" "$orig"
   jq -n '{data: {createProjectV2Field: {projectV2Field: {id: "N_type", name: "Work type", dataType: "SINGLE_SELECT",
     options: [{id: "NO_feat", name: "Feature"}, {id: "NO_enab", name: "Enabler"}, {id: "NO_bug", name: "Bug"}, {id: "NO_idea", name: "Idea"}]}}}}' > "$FIX/create-Work type.json"
@@ -623,21 +628,23 @@ q_clears() { printf '%s\n' "$(q_clear "$1" F_type)" "$(q_clear "$1" F_size)" "$(
   jq -n '{data: {createProjectV2Field: {projectV2Field: {id: "N_lane", name: "Lane", dataType: "TEXT"}}}}' > "$FIX/create-Lane.json"
   make_groom 7 '.type = "bug" | .rests_on = []'
   # a fresh board with only Status; then one whose type field is still named Type
-  for f in '. |= map(select(.name == "Status"))' \
-    'map(if .name == "Work type" then .name = "Type" else . end)'; do
-    jq ".data.repository.projectsV2.nodes[2].fields.nodes |= ($f)" "$orig" > "$FIX/projects.json"
-    rm -f "$GH_DIR"/create-*
-    : > "$GH_DIR/log"
-    run "$SCRIPT" --repo acme/widgets --issue 7
-    [ "$status" -eq 0 ]
-    [ "$output" = "#7 To analyse" ]
-    [ "$(grep -c '<create:Work type>' "$GH_DIR/log")" -eq 1 ]
-    run grep -c '<create:Type>' "$GH_DIR/log"
-    [ "$output" = 0 ]
-    [ ! -e "$GH_DIR/create-Type" ]
-    run jq -s 'map(.variables.n) | index("Type")' "$GH_DIR"/create-*
-    [ "$output" = null ]
-    contains "$(calls)" 'api graphql -f query=<status> -f p=PVT_1 -f i=PVTI_7 -f f=N_type -f o=NO_bug'
+  for s in "$SCRIPT" "$dev/board/sync-board.zsh"; do
+    for f in '. |= map(select(.name == "Status"))' \
+      'map(if .name == "Work type" then .name = "Type" else . end)'; do
+      jq ".data.repository.projectsV2.nodes[2].fields.nodes |= ($f)" "$orig" > "$FIX/projects.json"
+      rm -f "$GH_DIR"/create-*
+      : > "$GH_DIR/log"
+      run "$s" --repo acme/widgets --issue 7
+      [ "$status" -eq 0 ]
+      [ "$output" = "#7 To analyse" ]
+      [ "$(grep -c '<create:Work type>' "$GH_DIR/log")" -eq 1 ]
+      run grep -c '<create:Type>' "$GH_DIR/log"
+      [ "$output" = 0 ]
+      [ ! -e "$GH_DIR/create-Type" ]
+      run jq -s 'map(.variables.n) | index("Type")' "$GH_DIR"/create-*
+      [ "$output" = null ]
+      contains "$(calls)" 'api graphql -f query=<status> -f p=PVT_1 -f i=PVTI_7 -f f=N_type -f o=NO_bug'
+    done
   done
 }
 

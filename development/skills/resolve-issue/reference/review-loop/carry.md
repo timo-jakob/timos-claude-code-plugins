@@ -47,8 +47,12 @@ final round included.
 **An omission still present is a re-raise, not unconfirmed (#1616).**
 A carried defect is often an omission: a missing paragraph, arm or check. The
 owner looks for the fix first: where the fix pass added the missing thing, at
-the carried site or anywhere else, the entry is confirmed there. Otherwise, when
-the owner checks the carried file:line and finds it unchanged, it has observed
+the carried site or anywhere else, the entry is confirmed there. An omission
+whose need the fix pass removed is confirmed, never re-raised (#3764): when the
+prose, script, test or manifest entry that required the missing thing is gone,
+or was rewritten so that nothing is missing any more, the owner confirms the
+entry at the file:line that shows it, or at the file when it was deleted.
+Otherwise, when the owner checks the carried file:line and finds it unchanged, it has observed
 the omission still present, so it re-raises the entry, citing that file:line
 and its unchanged text. "The absence of a fix" above means only finding no fix
 without checking the carried site; an unchanged site the owner checked is an
