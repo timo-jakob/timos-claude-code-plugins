@@ -30,7 +30,7 @@ setup() {
       {id: "O_ip", name: "In progress"}, {id: "O_it", name: "In test"}, {id: "O_done", name: "Done"}]},
      fields: {nodes: [
       {id: "F_1", name: "Status", dataType: "SINGLE_SELECT", options: []},
-      {id: "F_type", name: "Type", dataType: "SINGLE_SELECT", options: [
+      {id: "F_type", name: "Work type", dataType: "SINGLE_SELECT", options: [
         {id: "O_feat", name: "Feature"}, {id: "O_enab", name: "Enabler"}, {id: "O_bug", name: "Bug"}, {id: "O_idea", name: "Idea"}]},
       {id: "F_size", name: "Size", dataType: "SINGLE_SELECT", options: [
         {id: "O_s", name: "S"}, {id: "O_m", name: "M"}, {id: "O_l", name: "L"}, {id: "O_xl", name: "XL"}]},
@@ -295,7 +295,7 @@ q_clears() { printf '%s\n' "$(q_clear "$1" F_type)" "$(q_clear "$1" F_size)" "$(
   run "$SCRIPT" --repo acme/widgets --issue 7
   [ "$output" = "#7 To analyse" ]
   [ "$(tail -n 1 "$GH_DIR/defined")" = "--repo-dir . --issue 7" ]
-  # the type label sets no Type: with no grooming facts all three are cleared (#3793)
+  # the type label sets no Work type: with no grooming facts all three are cleared (#3793)
   [ "$(tail -n 3 "$GH_DIR/log")" = "$(q_clears PVTI_7)" ]
 }
 
@@ -505,9 +505,9 @@ q_clears() { printf '%s\n' "$(q_clear "$1" F_type)" "$(q_clear "$1" F_size)" "$(
   [ "$output" = "sync-board.zsh: board-status.zsh refused the facts of #7: board-status.zsh: sub_issues_total and sub_issues_closed must be non-negative integers" ]
 }
 
-# --- Type, Size and Lane (#3793) ---------------------------------------------------
+# --- Work type, Size and Lane (#3793) ---------------------------------------------------
 
-@test "Type, Size and Lane are set from the groom/v1 facts, after Status, from groom-facts.zsh read (#3793)" {
+@test "Work type, Size and Lane are set from the groom/v1 facts, after Status, from groom-facts.zsh read (#3793)" {
   make_groom 7 .
   run "$SCRIPT" --repo acme/widgets --issue 7
   [ "$status" -eq 0 ]
@@ -577,10 +577,10 @@ q_clears() { printf '%s\n' "$(q_clear "$1" F_type)" "$(q_clear "$1" F_size)" "$(
   [ "$(tail -n 1 "$GH_DIR/log")" = "$(q_lane PVTI_7 acme/widgets)" ]
 }
 
-@test "a board lacking Type, Size or Lane gets each created before the first issue, and the new ids are used (#3793)" {
+@test "a board lacking Work type, Size or Lane gets each created before the first issue, and the new ids are used (#3793)" {
   jq '.data.repository.projectsV2.nodes[2].fields.nodes |= map(select(.name == "Status"))' "$FIX/projects.json" > "$FIX/p" && mv "$FIX/p" "$FIX/projects.json"
-  jq -n '{data: {createProjectV2Field: {projectV2Field: {id: "N_type", name: "Type", dataType: "SINGLE_SELECT",
-    options: [{id: "NO_feat", name: "Feature"}, {id: "NO_enab", name: "Enabler"}, {id: "NO_bug", name: "Bug"}, {id: "NO_idea", name: "Idea"}]}}}}' > "$FIX/create-Type.json"
+  jq -n '{data: {createProjectV2Field: {projectV2Field: {id: "N_type", name: "Work type", dataType: "SINGLE_SELECT",
+    options: [{id: "NO_feat", name: "Feature"}, {id: "NO_enab", name: "Enabler"}, {id: "NO_bug", name: "Bug"}, {id: "NO_idea", name: "Idea"}]}}}}' > "$FIX/create-Work type.json"
   jq -n '{data: {createProjectV2Field: {projectV2Field: {id: "N_size", name: "Size", dataType: "SINGLE_SELECT",
     options: [{id: "NO_s", name: "S"}, {id: "NO_m", name: "M"}, {id: "NO_l", name: "L"}, {id: "NO_xl", name: "XL"}]}}}}' > "$FIX/create-Size.json"
   jq -n '{data: {createProjectV2Field: {projectV2Field: {id: "N_lane", name: "Lane", dataType: "TEXT"}}}}' > "$FIX/create-Lane.json"
@@ -588,20 +588,20 @@ q_clears() { printf '%s\n' "$(q_clear "$1" F_type)" "$(q_clear "$1" F_size)" "$(
   run "$SCRIPT" --repo acme/widgets --issue 7
   [ "$status" -eq 0 ]
   [ "$output" = "#7 To analyse" ]
-  [ "$(calls)" = "$(printf '%s\n' "$LOOKUP" 'api graphql --input <create:Type>' 'api graphql --input <create:Size>' \
+  [ "$(calls)" = "$(printf '%s\n' "$LOOKUP" 'api graphql --input <create:Work type>' 'api graphql --input <create:Size>' \
     'api graphql --input <create:Lane>' "$(q_issue 7)" "$(q_status PVTI_7 O_ta)" \
     'api graphql -f query=<status> -f p=PVT_1 -f i=PVTI_7 -f f=N_type -f o=NO_feat' \
     'api graphql -f query=<status> -f p=PVT_1 -f i=PVTI_7 -f f=N_size -f o=NO_m' \
     'api graphql -f query=<text> -f p=PVT_1 -f i=PVTI_7 -f f=N_lane -f t=acme/widgets')" ]
-  [ "$(jq -c '.variables' "$GH_DIR/create-Type")" = '{"p":"PVT_1","n":"Type","d":"SINGLE_SELECT","o":[{"name":"Feature","color":"BLUE","description":""},{"name":"Enabler","color":"PURPLE","description":""},{"name":"Bug","color":"RED","description":""},{"name":"Idea","color":"YELLOW","description":""}]}' ]
+  [ "$(jq -c '.variables' "$GH_DIR/create-Work type")" = '{"p":"PVT_1","n":"Work type","d":"SINGLE_SELECT","o":[{"name":"Feature","color":"BLUE","description":""},{"name":"Enabler","color":"PURPLE","description":""},{"name":"Bug","color":"RED","description":""},{"name":"Idea","color":"YELLOW","description":""}]}' ]
   [ "$(jq -c '.variables' "$GH_DIR/create-Size")" = '{"p":"PVT_1","n":"Size","d":"SINGLE_SELECT","o":[{"name":"S","color":"GREEN","description":""},{"name":"M","color":"YELLOW","description":""},{"name":"L","color":"ORANGE","description":""},{"name":"XL","color":"RED","description":""}]}' ]
   [ "$(jq -c '.variables' "$GH_DIR/create-Lane")" = '{"p":"PVT_1","n":"Lane","d":"TEXT"}' ]
   contains "$(jq -r '.query' "$GH_DIR/create-Lane")" 'createProjectV2Field(input: {projectId: $p, name: $n, dataType: $d, singleSelectOptions: $o})'
-  contains "$(jq -r '.query' "$GH_DIR/create-Type")" 'mutation($p: ID!, $n: String!, $d: ProjectV2CustomFieldType!, $o: [ProjectV2SingleSelectFieldOptionInput!]) {'
-  contains "$(jq -r '.query' "$GH_DIR/create-Type")" 'projectV2Field { ... on ProjectV2FieldCommon { id name dataType }'
-  contains "$(jq -r '.query' "$GH_DIR/create-Type")" '... on ProjectV2SingleSelectField { options { id name } } } } }'
+  contains "$(jq -r '.query' "$GH_DIR/create-Work type")" 'mutation($p: ID!, $n: String!, $d: ProjectV2CustomFieldType!, $o: [ProjectV2SingleSelectFieldOptionInput!]) {'
+  contains "$(jq -r '.query' "$GH_DIR/create-Work type")" 'projectV2Field { ... on ProjectV2FieldCommon { id name dataType }'
+  contains "$(jq -r '.query' "$GH_DIR/create-Work type")" '... on ProjectV2SingleSelectField { options { id name } } } } }'
   # only the missing one is created; --all with nothing to sync still creates it
-  jq '.data.repository.projectsV2.nodes[2].fields.nodes += [{id: "F_type", name: "Type", dataType: "SINGLE_SELECT", options: []},
+  jq '.data.repository.projectsV2.nodes[2].fields.nodes += [{id: "F_type", name: "Work type", dataType: "SINGLE_SELECT", options: []},
     {id: "F_size", name: "Size", dataType: "SINGLE_SELECT", options: []}]' "$FIX/projects.json" > "$FIX/p" && mv "$FIX/p" "$FIX/projects.json"
   echo '[]' > "$FIX/list.json"
   echo '{"data":{"node":{"items":{"nodes":[]}}}}' > "$FIX/items.json"
@@ -611,6 +611,41 @@ q_clears() { printf '%s\n' "$(q_clear "$1" F_type)" "$(q_clear "$1" F_size)" "$(
   [ "$output" = "" ]
   [ "$(sed -n 2p "$GH_DIR/log")" = 'api graphql --input <create:Lane>' ]
   [ "$(wc -l < "$GH_DIR/log")" -eq 4 ]
+}
+
+@test "the sync never sends a field create named Type: a fresh board, or one holding a Type field, gets Work type, from product's copy and development's (#3846, #3847)" {
+  local orig="$FIX/projects.orig" f s dev="$BATS_TEST_TMPDIR/development/scripts"
+  # development's own copy, beside board-status.zsh, with the stubs in ../product/
+  mkdir -p "$dev/board"
+  cp "$REPO_ROOT/development/scripts/board/sync-board.zsh" "$REPO_ROOT/development/scripts/board/board-status.zsh" "$dev/board/"
+  stub_defined "$dev/product" 1
+  stub_facts "$dev/product"
+  cp "$FIX/projects.json" "$orig"
+  jq -n '{data: {createProjectV2Field: {projectV2Field: {id: "N_type", name: "Work type", dataType: "SINGLE_SELECT",
+    options: [{id: "NO_feat", name: "Feature"}, {id: "NO_enab", name: "Enabler"}, {id: "NO_bug", name: "Bug"}, {id: "NO_idea", name: "Idea"}]}}}}' > "$FIX/create-Work type.json"
+  jq -n '{data: {createProjectV2Field: {projectV2Field: {id: "N_size", name: "Size", dataType: "SINGLE_SELECT",
+    options: [{id: "NO_s", name: "S"}, {id: "NO_m", name: "M"}, {id: "NO_l", name: "L"}, {id: "NO_xl", name: "XL"}]}}}}' > "$FIX/create-Size.json"
+  jq -n '{data: {createProjectV2Field: {projectV2Field: {id: "N_lane", name: "Lane", dataType: "TEXT"}}}}' > "$FIX/create-Lane.json"
+  make_groom 7 '.type = "bug" | .rests_on = []'
+  # a fresh board with only Status; then one whose type field is still named Type
+  for s in "$SCRIPT" "$dev/board/sync-board.zsh"; do
+    for f in '. |= map(select(.name == "Status"))' \
+      'map(if .name == "Work type" then .name = "Type" else . end)'; do
+      jq ".data.repository.projectsV2.nodes[2].fields.nodes |= ($f)" "$orig" > "$FIX/projects.json"
+      rm -f "$GH_DIR"/create-*
+      : > "$GH_DIR/log"
+      run "$s" --repo acme/widgets --issue 7
+      [ "$status" -eq 0 ]
+      [ "$output" = "#7 To analyse" ]
+      [ "$(grep -c '<create:Work type>' "$GH_DIR/log")" -eq 1 ]
+      run grep -c '<create:Type>' "$GH_DIR/log"
+      [ "$output" = 0 ]
+      [ ! -e "$GH_DIR/create-Type" ]
+      run jq -s 'map(.variables.n) | index("Type")' "$GH_DIR"/create-*
+      [ "$output" = null ]
+      contains "$(calls)" 'api graphql -f query=<status> -f p=PVT_1 -f i=PVTI_7 -f f=N_type -f o=NO_bug'
+    done
+  done
 }
 
 @test "Status is unchanged by the facts: the same results with and without them, and an archive reads no facts (#3793)" {
@@ -654,25 +689,25 @@ q_clears() { printf '%s\n' "$(q_clear "$1" F_type)" "$(q_clear "$1" F_size)" "$(
   [ "$output" = "sync-board.zsh: the grooming facts of #7 are not a groom/v1 block jq can read" ]
 }
 
-@test "exit 3: a Type, Size or Lane field of another kind, one lacking the option the facts named, a creation with no id (#3793)" {
+@test "exit 3: a Work type, Size or Lane field of another kind, one lacking the option the facts named, a creation with no id (#3793)" {
   local orig="$FIX/projects.orig"
   cp "$FIX/projects.json" "$orig"
   jq '(.data.repository.projectsV2.nodes[2].fields.nodes[] | select(.name == "Lane")).dataType = "SINGLE_SELECT"' "$orig" > "$FIX/projects.json"
   run -3 "$SCRIPT" --repo acme/widgets --issue 7
   [ "$output" = "sync-board.zsh: the board's Lane field is not a text field" ]
-  jq '(.data.repository.projectsV2.nodes[2].fields.nodes[] | select(.name == "Type")).dataType = "TEXT"' "$orig" > "$FIX/projects.json"
+  jq '(.data.repository.projectsV2.nodes[2].fields.nodes[] | select(.name == "Work type")).dataType = "TEXT"' "$orig" > "$FIX/projects.json"
   run -3 "$SCRIPT" --repo acme/widgets --issue 7
-  [ "$output" = "sync-board.zsh: the board's Type field is not a single-select field" ]
+  [ "$output" = "sync-board.zsh: the board's Work type field is not a single-select field" ]
   jq '(.data.repository.projectsV2.nodes[2].fields.nodes[] | select(.name == "Size")).options |= map(select(.name != "XL"))' "$orig" > "$FIX/projects.json"
   make_groom 7 '.estimate.size = "XL"'
   run -3 "$SCRIPT" --repo acme/widgets --issue 7
   [ "$output" = "sync-board.zsh: the board's Size field has no option 'XL'" ]
-  jq '.data.repository.projectsV2.nodes[2].fields.nodes |= map(select(.name != "Type"))' "$orig" > "$FIX/projects.json"
-  echo '{"data":{"createProjectV2Field":{"projectV2Field":{}}}}' > "$FIX/create-Type.json"
+  jq '.data.repository.projectsV2.nodes[2].fields.nodes |= map(select(.name != "Work type"))' "$orig" > "$FIX/projects.json"
+  echo '{"data":{"createProjectV2Field":{"projectV2Field":{}}}}' > "$FIX/create-Work type.json"
   run -3 "$SCRIPT" --repo acme/widgets --issue 7
-  [ "$output" = "sync-board.zsh: gh creation of the Type field answered with no field id" ]
+  [ "$output" = "sync-board.zsh: gh creation of the Work type field answered with no field id" ]
   GH_FAIL=create run -3 "$SCRIPT" --repo acme/widgets --issue 7
-  [ "$output" = "sync-board.zsh: gh creation of the Type field failed for acme/widgets: HTTP 502: Bad Gateway" ]
+  [ "$output" = "sync-board.zsh: gh creation of the Work type field failed for acme/widgets: HTTP 502: Bad Gateway" ]
 }
 
 # --- usage ------------------------------------------------------------------------

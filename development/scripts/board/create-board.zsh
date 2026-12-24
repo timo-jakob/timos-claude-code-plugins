@@ -16,13 +16,15 @@
 #     order, are left alone;
 #   - creates each of these fields the project lacks, matched by exact name
 #     (#3794):
-#       Type  SINGLE_SELECT  Feature, Enabler, Bug, Idea
-#       Size  SINGLE_SELECT  S, M, L, XL
-#       Lane  TEXT
+#       Work type  SINGLE_SELECT  Feature, Enabler, Bug, Idea
+#       Size       SINGLE_SELECT  S, M, L, XL
+#       Lane       TEXT
 #     with the options, colours and kinds sync-board.zsh gives a field it
-#     creates. A field the project already has is reused as it is, and must be of
-#     that kind. Every field it creates is read back from the API's answer with
-#     its name, kind and options, and must match;
+#     creates. The type field is named Work type because GitHub reserves the
+#     name Type for a project field (#3845, #3847). A field the project
+#     already has is reused as it is, and must be of that kind. Every field it
+#     creates is read back from the API's answer with its name, kind and
+#     options, and must match;
 #   - creates each of these views the project lacks, matched by exact name, and
 #     sets its filter:
 #       Ideas inbox  TABLE  is:open label:"type:idea"
@@ -52,9 +54,9 @@
 #   0 — the board exists, has its options, fields and views, and was synced
 #   2 — usage error
 #   3 — a `gh` call failed or answered with no single JSON object, the project
-#       has no single-select Status field, a Type, Size or Lane field is of
-#       another kind, a read-back does not match, sync-board.zsh failed, or gh,
-#       jq or sync-board.zsh is missing
+#       has no single-select Status field, a Work type, Size or Lane field is
+#       of another kind, a read-back does not match, sync-board.zsh failed, or
+#       gh, jq or sync-board.zsh is missing
 #   4 — the gh token lacks the `project` scope; stderr names
 #       `gh auth refresh -h github.com -s project`
 
@@ -109,7 +111,7 @@ typeset -a OPTIONS=(
 # The fields: name|kind|options, each option name:colour (#3794). sync-board.zsh
 # creates a field it finds missing with these same options and colours.
 typeset -a FIELDS=(
-  'Type|SINGLE_SELECT|Feature:BLUE Enabler:PURPLE Bug:RED Idea:YELLOW'
+  'Work type|SINGLE_SELECT|Feature:BLUE Enabler:PURPLE Bug:RED Idea:YELLOW'
   'Size|SINGLE_SELECT|S:GREEN M:YELLOW L:ORANGE XL:RED'
   'Lane|TEXT|'
 )
@@ -218,7 +220,7 @@ else
   print -r -- "status options set"
 fi
 
-# --- the Type, Size and Lane fields (#3794) ---------------------------------
+# --- the Work type, Size and Lane fields (#3794, #3847) -------------------
 local fname dtype kind opts names listed have_type
 for entry in "${FIELDS[@]}"; do
   fname="${entry%%|*}" rest="${entry#*|}"

@@ -19,9 +19,9 @@
 #     archived item, and sets Status to the option the rule named, or archives
 #     the item when the rule says `archive`. A closed issue that is not on the
 #     board is left off it;
-#   - then sets the item's Type, Size and Lane from the issue's groom/v1 facts,
+#   - then sets the item's Work type, Size and Lane from the issue's groom/v1 facts,
 #     read with `groom-facts.zsh read` (ARCHITECTURE.md, *Grooming facts
-#     contract*): Type from `type` (feature, enabler, bug and idea are Feature,
+#     contract*): Work type from `type` (feature, enabler, bug and idea are Feature,
 #     Enabler, Bug and Idea), Size from `estimate.size`, and Lane from
 #     `estimate.touches` by the lane rule of ARCHITECTURE.md's *Grooming plan
 #     (`groom-plan/v1`)*: in a plugin repository (one with
@@ -29,7 +29,7 @@
 #     plugin `touches.plugins` names, in that order, joined by ", "; otherwise
 #     `touches.repo`. With no facts all three are cleared, and a fact that is
 #     absent, such as `type: null`, clears its own field.
-# Before the first issue it creates any of Type (single-select: Feature,
+# Before the first issue it creates any of Work type (single-select: Feature,
 # Enabler, Bug, Idea), Size (single-select: S, M, L, XL) and Lane (text) that
 # the board lacks.
 # GitHub matches <owner/name> without regard to case, so the script takes the
@@ -63,7 +63,7 @@
 #   3 — a `gh` call failed or answered with no single JSON object, the issue
 #       does not exist, the board has no Status option the rule named, the
 #       Defined check could not complete, the grooming facts could not be read,
-#       a Type, Size or Lane field is of another kind or lacks the option the
+#       a Work type, Size or Lane field is of another kind or lacks the option the
 #       facts named, or gh, jq or a sibling script is missing
 #   4 — the gh token lacks the `project` scope; stderr names
 #       `gh auth refresh -h github.com -s project`
@@ -185,7 +185,7 @@ field_id="$(print -r -- "$board" | jq -r '.field.id // empty')"
 [[ -n "$field_id" ]] || fail "the board '$board_title' has no single-select Status field"
 plugin_repo="$(print -r -- "$REPLY" | jq -r '.data.repository.marketplace != null')"
 
-# --- the Type, Size and Lane fields -----------------------------------------
+# --- the Work type, Size and Lane fields -----------------------------------------
 # ensure_field <name> <SINGLE_SELECT|TEXT> [<option>|<color>…] — the board's
 # field of that name as one JSON object {id, name, dataType, options?} in
 # FIELD, created first when the board lacks it
@@ -213,7 +213,7 @@ ensure_field() {
   [[ "$(print -r -- "$FIELD" | jq -r '.dataType')" == "$dtype" ]] \
     || fail "the board's $fname field is not a ${${dtype:l}//_/-} field"
 }
-ensure_field Type SINGLE_SELECT 'Feature|BLUE' 'Enabler|PURPLE' 'Bug|RED' 'Idea|YELLOW'
+ensure_field 'Work type' SINGLE_SELECT 'Feature|BLUE' 'Enabler|PURPLE' 'Bug|RED' 'Idea|YELLOW'
 type_field="$FIELD"
 ensure_field Size SINGLE_SELECT 'S|GREEN' 'M|YELLOW' 'L|ORANGE' 'XL|RED'
 size_field="$FIELD"
@@ -351,10 +351,10 @@ for n in $numbers; do
       value: {singleSelectOptionId: $o}}) { projectV2Item { id } } }' \
     -f p="$project_id" -f i="$item_id" -f f="$field_id" -f o="$option_id"
 
-  # Type, Size and Lane: set from the facts, or cleared when the fact is absent
-  for fname in Type Size Lane; do
+  # Work type, Size and Lane: set from the facts, or cleared when the fact is absent
+  for fname in 'Work type' Size Lane; do
     case $fname in
-      Type) field="$type_field" value="$(print -r -- "$values" | jq -r '.type')" ;;
+      'Work type') field="$type_field" value="$(print -r -- "$values" | jq -r '.type')" ;;
       Size) field="$size_field" value="$(print -r -- "$values" | jq -r '.size')" ;;
       Lane) field="$lane_field" value="$(print -r -- "$values" | jq -r '.lane')" ;;
     esac

@@ -37,8 +37,8 @@ The script does five things, in order:
 2. It sets the Status field's options to To analyse, Defined, Ready, In progress, In test and Done, in that order. An
    existing option with the same name, ignoring case, keeps its identity, so cards already showing it keep it. Any other
    option is removed.
-3. It creates each of the Type, Size and Lane fields the project lacks: Type with the options Feature, Enabler, Bug
-   and Idea, Size with S, M, L and XL, and Lane as a text field. A field you already have is kept as it is.
+3. It creates each of the Work type, Size and Lane fields the project lacks: Work type with the options Feature,
+   Enabler, Bug and Idea, Size with S, M, L and XL, and Lane as a text field. A field you already have is kept as it is.
 4. It creates each view the project lacks, and sets its filter.
 5. It runs `sync-board.zsh --all`, which puts every open issue on the board and sets each card's Status.
 
@@ -89,7 +89,7 @@ puts the card right, since each one works the card out again from the issue.
 | --- | --- |
 | 0 | the board exists, has its options, fields and views, and was synced |
 | 2 | usage error |
-| 3 | a `gh` call failed or gave an answer the script cannot read, the project has no Status field, a Type, Size or Lane field it already has is of another kind, an option, field or view read back from GitHub does not match, the sync failed, or `gh`, `jq` or `sync-board.zsh` is missing |
+| 3 | a `gh` call failed or gave an answer the script cannot read, the project has no Status field, a Work type, Size or Lane field it already has is of another kind, an option, field or view read back from GitHub does not match, the sync failed, or `gh`, `jq` or `sync-board.zsh` is missing |
 | 4 | the `gh` token lacks the `project` scope: run `gh auth refresh -h github.com -s project` |
 
 The script changes only the project it finds or creates. Linking the other repositories of a multi-repository product

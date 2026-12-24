@@ -4060,7 +4060,10 @@ never the absence of a fix, and an unconfirmed entry is a count the reviewer
 reports, never a finding it writes. A missing paragraph, arm or check counts
 too (#1616): a carried omission whose file:line the owner checked and found
 unchanged is observed still present, so it is re-raised, unless the fix pass
-added the missing thing there or elsewhere, which confirms the entry. *(The
+added the missing thing there or elsewhere, which confirms the entry. An
+omission whose need the fix pass removed is confirmed too, never re-raised
+(#3764): the text that required the missing thing is gone, or was rewritten so
+that nothing is missing any more. *(The
 panels' prompt lines gain this clause in the later parts of #1616.)* Each reviewer's
 triple counts its own entries, so the TOTALs sum to the carry's length. *(Retired by #2010: the #1583
 rule that every reviewer accounts for every entry, one outcome per reviewer,
@@ -10541,7 +10544,7 @@ from there.
 Each product has one GitHub Project, its **board**: the open project linked to
 the repository whose title is `<name> board`, where `<name>` is the
 repository's name. When the run itself creates the GitHub repository,
-bootstrap creates it, its Status options, its Type, Size and Lane fields and
+bootstrap creates it, its Status options, its Work type, Size and Lane fields and
 its views with `development/scripts/board/create-board.zsh` (#3622, #3794),
 which then runs `sync-board.zsh --all`. **The board is a view of issue state,
 never a second source of truth: nobody moves a card by hand.** Its Status
@@ -10581,18 +10584,18 @@ synced, 2 on a usage error, 3 when it cannot complete the sync (a `gh` call
 that fails or gives an answer it cannot
 read, an issue that does not exist, a board with no Status field or no option
 the rule named, facts the rule refuses, a Defined check that cannot complete,
-grooming facts it cannot read, a Type, Size or Lane field of another kind or
+grooming facts it cannot read, a Work type, Size or Lane field of another kind or
 with no option the facts named, or a missing `gh`, `jq` or sibling script), 4
 when the token lacks the `project` scope, with a stderr line naming
 `gh auth refresh -h github.com -s project`, and 5 when no board is linked, with
 a stderr line naming the development plugin's `create-board.zsh`.
 
-**Type, Size and Lane (#3793).** Beside Status the board has three fields:
-Type, a single-select with Feature, Enabler, Bug and Idea; Size, a
+**Work type, Size and Lane (#3793).** Beside Status the board has three fields:
+Work type, a single-select with Feature, Enabler, Bug and Idea; Size, a
 single-select with S, M, L and XL; and Lane, a text field. The sync creates any
 of them the board lacks before it syncs the first issue, and on every sync it
 sets each one from the issue's `groom/v1` facts (*Grooming facts contract*),
-read with `groom-facts.zsh read`, and from nothing else: Type from `type`
+read with `groom-facts.zsh read`, and from nothing else: Work type from `type`
 (feature, enabler, bug and idea are Feature, Enabler, Bug and Idea), Size from
 `estimate.size`, and Lane from `estimate.touches`. The board's Lane text field
 shows the lanes an issue occupies by the rule of *Grooming plan

@@ -1002,7 +1002,7 @@ _outside_moved_spans() {  # $1 = file
   grep_site "$ARCH_PANEL_DUTIES" 'added the missing thing there or elsewhere, which confirms the entry'
   # the rule's own sentence, and the half of each claim the needles below stop short of
   grep_site "$CARRY" 'the carried site or anywhere else, the entry is confirmed there'
-  grep_site "$CARRY" 'the owner checks the carried file:line and finds it unchanged, it has observed'
+  grep_site "$CARRY" 'Otherwise, when the owner checks the carried file:line and finds it unchanged, it has observed'
   grep_site "$CARRY" 'the omission still present, so it re-raises the entry, citing that file:line'
   grep_site "$CARRY" 'without checking the carried site; an unchanged site the owner checked is an'
   grep_site "$CARRY" 'so the owner applies it to every carried omission alike'
@@ -1013,6 +1013,14 @@ _outside_moved_spans() {  # $1 = file
   grep_site "$CARRY" 'The rule needs no parked status: parking is'
   grep_site "$CARRY" 'recorded only in `- parked:` notes in `<work-dir>/progress.md`, which reviewers'
   grep_site "$CARRY" 'keeps a parked-only run from halting at CARRY-UNACCOUNTED'
+  # the second exception the panels' prompt lines already state (#3764, #3776):
+  # an omission whose need the fix pass removed is confirmed, never re-raised,
+  # in both texts
+  grep_site "$CARRY" 'whose need the fix pass removed is confirmed, never re-raised (#3764): when the'
+  grep_site "$CARRY" 'or was rewritten so that nothing is missing any more, the owner confirms the'
+  grep_site "$CARRY" 'entry at the file:line that shows it, or at the file when it was deleted.'
+  grep_site "$ARCH_PANEL_DUTIES" 'omission whose need the fix pass removed is confirmed too, never re-raised'
+  grep_site "$ARCH_PANEL_DUTIES" '(#3764): the text that required the missing thing is gone, or was rewritten so'
 }
 
 @test "each panel's Fix verification line carries the omission carve-out (#1616)" {
