@@ -188,6 +188,25 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
   contains "$(section '## Step 8 — sync the board')" 'sync the whole approved list: the script derives each card from the issue'"'"'s state, so a number left open keeps its open column.'
 }
 
+@test "Step 8 also syncs every issue apply wrote facts for, each number once (#3876)" {
+  local s
+  s="$(section '## Step 8 — sync the board')"
+  contains "$s" 'Run it also for each number in apply'"'"'s `facts_written`, since the script derives each card'"'"'s Work type, Size and Lane from the facts just written.'
+  contains "$s" 'Each number is synced once, even when it is in more than one of these lists.'
+  contains "$s" 'After that exit 3 sync also each report item whose verdict is `keep` or `refine` and whose `facts` is not `null`: the script derives each card from the facts the issue has, so one whose facts were not written keeps its fields.'
+  # the warning and never-stops rules stay as they were
+  contains "$s" 'On exit 4 print one warning naming `gh auth refresh -h github.com -s project`; on exit 5 one saying the repository has no board yet; on any other non-zero exit one warning with its stderr.'
+  contains "$s" 'A sync failure never stops the run.'
+}
+
+@test "intake and --firm sync the board after each facts write, a sync failure stopping neither (#3876)" {
+  local s
+  s="$(section '## Intake — one issue')"
+  contains "$s" 'On exit 0 print the verdict, the type and the rough estimate it wrote, then sync the board for `<N>` as Step 8 does, with its warnings: the script derives the card'"'"'s Work type, Size and Lane from the facts just written, and a sync failure never stops intake.'
+  s="$(section '## Firm — the estimate from a file inventory')"
+  contains "$s" 'On exit 0 print the firm size and its areas, then sync the board for `<N>` as Step 8 does, with its warnings, so the card'"'"'s Size and Lane follow the firm estimate; a sync failure never stops `--firm`.'
+}
+
 @test "one groom-backlog record per run, never fatal" {
   local s
   s="$(section '## Step 9 — emit one telemetry record')"
@@ -367,7 +386,7 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
 @test "--firm replaces only the estimate's grade, size and touches (#3787)" {
   local s f facts="$BATS_TEST_TMPDIR/facts.json" est="$BATS_TEST_TMPDIR/est.json"
   s="$(section '## Firm — the estimate from a file inventory')"
-  contains "$s" '`verdict`, `type`, `evidence`, `rests_on`, `missing`, `estimate.decisions` and `judged` stay as they stand, since nothing was judged again.'
+  contains "$s" '`verdict`, `type`, `evidence`, `rests_on`, `missing`, `estimate.decisions` and `judged` stay as they stand, since nothing was judged again. Its exits are intake'"'"'s write'"'"'s.'
   contains "$s" '<inventory.json> > <scratch>/firm-<N>/estimate.json'
   contains "$s" 'jq --slurpfile e <scratch>/firm-<N>/estimate.json'
   contains "$s" '<scratch>/firm-<N>/facts.json > <scratch>/firm-<N>/firm.json "<scripts>/groom-facts.zsh" write --repo <repo> --issue <N> --file <scratch>/firm-<N>/firm.json'
