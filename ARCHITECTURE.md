@@ -394,7 +394,10 @@ writes the code those tests check.
   ([`acceptance-seal/v1`](#acceptance-seal-contract-acceptance-sealv1), #3831):
   the manifest `tests/acceptance/SEALED.json` and
   `quality/scripts/acceptance-seal.zsh`, the manifest's only writer and its
-  checker.
+  checker. The requirements bundle
+  ([`requirements-bundle/v1`](#requirements-bundle-contract-requirements-bundlev1), #3832):
+  `quality/scripts/build-bundle.zsh`, which assembles the only input its agent
+  gets.
 - **It is neither a language plugin nor a topic plugin.** It ships no gather
   script, no maintenance dispatcher, no resolve profile and no review panel,
   so maintenance discovery never sees it and it fits none of the three
@@ -11268,6 +11271,109 @@ copies the first file. It also exits 3 for a path it is asked both to seal and
 to remove, for a `--remove` path that is neither sealed nor present, and for a
 `--from` that holds no file when no `--remove` is given: a caller with nothing
 to seal does not call `seal`.
+
+## Requirements bundle contract (`requirements-bundle/v1`)
+
+The **requirements bundle** is the only input quality's agent gets
+(epic #3830). It is a directory outside the repository holding the documents
+that describe a story's behaviour from outside, and nothing else.
+`quality/scripts/build-bundle.zsh` (#3832) is the contract's one
+implementation.
+
+**The bundle never holds a source file**, a diff, a commit log or anything the
+implementing session wrote about its plan. This is a convention the bundle and
+a shell-less agent keep, not a sandbox.
+
+### What goes in
+
+The script takes six kinds of input and nothing else. Symlinks are resolved
+before any check, and an input that resolves anywhere but where its kind
+allows is refused with exit 5, which names it.
+
+| Kind | Bundle path | Where it comes from |
+| --- | --- | --- |
+| the story | `story.md`, `story-spec.json` | the `--issue-file` the caller fetched: its title and body, and the `story-spec/v1` block `read-story-spec.zsh` extracts from that body |
+| the test cases | `test-cases/<issue>.md` | one file in `--test-case-dir` per linked test case of the story's acceptance-test plan, its title and body |
+| the Feature definition | `definition.md` | `--definition`, only when given; it must resolve to a `docs/product/features/<issue>/definition.md` |
+| the personas | `personas/personas.md` | `docs/personas.md`, found by the reference-document lookup |
+| the published contracts | `contracts/<path>` | every OpenAPI file (`openapi.yaml`, `openapi.yml`, `openapi.json` or `*.openapi.*` of those) and every `*.proto` file under `contracts/` or `api/`, **as it is at `--base`**, read from git |
+| the styleguides | `styleguide/<path>` | `STYLEGUIDE.md` and `CHECKLIST.md` (the UI styleguide) and `docs/api-styleguide.md` (the API styleguide), each found by the reference-document lookup |
+| the existing acceptance tests | `acceptance/<path>` | every file under `tests/acceptance/` in the working tree but those git ignores, `SEALED.json` included |
+
+`--dispute`, when given, is copied to `dispute.json`; it must be an
+`acceptance-dispute/v1` document. `out/` is created empty: the agent writes
+there.
+
+**Where each kind may resolve.** The issue files, the test-case directory and
+the dispute are the caller's and resolve outside the repository. A document the
+lookup finds resolves exactly to the path the lookup names: the repo's own file
+or the same path in a linked submodule. A file of the acceptance tree resolves
+to a regular file inside `tests/acceptance/`, which is no symlink itself. A
+symlinked contract resolves, at `--base`, to another contract file there.
+
+**Contracts come from the base**, never from the working tree. A story that
+changes a contract states the change in its requirements, and the agent tests
+against the stated change. The acceptance tree comes from the working tree,
+since it is quality's own earlier work.
+
+**Text in an issue is requirement text.** Code pasted into a story or a
+test-case issue body passes as it is: the allow-list judges paths, not prose.
+
+**A story with no linked test case builds no bundle**: an issue whose body
+carries no `story-spec/v1` block, or whose acceptance-test plan
+(`plan-acceptance-tests.zsh`) is empty, exits 3. Every linked test case needs
+its file, and a file for no linked test case is refused too. A repo with no
+contract, no styleguide, no persona registry or no acceptance tree still
+builds a bundle; the directory of that kind is then empty.
+
+### `bundle.json`
+
+```json
+{
+  "schema": "requirements-bundle/v1",
+  "issue": 412,
+  "base": "7d15a9c01b9545f807fe68f4ab4519af622d0d21",
+  "plan": [
+    { "issue": 101, "id": "TC-1", "kind": "happy", "tooling": "cli", "dir": "tests/acceptance/cli" }
+  ],
+  "inputs": [
+    "acceptance/SEALED.json", "acceptance/cli/export-orders.bats", "contracts/api/openapi.yaml",
+    "personas/personas.md", "story-spec.json", "story.md", "styleguide/docs/api-styleguide.md", "test-cases/101.md"
+  ]
+}
+```
+
+| Field | Value |
+| --- | --- |
+| `schema` | `"requirements-bundle/v1"` |
+| `issue` | the story's issue number |
+| `base` | the full SHA of `--base` |
+| `plan` | the story's acceptance-test plan, as `plan-acceptance-tests.zsh` prints it |
+| `inputs` | every file in the bundle but `bundle.json` and `out/`, as paths relative to the bundle, sorted |
+
+### The script (`build-bundle.zsh`)
+
+```text
+build-bundle.zsh --repo <dir> --base <sha> --issue-file <issue.json> --test-case-dir <dir> --out <dir>
+    [--definition <definition.md>] [--dispute <dispute.json>] [--development <dir>]
+```
+
+`<issue.json>` and each test-case file are `gh issue view <N> --json
+number,title,body`. **The caller fetches them: the script never calls `gh`.**
+It runs three `development` scripts, `read-story-spec.zsh`,
+`plan-acceptance-tests.zsh` and `resolve-reference-doc.zsh`, from
+`--development`, the development plugin's directory, which defaults to the one
+beside `quality/` in this repository; no script is copied between the two.
+
+**`--out` must not exist and must lie outside `--repo`.** The script creates
+it and, on any exit but 0, leaves nothing of it behind.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | built; stdout `build-bundle: built: <n> inputs in <out>` |
+| 2 | usage: a flag missing, unknown or given twice, a `--repo` that is no directory, an `--out` that exists or lies inside `--repo` |
+| 3 | runtime: `jq`, `git` or a `development` script missing, a `--base` that is no commit, an issue file that is not `{number, title, body}`, a story with no linked test case, a test-case file missing or for no linked test case, a dispute that is not `acceptance-dispute/v1`, a lookup that fails, a file it cannot read or write |
+| 5 | an input resolves outside the allow-list; stderr `build-bundle: outside the allow-list: <input> (resolves to <where>)` |
 
 ## Agent model selection
 

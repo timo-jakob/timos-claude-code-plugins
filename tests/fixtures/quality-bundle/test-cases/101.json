@@ -1,0 +1,5 @@
+{
+  "number": 101,
+  "title": "TC-1: export one day",
+  "body": "Test case TC-1 of #412 (happy path, `cli`).\n\nGiven three orders placed on 2026-03-02, when the operator runs:\n\n```python\n# pasted from the operator's notes; this is requirement text, not source\nsubprocess.run([\"orderctl\", \"export\", \"--day\", \"2026-03-02\"])\n```\n\nthen the command exits 0 and prints a header row followed by three rows.\n"
+}
