@@ -281,6 +281,20 @@ test-cases/101.md'
   refused 5 "build-bundle: outside the allow-list: $R/src/app/handler.py (resolves to $R/src/app/handler.py)"
 }
 
+@test "a definition under a non-numeric feature directory exits 5" {
+  mkdir -p "$R/docs/product/features/abc"
+  printf '# Feature: order exports\n' > "$R/docs/product/features/abc/definition.md"
+  build --definition "$R/docs/product/features/abc/definition.md"
+  refused 5 "build-bundle: outside the allow-list: $R/docs/product/features/abc/definition.md (resolves to $R/docs/product/features/abc/definition.md)"
+}
+
+@test "a file beside the definition that is not definition.md exits 5" {
+  mkdir -p "$R/docs/product/features/400"
+  printf '# notes\n' > "$R/docs/product/features/400/notes.md"
+  build --definition "$R/docs/product/features/400/notes.md"
+  refused 5 "build-bundle: outside the allow-list: $R/docs/product/features/400/notes.md (resolves to $R/docs/product/features/400/notes.md)"
+}
+
 @test "a symlinked definition is checked where it resolves" {
   mkdir -p "$R/docs/product/features/400"
   ln -s ../../../../src/app/handler.py "$R/docs/product/features/400/definition.md"
@@ -301,6 +315,14 @@ test-cases/101.md'
   TC="$R/tc"
   build
   refused 5 "build-bundle: outside the allow-list: $R/tc (resolves to $R/tc)"
+}
+
+@test "a test-case file symlinked into the repository exits 5" {
+  cp "$TC/101.json" "$R/tc.json"
+  rm "$TC/101.json"
+  ln -s "$R/tc.json" "$TC/101.json"
+  build
+  refused 5 "build-bundle: outside the allow-list: $TC/101.json (resolves to $R/tc.json)"
 }
 
 @test "a dispute inside the repository exits 5" {

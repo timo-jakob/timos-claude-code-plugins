@@ -11313,8 +11313,14 @@ symlinked contract resolves, at `--base`, to another contract file there.
 
 **Contracts come from the base**, never from the working tree. A story that
 changes a contract states the change in its requirements, and the agent tests
-against the stated change. The acceptance tree comes from the working tree,
-since it is quality's own earlier work.
+against the stated change. The acceptance tree comes from the working tree.
+
+**The script does not check the seal.** It copies the acceptance tree as the
+working tree holds it, a file the manifest does not list included. The caller
+runs `acceptance-seal.zsh check --repo <dir>` first and builds only when that
+exits 0: every file copied is then quality's own sealed work. On exit 4 the
+checkout has no manifest, so the repo has not adopted quality and the caller
+builds no bundle there.
 
 **Text in an issue is requirement text.** Code pasted into a story or a
 test-case issue body passes as it is: the allow-list judges paths, not prose.
@@ -11362,8 +11368,13 @@ build-bundle.zsh --repo <dir> --base <sha> --issue-file <issue.json> --test-case
 number,title,body`. **The caller fetches them: the script never calls `gh`.**
 It runs three `development` scripts, `read-story-spec.zsh`,
 `plan-acceptance-tests.zsh` and `resolve-reference-doc.zsh`, from
-`--development`, the development plugin's directory, which defaults to the one
-beside `quality/` in this repository; no script is copied between the two.
+`--development`, the development plugin's directory; no script is copied
+between the two. The default, the directory beside `quality/`, resolves only in
+a checkout of this repository. Installed, each plugin lands in its own
+directory, so the caller passes `--development`: the caller is a `development`
+skill, and the directory is its own plugin's. This is an exception to *Shared
+helpers — kept canonical in `development`*, bounded to the scripts named here:
+the script computes no path across an install, it is handed one.
 
 **`--out` must not exist and must lie outside `--repo`.** The script creates
 it and, on any exit but 0, leaves nothing of it behind.
