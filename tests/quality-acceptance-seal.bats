@@ -297,7 +297,7 @@ path_with() {
   cmp "$M" "$BATS_TEST_TMPDIR/before.json"
 }
 
-@test "seal and check both stop on a manifest that is not acceptance-seal/v1" {
+@test "seal, check and approval each stop on a manifest that is not acceptance-seal/v1" {
   local bad
   for bad in '{"schema":"acceptance-seal/v2","files":{}}' '{"schema":"acceptance-seal/v1","files":[]}' \
     '{"schema":"acceptance-seal/v1","files":{"../escape.bats":{"sha256":"'"$(printf 'a%.0s' {1..64})"'","story":1}}}' \
@@ -309,6 +309,11 @@ path_with() {
     [ "$status" -eq 3 ]
     [ -z "$output" ]
     contains "$stderr" "acceptance-seal: not an acceptance-seal/v1 manifest: $M"
+    : > "$BODY"
+    approval
+    [ "$status" -eq 3 ]
+    [ -z "$output" ]
+    [ "$stderr" = "acceptance-seal: not an acceptance-seal/v1 manifest: $M" ]
     author "$EXPORT" '# exports one row per order'
     seal
     [ "$status" -eq 3 ]
@@ -970,6 +975,7 @@ acceptance-seal: human-approval: web/checkout.spec.ts" ]
 }
 
 @test "approval usage and runtime errors: a missing flag is 2, an unreadable body or a bad base is 3" {
+  local blob
   : > "$BODY"
   run --separate-stderr zsh "$S" approval --repo "$R" --base "$BASE"
   [ "$status" -eq 2 ]
@@ -994,4 +1000,12 @@ acceptance-seal: human-approval: web/checkout.spec.ts" ]
   run --separate-stderr zsh "$S" approval --repo "$BATS_TEST_TMPDIR/nowhere" --base "$BASE" --body-file "$BODY"
   [ "$status" -eq 3 ]
   contains "$stderr" "acceptance-seal: not a directory: "
+  # the base lists a manifest whose blob is gone, as in a partial clone that
+  # cannot fetch it: a runtime error, never "the base has no manifest"
+  blob="$(git -C "$R" rev-parse "$BASE:tests/acceptance/SEALED.json")"
+  rm -f "$R/.git/objects/${blob:0:2}/${blob:2}"
+  approval
+  [ "$status" -eq 3 ]
+  [ -z "$output" ]
+  [ "$stderr" = "acceptance-seal: cannot read the manifest at $BASE" ]
 }

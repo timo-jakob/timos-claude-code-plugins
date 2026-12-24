@@ -126,7 +126,9 @@ base_files() {
   local repo="$1" sha="$2" blob
   git -C "$repo" rev-parse --is-inside-work-tree >/dev/null 2>&1 || die 3 "not a git work tree: $repo"
   git -C "$repo" rev-parse -q --verify "$sha^{commit}" >/dev/null 2>&1 || die 3 "not a commit of this repo: $sha"
-  if ! git -C "$repo" cat-file -e "$sha:./$tree/$manifest_name" 2>/dev/null; then
+  # resolved through tree objects only, so a blob that cannot be read is the
+  # exit 3 below and never "no manifest"
+  if ! git -C "$repo" rev-parse -q --verify "$sha:./$tree/$manifest_name" >/dev/null 2>&1; then
     print -r -- '{}'
     return 0
   fi
