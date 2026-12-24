@@ -251,22 +251,24 @@ seal)
   done
   { : >> "$ledger" } 2>/dev/null || die 3 "cannot write: $ledger"
 
-  # one JSON object per manifest change, collected before anything is written
+  # one JSON object per manifest change, collected and checked before anything is written
   changes=""
   for r in "${(@ok)incoming}"; do
-    f="${incoming[$r]}"
-    h="$(hash_file "$f")" || die 3 "cannot hash: $r"
+    h="$(hash_file "${incoming[$r]}")" || die 3 "cannot hash: $r"
     dest="$repo/$tree/$r"
-    mkdir -p -- "${dest:h}" 2>/dev/null || die 3 "cannot create: $tree/${r:h}"
     [[ -d "$dest" && ! -L "$dest" ]] && die 3 "cannot write, a directory is in the way: $tree/$r"
-    # a symlink at the destination is replaced, never written through
-    [[ -L "$dest" ]] && { rm -f -- "$dest" || die 3 "cannot replace: $tree/$r" }
-    cp -- "$f" "$dest" 2>/dev/null || die 3 "cannot write: $tree/$r"
     line="$(print -r -- "$files" | jq -c --arg p "$r" --arg h "$h" '
       if has($p) | not then {path: $p, change: "added", sha256: $h}
       elif .[$p].sha256 != $h then {path: $p, change: "changed", sha256: $h}
       else empty end')" || die 3 "could not build the ledger line for: $r"
     [[ -n "$line" ]] && changes+="$line"$'\n'
+  done
+  for r in "${(@ok)incoming}"; do
+    dest="$repo/$tree/$r"
+    mkdir -p -- "${dest:h}" 2>/dev/null || die 3 "cannot create: $tree/${r:h}"
+    # a symlink at the destination is replaced, never written through
+    [[ -L "$dest" ]] && { rm -f -- "$dest" || die 3 "cannot replace: $tree/$r" }
+    cp -- "${incoming[$r]}" "$dest" 2>/dev/null || die 3 "cannot write: $tree/$r"
   done
   for r in "${(@o)removes}"; do
     rm -f -- "$repo/$tree/$r" 2>/dev/null || die 3 "cannot remove: $tree/$r"

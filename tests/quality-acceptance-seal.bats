@@ -278,12 +278,35 @@ path_with() {
   [ "$status" -eq 0 ]
 }
 
-@test "seal refuses to write a file where a directory is in the way" {
+@test "seal refuses to write a file where a directory is in the way, and copies nothing" {
   mkdir -p "$T/cli/export-orders.bats"
+  author "api/orders.hurl" 'GET /orders'
   author "$EXPORT" '# exports one row per order'
+  cp "$M" "$BATS_TEST_TMPDIR/before.json"
   seal
   [ "$status" -eq 3 ]
   contains "$stderr" "acceptance-seal: cannot write, a directory is in the way: tests/acceptance/$EXPORT"
+  [ ! -e "$T/api/orders.hurl" ]
+  [ ! -e "$T/$EXPORT/export-orders.bats" ]
+  cmp "$M" "$BATS_TEST_TMPDIR/before.json"
+  [ ! -s "$LEDGER" ]
+}
+
+@test "seal refuses a test it cannot hash, and copies nothing" {
+  author "api/orders.hurl" 'GET /orders'
+  author "$EXPORT" '# exports one row per order'
+  author "web/checkout.spec.ts" '// pays by invoice'
+  chmod 000 "$OUT/web/checkout.spec.ts"
+  if [ -r "$OUT/web/checkout.spec.ts" ]; then skip "root reads an unreadable file"; fi
+  cp "$M" "$BATS_TEST_TMPDIR/before.json"
+  seal
+  chmod 644 "$OUT/web/checkout.spec.ts"
+  [ "$status" -eq 3 ]
+  contains "$stderr" "acceptance-seal: cannot hash: web/checkout.spec.ts"
+  [ ! -e "$T/api/orders.hurl" ]
+  [ ! -e "$T/$EXPORT" ]
+  cmp "$M" "$BATS_TEST_TMPDIR/before.json"
+  [ ! -s "$LEDGER" ]
 }
 
 @test "seal checks the ledger is writable before it copies anything" {
