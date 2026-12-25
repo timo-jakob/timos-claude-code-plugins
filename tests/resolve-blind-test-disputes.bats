@@ -142,7 +142,7 @@ section() {
   contains "$s" 'a second refusal deletes it, and the test stands. With no `<durable>/bundle`, which only a story with planned tests has, no dispute is written, and the test stands.'
   contains "$s" '**The run dispatches the author with the bundle plus the dispute.** The run takes the disputes in name order once their writer is done: after a fix pass'"'"'s verdict, on either trigger, and before the boundary that follows it; after the result of a round with no fix pass, and before §4 or that round'"'"'s next boundary; and round 0'"'"'s before round 1'"'"'s boundary.'
   contains "$s" '**A fix pass that changed nothing and wrote a dispute is not report-and-stop**: its disputes are dispatched first. When one is answered `corrected`, the run takes the boundary again from its first step; when none is, the pass is read as any fix that changed nothing is, and on `gate-red` that is a red gate the run could not fix.'
-  contains "$s" 'adding `--dispute <durable>/disputes/<R>-<n>.json`, dispatches `quality:acceptance-author` as step 3 does, validates its verdict as step 4 does'
+  contains "$s" 'For each dispute, the run rebuilds the bundle as step 2 of *Before the first implementation edit* does, adding `--dispute <durable>/disputes/<R>-<n>.json`, dispatches `quality:acceptance-author` as step 3 does, validates its verdict as step 4 does'
 }
 
 @test "AC4 the Disputes section states each outcome" {
@@ -172,6 +172,7 @@ section() {
   contains "$e" 'For each `sealed_findings[]` item, and each sealed test it believes wrong or broken, it writes an `acceptance-dispute/v1` file that must pass `validate-dispute.zsh`, and the run then dispatches `quality:acceptance-author` with the bundle plus the dispute: see `reference/blind-tests.md` § Disputes (#3835)'
   contains "$(flat "$RI/reference/review-loop/briefs/fix.md")" '**On either trigger, never edit a sealed path (#3835)**: step 3'"'"'s paragraph *A fix pass never edits a sealed path* binds you, and you write a dispute instead. A pass whose only output is a dispute writes verdict `ok` with `fix_applied: false` and `files_changed: 0`, on either trigger.'
   contains "$(flat "$RI/reference/review-loop/subagents.md")" 're-raised as step 3 says. A pass that wrote a dispute is exempt (`reference/blind-tests.md`, *Disputes*).'
+  contains "$(flat "$RI/reference/chain-steps/round-handoff.md")" 'never asks for the next round. A pass that wrote a dispute takes `reference/blind-tests.md`, *Disputes*, first: on `corrected` the step takes the next round'"'"'s boundary, and otherwise that report-and-stop stands.'
   contains "$(flat "$RI/SKILL.md")" '**A round'"'"'s `sealed_findings[]` are disputed before §4:** see `reference/blind-tests.md` § Disputes (#3835) **Keep the loop'"'"'s status JSON**'
   grep -qxF '## Disputes (#3835)' "$BT"
   contains "$(flat "$BT")" 'A sealed test the session believes wrong or broken is disputed, as *Disputes* below says'
