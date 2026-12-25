@@ -11454,9 +11454,9 @@ ends as a readiness failure ends: the questions are posted, the story gets
 **A story that changes or removes behaviour removes the test that pins it.**
 The old test goes in `removed`, and the story's own planned case gets its new
 test in `tests`; `written` never rewrites a test for a case the story did not
-plan. A new test never takes the path of an existing acceptance test, and no
-path is in both `tests` and `removed`: only `corrected` writes at an existing
-path, the disputed test's own.
+plan. A new test or helper never takes the path of an existing acceptance
+file, and no path is in both `tests` and `removed`: only `corrected` writes at
+an existing path, the disputed test's own.
 
 ### The validator (`validate-author-verdict.zsh`)
 
@@ -11473,7 +11473,7 @@ per finding, `acceptance-author: <rule>: <detail>`:
 | --- | --- |
 | `schema` | `out/verdict.json` is missing, not one JSON object, not `acceptance-author/v1`, names another verdict, has a field of the wrong type, or is `unclear` or `stands` and writes or removes a test |
 | `missing-field` | `written` or `corrected` has neither `tests` nor `removed`; `corrected` neither rewrites nor removes the disputed test; `unclear` has no question; `stands` has no `reason`; a test has no `path`, `test_case` or `criterion` |
-| `unplanned-test` | a test's `test_case` is no `id` of the plan, a file under `out/` is named by no test or helper, a test's path is in the bundle's `acceptance/` (but for the disputed test on `corrected`), or a path is in both `tests` and `removed` |
+| `unplanned-test` | a test's `test_case` is no `id` of the plan, a file under `out/` is named by no test or helper, a test's or helper's path is in the bundle's `acceptance/` (but for the disputed test on `corrected`), or a path is in both `tests` and `removed` |
 | `uncovered-case` | on `written`, a planned test case has no test |
 | `wrong-dir` | a test is not under its plan entry's `dir`, a helper is inside a plan entry's `dir` (the dry run takes every file there for a test), or a test, helper or removed path is not a clean path under `tests/acceptance/` (no empty, `.` or `..` segment, no control character, never `tests/acceptance/SEALED.json`) |
 | `no-dispute` | `corrected` or `stands` with no `dispute.json` in the bundle |

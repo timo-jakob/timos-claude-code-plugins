@@ -153,6 +153,8 @@ findings="$(jq -rs --slurpfile b "$bj" --argjson outs "$out_files" --argjson acc
           ($helpers[] | select(safe | not) | "wrong-dir: helper \(.) is no path under tests/acceptance/"),
           ($helpers[] | select(safe) | select(. as $h | any($plan[]; .dir as $d | $h | under($d)))
            | "wrong-dir: helper \(.) is inside a surface directory"),
+          ($helpers[] | select(safe) | select(rel as $r | $accs | index($r) != null)
+           | "unplanned-test: helper \(.) is an existing acceptance file, which no verdict rewrites"),
           ($removed[] | select(safe | not) | "wrong-dir: removed \(.) is no path under tests/acceptance/"),
           # the files the verdict names, against the bundle
           (($tests | map(.path | select(nonempty and safe))) + ($helpers | map(select(safe)))

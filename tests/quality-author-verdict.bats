@@ -88,6 +88,11 @@ refused() {
     \"helpers\": [\"tests/acceptance/lib/orders.py\"]}"
   check
   [ "$status" -eq 0 ]
+  # the same helper at a path the existing acceptance files hold
+  mkdir -p "$B/acceptance/lib"
+  printf 'sealed\n' > "$B/acceptance/lib/orders.py"
+  check
+  refused "acceptance-author: unplanned-test: helper tests/acceptance/lib/orders.py is an existing acceptance file, which no verdict rewrites"
 }
 
 @test "wrong-dir: a helper inside a surface directory, where the dry run would take it for a test" {
@@ -185,6 +190,14 @@ refused() {
   written "$T1" '{"path": "tests/acceptance/rest/test_tc_2_unknown_day.py", "test_case": "TC-2", "criterion": " "}'
   check
   refused "acceptance-author: missing-field: tests[1].criterion"
+  written "$T1" "$T2" '{"test_case": "TC-2", "criterion": "AC 2"}'
+  check
+  refused "acceptance-author: missing-field: tests[2].path"
+  printf 'tc-2\n' > "$B/out/rest/test_tc_2_known_day.py"
+  written "$T1" "$T2" '{"path": "tests/acceptance/rest/test_tc_2_known_day.py", "test_case": "", "criterion": "AC 2"}'
+  check
+  refused "acceptance-author: missing-field: tests[2].test_case"
+  rm "$B/out/rest/test_tc_2_known_day.py"
   rm "$B/out/cli/test_tc_1_export.py" "$B/out/rest/test_tc_2_unknown_day.py"
   verdict '{"schema": "acceptance-author/v1", "verdict": "written", "tests": []}'
   check
@@ -248,6 +261,15 @@ refused() {
   verdict '{"schema": "acceptance-author/v1", "verdict": "stands"}'
   check
   refused "acceptance-author: missing-field: a stands verdict needs a reason"
+}
+
+@test "schema: a stands verdict that removes the disputed test" {
+  rm "$B/out/cli/test_tc_1_export.py" "$B/out/rest/test_tc_2_unknown_day.py"
+  dispute
+  verdict '{"schema": "acceptance-author/v1", "verdict": "stands", "reason": "AC 1",
+    "removed": ["tests/acceptance/cli/export-orders.bats"]}'
+  check
+  refused "acceptance-author: schema: a stands verdict writes and removes no test"
 }
 
 @test "corrected may rewrite the disputed test of an earlier story; written may not" {

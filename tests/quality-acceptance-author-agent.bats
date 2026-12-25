@@ -92,8 +92,8 @@ field() { printf '%s\n' "$FRONT" | sed -n "s/^$1: //p"; }
   contains "$VERDICT" 'On `corrected`, the test whose path is the dispute'"'"'s `test` is held to no plan entry'
   contains "$VERDICT" '**A story that changes or removes behaviour removes the test that pins it.**'
   contains "$VERDICT" '`corrected` neither rewrites nor removes the disputed test;'
-  contains "$VERDICT" 'A new test never takes the path of an existing acceptance test, and no path is in both `tests` and `removed`: only `corrected` writes at an existing path, the disputed test'"'"'s own.'
-  contains "$VERDICT" 'a test'"'"'s path is in the bundle'"'"'s `acceptance/` (but for the disputed test on `corrected`), or a path is in both `tests` and `removed` |'
+  contains "$VERDICT" 'A new test or helper never takes the path of an existing acceptance file, and no path is in both `tests` and `removed`: only `corrected` writes at an existing path, the disputed test'"'"'s own.'
+  contains "$VERDICT" 'a test'"'"'s or helper'"'"'s path is in the bundle'"'"'s `acceptance/` (but for the disputed test on `corrected`), or a path is in both `tests` and `removed` |'
   contains "$VERDICT" 'a helper is inside a plan entry'"'"'s `dir` (the dry run takes every file there for a test)'
 }
 
@@ -149,7 +149,7 @@ field() { printf '%s\n' "$FRONT" | sed -n "s/^$1: //p"; }
     '**Judge every planned case before you write any file.** Read the whole bundle first and decide, for each entry of the plan, whether its interface and its expected result are pinned.'
     'Write the first file only when no case is `unclear`: you cannot delete a file, and a file under `out/` that the verdict does not name is refused.'
     'How a test reaches the product (the command on the path, the base URL, the address) comes from that harness or from a document in the bundle. When neither states it, that is refusal 1: the verdict is `unclear`, and the question is how a test reaches the product on that surface.'
-    '**A new test never takes a path that exists in `acceptance/`.** When it replaces an existing test, the old path goes in `removed` and the new test gets another name; no path is in both `tests` and `removed`. Only a `corrected` verdict writes at an existing path, the disputed test'"'"'s own.'
+    '**A new test or helper never takes a path that exists in `acceptance/`.** When a test replaces an existing test, the old path goes in `removed` and the new test gets another name; no path is in both `tests` and `removed`. A helper you add gets a new path, and an existing helper is used as it is. Only a `corrected` verdict writes at an existing path, the disputed test'"'"'s own.'
     'Its existing version is in `acceptance/`.'
     'A **`wrong`** dispute quotes a `requirement` and says what the product does at its outside interface (`observed`).'
     'Read the requirement in the bundle, not in the dispute: answer `corrected` when the test contradicts it, `stands` when the test follows it, and `unclear` when the requirement itself is ambiguous.'

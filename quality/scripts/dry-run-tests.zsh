@@ -199,8 +199,10 @@ for f in "${files[@]}"; do
   case "${kinds[$f]}" in
     bats)
       # bats has no collect-only mode: its test count, and the file parsed as
-      # the bash bats turns it into, each `@test` line a function header
-      sed -E 's/^([[:space:]]*)@test[[:space:]].*\{[[:space:]]*$/\1__bats_test() {/' "$t" > "$tmp/parsed.bash"
+      # the bash bats turns it into, each `@test` line a function header that
+      # keeps what follows its `{` (a one-line test's body)
+      sed -E 's/^([[:space:]]*)@test[[:space:]]+.*[^[:space:]][[:space:]]+\{(.*)$/\1__bats_test() {\2/' "$t" \
+        > "$tmp/parsed.bash"
       if ! bash -n "$tmp/parsed.bash" > "$log" 2>&1; then
         res="$(first_error "$log" "$sealed")"
         report "$f" "${res%%$'\t'*}" "${res#*$'\t'}"

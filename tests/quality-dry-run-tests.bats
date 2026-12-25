@@ -63,6 +63,8 @@ playwright_stubs() {
 
 @test "bats tests that collect cleanly exit 0 with nothing on stdout" {
   good_bats "$OUT/cli/tc-1-export.bats"
+  # a test with its body on the header line, as bats accepts it
+  printf '%s\n' '#!/usr/bin/env bats' '@test "tc-3 lists orders" { true; }' > "$OUT/cli/tc-3-list.bats"
   dry
   [ "$status" -eq 0 ]
   [ -z "$output" ]

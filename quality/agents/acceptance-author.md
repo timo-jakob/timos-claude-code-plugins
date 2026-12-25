@@ -84,10 +84,12 @@ does not name is refused.
 - **A story that changes or removes behaviour** an existing test pins removes
   that test: list it in `removed`, and the story's own planned case gets its
   new test.
-- **A new test never takes a path that exists in `acceptance/`.** When it
-  replaces an existing test, the old path goes in `removed` and the new test
-  gets another name; no path is in both `tests` and `removed`. Only a
-  `corrected` verdict writes at an existing path, the disputed test's own.
+- **A new test or helper never takes a path that exists in `acceptance/`.**
+  When a test replaces an existing test, the old path goes in `removed` and
+  the new test gets another name; no path is in both `tests` and `removed`. A
+  helper you add gets a new path, and an existing helper is used as it is.
+  Only a `corrected` verdict writes at an existing path, the disputed test's
+  own.
 
 ## The verdict
 
