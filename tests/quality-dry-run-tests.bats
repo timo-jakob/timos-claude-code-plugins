@@ -36,7 +36,8 @@ setup() {
     '[ "$3" = "--version" ] && exit "${PYTEST_MISSING:-0}"' \
     'for f; do last="$f"; done' \
     '[ -f "${last%/*}/../lib/orders.py" ] && echo "helper beside $last" >> "$CALLS"' \
-    'if grep -q BROKEN "$last"; then echo "$last:4: in <module>"; echo "E   SyntaxError: invalid syntax"; exit 2; fi' \
+    'if grep -q BROKEN "$last"; then echo "$last:2: in <module>"; echo "E       BROKEN"; echo "$last:4: in <module>"; echo "E   SyntaxError: invalid syntax"; exit 2; fi' \
+    'if grep -q TRACEBACK "$last"; then echo "  File \"$last\", line 6"; echo "E   SyntaxError: x"; exit 2; fi' \
     'if grep -q NOTEST "$last"; then echo "no tests ran"; exit 5; fi' \
     'exit 0' > "$STUBS/python3"
   printf '%s\n' '#!/bin/sh' 'echo "ruff $* cwd=$PWD" >> "$CALLS"' 'cat' 'echo "# formatted"' > "$STUBS/ruff"
@@ -121,6 +122,10 @@ playwright_stubs() {
   dry
   [ "$status" -eq 1 ]
   [ "$output" = '{"path":"tests/acceptance/cli/test_tc_2.py","line":4,"message":"SyntaxError: invalid syntax"}' ]
+  printf 'TRACEBACK\n' > "$OUT/cli/test_tc_2.py"
+  dry
+  [ "$status" -eq 1 ]
+  [ "$output" = '{"path":"tests/acceptance/cli/test_tc_2.py","line":6,"message":"SyntaxError: x"}' ]
 }
 
 @test "a pytest file with no test is an error" {

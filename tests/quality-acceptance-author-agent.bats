@@ -92,6 +92,8 @@ field() { printf '%s\n' "$FRONT" | sed -n "s/^$1: //p"; }
   contains "$VERDICT" 'On `corrected`, the test whose path is the dispute'"'"'s `test` is held to no plan entry'
   contains "$VERDICT" '**A story that changes or removes behaviour removes the test that pins it.**'
   contains "$VERDICT" '`corrected` neither rewrites nor removes the disputed test;'
+  contains "$VERDICT" 'A new test never takes the path of an existing acceptance test, and no path is in both `tests` and `removed`: only `corrected` writes at an existing path, the disputed test'"'"'s own.'
+  contains "$VERDICT" 'a test'"'"'s path is in the bundle'"'"'s `acceptance/` (but for the disputed test on `corrected`), or a path is in both `tests` and `removed` |'
   contains "$VERDICT" 'a helper is inside a plan entry'"'"'s `dir` (the dry run takes every file there for a test)'
 }
 

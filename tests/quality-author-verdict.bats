@@ -98,6 +98,21 @@ refused() {
   refused "acceptance-author: wrong-dir: helper tests/acceptance/cli/helpers.py is inside a surface directory"
 }
 
+@test "unplanned-test: a new test at an existing test's path, and a path in both tests and removed" {
+  printf 'old\n' > "$B/acceptance/cli/test_tc_1_export.py"
+  written "$T1" "$T2"
+  check
+  refused "acceptance-author: unplanned-test: tests/acceptance/cli/test_tc_1_export.py is an existing acceptance test, which only a corrected verdict rewrites, the disputed one"
+  rm "$B/acceptance/cli/test_tc_1_export.py" "$B/out/cli/test_tc_1_export.py" "$B/out/rest/test_tc_2_unknown_day.py"
+  printf 'fixed\n' > "$B/out/cli/export-orders.bats"
+  dispute
+  verdict '{"schema": "acceptance-author/v1", "verdict": "corrected", "tests": [{"path":
+    "tests/acceptance/cli/export-orders.bats", "test_case": "TC-0", "criterion": "AC 1"}],
+    "removed": ["tests/acceptance/cli/export-orders.bats"]}'
+  check
+  refused "acceptance-author: unplanned-test: tests/acceptance/cli/export-orders.bats is in both tests and removed"
+}
+
 @test "uncovered-case: a planned test case with no test" {
   written "$T1"
   rm "$B/out/rest/test_tc_2_unknown_day.py"

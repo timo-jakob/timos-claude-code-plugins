@@ -142,6 +142,13 @@ findings="$(jq -rs --slurpfile b "$bj" --argjson outs "$out_files" --argjson acc
                     "wrong-dir: \($p) is not in \([$plan[] | select(.id == $t.test_case) | .dir] | join(" or "))"
                   else empty end
               else empty end)),
+          # a test at an existing path, or at a path the verdict also removes
+          ($tests[] | .path | select(nonempty and safe)
+           | select(($v.verdict == "corrected" and $disputed != "" and . == $disputed) | not)
+           | select(rel as $r | $accs | index($r) != null)
+           | "unplanned-test: \(.) is an existing acceptance test, which only a corrected verdict rewrites, the disputed one"),
+          ($tests[] | .path | select(nonempty) | select(. as $p | $removed | index($p) != null)
+           | "unplanned-test: \(.) is in both tests and removed"),
           # helpers and removed paths
           ($helpers[] | select(safe | not) | "wrong-dir: helper \(.) is no path under tests/acceptance/"),
           ($helpers[] | select(safe) | select(. as $h | any($plan[]; .dir as $d | $h | under($d)))
