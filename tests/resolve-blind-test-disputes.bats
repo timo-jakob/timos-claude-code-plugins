@@ -3,7 +3,8 @@
 # #3835 — a finding on a sealed acceptance test becomes a dispute to quality
 # (child 5 of epic #3830). consolidate-findings.zsh's --sealed-manifest takes a
 # finding on a sealed path out of the blockers and suggestions into
-# sealed_findings[]; resolve-story-loop.zsh passes the checkout's manifest; the
+# sealed_findings[]; resolve-story-loop.zsh passes the checkout's manifest in an
+# adopted repo; the
 # dispute procedure lives in development/skills/resolve-issue/reference/
 # blind-tests.md § Disputes, and the fix pass is bound by the paragraph in
 # reference/review-loop/exit-20-awaiting-fix.md its brief points at.
@@ -90,15 +91,35 @@ section() {
   contains "$stderr" 'is not an acceptance-seal/v1 manifest'
 }
 
-@test "the loop passes the checkout's manifest, so a round's sealed finding never blocks" {
+@test "a sealed performance and code_quality pair at one line seeds no conflict" {
+  printf '%s' '[{"severity":"WARNING","dimension":"performance","file":"tests/acceptance/cli/export-orders.bats","line":9,"title":"slow loop","description":"d","reviewer":"r"},{"severity":"SUGGESTION","dimension":"code_quality","file":"tests/acceptance/cli/export-orders.bats","line":9,"title":"unclear loop","description":"follow-up: name the loop","reviewer":"r"}]' > "$FX"
+  run zsh "$CON" --findings "$FX" --sealed-manifest "$MAN"
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '.conflicts' <<<"$output")" = '[]' ]
+  jq -e '(.escalation_reasons // []) | index("unresolved_conflict") == null' <<<"$output" >/dev/null
+  [ "$(jq -c '[.sealed_findings[].dimension] | sort' <<<"$output")" = '["code_quality","performance"]' ]
+}
+
+@test "the loop passes the checkout's manifest in an adopted repo, so a round's sealed finding never blocks" {
   mkdir -p "$R/tests/acceptance/cli"
-  echo '@test "x" { true; }' > "$R/tests/acceptance/cli/export-orders.bats"
   cp "$MAN" "$R/tests/acceptance/SEALED.json"
+  git -C "$R" add tests/acceptance/SEALED.json
+  git -C "$R" commit -qm 'adopt quality'
+  echo '@test "x" { true; }' > "$R/tests/acceptance/cli/export-orders.bats"
   loop --max-rounds 2 --review-cmd 'printf "%s" "[{\"severity\":\"WARNING\",\"dimension\":\"tests\",\"file\":\"tests/acceptance/cli/export-orders.bats\",\"line\":1,\"title\":\"expects a header row\",\"description\":\"d\",\"reviewer\":\"r\"}]" > "$REVIEW_FINDINGS"' --fix-cmd 'true'
   [ "$status" -eq 0 ]
   [ "$(jq -r '.status' <<<"$output")" = "CONVERGED" ]
   [ "$(jq -c '[.round_changelists[0].sealed_findings[].file]' <<<"$output")" = '["tests/acceptance/cli/export-orders.bats"]' ]
   [ "$(jq '.round_changelists[0].summary.blocking' <<<"$output")" -eq 0 ]
+}
+
+@test "the loop passes no manifest when only the checkout has one: the repo has not adopted quality" {
+  mkdir -p "$R/tests/acceptance/cli"
+  echo '@test "x" { true; }' > "$R/tests/acceptance/cli/export-orders.bats"
+  cp "$MAN" "$R/tests/acceptance/SEALED.json"
+  loop --max-rounds 1 --review-cmd 'printf "%s" "[{\"severity\":\"WARNING\",\"dimension\":\"tests\",\"file\":\"tests/acceptance/cli/export-orders.bats\",\"line\":1,\"title\":\"expects a header row\",\"description\":\"d\",\"reviewer\":\"r\"}]" > "$REVIEW_FINDINGS"' --fix-cmd 'true'
+  jq -e '.round_changelists[0] | has("sealed_findings") | not' <<<"$output" >/dev/null
+  [ "$(jq '.round_changelists[0].summary.blocking' <<<"$output")" -eq 1 ]
 }
 
 @test "the loop passes no manifest in a checkout without one" {
@@ -119,14 +140,14 @@ section() {
   contains "$s" '**A dispute must pass `validate-dispute.zsh`**'
   contains "$s" '"$Q/scripts/validate-dispute.zsh" --repo <worktree> --bundle <durable>/bundle \ <durable>/disputes/<R>-<n>.json'
   contains "$s" 'a second refusal deletes it, and the test stands. With no `<durable>/bundle`, which only a story with planned tests has, no dispute is written, and the test stands.'
-  contains "$s" '**The run dispatches the author with the bundle plus the dispute.**'
+  contains "$s" '**The run dispatches the author with the bundle plus the dispute.** The run takes the disputes in name order once their writer is done: after a fix pass'"'"'s verdict, on either trigger, and before the boundary that follows it; after the result of a round with no fix pass, and before §4 or that round'"'"'s next boundary; and round 0'"'"'s before round 1'"'"'s boundary.'
+  contains "$s" '**A fix pass that changed nothing and wrote a dispute is not report-and-stop**: its disputes are dispatched first. When one is answered `corrected`, the run takes the boundary again from its first step; when none is, the pass is read as any fix that changed nothing is, and on `gate-red` that is a red gate the run could not fix.'
   contains "$s" 'adding `--dispute <durable>/disputes/<R>-<n>.json`, dispatches `quality:acceptance-author` as step 3 does, validates its verdict as step 4 does'
 }
 
 @test "AC4 the Disputes section states each outcome" {
   local s; s="$(section "$BT" '## Disputes (#3835)')"
-  contains "$s" '**`corrected`** → the dry run as step 6 does, with its two re-dispatches; then `seal` as step 6 does with `--verdict corrected`'
-  contains "$s" 'when the round'"'"'s loop exit was `CONVERGED`, the run runs §3'"'"'s gate once more on it before §4'
+  contains "$s" '**`corrected`** → the dry run as step 6 does, with its two re-dispatches; after a re-dispatch, move the rewritten `out/verdict.json` over `<durable>/disputes/<R>-<n>.verdict.json`, never to `<durable>/author-verdict.json`. Then `seal` as step 6 does with `--verdict corrected`, `--from <durable>/bundle/out` and one `--remove` per entry of that last verdict'"'"'s `removed`, and stage `tests/acceptance/`. Add 1 to `corrected`. The next round reviews the re-sealed tree, and the re-seal moved the tree: the next boundary mints a new `T`, starts the full gate and holds no attestation, the zero-blocker closing-sweep promotion included. When the round'"'"'s loop exit was `CONVERGED`, the run runs §3'"'"'s gate once more on it before §4, and a red there ends the run as a red gate it could not fix.'
   contains "$s" '**`stands`** → **final for the run**: add 1 to `stands`, and no later dispute on that test is dispatched.'
   contains "$s" 'a test that still fails ends the run as a red gate it could not fix ends today (§3)'
   contains "$s" '**`unclear`** → **the run ends as a readiness failure**, as step 5 says, except that the branch and its commits stay.'
@@ -146,14 +167,17 @@ section() {
 
 @test "the fix pass is bound on either trigger: exit-20's paragraph, and the fix brief points at it" {
   local e; e="$(flat "$RI/reference/review-loop/exit-20-awaiting-fix.md")"
-  contains "$e" '**A fix pass never edits a sealed path (#3835).** In a checkout with `tests/acceptance/SEALED.json`, a fix pass on either trigger edits no file that manifest lists, nor the manifest.'
-  contains "$e" 'it writes an `acceptance-dispute/v1` file that must pass `validate-dispute.zsh`, and the run then dispatches `quality:acceptance-author` with the bundle plus the dispute: see `reference/blind-tests.md` § Disputes (#3835)'
-  contains "$(flat "$RI/reference/review-loop/briefs/fix.md")" '**On either trigger, never edit a sealed path (#3835)**: step 3'"'"'s paragraph *A fix pass never edits a sealed path* binds you'
+  contains "$e" '**A fix pass never edits a sealed path (#3835).** In a repo that has adopted quality, a fix pass on either trigger edits no file the checkout'"'"'s `tests/acceptance/SEALED.json` lists, nor that manifest.'
+  contains "$e" 'A round with no fix pass, step 3'"'"'s zero-blocker round included, takes that section for its `sealed_findings[]` before its next boundary. In a repo that has not adopted quality the loop sets no finding aside, and this paragraph does not apply.'
+  contains "$e" 'For each `sealed_findings[]` item, and each sealed test it believes wrong or broken, it writes an `acceptance-dispute/v1` file that must pass `validate-dispute.zsh`, and the run then dispatches `quality:acceptance-author` with the bundle plus the dispute: see `reference/blind-tests.md` § Disputes (#3835)'
+  contains "$(flat "$RI/reference/review-loop/briefs/fix.md")" '**On either trigger, never edit a sealed path (#3835)**: step 3'"'"'s paragraph *A fix pass never edits a sealed path* binds you, and you write a dispute instead. A pass whose only output is a dispute writes verdict `ok` with `fix_applied: false` and `files_changed: 0`, on either trigger.'
+  contains "$(flat "$RI/reference/review-loop/subagents.md")" 're-raised as step 3 says. A pass that wrote a dispute is exempt (`reference/blind-tests.md`, *Disputes*).'
+  contains "$(flat "$RI/SKILL.md")" '**A round'"'"'s `sealed_findings[]` are disputed before §4:** see `reference/blind-tests.md` § Disputes (#3835) **Keep the loop'"'"'s status JSON**'
   grep -qxF '## Disputes (#3835)' "$BT"
   contains "$(flat "$BT")" 'A sealed test the session believes wrong or broken is disputed, as *Disputes* below says'
 }
 
 @test "ARCHITECTURE.md names the consolidator's sealed_findings field" {
   local a; a="$(flat "$REPO_ROOT/ARCHITECTURE.md")"
-  contains "$a" 'With `--sealed-manifest` (#3835), an `acceptance-seal/v1` manifest the loop passes whenever the checkout has `tests/acceptance/SEALED.json`, a finding at any severity on a file the manifest lists leaves `blocking[]` and `suggestions[]` for a top-level `sealed_findings[]`'
+  contains "$a" 'With `--sealed-manifest` (#3835), an `acceptance-seal/v1` manifest the loop passes whenever the checkout has `tests/acceptance/SEALED.json` and the loop'"'"'s `--base` has it too, which is an adopted repo, a finding at any severity on a file the manifest lists leaves `blocking[]` and `suggestions[]` for a top-level `sealed_findings[]`'
 }

@@ -19,6 +19,8 @@ nothing, and never commits, pushes, or runs the gate.
 
 **On either trigger, never edit a sealed path (#3835)**: step 3's paragraph *A
 fix pass never edits a sealed path* binds you, and you write a dispute instead.
+A pass whose only output is a dispute writes verdict `ok` with
+`fix_applied: false` and `files_changed: 0`, on either trigger.
 
 **Check the acceptance criteria before you park (#3074).** When the handoff's
 `acceptance_criteria_file` is not `null`, read it before parking any finding:

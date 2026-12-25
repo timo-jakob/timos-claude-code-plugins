@@ -5343,7 +5343,8 @@ description gaining a `follow-up:` line, and is counted in
 `summary.sweep_follow_ups`; a Critical, a tool red and a finding with no
 numeric line stay in `blocking[]`. Without the flag neither key appears.
 With `--sealed-manifest` (#3835), an `acceptance-seal/v1` manifest the loop
-passes whenever the checkout has `tests/acceptance/SEALED.json`, a finding at
+passes whenever the checkout has `tests/acceptance/SEALED.json` and the loop's
+`--base` has it too, which is an adopted repo, a finding at
 any severity on a file the manifest lists leaves `blocking[]` and
 `suggestions[]` for a top-level `sealed_findings[]`, after the Low filter and
 before the conflict pass, so it never blocks, conflicts or carries; no summary

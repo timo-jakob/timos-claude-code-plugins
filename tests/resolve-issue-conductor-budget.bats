@@ -514,9 +514,9 @@ _unreached_reference_files() {
   # since §2, §0a's resume and §6 point at reference/blind-tests.md and telemetry.md
   # points at its record section (#3834), and 51 since
   # reference/review-loop/exit-20-awaiting-fix.md points at blind-tests.md's
-  # *Disputes (#3835)*.
-  if [ "$rows" -ne 51 ]; then
-    printf 'the skill carries %s pointer(s), expected 51.\n' "$rows" >&2
+  # *Disputes (#3835)*, and 52 since §3.5's `CONVERGED` bullet points there too.
+  if [ "$rows" -ne 52 ]; then
+    printf 'the skill carries %s pointer(s), expected 52.\n' "$rows" >&2
     printf 'A pointer was added or removed — update this count in the same PR,\n' >&2
     printf 'and check the step that gained or lost one still reaches its procedure.\n' >&2
     _all_pointers >&2

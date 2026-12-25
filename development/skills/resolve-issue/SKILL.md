@@ -877,11 +877,11 @@ with a status JSON + code:
   a pipeline-started run, when the round's result carries an open decision:
   that run stops with no PR, while an attended one handles those decisions
   before §4, both as `reference/review-loop/workflow-round.md` says (#3450).
-  **Keep the loop's status JSON**
-  (`--status-file`) — step 6 feeds it to `build-dossier.zsh` so the **Review
-  dossier** (per-round blockers found/fixed, dimensions reviewed, suggested
-  follow-ups, reviewers) lands in the PR body, with a hidden JSON block the
-  Approver re-ingests (#563).
+  **A round's `sealed_findings[]` are disputed before §4:** see `reference/blind-tests.md` § Disputes (#3835)
+  **Keep the loop's status JSON** (`--status-file`) — step 6 feeds it to
+  `build-dossier.zsh` so the **Review dossier** (per-round blockers
+  found/fixed, dimensions reviewed, suggested follow-ups, reviewers) lands in
+  the PR body, with a hidden JSON block the Approver re-ingests (#563).
 - **Exit 14 is retired (#2580)** and is never reused. It was the residue terminal
   (#1435), which opened the PR with non-critical blockers still open. The loop no
   longer emits it, so **`CONVERGED` is the only review-loop ending that opens a

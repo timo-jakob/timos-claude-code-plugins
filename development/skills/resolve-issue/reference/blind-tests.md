@@ -199,22 +199,35 @@ more; a second refusal deletes it, and the test stands. With no
 `<durable>/bundle`, which only a story with planned tests has, no dispute is
 written, and the test stands.
 
-**The run dispatches the author with the bundle plus the dispute.** After each
-round's result, and before that round's next step, the run takes the round's
-disputes in name order, and round 0's before round 1's boundary. For each, it rebuilds the bundle as step 2 of *Before
-the first implementation edit* does, adding `--dispute
+**The run dispatches the author with the bundle plus the dispute.** The run
+takes the disputes in name order once their writer is done: after a fix
+pass's verdict, on either trigger, and before the boundary that follows it;
+after the result of a round with no fix pass, and before §4 or that round's
+next boundary; and round 0's before round 1's boundary. **A fix pass that
+changed nothing and wrote a dispute is not report-and-stop**: its disputes
+are dispatched first. When one is answered `corrected`, the run takes the
+boundary again from its first step; when none is, the pass is read as any
+fix that changed nothing is, and on `gate-red` that is a red gate the run
+could not fix. For each
+dispute, the run rebuilds the bundle as step 2 of *Before the first
+implementation edit* does, adding `--dispute
 <durable>/disputes/<R>-<n>.json`, dispatches `quality:acceptance-author` as
 step 3 does, validates its verdict as step 4 does, adds 1 to the dispute's
 `kind` under `disputes` in the counts file, and moves `out/verdict.json` to
 `<durable>/disputes/<R>-<n>.verdict.json`. The answer decides the rest:
 
 - **`corrected`** → the dry run as step 6 does, with its two re-dispatches;
-  then `seal` as step 6 does with `--verdict corrected`, `--from
-  <durable>/bundle/out` and one `--remove` per entry of `removed`, and stage
-  `tests/acceptance/`. Add 1 to `corrected`. The next round reviews the
-  re-sealed tree; when the round's loop exit was `CONVERGED`, the run runs
-  §3's gate once more on it before §4, and a red there ends the run as a red
-  gate it could not fix.
+  after a re-dispatch, move the rewritten `out/verdict.json` over
+  `<durable>/disputes/<R>-<n>.verdict.json`, never to
+  `<durable>/author-verdict.json`. Then `seal` as step 6 does with `--verdict
+  corrected`, `--from <durable>/bundle/out` and one `--remove` per entry of
+  that last verdict's `removed`, and stage `tests/acceptance/`. Add 1 to
+  `corrected`. The next round reviews the re-sealed tree, and the re-seal
+  moved the tree: the next boundary mints a new `T`, starts the full gate
+  and holds no attestation, the zero-blocker closing-sweep promotion
+  included. When the round's loop exit was `CONVERGED`, the run runs §3's
+  gate once more on it before §4, and a red there ends the run as a red gate
+  it could not fix.
 - **`stands`** → **final for the run**: add 1 to `stands`, and no later
   dispute on that test is dispatched. The implementation conforms to the
   test, and a test that still fails ends the run as a red gate it could not

@@ -3581,8 +3581,11 @@ while (( round <= effective_max )); do
     consolidate_args+=( --settled-parks "$work_dir/settled-parks.json" )
   # the checkout's acceptance seal (#3835): a finding on a sealed test is
   # disputed, never fixed, so it leaves the blockers for `sealed_findings[]`.
-  # A checkout with no manifest passes nothing and consolidates as before.
+  # Only in an adopted repo, where the dispute procedure runs: --base carries
+  # the manifest too. A branch that adds the first manifest, and a checkout
+  # with none, pass nothing and consolidate as before.
   [[ -f "$repo/tests/acceptance/SEALED.json" ]] && \
+    "${GIT_TREE_ID_BIN:-git}" -C "$repo" cat-file -e "${base}:tests/acceptance/SEALED.json" 2>/dev/null && \
     consolidate_args+=( --sealed-manifest "$repo/tests/acceptance/SEALED.json" )
   # the closing-sweep limit (#3616): the closing full sweep only, and only with
   # the changed lines post-rung-guidance.zsh wrote for it at rung 2, computed
