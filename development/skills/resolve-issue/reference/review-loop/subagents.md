@@ -131,6 +131,7 @@ exception is an `awaiting-fix` pass that parked every blocker under step 3's
 rule 1 — the `- parked:` notes in `<work-dir>/progress.md` name each of the
 round's blocking items. Take the next boundary there, so the parked items are
 re-raised as step 3 says.
+A pass that wrote a dispute is exempt (`reference/blind-tests.md`, *Disputes*).
 
 **A fix pass that changed nothing and parked every blocker ends the round by
 what the parks are (#3560).** When every blocker of the round is a parked
