@@ -257,6 +257,17 @@ it, and both commits. A bug fix whose `check` did not exit 0 has no section to
 hand over and opens no PR, so never open one without it; when the caller hands
 none, the body is as it was.
 
+**Quality evidence (#3834).** When the caller is a resolve-issue run in a repo
+that has adopted quality (its `reference/blind-tests.md`), its run check,
+`acceptance-seal.zsh check --base --ledger`, exits 0 after Step 1b and before
+Step 2, and it hands over the **Quality evidence** section
+`acceptance-seal.zsh evidence` printed. Put that section in the PR body
+**once**, after the Bug evidence and before the Review dossier: its hidden
+`quality-evidence/v1` line is what the approval check reads, and a body with
+two of them carries no evidence. A run whose check did not exit 0 has no
+section to hand over and opens no PR; a run that sealed nothing hands over
+nothing, and the body is as it was.
+
 **Review dossier (#563).** When the caller ran the local review loop (#562) and
 it ended **`CONVERGED`** (exit 0), the only review-loop ending that opens a PR,
 append the **Review dossier** to the PR body, after the Test plan — it is the

@@ -328,10 +328,16 @@ unchanged. Report its stdout's lists.
 
 For each number in `closed` and in `already_done`, and after a Step 7 exit 3
 for each number in `approved.json`'s `close`, run
-`"<scripts>/sync-board.zsh" --repo <repo> --issue <N>`. An exit 3 prints no
+`"<scripts>/sync-board.zsh" --repo <repo> --issue <N>`. Run it also for each
+number in apply's `facts_written`, since the script derives each card's Work
+type, Size and Lane from the facts just written. Each number is synced once,
+even when it is in more than one of these lists. An exit 3 prints no
 result, and not every one of its messages names the issues closed so far, so
 sync the whole approved list: the script derives each card from the issue's
-state, so a number left open keeps its open column. On exit 4 print one
+state, so a number left open keeps its open column. After that exit 3 sync
+also each report item whose verdict is `keep` or `refine` and whose `facts` is
+not `null`: the script derives each card from the facts the issue has, so one
+whose facts were not written keeps its fields. On exit 4 print one
 warning naming `gh auth refresh -h github.com -s project`; on exit 5 one saying
 the repository has no board yet; on any other non-zero exit one warning with its
 stderr. A sync failure never stops the run.
@@ -440,7 +446,10 @@ record: Step 9's record is the sweep's.
      "<scripts>/groom-facts.zsh" write --repo <repo> --issue <N> --file <scratch>/intake-<N>/facts.json
      ```
 
-     On exit 0 print the verdict, the type and the rough estimate it wrote. An
+     On exit 0 print the verdict, the type and the rough estimate it wrote,
+     then sync the board for `<N>` as Step 8 does, with its warnings: the
+     script derives the card's Work type, Size and Lane from the facts just
+     written, and a sync failure never stops intake. An
      exit 2 or 4 is your own write's, fixed and run once more. An exit 3 is
      relayed and stops; when it names two facts comments, or a writer the trust
      rule does not cover, say the issue needs a human.
@@ -522,7 +531,10 @@ telemetry record.
 
    `verdict`, `type`, `evidence`, `rests_on`, `missing`, `estimate.decisions`
    and `judged` stay as they stand, since nothing was judged again. Its exits
-   are intake's write's. On exit 0 print the firm size and its areas.
+   are intake's write's. On exit 0 print the firm size and its areas, then
+   sync the board for `<N>` as Step 8 does, with its warnings, so the card's
+   Size and Lane follow the firm estimate; a sync failure never stops
+   `--firm`.
 
 ## Plan — the order and the lanes
 

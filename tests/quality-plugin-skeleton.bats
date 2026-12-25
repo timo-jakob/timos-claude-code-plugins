@@ -10,9 +10,9 @@
 # satisfy it.
 #
 # It also holds the sweep that guards the rule itself: no skill or agent under
-# quality/ may name a source path, a diff or a commit log as its input. The
-# plugin ships no skill and no agent yet, so the sweep is proved on a fixture
-# too: a guard that only ever ran over an empty set would prove nothing.
+# quality/ may name a source path, a diff or a commit log as its input. It runs
+# over the plugin's one agent, acceptance-author (#3833), and is proved on a
+# fixture too, so a sweep that matches nothing is still seen to match.
 #
 # No version prefix is asserted here on purpose. A skeleton suite that pins one
 # puts its plugin under the shipped-slice override (MAINTAINING.md), and
@@ -97,6 +97,7 @@ source_inputs() {
 
 @test "no skill or agent under quality/ names a source path, a diff or a commit log as input" {
   [ -d "$PLUGIN_DIR" ]
+  [ -f "$PLUGIN_DIR/agents/acceptance-author.md" ]
   run source_inputs "$PLUGIN_DIR"
   [ "$status" -eq 0 ]
   [ -z "$output" ]
@@ -156,6 +157,23 @@ source_inputs() {
   contains "$PLUGINS_SECTION" '| `acceptance-seal.zsh check --repo --base --ledger` |'
   contains "$PLUGINS_SECTION" '| `acceptance-seal.zsh evidence` |'
   contains "$PLUGINS_SECTION" '| `acceptance-seal.zsh approval` |'
+}
+
+@test "docs/reference/plugins.md names the agent and its three scripts" {
+  contains "$PLUGINS_SECTION" '| `validate-author-verdict.zsh` |'
+  contains "$PLUGINS_SECTION" '| `validate-dispute.zsh` |'
+  contains "$PLUGINS_SECTION" '| `dry-run-tests.zsh` |'
+  contains "$PLUGINS_SECTION" 'The plugin ships one agent, `acceptance-author`'
+  contains "$PLUGINS_SECTION" 'Its tools are Read, Write, Glob and Grep, so it has no shell.'
+  lacks "$PLUGINS_SECTION" 'ships no skill and no agent yet'
+}
+
+@test "the agent's three scripts ship executable, as zsh scripts" {
+  local s
+  for s in validate-author-verdict.zsh validate-dispute.zsh dry-run-tests.zsh; do
+    [ -x "$PLUGIN_DIR/scripts/$s" ]
+    [ "$(head -n 1 "$PLUGIN_DIR/scripts/$s")" = "#!/usr/bin/env zsh" ]
+  done
 }
 
 @test "the C4 Container diagram declares quality inside the marketplace boundary" {

@@ -1249,5 +1249,14 @@ every file under `tests/acceptance/` and the story that produced it
 | `acceptance-seal.zsh check --repo --base --ledger` | the run check: integrity, and every manifest difference against the base needs a ledger line, else it is `unaccounted` |
 | `acceptance-seal.zsh evidence` | renders the PR body's **Quality evidence** section from the ledger, ending in one hidden `quality-evidence/v1` line |
 | `acceptance-seal.zsh approval` | exits 1 for a PR that changes or removes an entry existing on its base without that evidence, so a human approves it; its exit 0 means no human approval is needed only when integrity also exits 0 |
+| `build-bundle.zsh` | assembles the requirements bundle outside the repository, the only input quality's agent gets: the story and its test-case issues, the Feature definition, the personas, the contracts as they are at the branch base, the styleguides and the existing acceptance tests; an input that resolves anywhere else exits 5 (ARCHITECTURE.md, *Requirements bundle contract (`requirements-bundle/v1`)*) |
+| `validate-author-verdict.zsh` | checks the `acceptance-author/v1` verdict the agent wrote into a bundle against the bundle's plan: a test for no planned case, a planned case with no test, a test in the wrong directory, and `corrected` or `stands` with no dispute are each refused by rule (ARCHITECTURE.md, *Acceptance author verdict (`acceptance-author/v1`)*) |
+| `validate-dispute.zsh` | checks an `acceptance-dispute/v1` dispute: a test that is not sealed, a quoted requirement in none of the story's requirement documents, a `defect` line that does not name the test file, and a field naming a tracked path outside `tests/acceptance/` are each refused by rule (ARCHITECTURE.md, *Acceptance dispute (`acceptance-dispute/v1`)*) |
+| `dry-run-tests.zsh` | formats the agent's new tests and runs the surface's runner over them in collect-only mode, printing each error as a JSON line; exits 3 when the repo has no runner for a test |
 
-The plugin ships no skill and no agent yet.
+The plugin ships one agent, `acceptance-author`: given a requirements bundle and
+nothing else, it writes one acceptance test per planned test case and answers
+`written`, `unclear` (with the questions refinement has to answer), `corrected`
+or `stands`. Its tools are Read, Write, Glob and Grep, so it has no shell. It
+never invents an interface and never guesses an expected result. The plugin
+ships no skill yet.

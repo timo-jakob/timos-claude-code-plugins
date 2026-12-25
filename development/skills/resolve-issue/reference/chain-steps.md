@@ -177,8 +177,8 @@ first step's and a blocker step's.
 The step ends with one of these verdicts:
 
 - `done` with the PR.
-- `needs-refinement`, with `reason: "gate"` after §0b's park or
-  `reason: "size"` after §2's park.
+- `needs-refinement`, with `reason: "gate"` after §0b's park or quality's
+  `unclear` (#3834), or `reason: "size"` after §2's park.
 - `blocked`, with the blockers §0a found.
 - `round-requested` at each review round boundary, which is not an ending.
 - `stopped`, with the reason, for any other ending: an escalation, a clean

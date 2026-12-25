@@ -188,6 +188,7 @@ marker's `branch` from `origin` and run §1b (detect the repo type and load its 
 (the stopped run passed the readiness gate, so record `gate_verdict: READY`). Then enter the interactive extension
 with the marker (`reference/interactive/extension.md`). Run §1's `init-submodules.zsh` on that checkout before its
 first gate (#3080). Then run §1's target-architecture lookup (#3354), which the skip of §1 does not leave out.
+In an adopted repo, also see `reference/blind-tests.md` § Resuming in an adopted repo (#3834)
 
 **Without `--resume`**, an unattended run always runs
 `"<skill-base-dir>/scripts/clean-stop.zsh" clear --repo-dir <worktree> --issue
@@ -499,20 +500,19 @@ case $? in
 esac
 ```
 
-For each plan entry, **write one acceptance test** for that `test_cases[]` case
-into its `dir` (`tests/acceptance/<surface>/`, the #243 convention;
-`curl`→`rest`, `grpcurl`→`grpc`, `playwright`→`web`, `cli`→`cli`). Draw
-**representative test data** from the block's `use_case` and any referenced
-persona `data_traits` (#668) — real-looking values, never `foo`/`bar`. The story
-and its linked `test-case` issues are then **closed together** in the PR (Step 6:
-one `Closes #N` for the story and for each plan entry's `issue`), so the tests
-land with the feature. Standing up the `tests/acceptance/…` tree + its CI
-execution is #243's concern — this step only writes into it.
+For each plan entry, **write one acceptance test** for that `test_cases[]` case into its `dir`
+(`tests/acceptance/<surface>/`, the #243 convention; `curl`→`rest`, `grpcurl`→`grpc`, `playwright`→`web`, `cli`→`cli`).
+Draw **representative test data** from the block's `use_case` and any referenced persona `data_traits` (#668) —
+real-looking values, never `foo`/`bar`. The story and its linked `test-case` issues are then **closed together** in the
+PR (Step 6: one `Closes #N` for the story and for each plan entry's `issue`), so the tests land with the feature.
+Standing up the `tests/acceptance/…` tree + its CI execution is #243's concern — this step only writes into it.
 
-**No linked test cases → story-only.** When the planner exits 1 (no block, or a
-block whose `test_cases[]` carry no linked issues), implement **only the story**
-and close only it — exactly as before. The lifecycle is an enhancement for
+**No linked test cases → story-only.** When the planner exits 1 (no block, or a block whose `test_cases[]` carry no
+linked issues), implement **only the story** and close only it — exactly as before. The lifecycle is an enhancement for
 refined, surface-touching stories, not a precondition.
+
+**In a repo that has adopted quality (#3834), `quality:acceptance-author` writes them, and there is no fallback in
+which the session writes them:** see `reference/blind-tests.md` § Before the first implementation edit (#3834)
 
 **Same-PR user-docs step (#767).** The same discipline applies to **end-user
 docs**: a story that touches a runtime surface ships its docs update in the
@@ -555,11 +555,10 @@ step exists for. The docs change rides the same commit/PR as the feature
 above no-oped, unless its body begins with `none` (§1b's test):
 profile: `development-<repo_type>:resolve-profile` § Documentation expectations
 
-**Graceful fallback — no block (exit 1).** Most issues have never been refined
-and carry **no** `story-spec/v1` block; that is **not** an error. Behave exactly
-as before, deriving intent from the prose (and comments). Never stall on a
-missing block, and never fabricate one — block-consumption is an enhancement over
-the prose baseline, not a precondition.
+**Graceful fallback — no block (exit 1).** Most issues have never been refined and carry **no** `story-spec/v1` block;
+that is **not** an error. Behave exactly as before, deriving intent from the prose (and comments). Never stall on a
+missing block, and never fabricate one — block-consumption is an enhancement over the prose baseline, not a
+precondition.
 
 Then, block or not: read the issue carefully and the files it names; read the
 repo's conventions (`CLAUDE.md`, the surrounding code) and match them — comment
@@ -1025,6 +1024,7 @@ see `reference/ask-branches.md` § RS-06a — the fallback review panel default 
 the falsifying test again after the fix; `fail-first.zsh check` must exit 0 before a PR is opened, and `render`'s
 **Bug evidence** section goes into the PR body:
 see `reference/fail-first.md` § Before the PR — record it again and check (#3213)
+**Quality evidence (#3834):** see `reference/blind-tests.md` § Before the PR — the run check (#3834)
 
 **Joint closure of the story + its test-case issues (#696).** When the same-PR test-case lifecycle ran (Step 2's planner
 exited 0), the PR body carries **one `Closes #N` per issue** — the story **and** every linked `test-case` issue from the

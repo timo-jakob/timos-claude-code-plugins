@@ -1,0 +1,5 @@
+{
+  "number": 412,
+  "title": "feat(export): export one day of orders as CSV",
+  "body": "## Summary\n\nAn operator exports the orders of one day as CSV with `orderctl export --day <date>`, one row per order.\n\n## Acceptance criteria\n\n1. `orderctl export --day 2026-03-02` prints one CSV row per order placed that day, after a header row.\n2. A day with no orders prints the header row only.\n\n<details>\n<summary>story-spec/v1</summary>\n\n```json\n{\"schema\":\"story-spec/v1\",\"acceptance_criteria\":[\"orderctl export --day 2026-03-02 prints one CSV row per order placed that day, after a header row.\",\"A day with no orders prints the header row only.\"],\"scope_boundaries\":{\"in\":[\"the export command\"],\"out\":[\"exporting a range of days\"]},\"testable_checks\":[\"one row per order\"],\"interface_surfaces\":[\"cli\"],\"use_case\":\"An operator exports one day's orders for the bookkeeping office.\",\"personas\":[\"operator\"],\"test_cases\":[{\"id\":\"TC-1\",\"kind\":\"happy\",\"tooling\":\"cli\",\"issue\":101,\"title\":\"export one day\"}]}\n```\n\n</details>\n"
+}

@@ -1,0 +1,17 @@
+openapi: "3.0.3"
+info:
+  title: Order export
+  version: "1.0.0"
+paths:
+  /exports/{day}:
+    get:
+      summary: Export the orders of one day
+      parameters:
+        - name: day
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: One CSV row per order
