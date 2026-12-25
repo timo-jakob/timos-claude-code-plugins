@@ -1093,7 +1093,10 @@ _outside_moved_spans() {  # $1 = file
   # #3907: the react panel's moved-or-renamed sentence keeps an
   # `exists in neither tree` entry confirmed, as the scope block does
   run -1 grep -Fq -e 'whatever its note there' -- "$REPO_ROOT/development-react/skills/review/SKILL.md"
-  grep_site "$REPO_ROOT/development-shell/skills/review/SKILL.md" 'and a site you checked is never the absence of a fix; in this panel a carried omission whose need the fix pass removed (the command, temp file, branch or script that required the missing thing is gone, or was rewritten so that nothing is missing any more) is confirmed at the file:line that shows it, or at the file when it was deleted, never re-raised'
+  grep_site "$REPO_ROOT/development-shell/skills/review/SKILL.md" 'and a site you checked is never the absence of a fix; in this panel a carried omission whose need the fix pass removed (the command, temp file, branch or script that required the missing thing is gone, or was rewritten so that nothing is missing any more; a thing only moved or renamed is not gone, so an omission still missing at its new place is re-raised at the carried file with a null line, naming that place, even where the carried section marks the carried file `[DELETED by this story]`, unless its note there is `exists in neither tree`, which stays confirmed) is confirmed at the file:line that shows it, or at the file when it was deleted, never re-raised'
+  # #3908: the shell panel's moved-or-renamed sentence keeps an
+  # `exists in neither tree` entry confirmed, as the scope block does
+  run -1 grep -Fq -e 'whatever its note there' -- "$REPO_ROOT/development-shell/skills/review/SKILL.md"
   grep_site "$REPO_ROOT/development-swift/skills/review/SKILL.md" 'and a site you checked is never the absence of a fix; in this panel a carried omission whose need the fix pass removed (the task, closure, type, call, branch or file that required the missing thing is gone, or was rewritten so that nothing is missing any more) is confirmed at the file:line that shows it, or at the file when it was deleted, never re-raised'
 }
 
