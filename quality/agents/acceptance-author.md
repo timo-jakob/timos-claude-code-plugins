@@ -123,8 +123,10 @@ Every path is written as it will be sealed, from the repo root under
   must do, never about how it is built.
 - **`corrected`** — only in answer to a dispute: the disputed test was wrong
   against the requirement, or broken. Rewrite it in `out/` at its own path
-  and list it in `tests`. List it in `removed` instead only when no
-  requirement in the bundle calls for the behaviour it pins.
+  and list it in `tests`. List it in `removed` instead only on a `wrong`
+  dispute whose requirement in the bundle changes away or removes the
+  behaviour it pins. A requirement merely absent from the bundle is no
+  reason: an earlier story's test has its requirement in that story.
 - **`stands`** — only in answer to a dispute: the test matches the
   requirement. Write and remove nothing; `reason` says which requirement text
   the test follows, or, on a `defect` dispute, which error line is no defect

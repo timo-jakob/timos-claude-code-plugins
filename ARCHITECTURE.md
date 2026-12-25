@@ -11444,7 +11444,7 @@ out of `out/` before it seals that directory.
 | --- | --- |
 | `written` | one test per planned test case, each in its plan entry's `dir`; `removed` lists the tests the story makes obsolete. `tests` or `removed` is non-empty |
 | `unclear` | `questions`, at least one; no test, helper or removal |
-| `corrected` | only with a dispute in the bundle: the disputed test rewritten in `tests`, or listed in `removed` |
+| `corrected` | only with a dispute in the bundle: the disputed test rewritten in `tests`, or, on a `wrong` dispute whose requirement in the bundle removes the behaviour it pins, listed in `removed` |
 | `stands` | only with a dispute in the bundle: a non-empty `reason`; no test, helper or removal |
 
 **`unclear` carries the questions that refinement has to answer.** The run

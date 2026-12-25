@@ -144,7 +144,7 @@ field() { printf '%s\n' "$FRONT" | sed -n "s/^$1: //p"; }
     '**A story that changes or removes behaviour** an existing test pins removes that test: list it in `removed`, and the story'"'"'s own planned case gets its new test.'
     'Any existing test the story makes obsolete is in `removed`.'
     'Ask about what the product must do, never about how it is built.'
-    'the disputed test was wrong against the requirement, or broken. Rewrite it in `out/` at its own path and list it in `tests`. List it in `removed` instead only when no requirement in the bundle calls for the behaviour it pins.'
+    'the disputed test was wrong against the requirement, or broken. Rewrite it in `out/` at its own path and list it in `tests`. List it in `removed` instead only on a `wrong` dispute whose requirement in the bundle changes away or removes the behaviour it pins. A requirement merely absent from the bundle is no reason: an earlier story'"'"'s test has its requirement in that story.'
     'Write and remove nothing; `reason` says which requirement text the test follows, or, on a `defect` dispute, which error line is no defect of the test.'
     '**Judge every planned case before you write any file.** Read the whole bundle first and decide, for each entry of the plan, whether its interface and its expected result are pinned.'
     'Write the first file only when no case is `unclear`: you cannot delete a file, and a file under `out/` that the verdict does not name is refused.'

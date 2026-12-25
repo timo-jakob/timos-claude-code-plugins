@@ -53,6 +53,8 @@ broken_bats() { printf '%s\n' '#!/usr/bin/env bats' '@test "tc-2 an unknown day"
 playwright_stubs() {
   mkdir -p "$R/node_modules/.bin"
   printf '%s\n' '#!/bin/sh' 'echo "playwright $* cwd=$PWD" >> "$CALLS"' 'for f; do last="$f"; done' \
+    '[ "$(cat "$4")" = "module.exports = { testDir: \"${4%/*}/tests/acceptance\" };" ] && echo "testDir is the scratch copy" >> "$CALLS"' \
+    '[ "$(readlink "${4%/*}/node_modules")" = "$PWD/node_modules" ] && echo "node_modules linked beside the config" >> "$CALLS"' \
     'if grep -q BROKEN "$last"; then echo "Error: $last:7:3: Unexpected token"; exit 1; fi' 'exit 0' \
     > "$R/node_modules/.bin/playwright"
   printf '%s\n' '#!/bin/sh' 'echo "prettier $* cwd=$PWD" >> "$CALLS"' 'cat' > "$R/node_modules/.bin/prettier"
@@ -181,6 +183,8 @@ playwright_stubs() {
   [ "$output" = '{"path":"tests/acceptance/web/tc-4.spec.ts","line":7,"message":"Error: tests/acceptance/web/tc-4.spec.ts:7:3: Unexpected token"}' ]
   contains "$(cat "$CALLS")" "prettier --stdin-filepath $R/tests/acceptance/web/tc-3.spec.ts cwd=$R"
   contains "$(cat "$CALLS")" "playwright test --list --config "
+  contains "$(cat "$CALLS")" "testDir is the scratch copy"
+  contains "$(cat "$CALLS")" "node_modules linked beside the config"
   contains "$(cat "$CALLS")" "/o/tests/acceptance/web/tc-3.spec.ts cwd=$R"
 }
 
