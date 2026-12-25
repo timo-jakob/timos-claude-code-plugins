@@ -28,7 +28,8 @@
 #             validation) or two facts comments on the issue (both named)
 #   write     0 written · 2 usage · 3 a gh failure, two facts comments or a
 #             writer the trust rule does not cover · 4 an invalid block
-#             (nothing written, no gh call made)
+#             (nothing written, no gh call made). A writer the trust rule does
+#             not cover leaves no comment: the one it created is deleted.
 #   validate  0 valid · 2 usage or an unreadable file · 4 invalid
 #   any       0 for -h or --help (the usage on stdout) · 3 when jq is not on PATH
 
@@ -246,9 +247,19 @@ else
   made="$(print -r -- "$payload" | gh api -X POST "repos/$repo/issues/$issue/comments" --input - 2>/dev/null)" || rc=$?
   (( rc == 0 )) || { print -r -- "$me: gh failed creating the facts comment on $repo#$issue" >&2; exit 3; }
   id="$(print -r -- "$made" | jq -r '.id // empty' 2>/dev/null)"
+  # Whether the author is trusted is known only once GitHub has made the comment
+  # (its author_association is GitHub's), so a refused write deletes the comment
+  # it just created: a retry then adds no stray comment (#3807).
   print -r -- "$made" | jq -e --arg owner "${repo%%/*}" "$TRUSTED"'trusted($owner)' >/dev/null 2>&1 || {
+    local author
+    author="$(print -r -- "$made" | jq -r '.user.login // empty' 2>/dev/null)"
     print -r -- "$me: the comment ${id:-?} created on $repo#$issue is not a facts comment:" \
-      "its author is not trusted" >&2
+      "its author ${author:-?} is not trusted" >&2
+    if [[ -n "$id" ]] && gh api -X DELETE "repos/$repo/issues/comments/$id" >/dev/null 2>&1; then
+      print -r -- "$me: deleted the comment $id" >&2
+    else
+      print -r -- "$me: could not delete the comment ${id:-?}: delete it by hand" >&2
+    fi
     exit 3
   }
   print -r -- "groom-facts: created ${id:-?}"

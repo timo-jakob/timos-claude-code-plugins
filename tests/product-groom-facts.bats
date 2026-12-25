@@ -26,9 +26,11 @@ setup() {
 #   api --paginate repos/<r>/issues/<n>/comments?per_page=100  the comment list
 #   api -X POST repos/<r>/issues/<n>/comments --input -        adds a comment
 #   api -X PATCH repos/<r>/issues/comments/<id> --input -      replaces its body
-# from $GH_DIR/comments.json; anything else exits 1. GH_FAIL=list|post|patch
+#   api -X DELETE repos/<r>/issues/comments/<id>               removes it
+# from $GH_DIR/comments.json; anything else exits 1. GH_FAIL=list|post|patch|delete
 # fails that call; GH_RAW_LIST answers the list with that text instead;
-# GH_POST_AS is the new comment's author association, OWNER when unset.
+# GH_POST_AS is the new comment's author association, OWNER when unset; its
+# author's login is always octo-writer.
 stub_gh() {
   cat > "$BIN/gh" <<'EOF'
 #!/bin/sh
@@ -42,7 +44,8 @@ case "$1 $2 $3" in
     [ "${GH_FAIL:-}" != post ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
     body="$(jq -r .body)"
     jq --arg b "$body" --arg a "${GH_POST_AS:-OWNER}" \
-      '. + [{id: (100 + length), body: $b, author_association: $a}]' "$c" > "$c.new" \
+      '. + [{id: (100 + length), body: $b, author_association: $a, user: {type: "User", login: "octo-writer"}}]' \
+      "$c" > "$c.new" \
       && mv "$c.new" "$c"
     jq -c '.[-1]' "$c" ;;
   "api -X PATCH")
@@ -51,6 +54,10 @@ case "$1 $2 $3" in
     jq --argjson id "$id" --arg b "$body" 'map(if .id == $id then .body = $b else . end)' "$c" > "$c.new" \
       && mv "$c.new" "$c"
     jq -c --argjson id "$id" '.[] | select(.id == $id)' "$c" ;;
+  "api -X DELETE")
+    [ "${GH_FAIL:-}" != delete ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
+    id="${4##*/}"
+    jq --argjson id "$id" 'map(select(.id != $id))' "$c" > "$c.new" && mv "$c.new" "$c" ;;
   *) echo "stub gh: unexpected call: $*" >&2; exit 1 ;;
 esac
 EOF
@@ -174,12 +181,34 @@ facts_body() {
   [ "$status" -eq 1 ]
 }
 
-@test "write by an author the trust rule does not cover is exit 3 naming the comment it created (#3780)" {
+@test "write by an author the trust rule does not cover is exit 3 naming the author, and deletes the comment it created (#3780, #3807)" {
+  comment 1 'an ordinary comment'
   GH_POST_AS=NONE run --separate-stderr "$SCRIPT" write --repo acme/widgets --issue 7 --file "$BLOCK"
   [ "$status" -eq 3 ]
   [ -z "$output" ]
-  [ "$stderr" = "groom-facts.zsh: the comment 100 created on acme/widgets#7 is not a facts comment:$(
-    ) its author is not trusted" ]
+  [ "$stderr" = "$(printf '%s\n%s' \
+    'groom-facts.zsh: the comment 101 created on acme/widgets#7 is not a facts comment: its author octo-writer is not trusted' \
+    'groom-facts.zsh: deleted the comment 101')" ]
+  [ "$(jq -c 'map(.id)' "$GH_DIR/comments.json")" = '[1]' ]
+  [ "$(calls | tail -n 1)" = 'api -X DELETE repos/acme/widgets/issues/comments/101' ]
+}
+
+@test "repeated refused writes leave no comment behind (#3807)" {
+  GH_POST_AS=CONTRIBUTOR run "$SCRIPT" write --repo acme/widgets --issue 7 --file "$BLOCK"
+  [ "$status" -eq 3 ]
+  GH_POST_AS=CONTRIBUTOR run "$SCRIPT" write --repo acme/widgets --issue 7 --file "$BLOCK"
+  [ "$status" -eq 3 ]
+  [ "$(jq 'length' "$GH_DIR/comments.json")" -eq 0 ]
+  [ "$(calls | grep -c 'X DELETE')" -eq 2 ]
+}
+
+@test "a refused write whose delete fails is still exit 3, and says to delete the comment by hand (#3807)" {
+  GH_POST_AS=NONE GH_FAIL=delete run --separate-stderr "$SCRIPT" write --repo acme/widgets --issue 7 --file "$BLOCK"
+  [ "$status" -eq 3 ]
+  [ -z "$output" ]
+  [ "$stderr" = "$(printf '%s\n%s' \
+    'groom-facts.zsh: the comment 100 created on acme/widgets#7 is not a facts comment: its author octo-writer is not trusted' \
+    'groom-facts.zsh: could not delete the comment 100: delete it by hand')" ]
 }
 
 @test "a comment list of two pages: read finds a facts comment on page 2, and one on each page is exit 3 (#3780)" {
@@ -228,7 +257,7 @@ facts_body() {
   [ "$stderr" = "groom-facts.zsh: gh failed editing the facts comment 100 on acme/widgets#7" ]
 }
 
-@test "the issue body and labels are never touched: every gh call is a comment list, create or edit (#3780)" {
+@test "the issue body and labels are never touched: every gh call is a comment list, create, edit or delete (#3780)" {
   "$SCRIPT" write --repo acme/widgets --issue 7 --file "$BLOCK"
   block '.verdict = "refine" | .missing = ["A size"]'
   "$SCRIPT" write --repo acme/widgets --issue 7 --file "$BATS_TEST_TMPDIR/block.json"
