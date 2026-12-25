@@ -5342,6 +5342,17 @@ as a `SUGGESTION` stamped `closing_sweep_follow_up: {full_review_round}`, its
 description gaining a `follow-up:` line, and is counted in
 `summary.sweep_follow_ups`; a Critical, a tool red and a finding with no
 numeric line stay in `blocking[]`. Without the flag neither key appears.
+With `--sealed-manifest` (#3835), an `acceptance-seal/v1` manifest the loop
+passes whenever the checkout has `tests/acceptance/SEALED.json` and the loop's
+`--base` has it too, which is an adopted repo, a finding at
+any severity on a file the manifest lists leaves `blocking[]` and
+`suggestions[]` for a top-level `sealed_findings[]`, after the Low filter and
+before the conflict pass, so it never blocks, conflicts or carries; no summary
+key counts it. A finding on a file under `tests/acceptance/` that the manifest
+does not list is consolidated as any other, and a manifest of another shape is
+exit 2. Without the flag the key does not appear. Only quality edits a sealed
+test: the run disputes each such finding, as resolve-issue's
+`reference/blind-tests.md` § *Disputes (#3835)* says.
 
 ## Review-loop state machine (#562)
 
