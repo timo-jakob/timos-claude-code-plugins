@@ -431,9 +431,12 @@ _unreached_reference_files() {
   # FIFTY-ONE since #3834: the new reference/blind-tests.md declares SIX `##`
   # sections — adoption, the plugin, the steps before the first edit, the run
   # check, the resume and the record.
+  #
+  # FIFTY-TWO since #3835: reference/blind-tests.md carries *Disputes (#3835)*,
+  # which reference/review-loop/exit-20-awaiting-fix.md points at.
   local n
   n="$(_ref_headings | grep -c .)"
-  [ "$n" -eq 51 ]
+  [ "$n" -eq 52 ]
 }
 
 # --- pointers resolve -------------------------------------------------------
@@ -509,9 +512,11 @@ _unreached_reference_files() {
   # reference/plugin-sync.md's declared points (#3548), and 46 since
   # reference/escalation.md points at reference/escalation/drafted-guidance.md (#3731), and 50
   # since §2, §0a's resume and §6 point at reference/blind-tests.md and telemetry.md
-  # points at its record section (#3834).
-  if [ "$rows" -ne 50 ]; then
-    printf 'the skill carries %s pointer(s), expected 50.\n' "$rows" >&2
+  # points at its record section (#3834), and 51 since
+  # reference/review-loop/exit-20-awaiting-fix.md points at blind-tests.md's
+  # *Disputes (#3835)*.
+  if [ "$rows" -ne 51 ]; then
+    printf 'the skill carries %s pointer(s), expected 51.\n' "$rows" >&2
     printf 'A pointer was added or removed — update this count in the same PR,\n' >&2
     printf 'and check the step that gained or lost one still reaches its procedure.\n' >&2
     _all_pointers >&2

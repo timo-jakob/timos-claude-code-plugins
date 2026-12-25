@@ -258,6 +258,14 @@ over step 3's zero-blocker test and `subagents.md`'s zero arm: apply the fix
 is §3's red-gate fix, not a fix pass: its scope is the failing test's cause,
 which the fix pass's *and no others* limit does not bound.
 
+**A fix pass never edits a sealed path (#3835).** In a checkout with
+`tests/acceptance/SEALED.json`, a fix pass on either trigger edits no file that
+manifest lists, nor the manifest. For each `sealed_findings[]` item, and each
+sealed test it believes wrong or broken, it writes an `acceptance-dispute/v1`
+file that must pass `validate-dispute.zsh`, and the run then dispatches
+`quality:acceptance-author` with the bundle plus the dispute:
+see `reference/blind-tests.md` § Disputes (#3835)
+
 **Parked follow-ups carry their origin (#2581).** The parking step above files
 the follow-up and writes the `- parked:` note; it also posts one origin comment
 on the filed issue, which the fix brief (`reference/review-loop/briefs/fix.md`)

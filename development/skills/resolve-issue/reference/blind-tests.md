@@ -33,13 +33,14 @@ absent), so a checkpointed or resumed run finds them:
 | `<durable>/bundle-input/` | the issue and test-case documents the run fetched |
 | `<durable>/bundle/` | the requirements bundle, rebuilt on every build |
 | `<durable>/author-verdict.json` | the verdict that was sealed, taken out of the bundle's `out/` |
+| `<durable>/disputes/` | each dispute the run wrote, and the verdict that answered it (#3835) |
 
 **A run that is not a resume starts these files fresh.** A step of a
 human-started chain is a resume whenever its handoff `resume` is not `null`,
 whatever flags it was invoked with; any other run is a resume only with
 `--resume`. At its first adoption check, and at no later one, a run that is
 not a resume removes `<durable>/seal-ledger.jsonl`, `quality-counts.json`,
-`bundle-input/`, `bundle/` and `author-verdict.json`, whatever an earlier run
+`bundle-input/`, `bundle/`, `author-verdict.json` and `disputes/`, whatever an earlier run
 on this issue left there, and writes the counts file, every count 0:
 `{"unclear":0,"disputes":{"wrong":0,"defect":0},"corrected":0,"stands":0,"seal_refusals":0}`.
 **Only a resumed run keeps the files it finds**, so its record counts the
@@ -159,10 +160,71 @@ none of them runs: the story only has to pass the run check before its PR.
 7. **Implementation starts.** **The session may read and run sealed tests and
    never edits them**: no file under `tests/acceptance/`, the manifest
    included, is written by the session or any script but `seal`. A sealed
-   test the implementation cannot pass is a red gate the run could not fix,
-   as §3 says, until disputes reach the review loop (#3835). The review
-   loop's fix pass is bound by #3835 too; until then the run check before the
-   PR is what refuses a sealed test it edited.
+   test the session believes wrong or broken is disputed, as *Disputes*
+   below says; one it cannot pass and does not dispute is a red gate the run
+   could not fix, as §3 says. The review loop's fix pass is bound the same
+   way, and the run check before the PR refuses a sealed test anyone else
+   edited.
+
+## Disputes (#3835)
+
+In an adopted repo, only quality edits a sealed acceptance test: a file the
+checkout's `tests/acceptance/SEALED.json` lists. **A sealed path is never
+edited**, by the session or by the review loop's fix pass on either trigger,
+and neither is the manifest. A reviewer finding on a sealed path reaches the
+round's changelist under `sealed_findings[]`, never as a blocker: the loop
+passes the checkout's manifest to `consolidate-findings.zsh` as
+`--sealed-manifest`. A finding on a file under `tests/acceptance/` that the
+manifest does not list is fixed as any other. **No step of this section asks
+the human a question**: each ending below is a stop, a red gate or a
+readiness failure.
+
+**Writing a dispute.** For each `sealed_findings[]` item of a round's
+changelist, and whenever it believes a sealed test wrong or broken, the fix
+pass writes one `acceptance-dispute/v1` document (ARCHITECTURE.md,
+*Acceptance dispute (`acceptance-dispute/v1`)*) to
+`<durable>/disputes/<R>-<n>.json`, `<R>` the round (0 before round 1) and
+`<n>` counting from 1, `<durable>` being the parent of the loop's work-dir.
+A round with no blocker has no fix pass, so the session writes its disputes
+itself, the same way; so does the session at any other point it believes a
+sealed test wrong or broken. **A dispute must pass `validate-dispute.zsh`**:
+
+```bash
+"$Q/scripts/validate-dispute.zsh" --repo <worktree> --bundle <durable>/bundle \
+  <durable>/disputes/<R>-<n>.json
+```
+
+A dispute it refuses is rewritten from the stderr lines and validated once
+more; a second refusal deletes it, and the test stands. With no
+`<durable>/bundle`, which only a story with planned tests has, no dispute is
+written, and the test stands.
+
+**The run dispatches the author with the bundle plus the dispute.** After each
+round's result, and before that round's next step, the run takes the round's
+disputes in name order, and round 0's before round 1's boundary. For each, it rebuilds the bundle as step 2 of *Before
+the first implementation edit* does, adding `--dispute
+<durable>/disputes/<R>-<n>.json`, dispatches `quality:acceptance-author` as
+step 3 does, validates its verdict as step 4 does, adds 1 to the dispute's
+`kind` under `disputes` in the counts file, and moves `out/verdict.json` to
+`<durable>/disputes/<R>-<n>.verdict.json`. The answer decides the rest:
+
+- **`corrected`** → the dry run as step 6 does, with its two re-dispatches;
+  then `seal` as step 6 does with `--verdict corrected`, `--from
+  <durable>/bundle/out` and one `--remove` per entry of `removed`, and stage
+  `tests/acceptance/`. Add 1 to `corrected`. The next round reviews the
+  re-sealed tree; when the round's loop exit was `CONVERGED`, the run runs
+  §3's gate once more on it before §4, and a red there ends the run as a red
+  gate it could not fix.
+- **`stands`** → **final for the run**: add 1 to `stands`, and no later
+  dispute on that test is dispatched. The implementation conforms to the
+  test, and a test that still fails ends the run as a red gate it could not
+  fix ends today (§3).
+- **`unclear`** → **the run ends as a readiness failure**, as step 5 says,
+  except that the branch and its commits stay.
+
+**A `defect` dispute is repaired at most twice per test.** Once two `defect`
+disputes on a test have been answered `corrected` in this run, a third is not
+dispatched: the run stops with cause `tooling`, its reason naming the test.
 
 ## Before the PR — the run check (#3834)
 
@@ -207,5 +269,5 @@ before it wrote its counts file passes neither flag**, and its record has no
 `quality` object: a §0a or §0b park ends before the adoption check. In a repo
 that has not adopted quality it passes neither, and the record has no
 `quality` object.
-`disputes`, `corrected` and `stands` count the dispute flow, which reaches the
-review loop with #3835; a dry run's re-dispatch counts nothing.
+`disputes`, `corrected` and `stands` count the dispute flow (*Disputes*); a dry
+run's re-dispatch counts nothing.

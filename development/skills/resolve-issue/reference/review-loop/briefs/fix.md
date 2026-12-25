@@ -17,6 +17,9 @@ nothing, and never commits, pushes, or runs the gate.
   subtracts*), parking — and filing — what rule 1 refuses.
 - **`trigger: gate-red`** → read `gate_log`, find what is red, and fix it.
 
+**On either trigger, never edit a sealed path (#3835)**: step 3's paragraph *A
+fix pass never edits a sealed path* binds you, and you write a dispute instead.
+
 **Check the acceptance criteria before you park (#3074).** When the handoff's
 `acceptance_criteria_file` is not `null`, read it before parking any finding:
 it holds the story's acceptance criteria and its `story-spec/v1` block. A

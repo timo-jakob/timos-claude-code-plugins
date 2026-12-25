@@ -3579,6 +3579,11 @@ while (( round <= effective_max )); do
   fi
   [[ -s "$work_dir/settled-parks.json" ]] && [[ "$(jq 'length' -- "$work_dir/settled-parks.json" 2>/dev/null)" != 0 ]] && \
     consolidate_args+=( --settled-parks "$work_dir/settled-parks.json" )
+  # the checkout's acceptance seal (#3835): a finding on a sealed test is
+  # disputed, never fixed, so it leaves the blockers for `sealed_findings[]`.
+  # A checkout with no manifest passes nothing and consolidates as before.
+  [[ -f "$repo/tests/acceptance/SEALED.json" ]] && \
+    consolidate_args+=( --sealed-manifest "$repo/tests/acceptance/SEALED.json" )
   # the closing-sweep limit (#3616): the closing full sweep only, and only with
   # the changed lines post-rung-guidance.zsh wrote for it at rung 2, computed
   # against the tree this round reviewed. Any other round, or a list computed
