@@ -39,6 +39,7 @@ field() { printf '%s\n' "$FRONT" | sed -n "s/^$1: //p"; }
 @test "its brief is the bundle path, and the bundle is its whole world" {
   contains "$BODY" 'Your brief is one line: the absolute path of a **requirements bundle**. That directory is your whole world.'
   contains "$BODY" 'Read only inside it and write only inside its `out/` directory. You have no shell, and you need none.'
+  contains "$BODY" '**A re-dispatch adds lines after the path.** A tool refused what you wrote, and the lines are its error output'
   contains "$BODY" '**The bundle rule: inputs are documents that describe behaviour from outside. Implementation code is never an input.**'
   contains "$BODY" 'If the bundle holds less than you need, that is an `unclear` verdict, never a reason to look elsewhere.'
 }
@@ -74,7 +75,7 @@ field() { printf '%s\n' "$FRONT" | sed -n "s/^$1: //p"; }
 @test "ARCHITECTURE.md's verdict section states the agent's tools, brief and refusals" {
   [ -n "$VERDICT" ]
   contains "$VERDICT" '**Its tools are exactly Read, Write, Glob and Grep: it has no shell.**'
-  contains "$VERDICT" 'Its brief is one line, the path of a requirements bundle, and the bundle is its whole world.'
+  contains "$VERDICT" 'Its brief is one line, the path of a requirements bundle, and the bundle is its whole world. A re-dispatch after a refused verdict or a failed dry run adds the tool'"'"'s error lines after that path (#3834).'
   contains "$VERDICT" '**It never invents an interface and never guesses an expected result.**'
   contains "$VERDICT" '`out/verdict.json` is no test: the caller takes it out of `out/` before it seals that directory.'
 }

@@ -1277,3 +1277,35 @@ EPIC_RUN_STATE='{"outcome":"parked","e1_classification":"native_children","child
   contains "$stderr" "record NOT emitted — the payload builder rejected the state"
   [ ! -e "$SLUG_SINK" ]
 }
+
+# --- #3834 the quality counts reach the builder --------------------------------
+
+@test "#3834 emit: --quality-counts and --seal-ledger land payload.quality; without them there is none" {
+  zsh "$D" start --run-file "$RUN" >/dev/null
+  state '{"outcome":"gate-parked","dependency_precheck":"PROCEED","gate_verdict":"READY","risk":"normal"}'
+  printf '{"unclear":1}\n' > "$BATS_TEST_TMPDIR/qc.json"
+  printf '{"verdict":"written","change":"added"}\n' > "$BATS_TEST_TMPDIR/ledger.jsonl"
+  emit --quality-counts "$BATS_TEST_TMPDIR/qc.json" --seal-ledger "$BATS_TEST_TMPDIR/ledger.jsonl"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.outcome' "$DEFAULT_SINK")" = "parked" ]
+  [ "$(jq -c '.payload.quality' "$DEFAULT_SINK")" = '{"tests_written":1,"unclear":1,"disputes":{"wrong":0,"defect":0},"corrected":0,"stands":0,"seal_refusals":0}' ]
+  zsh "$VALIDATE" "$DEFAULT_SINK" --require-records
+  rm -f "$DEFAULT_SINK"
+  zsh "$D" start --run-file "$RUN" >/dev/null
+  state "$SUCCESS"
+  emit
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.payload | has("quality")' "$DEFAULT_SINK")" = "false" ]
+}
+
+@test "#3834 emit: --epic takes no quality flag" {
+  zsh "$D" start --run-file "$RUN" >/dev/null
+  state "$SUCCESS"
+  printf '{}\n' > "$BATS_TEST_TMPDIR/qc.json"
+  emit --epic --quality-counts "$BATS_TEST_TMPDIR/qc.json"
+  [ "$status" -eq 2 ]
+  contains "$stderr" "--epic takes no --quality-counts or --seal-ledger"
+  emit --epic --seal-ledger "$BATS_TEST_TMPDIR/ledger.jsonl"
+  [ "$status" -eq 2 ]
+  contains "$stderr" "--epic takes no --quality-counts or --seal-ledger"
+}

@@ -172,7 +172,7 @@ matches:**
 | The run ended … | `outcome` |
 |---|---|
 | with the last precheck a rejection (`REJECT_BLOCKED` / `REJECT_CYCLE`), whatever followed it: the run is autonomous; the human declined remediation; the human chose "just the dependency"; a remediation rung failed, halted or paused awaiting a human merge; or the re-verification rejected again | `precheck-parked` |
-| on a §0b `NEEDS_REFINEMENT` | `gate-parked` |
+| on a §0b `NEEDS_REFINEMENT`, or on quality's `unclear` verdict, which keeps `gate_verdict: READY` (`reference/blind-tests.md`) | `gate-parked` |
 | on a **loop invocation that exited** `ESCALATE_*` / `BUDGET_EXHAUSTED`, with no PR (after the interactive extension, if one ran) | `escalated` |
 | with a PR opened — after either of §3.5's PR-opening terminals, or after a `--no-review` skip of the loop | `pr-opened` |
 | any other way after Step 0a: the last precheck errored (`null`, the re-verification included), a red gate was abandoned, a §2 stop on an under-specified story or a size pre-flight split (its own `story-preflight` record, parented to this run, carries the `parked`), a gate or loop errored, or **the round protocol stopped before any loop invocation** — a `review-dispatch.zsh plan` that exited 1, 2 or 3 (its exit 3 is the same condition the loop would have called `ESCALATE_AMBIGUOUS`, but no loop ran), an unreadable carry, or a panel that could not be dispatched | `failed` |
@@ -200,8 +200,14 @@ emits nothing, so pick the row before writing the state, not after.
   --run-file <scratch>/story-run-<N>.json --state <scratch>/story-state-<N>.json \
   --repo-dir <the repo PATH the loop was given, never the owner/name identity> \
   --issue <N> [--repo-type <repo_type from §1b>] \
+  [--quality-counts <durable>/quality-counts.json --seal-ledger <durable>/seal-ledger.jsonl] \
   --loop-work-dir <the review loop's work-dir>
 ```
+
+- **`--quality-counts` and `--seal-ledger`** are passed only in a repo that has
+  adopted quality, by a run that wrote its counts file, and the record then
+  carries its `quality` object:
+  see `reference/blind-tests.md` § The record (#3834)
 
 - **Pass a `--loop-work-dir` for every loop work-dir this run used, and only
   those.** A remediation rung's work-dir belongs to the rung's own run: the
