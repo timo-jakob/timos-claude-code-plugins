@@ -72,9 +72,11 @@ because the agent's own tool list is what keeps it blind.
 ## Before the first implementation edit (#3834)
 
 When §2's `plan-acceptance-tests.zsh` exits 0 in an adopted repo, these steps
-run in order, after the acceptance-test plan and before the size pre-flight's
-first implementation edit. With the planner's exit 1 none of them runs: the
-story only has to pass the run check before its PR.
+run in order, after §2's size pre-flight has passed and before the first
+implementation edit. The pre-flight's inventory lists
+`tests/acceptance/SEALED.json` and one file per plan entry in its `dir`, so a
+size stop ends the run before anything is sealed. With the planner's exit 1
+none of them runs: the story only has to pass the run check before its PR.
 
 1. **Check the seal.** `"$Q/scripts/acceptance-seal.zsh" check --repo
    <worktree>` must exit 0 before a bundle is built. Any other exit stops the
@@ -153,8 +155,7 @@ story only has to pass the run check before its PR.
      `tests/acceptance/`. **A story that removes behaviour removes its old
      test here**: the manifest entry goes, `seal` appends its `removed` ledger
      line, and the run check before the PR accepts it. Exit 0 goes on: stage
-     `tests/acceptance/` with `git add`, and the sealed files and the manifest
-     join the size inventory's `files`. Any other exit is the tooling stop.
+     `tests/acceptance/` with `git add`. Any other exit is the tooling stop.
 7. **Implementation starts.** **The session may read and run sealed tests and
    never edits them**: no file under `tests/acceptance/`, the manifest
    included, is written by the session or any script but `seal`. A sealed

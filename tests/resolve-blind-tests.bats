@@ -53,7 +53,7 @@ section() {
 
 @test "each numbered step of the procedure is pinned, in order" {
   local s; s="$(section "$BT" '## Before the first implementation edit (#3834)')"
-  contains "$s" 'these steps run in order, after the acceptance-test plan and before the size pre-flight'"'"'s first implementation edit'
+  contains "$s" 'these steps run in order, after §2'"'"'s size pre-flight has passed and before the first implementation edit. The pre-flight'"'"'s inventory lists `tests/acceptance/SEALED.json` and one file per plan entry in its `dir`, so a size stop ends the run before anything is sealed.'
   contains "$s" '1. **Check the seal.** `"$Q/scripts/acceptance-seal.zsh" check --repo <worktree>` must exit 0 before a bundle is built.'
   contains "$s" '2. **Build the bundle outside the worktree.**'
   contains "$s" '--out <durable>/bundle --development "<skill-base-dir>/../.."'
@@ -69,7 +69,6 @@ section() {
   contains "$s" '**Exit 1: the error lines go back to the author directly, with no dispute file.**'
   contains "$s" '**The errors go back at most twice; a third failing dry run stops the run with cause `tooling`**'
   contains "$s" '--verdict written [--remove <path>]…'
-  contains "$s" 'the sealed files and the manifest join the size inventory'"'"'s `files`'
   contains "$s" '7. **Implementation starts.** **The session may read and run sealed tests and never edits them**'
   # the order the story names: bundle, dispatch, validation, dry run, seal
   local pos=0 n needle
