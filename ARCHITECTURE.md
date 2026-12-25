@@ -7445,7 +7445,7 @@ all of them land in one sink.
 | `convergence_failures` | the clean stop's failing conditions, drawn from `too-few-rounds`, `trend`, `stuck`, `critical`, `cap`; non-empty exactly when `clean_stop` is `true`, else `[]` |
 | `resumed_from` | `checkpoint` \| `clean_stop` \| `null` (#2920) — the kept state a `--resume` continued; `null` on a run that was not resumed, so a record from before the key reads the same |
 | `origin` | `human` \| `pipeline` (#2940) — `human` when a human invoked `/development:resolve-issue` (the attended inference, whatever `resolve_session` says), and on every run that human-started chain starts, each of which inherits it; `pipeline` for a maintenance-pipeline run. Required: the builder refuses a state whose `origin` is missing, `null` or any other value |
-| `quality` | present only in a repo that has adopted quality (#3834), where `tests/acceptance/SEALED.json` exists on the default branch; absent, never `null`, everywhere else. `{tests_written, unclear, disputes: {wrong, defect}, corrected, stands, seal_refusals}`, all non-negative integers: `tests_written` counts the run's seal ledger lines whose verdict is `written` and whose change is `added` or `changed`, and the rest come from the run's quality counts file — the `unclear` verdicts, the disputes by kind and their `corrected` and `stands` answers, and the run checks that refused a PR. The builder takes them as `--quality-counts FILE [--seal-ledger FILE]` (`development/skills/resolve-issue/reference/blind-tests.md`) |
+| `quality` | present only in a repo that has adopted quality (#3834), where `tests/acceptance/SEALED.json` exists on the default branch, and only from a run that reached that check, which a §0a or §0b park never does; absent, never `null`, everywhere else. `{tests_written, unclear, disputes: {wrong, defect}, corrected, stands, seal_refusals}`, all non-negative integers: `tests_written` counts the run's seal ledger lines whose verdict is `written` and whose change is `added` or `changed`, and the rest come from the run's quality counts file — the `unclear` verdicts, the disputes by kind and their `corrected` and `stands` answers, and the run checks that refused a PR. The builder takes them as `--quality-counts FILE [--seal-ledger FILE]` (`development/skills/resolve-issue/reference/blind-tests.md`) |
 
 The builder's state carries a fine-grained ending — `pr-opened`, `gate-parked`,
 `precheck-parked`, `escalated`, `failed` — plus the facts above and `pr`, and
@@ -11401,7 +11401,8 @@ it and, on any exit but 0, leaves nothing of it behind.
 writes a story's acceptance tests before anyone writes its code (epic #3830).
 **Its tools are exactly Read, Write, Glob and Grep: it has no shell.** Its
 brief is one line, the path of a requirements bundle, and the bundle is its
-whole world. It writes its tests under the bundle's `out/` directory and its
+whole world. A re-dispatch after a refused verdict or a failed dry run adds
+the tool's error lines after that path (#3834). It writes its tests under the bundle's `out/` directory and its
 verdict to `out/verdict.json`, and it writes nowhere else.
 
 **It never invents an interface and never guesses an expected result.** Every

@@ -205,7 +205,8 @@ emits nothing, so pick the row before writing the state, not after.
 ```
 
 - **`--quality-counts` and `--seal-ledger`** are passed only in a repo that has
-  adopted quality, and the record then carries its `quality` object:
+  adopted quality, by a run that wrote its counts file, and the record then
+  carries its `quality` object:
   see `reference/blind-tests.md` § The record (#3834)
 
 - **Pass a `--loop-work-dir` for every loop work-dir this run used, and only

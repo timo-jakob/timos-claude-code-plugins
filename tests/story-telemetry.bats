@@ -1284,11 +1284,11 @@ EPIC_RUN_STATE='{"outcome":"parked","e1_classification":"native_children","child
   zsh "$D" start --run-file "$RUN" >/dev/null
   state '{"outcome":"gate-parked","dependency_precheck":"PROCEED","gate_verdict":"READY","risk":"normal"}'
   printf '{"unclear":1}\n' > "$BATS_TEST_TMPDIR/qc.json"
-  : > "$BATS_TEST_TMPDIR/ledger.jsonl"
+  printf '{"verdict":"written","change":"added"}\n' > "$BATS_TEST_TMPDIR/ledger.jsonl"
   emit --quality-counts "$BATS_TEST_TMPDIR/qc.json" --seal-ledger "$BATS_TEST_TMPDIR/ledger.jsonl"
   [ "$status" -eq 0 ]
   [ "$(jq -r '.outcome' "$DEFAULT_SINK")" = "parked" ]
-  [ "$(jq -c '.payload.quality' "$DEFAULT_SINK")" = '{"tests_written":0,"unclear":1,"disputes":{"wrong":0,"defect":0},"corrected":0,"stands":0,"seal_refusals":0}' ]
+  [ "$(jq -c '.payload.quality' "$DEFAULT_SINK")" = '{"tests_written":1,"unclear":1,"disputes":{"wrong":0,"defect":0},"corrected":0,"stands":0,"seal_refusals":0}' ]
   zsh "$VALIDATE" "$DEFAULT_SINK" --require-records
   rm -f "$DEFAULT_SINK"
   zsh "$D" start --run-file "$RUN" >/dev/null
@@ -1303,6 +1303,9 @@ EPIC_RUN_STATE='{"outcome":"parked","e1_classification":"native_children","child
   state "$SUCCESS"
   printf '{}\n' > "$BATS_TEST_TMPDIR/qc.json"
   emit --epic --quality-counts "$BATS_TEST_TMPDIR/qc.json"
+  [ "$status" -eq 2 ]
+  contains "$stderr" "--epic takes no --quality-counts or --seal-ledger"
+  emit --epic --seal-ledger "$BATS_TEST_TMPDIR/ledger.jsonl"
   [ "$status" -eq 2 ]
   contains "$stderr" "--epic takes no --quality-counts or --seal-ledger"
 }

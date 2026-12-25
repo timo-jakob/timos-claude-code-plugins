@@ -36,6 +36,8 @@ section() {
   contains "$s" 'A repo has adopted quality when `tests/acceptance/SEALED.json` exists on its default branch'
   contains "$s" 'Nothing else means adopted, and the checkout'"'"'s own manifest never decides it'
   contains "$s" '**In a repo that has not adopted quality, the run is exactly today'"'"'s flow.** Nothing in this file applies: no plugin lookup, no bundle, no seal check, no counts file, and the story record carries no `quality` object.'
+  contains "$s" '**A run that is not a resume starts these files fresh.** Right after the adoption check, a run without `--resume`, or a step whose handoff `resume` is `null`, removes `<durable>/seal-ledger.jsonl`, `quality-counts.json`, `bundle-input/`, `bundle/` and `author-verdict.json`'
+  contains "$s" '**Only a resumed run keeps the files it finds**'
   contains "$(flat "$RI/SKILL.md")" '**In a repo that has adopted quality (#3834), `quality:acceptance-author` writes them, and there is no fallback in which the session writes them:** see `reference/blind-tests.md` § Before the first implementation edit (#3834)'
 }
 
@@ -62,6 +64,7 @@ section() {
   contains "$s" '5. **`unclear` ends the run as a §0b `NEEDS_REFINEMENT` ends.**'
   contains "$s" 'a step writes verdict `needs-refinement` with `reason: "gate"`'
   contains "$s" '**No test exists and no implementation edit was made**'
+  contains "$s" '**The run leaves no branch behind, as a §0b park leaves none**: when the branch holds no commit of its own, which is every run but a resumed one, run `git switch --detach origin/<default>` and `git branch -D <type>/<N>-<slug>`'
   contains "$s" '6. **`written` → the dry run, then the seal.**'
   contains "$s" '**Exit 1: the error lines go back to the author directly, with no dispute file.**'
   contains "$s" '**The errors go back at most twice; a third failing dry run stops the run with cause `tooling`**'
@@ -100,7 +103,7 @@ section() {
   contains "$s" 'Every run in an adopted repo, with or without new tests, runs the run check at §6, beside fail-first'"'"'s check'
   contains "$s" '"$Q/scripts/acceptance-seal.zsh" check --repo <worktree> --base <base> \ --ledger <durable>/seal-ledger.jsonl'
   contains "$s" '**It must exit 0 before a PR is opened.**'
-  contains "$s" '**opens no PR**: add 1 to `seal_refusals` in the counts file, record the run `failed`, and a step writes `stopped`, cause `failed`, with the check'"'"'s first stderr line as the reason.'
+  contains "$s" 'Exit 1, or exit 4 (the checkout deleted the manifest), **opens no PR**: add 1 to `seal_refusals` in the counts file, record the run `failed`, and a step writes `stopped`, cause `failed`, with the check'"'"'s first stderr line as the reason. Exit 3, or exit 2 twice, is the tooling stop.'
   contains "$s" '**The PR body carries it once**'
   contains "$(flat "$RI/SKILL.md")" '**Quality evidence (#3834):** see `reference/blind-tests.md` § Before the PR — the run check (#3834)'
   local o; o="$(flat "$REPO_ROOT/development/skills/open-pr/SKILL.md")"
@@ -112,6 +115,7 @@ section() {
   local s; s="$(section "$BT" '## The record (#3834)')"
   contains "$s" 'adds `--quality-counts <durable>/quality-counts.json --seal-ledger <durable>/seal-ledger.jsonl`'
   contains "$s" 'In a repo that has not adopted quality it passes neither, and the record has no `quality` object.'
+  contains "$s" '**A run that ended before it wrote its counts file passes neither flag**, and its record has no `quality` object: a §0a or §0b park ends before the adoption check.'
   contains "$(flat "$RI/reference/telemetry.md")" 'see `reference/blind-tests.md` § The record (#3834)'
   local a; a="$(flat "$REPO_ROOT/ARCHITECTURE.md")"
   contains "$a" '| `quality` | present only in a repo that has adopted quality (#3834)'

@@ -59,11 +59,11 @@
 #       the run file's (#2940), and a state that names one keeps its own; a
 #       --loop-work-dir that is not a directory at
 #       all is warned about and contributes nothing. An epic run drives no loop
+#       of its own, so --epic with --loop-work-dir is a usage error.
 #       --quality-counts and --seal-ledger (#3834) are handed to the story
 #       builder as they are, on both its calls: a run in a repo that has adopted
 #       quality passes them, and its payload gains `quality`; --epic with either
-#       is a usage error.
-#       of its own, so --epic with --loop-work-dir is a usage error. Prints the emitted record on
+#       is a usage error. Prints the emitted record on
 #       success, and marks the run file `emitted: true`, so a repeated `emit` for
 #       the same run is refused with the advisory instead of appending a second
 #       record under the same run_id.

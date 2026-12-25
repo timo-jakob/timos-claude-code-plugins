@@ -34,18 +34,22 @@ absent), so a checkpointed or resumed run finds them:
 | `<durable>/bundle/` | the requirements bundle, rebuilt on every build |
 | `<durable>/author-verdict.json` | the verdict that was sealed, taken out of the bundle's `out/` |
 
-Right after the adoption check, write the counts file when it does not exist
-yet, every count 0:
+**A run that is not a resume starts these files fresh.** Right after the
+adoption check, a run without `--resume`, or a step whose handoff `resume` is
+`null`, removes `<durable>/seal-ledger.jsonl`, `quality-counts.json`,
+`bundle-input/`, `bundle/` and `author-verdict.json`, whatever an earlier run
+on this issue left there, and writes the counts file, every count 0:
 `{"unclear":0,"disputes":{"wrong":0,"defect":0},"corrected":0,"stands":0,"seal_refusals":0}`.
-A resumed run keeps the file it finds.
+**Only a resumed run keeps the files it finds**, so its record counts the
+stopped run's verdicts and seals together with its own.
 
 `<base>` below is the commit the branch started from: the merge base of `HEAD`
 and `origin/<default>`, computed again after a rebase.
 
 ## The quality plugin (#3834)
 
-In an adopted repo, before anything else of this file, find the installed
-plugin:
+In an adopted repo, once the counts file is written and before any other step
+of this file, find the installed plugin:
 
 ```bash
 Q="$("<skill-base-dir>/scripts/quality-plugin.zsh" path --repo-dir <worktree>)"
@@ -113,6 +117,12 @@ story only has to pass the run check before its PR.
    verdict `needs-refinement` with `reason: "gate"`, so the root chains the
    refinement as it does after §0b. **No test exists and no implementation
    edit was made**: nothing was sealed, and the worktree is as §1 left it.
+   **The run leaves no branch behind, as a §0b park leaves none**: when the
+   branch holds no commit of its own, which is every run but a resumed one,
+   run `git switch --detach origin/<default>` and `git branch -D
+   <type>/<N>-<slug>`, so the step the refinement's `ready` starts at §1 can
+   cut the branch again. A resumed run's branch holds its checkpoints and
+   stays.
 6. **`written` → the dry run, then the seal.** For each distinct `tooling` of
    `bundle.json`'s `plan`, run `"$Q/scripts/dry-run-tests.zsh" --repo
    <worktree> --from <durable>/bundle/out --tooling <tooling>`.
@@ -145,9 +155,11 @@ story only has to pass the run check before its PR.
      join the size inventory's `files`. Any other exit is the tooling stop.
 7. **Implementation starts.** **The session may read and run sealed tests and
    never edits them**: no file under `tests/acceptance/`, the manifest
-   included, is written by the session, a fix pass or any script but `seal`.
-   A sealed test the implementation cannot pass is a red gate the run could
-   not fix, as §3 says, until disputes reach the review loop (#3835).
+   included, is written by the session or any script but `seal`. A sealed
+   test the implementation cannot pass is a red gate the run could not fix,
+   as §3 says, until disputes reach the review loop (#3835). The review
+   loop's fix pass is bound by #3835 too; until then the run check before the
+   PR is what refuses a sealed test it edited.
 
 ## Before the PR — the run check (#3834)
 
@@ -187,7 +199,10 @@ says.
 In an adopted repo, the run's `emit` (`reference/telemetry.md`, step 4) adds
 `--quality-counts <durable>/quality-counts.json --seal-ledger
 <durable>/seal-ledger.jsonl`, and the record carries the `quality` object
-(ARCHITECTURE.md, *Resolve-issue telemetry (#1226)*). In a repo that has not
-adopted quality it passes neither, and the record has no `quality` object.
+(ARCHITECTURE.md, *Resolve-issue telemetry (#1226)*). **A run that ended
+before it wrote its counts file passes neither flag**, and its record has no
+`quality` object: a §0a or §0b park ends before the adoption check. In a repo
+that has not adopted quality it passes neither, and the record has no
+`quality` object.
 `disputes`, `corrected` and `stands` count the dispute flow, which reaches the
 review loop with #3835; a dry run's re-dispatch counts nothing.

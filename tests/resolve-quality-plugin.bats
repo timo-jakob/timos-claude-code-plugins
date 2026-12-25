@@ -54,6 +54,11 @@ installed() { printf '{"version":2,"plugins":{"quality@timos-claude-code-plugins
   run zsh "$QP" path --repo-dir "$WT"
   [ "$status" -eq 0 ]
   [ "$output" = "$(cd "$p" && pwd -P)" ]
+  # and in the other order, so the last entry listed is not what wins
+  installed "[{\"scope\":\"project\",\"installPath\":\"$p\",\"projectPath\":\"$MAIN\"},{\"scope\":\"user\",\"installPath\":\"$u\"}]"
+  run zsh "$QP" path --repo-dir "$WT"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(cd "$p" && pwd -P)" ]
 }
 
 @test "a project-scope entry for another project does not apply" {
