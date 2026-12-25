@@ -301,6 +301,11 @@ refused() {
   check
   [ "$status" -eq 1 ]
   contains "$stderr" "acceptance-author: unplanned-test: tests/acceptance/cli/export-orders.bats is for TC-0, which is no planned test case"
+  # a planned case does not let a written verdict write there either
+  printf 'tc-2\n' > "$B/out/rest/test_tc_2_unknown_day.py"
+  written "$T2" '{"path": "tests/acceptance/cli/export-orders.bats", "test_case": "TC-1", "criterion": "AC 1"}'
+  check
+  refused "acceptance-author: unplanned-test: tests/acceptance/cli/export-orders.bats is an existing acceptance test, which only a corrected verdict rewrites, the disputed one"
 }
 
 # ---- schema and usage -------------------------------------------------------
