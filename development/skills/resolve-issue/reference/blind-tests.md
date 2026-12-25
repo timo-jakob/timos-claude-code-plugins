@@ -34,9 +34,11 @@ absent), so a checkpointed or resumed run finds them:
 | `<durable>/bundle/` | the requirements bundle, rebuilt on every build |
 | `<durable>/author-verdict.json` | the verdict that was sealed, taken out of the bundle's `out/` |
 
-**A run that is not a resume starts these files fresh.** Right after the
-adoption check, a run without `--resume`, or a step whose handoff `resume` is
-`null`, removes `<durable>/seal-ledger.jsonl`, `quality-counts.json`,
+**A run that is not a resume starts these files fresh.** A step of a
+human-started chain is a resume whenever its handoff `resume` is not `null`,
+whatever flags it was invoked with; any other run is a resume only with
+`--resume`. At its first adoption check, and at no later one, a run that is
+not a resume removes `<durable>/seal-ledger.jsonl`, `quality-counts.json`,
 `bundle-input/`, `bundle/` and `author-verdict.json`, whatever an earlier run
 on this issue left there, and writes the counts file, every count 0:
 `{"unclear":0,"disputes":{"wrong":0,"defect":0},"corrected":0,"stands":0,"seal_refusals":0}`.

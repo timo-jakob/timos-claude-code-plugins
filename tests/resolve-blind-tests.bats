@@ -36,7 +36,7 @@ section() {
   contains "$s" 'A repo has adopted quality when `tests/acceptance/SEALED.json` exists on its default branch'
   contains "$s" 'Nothing else means adopted, and the checkout'"'"'s own manifest never decides it'
   contains "$s" '**In a repo that has not adopted quality, the run is exactly today'"'"'s flow.** Nothing in this file applies: no plugin lookup, no bundle, no seal check, no counts file, and the story record carries no `quality` object.'
-  contains "$s" '**A run that is not a resume starts these files fresh.** Right after the adoption check, a run without `--resume`, or a step whose handoff `resume` is `null`, removes `<durable>/seal-ledger.jsonl`, `quality-counts.json`, `bundle-input/`, `bundle/` and `author-verdict.json`'
+  contains "$s" '**A run that is not a resume starts these files fresh.** A step of a human-started chain is a resume whenever its handoff `resume` is not `null`, whatever flags it was invoked with; any other run is a resume only with `--resume`. At its first adoption check, and at no later one, a run that is not a resume removes `<durable>/seal-ledger.jsonl`, `quality-counts.json`, `bundle-input/`, `bundle/` and `author-verdict.json`'
   contains "$s" '**Only a resumed run keeps the files it finds**'
   contains "$(flat "$RI/SKILL.md")" '**In a repo that has adopted quality (#3834), `quality:acceptance-author` writes them, and there is no fallback in which the session writes them:** see `reference/blind-tests.md` § Before the first implementation edit (#3834)'
 }
