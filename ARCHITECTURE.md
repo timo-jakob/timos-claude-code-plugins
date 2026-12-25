@@ -11444,7 +11444,7 @@ out of `out/` before it seals that directory.
 | --- | --- |
 | `written` | one test per planned test case, each in its plan entry's `dir`; `removed` lists the tests the story makes obsolete. `tests` or `removed` is non-empty |
 | `unclear` | `questions`, at least one; no test, helper or removal |
-| `corrected` | only with a dispute in the bundle: the disputed test rewritten in `tests`, or, on a `wrong` dispute whose requirement in the bundle removes the behaviour it pins, listed in `removed` |
+| `corrected` | only with a dispute in the bundle: the disputed test rewritten in `tests`, or, on a `wrong` dispute whose requirement in the bundle changes or removes the behaviour it pins, listed in `removed` |
 | `stands` | only with a dispute in the bundle: a non-empty `reason`; no test, helper or removal |
 
 **`unclear` carries the questions that refinement has to answer.** The run
@@ -11472,7 +11472,7 @@ per finding, `acceptance-author: <rule>: <detail>`:
 | Rule | The verdict is refused when |
 | --- | --- |
 | `schema` | `out/verdict.json` is missing, not one JSON object, not `acceptance-author/v1`, names another verdict, has a field of the wrong type, or is `unclear` or `stands` and writes or removes a test |
-| `missing-field` | `written` or `corrected` has neither `tests` nor `removed`; `corrected` neither rewrites nor removes the disputed test; `unclear` has no question; `stands` has no `reason`; a test has no `path`, `test_case` or `criterion` |
+| `missing-field` | `written` or `corrected` has neither `tests` nor `removed`; `corrected` neither rewrites nor removes the disputed test, or removes it on a `defect` dispute; `unclear` has no question; `stands` has no `reason`; a test has no `path`, `test_case` or `criterion` |
 | `unplanned-test` | a test's `test_case` is no `id` of the plan, a file under `out/` is named by no test or helper, a test's or helper's path is in the bundle's `acceptance/` (but for the disputed test on `corrected`), or a path is in both `tests` and `removed` |
 | `uncovered-case` | on `written`, a planned test case has no test |
 | `wrong-dir` | a test is not under its plan entry's `dir`, a helper is inside a plan entry's `dir` (the dry run takes every file there for a test), or a test, helper or removed path is not a clean path under `tests/acceptance/` (no empty, `.` or `..` segment, no control character, never `tests/acceptance/SEALED.json`) |

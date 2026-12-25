@@ -295,6 +295,15 @@ refused() {
   check
   refused "acceptance-author: missing-field: a corrected verdict rewrites or removes the disputed test tests/acceptance/cli/export-orders.bats"
   rm "$B/out/cli/test_tc_1_export.py"
+  # removing the disputed test answers a wrong dispute, never a defect one
+  verdict '{"schema": "acceptance-author/v1", "verdict": "corrected", "removed": ["tests/acceptance/cli/export-orders.bats"]}'
+  check
+  [ "$status" -eq 0 ]
+  printf '%s\n' '{"schema": "acceptance-dispute/v1", "kind": "defect", "test": "tests/acceptance/cli/export-orders.bats",
+    "errors": ["tests/acceptance/cli/export-orders.bats: line 1: syntax error"]}' > "$B/dispute.json"
+  check
+  refused "acceptance-author: missing-field: a corrected verdict on a defect dispute rewrites the disputed test tests/acceptance/cli/export-orders.bats"
+  dispute
   printf 'fixed\n' > "$B/out/cli/export-orders.bats"
   verdict "{\"schema\": \"acceptance-author/v1\", \"verdict\": \"written\", \"tests\": [{\"path\":
     \"tests/acceptance/cli/export-orders.bats\", \"test_case\": \"TC-0\", \"criterion\": \"AC 1\"}]}"

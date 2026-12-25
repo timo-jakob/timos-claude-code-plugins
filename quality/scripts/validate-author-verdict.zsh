@@ -52,13 +52,15 @@ jq -es 'length == 1 and (.[0] | type == "object" and .schema == "requirements-bu
   -- "$bj" >/dev/null 2>&1 || die 3 "not a requirements-bundle/v1 document: $bj"
 
 # The disputed test, when the bundle carries a dispute: a corrected verdict may
-# rewrite it whatever case it was written for.
-local disputed="" has_dispute=false
+# rewrite it whatever case it was written for, and may remove it only on a
+# wrong dispute.
+local disputed="" kind="" has_dispute=false
 if [[ -e "$bundle/dispute.json" ]]; then
   jq -es 'length == 1 and (.[0] | type == "object" and .schema == "acceptance-dispute/v1")' \
     -- "$bundle/dispute.json" >/dev/null 2>&1 || die 3 "not an acceptance-dispute/v1 document: $bundle/dispute.json"
   has_dispute=true
   disputed="$(jq -r '.test // "" | if type == "string" then . else "" end' -- "$bundle/dispute.json")"
+  kind="$(jq -r '.kind // "" | if type == "string" then . else "" end' -- "$bundle/dispute.json")"
 fi
 
 # listing <dir>: every regular file under it, relative to it, as a JSON array.
@@ -88,7 +90,7 @@ fi
 
 local findings
 findings="$(jq -rs --slurpfile b "$bj" --argjson outs "$out_files" --argjson accs "$acc_files" \
-  --arg disputed "$disputed" --argjson has_dispute "$has_dispute" '
+  --arg disputed "$disputed" --arg kind "$kind" --argjson has_dispute "$has_dispute" '
   def strs: type == "array" and all(.[]; type == "string");
   def nonempty: type == "string" and (gsub("\\s"; "") | length > 0);
   def safe: type == "string" and startswith("tests/acceptance/")
@@ -123,8 +125,10 @@ findings="$(jq -rs --slurpfile b "$bj" --argjson outs "$out_files" --argjson acc
           (if $v.verdict == "stands" and ($reason | nonempty | not) then
              "missing-field: a stands verdict needs a reason" else empty end),
           (if $v.verdict == "corrected" and $disputed != ""
-              and ((($tests | map(.path)) + $removed) | index($disputed)) == null then
-             "missing-field: a corrected verdict rewrites or removes the disputed test \($disputed)" else empty end),
+              and ((($tests | map(.path)) + (if $kind == "defect" then [] else $removed end))
+                   | index($disputed)) == null then
+             "missing-field: a corrected verdict \(if $kind == "defect" then "on a defect dispute rewrites"
+               else "rewrites or removes" end) the disputed test \($disputed)" else empty end),
           (if ($v.verdict | IN("corrected", "stands")) and ($has_dispute | not) then
              "no-dispute: a \($v.verdict) verdict needs a dispute in the bundle" else empty end),
           # each test entry
