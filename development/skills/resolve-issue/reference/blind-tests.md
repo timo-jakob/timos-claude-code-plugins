@@ -184,7 +184,8 @@ changelist, and whenever it believes a sealed test wrong or broken, the fix
 pass writes one `acceptance-dispute/v1` document (ARCHITECTURE.md,
 *Acceptance dispute (`acceptance-dispute/v1`)*) to
 `<durable>/disputes/<R>-<n>.json`, `<R>` the round (0 before round 1) and
-`<n>` counting from 1, `<durable>` being the parent of the loop's work-dir.
+`<n>` the lowest number no `<R>-*.json` in `<durable>/disputes/` already
+uses, `<durable>` being the parent of the loop's work-dir.
 A round with no blocker has no fix pass, so the session writes its disputes
 itself, the same way; so does the session at any other point it believes a
 sealed test wrong or broken. **A dispute must pass `validate-dispute.zsh`**:

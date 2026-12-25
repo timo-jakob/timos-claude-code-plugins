@@ -103,8 +103,8 @@ no attempts entry, as the round hand-off says. When the marker holds any other
 round, take the next round boundary as before. When its
 stopped_at is fix and verdicts.fix is set, the fix verdict is
 not ok or the fix changed nothing: take the fix step's report-and-stop, and never
-ask for the next round. A pass that wrote a dispute is read first as the round
-hand-off says. Relaunch every recovery that would resume
+ask for the next round. Whatever its verdict, a pass that wrote a dispute is
+read first, before any boundary, as the round hand-off says. Relaunch every recovery that would resume
 mid-round from its resume point (#3452): a new round-requested whose launch
 input's resume_from is the step round-op.zsh resume-point names, as
 reference/chain-steps/round-handoff.md § The round hand-off (#3493) says. First read <work_dir>/round-<R>-attempts.json, before
