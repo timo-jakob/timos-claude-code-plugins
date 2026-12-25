@@ -173,6 +173,7 @@ section() {
   contains "$(flat "$RI/reference/review-loop/briefs/fix.md")" '**On either trigger, never edit a sealed path (#3835)**: step 3'"'"'s paragraph *A fix pass never edits a sealed path* binds you, and you write a dispute instead. A pass whose only output is a dispute writes verdict `ok` with `fix_applied: false` and `files_changed: 0`, on either trigger.'
   contains "$(flat "$RI/reference/review-loop/subagents.md")" 're-raised as step 3 says. A pass that wrote a dispute is exempt (`reference/blind-tests.md`, *Disputes*).'
   contains "$(flat "$RI/reference/chain-steps/round-handoff.md")" 'never asks for the next round. A pass that wrote a dispute takes `reference/blind-tests.md`, *Disputes*, first: on `corrected` the step takes the next round'"'"'s boundary, and otherwise that report-and-stop stands.'
+  contains "$(flat "$REPO_ROOT/development/agents/resolve-step.md")" 'and never ask for the next round. A pass that wrote a dispute is read first as the round hand-off says. Relaunch every recovery'
   contains "$(flat "$RI/SKILL.md")" '**A round'"'"'s `sealed_findings[]` are disputed before §4:** see `reference/blind-tests.md` § Disputes (#3835) **Keep the loop'"'"'s status JSON**'
   grep -qxF '## Disputes (#3835)' "$BT"
   contains "$(flat "$BT")" 'A sealed test the session believes wrong or broken is disputed, as *Disputes* below says'
