@@ -46,6 +46,7 @@
 #
 #   story-telemetry.zsh emit --run-file FILE --state FILE --repo-dir DIR
 #       --issue N [--epic] [--repo-type T] [--loop-work-dir DIR ...] [--now EPOCH]
+#       [--quality-counts FILE [--seal-ledger FILE]]
 #       Build the payload (build-story-telemetry-record.zsh — or, with --epic,
 #       build-epic-telemetry-record.zsh for an Epic-flow invocation, #1227),
 #       narrow the outcome,
@@ -58,6 +59,10 @@
 #       the run file's (#2940), and a state that names one keeps its own; a
 #       --loop-work-dir that is not a directory at
 #       all is warned about and contributes nothing. An epic run drives no loop
+#       --quality-counts and --seal-ledger (#3834) are handed to the story
+#       builder as they are, on both its calls: a run in a repo that has adopted
+#       quality passes them, and its payload gains `quality`; --epic with either
+#       is a usage error.
 #       of its own, so --epic with --loop-work-dir is a usage error. Prints the emitted record on
 #       success, and marks the run file `emitted: true`, so a repeated `emit` for
 #       the same run is refused with the advisory instead of appending a second
@@ -98,7 +103,8 @@ local usage="usage: story-telemetry.zsh args [WORD ...]
        story-telemetry.zsh start --run-file FILE [--telemetry-file PATH] [--telemetry-dir DIR]
                                  [--parent-run-id ID] [--origin human|pipeline] [--ts EPOCH]
        story-telemetry.zsh emit --run-file FILE --state FILE --repo-dir DIR --issue N [--epic]
-                                [--repo-type T] [--loop-work-dir DIR ...] [--now EPOCH]"
+                                [--repo-type T] [--loop-work-dir DIR ...] [--now EPOCH]
+                                [--quality-counts FILE [--seal-ledger FILE]]"
 
 # A sink path made absolute ONCE, against this call's cwd. A leading `~` is
 # expanded first: a slash command's $ARGUMENTS reaches the shell unexpanded (and
@@ -254,6 +260,7 @@ _cmd_start() {
 _cmd_emit() {
   local run_file="" state_file="" repo_dir="" issue="" repo_type="" now="" epic=0
   local -a loop_wds=()
+  local -a quality_args=()
   while (( $# > 0 )); do
     case "$1" in
     --epic) epic=1; shift ;;
@@ -264,6 +271,8 @@ _cmd_emit() {
     --repo-type) _need_val "$1" $# "${2:-}"; repo_type="$2"; shift 2 ;;
     --loop-work-dir) _need_val "$1" $# "${2:-}"; loop_wds+=("$2"); shift 2 ;;
     --now) _need_val "$1" $# "${2:-}"; now="$2"; shift 2 ;;
+    --quality-counts) _need_val "$1" $# "${2:-}"; quality_args+=("$1" "$2"); shift 2 ;;
+    --seal-ledger) _need_val "$1" $# "${2:-}"; quality_args+=("$1" "$2"); shift 2 ;;
     *) print -u2 -- "story-telemetry emit: unknown argument: $1"; exit 2 ;;
     esac
   done
@@ -280,6 +289,8 @@ _cmd_emit() {
   # own records; listing one here too would count it under two runs
   (( ! epic || ${#loop_wds} == 0 )) || {
     print -u2 -- "story-telemetry emit: --epic takes no --loop-work-dir (the child runs list their loops)"; exit 2 }
+  (( ! epic || ${#quality_args} == 0 )) || {
+    print -u2 -- "story-telemetry emit: --epic takes no --quality-counts or --seal-ledger (#3834)"; exit 2 }
   (( ! epic )) || BUILDER="$EPIC_BUILDER"
 
   # From here on nothing is fatal: the run has finished, and its telemetry is a
@@ -341,8 +352,9 @@ _cmd_emit() {
   fi
 
   local outcome="" pr=""
-  "$BUILDER" --state "$tmp_state" > "$tmp_payload" || _advise "the payload builder rejected the state"
-  outcome=$("$BUILDER" --state "$tmp_state" --print-outcome) || \
+  "$BUILDER" --state "$tmp_state" "${quality_args[@]}" > "$tmp_payload" || \
+    _advise "the payload builder rejected the state"
+  outcome=$("$BUILDER" --state "$tmp_state" "${quality_args[@]}" --print-outcome) || \
     _advise "the payload builder could not narrow the outcome"
   # the builder accepts any integer-valued number, so normalise the spelling:
   # jq keeps a literal `413.0` as written, which the emitter's --pr refuses

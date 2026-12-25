@@ -59,8 +59,24 @@
 # built from such a state would validate cleanly (payload is OPEN) and then
 # count the run under the wrong outcome forever, which is worse than no record.
 #
+# The quality counts (#3834). In a repo that has adopted quality, the run also
+# passes --quality-counts FILE, and with it --seal-ledger FILE:
+#   counts { "unclear": N, "disputes": { "wrong": N, "defect": N },
+#            "corrected": N, "stands": N, "seal_refusals": N }
+#          every key optional and read as 0, every value a non-negative integer
+#   ledger the run's acceptance-seal/v1 ledger (JSON Lines); a path that does
+#          not exist, or an empty file, reads as no lines
+# and the payload gains `quality`: the counts, plus `tests_written`, the
+# ledger's lines whose verdict is `written` and whose change is `added` or
+# `changed`. Without --quality-counts the payload has no `quality` key at all,
+# and --seal-ledger alone is a usage error. A gate-parked run whose gate was
+# READY is accepted only with a quality `unclear` of at least 1: quality's
+# `unclear` ends the run as a readiness failure does
+# (development/skills/resolve-issue/reference/blind-tests.md).
+#
 # Usage:
 #   build-story-telemetry-record.zsh --state FILE [--print-outcome]
+#       [--quality-counts FILE [--seal-ledger FILE]]
 #   … | build-story-telemetry-record.zsh [--state -]      # state on stdin
 #
 #     --print-outcome  print the state's `outcome` NARROWED onto the contract's
@@ -88,7 +104,9 @@ setopt nounset pipefail
 local usage="usage: build-story-telemetry-record.zsh [--state FILE|-] [--print-outcome]
   --state          the run summary; omit it (or pass -) to read from stdin
   --print-outcome  print the envelope outcome (success|parked|escalated|failed)
-                   instead of the payload"
+                   instead of the payload
+  --quality-counts the quality counts of a run in an adopted repo (#3834)
+  --seal-ledger    the run's seal ledger; needs --quality-counts"
 
 # A value flag with no value is a caller mistake, and must never spin: a bare
 # `shift 2` with one argument left fails without consuming and loops forever.
@@ -98,11 +116,19 @@ _need_val() {  # $1 = flag, $2 = remaining arg count, $3 = candidate value
     print -u2 -- "build-story-telemetry-record: $1 requires a non-empty value"; exit 2 }
 }
 
-local state_file="" print_outcome=0
+local state_file="" print_outcome=0 counts_file="" ledger_file="" seen_counts=0 seen_ledger=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
   --state) _need_val "$1" $# "${2:-}"; state_file="$2"; shift 2 ;;
   --print-outcome) print_outcome=1; shift ;;
+  --quality-counts)
+    _need_val "$1" $# "${2:-}"
+    (( ! seen_counts )) || { print -u2 -- "build-story-telemetry-record: $1 given twice"; exit 2 }
+    counts_file="$2"; seen_counts=1; shift 2 ;;
+  --seal-ledger)
+    _need_val "$1" $# "${2:-}"
+    (( ! seen_ledger )) || { print -u2 -- "build-story-telemetry-record: $1 given twice"; exit 2 }
+    ledger_file="$2"; seen_ledger=1; shift 2 ;;
   -h|--help) print -r -- "$usage"; exit 0 ;;
   -*) print -u2 -- "build-story-telemetry-record: unknown flag: $1"; exit 2 ;;
   *) print -u2 -- "build-story-telemetry-record: unexpected argument: $1"; exit 2 ;;
@@ -110,6 +136,12 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ "$state_file" != "-" ]] || state_file=""
+[[ -z "$ledger_file" || -n "$counts_file" ]] || {
+  print -u2 -- "build-story-telemetry-record: --seal-ledger needs --quality-counts"; exit 2 }
+[[ -z "$counts_file" || ( ! -d "$counts_file" && -r "$counts_file" ) ]] || {
+  print -u2 -- "build-story-telemetry-record: --quality-counts is no readable file: $counts_file"; exit 2 }
+[[ -z "$ledger_file" || ! -e "$ledger_file" || ( ! -d "$ledger_file" && -r "$ledger_file" ) ]] || {
+  print -u2 -- "build-story-telemetry-record: --seal-ledger is no readable file: $ledger_file"; exit 2 }
 
 if [[ -n "$state_file" ]]; then
   # Reject only DIRECTORIES rather than requiring a regular file, so the
@@ -143,12 +175,37 @@ fi
 print -r -- "$state" | jq -e -s 'length == 1 and (.[0] | type == "object")' >/dev/null 2>&1 || {
   print -u2 -- "build-story-telemetry-record: state must be a single JSON object"; exit 1 }
 
+# The quality object (#3834): `null` without --quality-counts, so the payload
+# then carries no `quality` key.
+local quality="null"
+if [[ -n "$counts_file" ]]; then
+  local counts="" ledger_lines="[]"
+  counts="$(<"$counts_file")" || {
+    print -u2 -- "build-story-telemetry-record: failed to read the quality counts: $counts_file"; exit 1 }
+  if [[ -n "$ledger_file" && -e "$ledger_file" ]]; then
+    ledger_lines="$(jq -c -s '.' "$ledger_file" 2>/dev/null)" || {
+      print -u2 -- "build-story-telemetry-record: the seal ledger is not JSON Lines: $ledger_file"; exit 1 }
+  fi
+  quality="$(print -r -- "$counts" | jq -c -s --argjson led "$ledger_lines" '
+    def n: if . == null then 0 elif type == "number" and . == floor and . >= 0 then . else error("bad") end;
+    if length != 1 or (.[0] | type) != "object" then error("bad") else .[0] end
+    | if ((keys - ["unclear","disputes","corrected","stands","seal_refusals"]) | length) > 0 then error("bad") else . end
+    | if (.disputes != null and (.disputes | type) != "object")
+        or ((.disputes // {} | keys) - ["wrong","defect"] | length) > 0 then error("bad") else . end
+    | if ($led | all(type == "object")) | not then error("bad") else . end
+    | { tests_written: ([ $led[] | select(.verdict == "written" and (.change == "added" or .change == "changed")) ] | length),
+        unclear: (.unclear | n),
+        disputes: { wrong: (.disputes.wrong | n), defect: (.disputes.defect | n) },
+        corrected: (.corrected | n), stands: (.stands | n), seal_refusals: (.seal_refusals | n) }' 2>/dev/null)" || {
+    print -u2 -- "build-story-telemetry-record: the quality counts are not the documented object: $counts_file"; exit 1 }
+fi
+
 # Every violation, not just the first, so one fix pass clears them all. The
 # rules enforce the outcome/payload contract in ARCHITECTURE.md (Resolve-issue
 # telemetry), whose consistency table lists them one by one.
 # (No apostrophes inside the jq program: it is single-quoted.)
 local problems=""
-problems=$(print -r -- "$state" | jq -r '
+problems=$(print -r -- "$state" | jq -r --argjson q "$quality" '
   def dflt(d): if . == null then d else . end;
   def isnull_or(t): . == null or (type == t);
   def enum(vals): . as $v | (vals | index([$v])) != null;
@@ -216,8 +273,10 @@ problems=$(print -r -- "$state" | jq -r '
         then "precheck-parked never reaches the readiness gate, so gate_verdict must be null" else empty end ),
       ( if $gv == "NEEDS_REFINEMENT" and $o != "gate-parked"
         then "a NEEDS_REFINEMENT gate can only end gate-parked" else empty end ),
-      ( if $o == "gate-parked" and ($gv != "NEEDS_REFINEMENT" or $dp != "PROCEED")
-        then "gate-parked needs dependency_precheck PROCEED and gate_verdict NEEDS_REFINEMENT" else empty end ),
+      # the quality unclear verdict (#3834) parks a story the gate passed READY
+      ( if $o == "gate-parked" and ($dp != "PROCEED"
+             or ($gv != "NEEDS_REFINEMENT" and ($gv != "READY" or (($q | type) != "object") or $q.unclear < 1)))
+        then "gate-parked needs dependency_precheck PROCEED and gate_verdict NEEDS_REFINEMENT, or a READY gate with a quality unclear of at least 1" else empty end ),
       ( if $es != null and $o != "escalated"
         then "escalation_status is set, so the outcome must be escalated" else empty end ),
       ( if $o == "escalated" and ($es == null or $gv != "READY" or $dp != "PROCEED")
@@ -253,7 +312,7 @@ fi
 # PAYLOAD ONLY — no envelope key. `pr`, `issue`, `ts`, `wall_s` and `tokens`
 # belong to the emitter; duplicating one here would give a consumer two places
 # to read one fact.
-print -r -- "$state" | jq -c '
+print -r -- "$state" | jq -c --argjson q "$quality" '
   def dflt(d): if . == null then d else . end;
   . as $s
   | {
@@ -275,4 +334,6 @@ print -r -- "$state" | jq -c '
       convergence_failures: ($s.convergence_failures | dflt([])),
       resumed_from: $s.resumed_from,
       origin: $s.origin
-    }' || { print -u2 -- "build-story-telemetry-record: failed to build payload"; exit 1 }
+    }
+  # quality (#3834): only in a repo that has adopted it, never as a null
+  | if $q == null then . else . + {quality: $q} end' || { print -u2 -- "build-story-telemetry-record: failed to build payload"; exit 1 }

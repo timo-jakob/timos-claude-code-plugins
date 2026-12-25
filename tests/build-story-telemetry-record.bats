@@ -544,3 +544,87 @@ clean_state() {  # $1 = escalation_status, $2 = convergence_failures JSON, $3 = 
     contains "$stderr" "origin must be human | pipeline"
   done
 }
+
+# --- #3834 the quality counts of a run in an adopted repo --------------------
+
+# write the counts file and a two-written, one-removed, one-corrected ledger
+quality_files() {
+  QC="$BATS_TEST_TMPDIR/quality-counts.json"
+  QL="$BATS_TEST_TMPDIR/seal-ledger.jsonl"
+  printf '%s\n' '{"unclear":0,"disputes":{"wrong":1,"defect":2},"corrected":1,"stands":1,"seal_refusals":0}' > "$QC"
+  printf '%s\n' \
+    '{"ts":"2026-12-23T10:15:00Z","story":412,"path":"cli/a.bats","change":"added","sha256":"aa","verdict":"written"}' \
+    '{"ts":"2026-12-23T10:15:00Z","story":412,"path":"cli/b.bats","change":"changed","sha256":"bb","verdict":"written"}' \
+    '{"ts":"2026-12-23T10:15:00Z","story":412,"path":"cli/old.bats","change":"removed","sha256":null,"verdict":"written"}' \
+    '{"ts":"2026-12-23T11:00:00Z","story":412,"path":"cli/a.bats","change":"changed","sha256":"cc","verdict":"corrected"}' > "$QL"
+}
+
+@test "#3834 the quality object is built from a ledger and a counts file" {
+  quality_files
+  build "$SUCCESS" --quality-counts "$QC" --seal-ledger "$QL"
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '.quality' <<<"$output")" = '{"tests_written":2,"unclear":0,"disputes":{"wrong":1,"defect":2},"corrected":1,"stands":1,"seal_refusals":0}' ]
+}
+
+@test "#3834 without the counts file the payload has no quality key; a ledger alone is a usage error" {
+  quality_files
+  build "$SUCCESS"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r 'has("quality")' <<<"$output")" = "false" ]
+  build "$SUCCESS" --seal-ledger "$QL"
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  contains "$stderr" "--seal-ledger needs --quality-counts"
+}
+
+@test "#3834 absent keys and an absent ledger read as 0" {
+  printf '{}\n' > "$BATS_TEST_TMPDIR/c.json"
+  build "$SUCCESS" --quality-counts "$BATS_TEST_TMPDIR/c.json" --seal-ledger "$BATS_TEST_TMPDIR/none.jsonl"
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '.quality' <<<"$output")" = '{"tests_written":0,"unclear":0,"disputes":{"wrong":0,"defect":0},"corrected":0,"stands":0,"seal_refusals":0}' ]
+}
+
+@test "#3834 counts that are not the documented object, or a ledger that is not JSON Lines, are refused" {
+  quality_files
+  local bad
+  for bad in '{"unclear":-1}' '{"unclear":1.5}' '{"unclear":"1"}' '{"extra":1}' '{"disputes":{"other":1}}' '{"disputes":3}' '[]' '{} {}'; do
+    printf '%s\n' "$bad" > "$QC"
+    build "$SUCCESS" --quality-counts "$QC"
+    [ "$status" -eq 1 ] || { echo "accepted: $bad"; return 1; }
+    [ -z "$output" ]
+    contains "$stderr" "the quality counts are not the documented object"
+  done
+  printf '{}\n' > "$QC"
+  printf 'not json\n' > "$QL"
+  build "$SUCCESS" --quality-counts "$QC" --seal-ledger "$QL"
+  [ "$status" -eq 1 ]
+  contains "$stderr" "the seal ledger is not JSON Lines"
+}
+
+@test "#3834 an unclear verdict ends gate-parked after a READY gate, and only with an unclear count" {
+  local s='{"outcome":"gate-parked","dependency_precheck":"PROCEED","gate_verdict":"READY","risk":"normal"}'
+  printf '{"unclear":1}\n' > "$BATS_TEST_TMPDIR/c.json"
+  build "$s" --quality-counts "$BATS_TEST_TMPDIR/c.json"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.quality.unclear' <<<"$output")" = "1" ]
+  build "$s" --quality-counts "$BATS_TEST_TMPDIR/c.json" --print-outcome
+  [ "$output" = "parked" ]
+  printf '{"unclear":0}\n' > "$BATS_TEST_TMPDIR/c.json"
+  build "$s" --quality-counts "$BATS_TEST_TMPDIR/c.json"
+  [ "$status" -eq 1 ]
+  contains "$stderr" "or a READY gate with a quality unclear of at least 1"
+}
+
+@test "#3834 the quality flags: given twice, valueless, or a directory, is a usage error" {
+  quality_files
+  build "$SUCCESS" --quality-counts "$QC" --quality-counts "$QC"
+  [ "$status" -eq 2 ]
+  build "$SUCCESS" --quality-counts "$QC" --seal-ledger "$QL" --seal-ledger "$QL"
+  [ "$status" -eq 2 ]
+  build "$SUCCESS" --quality-counts
+  [ "$status" -eq 2 ]
+  build "$SUCCESS" --quality-counts "$BATS_TEST_TMPDIR"
+  [ "$status" -eq 2 ]
+  build "$SUCCESS" --quality-counts "$QC" --seal-ledger "$BATS_TEST_TMPDIR"
+  [ "$status" -eq 2 ]
+}

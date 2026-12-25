@@ -7423,7 +7423,7 @@ all of them land in one sink.
 |---|---|
 | *(no record)* | the run stopped in Step 0, before the precheck: empty arguments, a usage error, the issue not `OPEN`, the issue outside the session repo, a classification failure, the near-miss halt. An epic target gets an **epic** record instead (*Epic mode* below) |
 | `success` | a PR was opened (after `CONVERGED` — or, on a run before #2580 retired it, `CONVERGED_WITH_RESIDUE` — or after a `--no-review` skip of the loop) |
-| `parked` | the readiness gate returned `NEEDS_REFINEMENT`, or the run ended with its last dependency precheck a rejection — autonomously, on a declined or partial remediation, or on a rejecting re-verification |
+| `parked` | the readiness gate returned `NEEDS_REFINEMENT`, or `quality:acceptance-author` answered `unclear` (#3834), or the run ended with its last dependency precheck a rejection — autonomously, on a declined or partial remediation, or on a rejecting re-verification |
 | `escalated` | the run ended on a **loop invocation that exited** `ESCALATE_*` / `BUDGET_EXHAUSTED` |
 | `failed` | any other ending after Step 0a — the last precheck errored, abandoned on a red gate, errored out, or stopped before any loop invocation (a `review-dispatch.zsh plan` failure included, whatever the loop would have called that condition) |
 
@@ -7445,6 +7445,7 @@ all of them land in one sink.
 | `convergence_failures` | the clean stop's failing conditions, drawn from `too-few-rounds`, `trend`, `stuck`, `critical`, `cap`; non-empty exactly when `clean_stop` is `true`, else `[]` |
 | `resumed_from` | `checkpoint` \| `clean_stop` \| `null` (#2920) — the kept state a `--resume` continued; `null` on a run that was not resumed, so a record from before the key reads the same |
 | `origin` | `human` \| `pipeline` (#2940) — `human` when a human invoked `/development:resolve-issue` (the attended inference, whatever `resolve_session` says), and on every run that human-started chain starts, each of which inherits it; `pipeline` for a maintenance-pipeline run. Required: the builder refuses a state whose `origin` is missing, `null` or any other value |
+| `quality` | present only in a repo that has adopted quality (#3834), where `tests/acceptance/SEALED.json` exists on the default branch; absent, never `null`, everywhere else. `{tests_written, unclear, disputes: {wrong, defect}, corrected, stands, seal_refusals}`, all non-negative integers: `tests_written` counts the run's seal ledger lines whose verdict is `written` and whose change is `added` or `changed`, and the rest come from the run's quality counts file — the `unclear` verdicts, the disputes by kind and their `corrected` and `stands` answers, and the run checks that refused a PR. The builder takes them as `--quality-counts FILE [--seal-ledger FILE]` (`development/skills/resolve-issue/reference/blind-tests.md`) |
 
 The builder's state carries a fine-grained ending — `pr-opened`, `gate-parked`,
 `precheck-parked`, `escalated`, `failed` — plus the facts above and `pr`, and
@@ -7456,7 +7457,7 @@ every build and all reported at once:
 | Ending | Must have | Must not have |
 |---|---|---|
 | `precheck-parked` | a `REJECT_*` `dependency_precheck` | a `gate_verdict` (the gate is never reached) |
-| `gate-parked` | `dependency_precheck: PROCEED`, `gate_verdict: NEEDS_REFINEMENT` | — |
+| `gate-parked` | `dependency_precheck: PROCEED`, and `gate_verdict: NEEDS_REFINEMENT`, or `gate_verdict: READY` with a `quality.unclear` of at least 1 (quality's `unclear` verdict, #3834) | — |
 | `escalated` | a typed `escalation_status`, after `PROCEED` and `READY` | — |
 | `pr-opened` | a positive-integer `pr`, after `PROCEED` and `READY` | — |
 | any ending | — | a `REJECT_*` precheck unless `precheck-parked`; `NEEDS_REFINEMENT` unless `gate-parked`; an `escalation_status` unless `escalated`; a `pr` unless `pr-opened` |
