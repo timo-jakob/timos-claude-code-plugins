@@ -29,8 +29,9 @@ setup() {
 #   api -X DELETE repos/<r>/issues/comments/<id>               removes it
 # from $GH_DIR/comments.json; anything else exits 1. GH_FAIL=list|post|patch|delete
 # fails that call; GH_RAW_LIST answers the list with that text instead;
-# GH_POST_AS is the new comment's author association, OWNER when unset; its
-# author's login is always octo-writer.
+# GH_POST_AS is the new comment's author association, OWNER when unset;
+# GH_POST_TYPE and GH_POST_LOGIN are its author's type and login, User and
+# octo-writer when unset.
 stub_gh() {
   cat > "$BIN/gh" <<'EOF'
 #!/bin/sh
@@ -44,7 +45,8 @@ case "$1 $2 $3" in
     [ "${GH_FAIL:-}" != post ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
     body="$(jq -r .body)"
     jq --arg b "$body" --arg a "${GH_POST_AS:-OWNER}" \
-      '. + [{id: (100 + length), body: $b, author_association: $a, user: {type: "User", login: "octo-writer"}}]' \
+      --arg t "${GH_POST_TYPE:-User}" --arg l "${GH_POST_LOGIN:-octo-writer}" \
+      '. + [{id: (100 + length), body: $b, author_association: $a, user: {type: $t, login: $l}}]' \
       "$c" > "$c.new" \
       && mv "$c.new" "$c"
     jq -c '.[-1]' "$c" ;;
@@ -191,6 +193,21 @@ facts_body() {
     'groom-facts.zsh: deleted the comment 101')" ]
   [ "$(jq -c 'map(.id)' "$GH_DIR/comments.json")" = '[1]' ]
   [ "$(calls | tail -n 1)" = 'api -X DELETE repos/acme/widgets/issues/comments/101' ]
+}
+
+@test "write by the maintenance App bot is kept; by a user with the bot's name it is refused and deleted (#3807)" {
+  GH_POST_AS=NONE GH_POST_TYPE=Bot GH_POST_LOGIN='claude-maintenance-Acme[bot]' \
+    run --separate-stderr "$SCRIPT" write --repo acme/widgets --issue 7 --file "$BLOCK"
+  [ "$status" -eq 0 ]
+  [ "$output" = "groom-facts: created 100" ]
+  lacks "$(calls)" 'X DELETE'
+  [ "$(jq -c 'map(.id)' "$GH_DIR/comments.json")" = '[100]' ]
+  echo '[]' > "$GH_DIR/comments.json"
+  GH_POST_AS=NONE GH_POST_LOGIN=claude-maintenance-acme \
+    run --separate-stderr "$SCRIPT" write --repo acme/widgets --issue 7 --file "$BLOCK"
+  [ "$status" -eq 3 ]
+  [ "$(jq -c 'map(.id)' "$GH_DIR/comments.json")" = '[]' ]
+  [ "$(calls | tail -n 1)" = 'api -X DELETE repos/acme/widgets/issues/comments/100' ]
 }
 
 @test "repeated refused writes leave no comment behind (#3807)" {

@@ -98,7 +98,7 @@ naming the cycle, until one of its `blockedBy` links is removed.
 - **A `gh` failure while applying**: the skill relays the error. Once the cause is gone, run the same apply command
   again: nothing already closed is closed twice, and no issue gets a second close comment.
 - **Grooming facts that cannot be written, or an issue that cannot be found any more**: the skill relays the error and
-  recommends no re-run. Look at the issue it names first, since a re-run can leave one more facts comment on it.
+  recommends no re-run, since a re-run stops the same way until the cause the error names is fixed.
 - **The report does not render** (often pandoc or Typst missing; `brew install pandoc typst`): the approval goes on
   from the Markdown report.
 - **The board cannot be synced**: one warning line, and the closes stand. See

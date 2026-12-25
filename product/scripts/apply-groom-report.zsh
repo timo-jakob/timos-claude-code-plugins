@@ -56,7 +56,7 @@
 #     away by themselves and need a human before the next run: an issue of the
 #     report that no longer resolves, and a facts write groom-facts.zsh refuses
 #     (its exit 3 for two facts comments on the issue, or for a writer the trust
-#     rule does not cover, which leaves one more facts comment on every run).
+#     rule does not cover).
 #   5 applied, with skipped_changed non-empty
 # 0 for -h or --help.
 
