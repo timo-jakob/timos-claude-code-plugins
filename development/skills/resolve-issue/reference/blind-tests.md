@@ -187,9 +187,9 @@ open-pr's *Quality evidence (#3834)* paragraph places it.
 
 ## Resuming in an adopted repo (#3834)
 
-A resumed run, from a checkpoint or a kept clean stop, finds its ledger, its
-counts and its bundle in `<durable>`. After §1b it runs the adoption check and
-the plugin lookup above. **When the story's acceptance-test plan exits 0 and
+A resumed run, from a checkpoint, a kept clean stop or a review round's
+result, finds its ledger, its counts and its bundle in `<durable>`. After §1b
+it runs the adoption check and the plugin lookup above. **When the story's acceptance-test plan exits 0 and
 the ledger holds no line whose `story` is this issue, the run re-enters
 *Before the first implementation edit* at step 1, never at implementation**,
 before the round it would resume: a run never resumes into implementation with

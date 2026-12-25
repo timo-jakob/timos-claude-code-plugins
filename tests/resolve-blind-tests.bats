@@ -91,9 +91,7 @@ section() {
 
 @test "Review Focus 4: a resumed or checkpointed run never resumes into implementation with planned tests unsealed" {
   local s; s="$(section "$BT" '## Resuming in an adopted repo (#3834)')"
-  contains "$s" 'finds its ledger, its counts and its bundle in `<durable>`'
-  contains "$s" '**When the story'"'"'s acceptance-test plan exits 0 and the ledger holds no line whose `story` is this issue, the run re-enters *Before the first implementation edit* at step 1, never at implementation**'
-  contains "$s" 'a run never resumes into implementation with planned tests unsealed. An `unclear` there ends the resumed run as step 5 says.'
+  contains "$s" 'A resumed run, from a checkpoint, a kept clean stop or a review round'"'"'s result, finds its ledger, its counts and its bundle in `<durable>`. After §1b it runs the adoption check and the plugin lookup above. **When the story'"'"'s acceptance-test plan exits 0 and the ledger holds no line whose `story` is this issue, the run re-enters *Before the first implementation edit* at step 1, never at implementation**, before the round it would resume: a run never resumes into implementation with planned tests unsealed. An `unclear` there ends the resumed run as step 5 says.'
   contains "$(flat "$RI/SKILL.md")" 'In an adopted repo, also see `reference/blind-tests.md` § Resuming in an adopted repo (#3834)'
   contains "$(flat "$RI/reference/checkpoint.md")" 'An adopted repo also takes `reference/blind-tests.md`'"'"'s resume rule (#3834).'
 }
