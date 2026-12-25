@@ -90,6 +90,14 @@ refused() {
   [ "$status" -eq 0 ]
 }
 
+@test "wrong-dir: a helper inside a surface directory, where the dry run would take it for a test" {
+  printf 'helper\n' > "$B/out/cli/helpers.py"
+  verdict "{\"schema\": \"acceptance-author/v1\", \"verdict\": \"written\", \"tests\": [$T1, $T2],
+    \"helpers\": [\"tests/acceptance/cli/helpers.py\"]}"
+  check
+  refused "acceptance-author: wrong-dir: helper tests/acceptance/cli/helpers.py is inside a surface directory"
+}
+
 @test "uncovered-case: a planned test case with no test" {
   written "$T1"
   rm "$B/out/rest/test_tc_2_unknown_day.py"
@@ -119,6 +127,16 @@ refused() {
   check
   [ "$status" -eq 1 ]
   contains "$stderr" "acceptance-author: wrong-dir: tests/acceptance/rest/../../unit/test_tc_2.py is no path under tests/acceptance/"
+  written "$T1" '{"path": "tests/acceptance/rest//test_tc_2.py", "test_case": "TC-2", "criterion": "AC 2"}'
+  check
+  contains "$stderr" "acceptance-author: wrong-dir: tests/acceptance/rest//test_tc_2.py is no path under tests/acceptance/"
+  written "$T1" '{"path": "tests/acceptance/./rest/test_tc_2.py", "test_case": "TC-2", "criterion": "AC 2"}'
+  check
+  contains "$stderr" "acceptance-author: wrong-dir: tests/acceptance/./rest/test_tc_2.py is no path under tests/acceptance/"
+  verdict "{\"schema\": \"acceptance-author/v1\", \"verdict\": \"written\", \"tests\": [$T1],
+    \"removed\": [\"tests/acceptance/../unit/test_rows.py\"]}"
+  check
+  contains "$stderr" "acceptance-author: wrong-dir: removed tests/acceptance/../unit/test_rows.py is no path under tests/acceptance/"
 }
 
 @test "wrong-dir: the manifest is never a helper" {
@@ -188,8 +206,8 @@ refused() {
 # ---- corrected and stands ---------------------------------------------------
 
 @test "no-dispute: corrected without a dispute in the bundle" {
-  rm "$B/out/rest/test_tc_2_unknown_day.py"
-  verdict "{\"schema\": \"acceptance-author/v1\", \"verdict\": \"corrected\", \"tests\": [$T1]}"
+  rm "$B/out/cli/test_tc_1_export.py" "$B/out/rest/test_tc_2_unknown_day.py"
+  verdict '{"schema": "acceptance-author/v1", "verdict": "corrected", "removed": ["tests/acceptance/cli/export-orders.bats"]}'
   check
   refused "acceptance-author: no-dispute: a corrected verdict needs a dispute in the bundle"
   dispute
@@ -225,6 +243,22 @@ refused() {
     "tests/acceptance/cli/export-orders.bats", "test_case": "TC-0", "criterion": "Listing orders prints one line per order"}]}'
   check
   [ "$status" -eq 0 ]
+  # the exemption is the disputed test's alone
+  printf 'tc-9\n' > "$B/out/cli/test_tc_9.py"
+  verdict '{"schema": "acceptance-author/v1", "verdict": "corrected", "tests": [{"path":
+    "tests/acceptance/cli/export-orders.bats", "test_case": "TC-0", "criterion": "Listing orders prints one line per order"},
+    {"path": "tests/acceptance/cli/test_tc_9.py", "test_case": "TC-9", "criterion": "AC 1"}]}'
+  check
+  refused "acceptance-author: unplanned-test: tests/acceptance/cli/test_tc_9.py is for TC-9, which is no planned test case"
+  rm "$B/out/cli/test_tc_9.py"
+  # and a corrected verdict that leaves the disputed test alone corrects nothing
+  rm "$B/out/cli/export-orders.bats"
+  printf 'tc-1\n' > "$B/out/cli/test_tc_1_export.py"
+  verdict "{\"schema\": \"acceptance-author/v1\", \"verdict\": \"corrected\", \"tests\": [$T1]}"
+  check
+  refused "acceptance-author: missing-field: a corrected verdict rewrites or removes the disputed test tests/acceptance/cli/export-orders.bats"
+  rm "$B/out/cli/test_tc_1_export.py"
+  printf 'fixed\n' > "$B/out/cli/export-orders.bats"
   verdict "{\"schema\": \"acceptance-author/v1\", \"verdict\": \"written\", \"tests\": [{\"path\":
     \"tests/acceptance/cli/export-orders.bats\", \"test_case\": \"TC-0\", \"criterion\": \"AC 1\"}]}"
   check

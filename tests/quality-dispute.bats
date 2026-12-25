@@ -123,6 +123,11 @@ OBS="orders-export --day 2026-03-02 writes a header row first"
   wrong "Mara Lindqvist runs the shop in Malmö." "$OBS"
   check
   [ "$status" -eq 0 ]
+  # an issue body edited on github.com breaks its lines with CR LF
+  printf 'Exporting a day'"'"'s orders writes one\r\nCSV row per order.\r\n' > "$B/story.md"
+  wrong "writes one CSV row per order" "$OBS"
+  check
+  [ "$status" -eq 0 ]
 }
 
 # ---- foreign-error-line -----------------------------------------------------
@@ -148,6 +153,12 @@ OBS="orders-export --day 2026-03-02 writes a header row first"
 
 @test "source-path: a field that names a tracked source file" {
   wrong "$REQ" "the header comes from src/orders/export.py:1, which writes it first"
+  check
+  refused "acceptance-dispute: source-path: src/orders/export.py"
+}
+
+@test "source-path: a tracked file written with the checkout's absolute path" {
+  wrong "$REQ" "see $(cd "$R" && pwd -P)/src/orders/export.py"
   check
   refused "acceptance-dispute: source-path: src/orders/export.py"
 }

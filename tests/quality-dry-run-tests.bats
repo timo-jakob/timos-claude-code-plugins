@@ -9,7 +9,9 @@
 # or in the fixture repo's node_modules/.bin: each records its call, and a
 # collect fails when the test file holds the word BROKEN (and finds no test
 # when it holds NOTEST), so every case asserts what the script did with the
-# runner's answer rather than what a real runner would say.
+# runner's answer rather than what a real runner would say. Each stub records
+# the directory it ran in, and the formatters read stdin as the script feeds
+# them.
 
 bats_require_minimum_version 1.5.0
 
@@ -30,14 +32,14 @@ setup() {
   : > "$CALLS"
   export CALLS
   # python3 -m pytest: --version answers, a collect reads the file it is given
-  printf '%s\n' '#!/bin/sh' 'echo "python3 $*" >> "$CALLS"' \
+  printf '%s\n' '#!/bin/sh' 'echo "python3 $* cwd=$PWD" >> "$CALLS"' \
     '[ "$3" = "--version" ] && exit "${PYTEST_MISSING:-0}"' \
     'for f; do last="$f"; done' \
+    '[ -f "${last%/*}/../lib/orders.py" ] && echo "helper beside $last" >> "$CALLS"' \
     'if grep -q BROKEN "$last"; then echo "$last:4: in <module>"; echo "E   SyntaxError: invalid syntax"; exit 2; fi' \
     'if grep -q NOTEST "$last"; then echo "no tests ran"; exit 5; fi' \
     'exit 0' > "$STUBS/python3"
-  printf '%s\n' '#!/bin/sh' 'echo "ruff $*" >> "$CALLS"' 'for f; do last="$f"; done' \
-    'echo "# formatted" >> "$last"' > "$STUBS/ruff"
+  printf '%s\n' '#!/bin/sh' 'echo "ruff $* cwd=$PWD" >> "$CALLS"' 'cat' 'echo "# formatted"' > "$STUBS/ruff"
   chmod +x "$STUBS/python3" "$STUBS/ruff"
   export PATH="$STUBS:$PATH"
 }
@@ -49,10 +51,10 @@ broken_bats() { printf '%s\n' '#!/usr/bin/env bats' '@test "tc-2 an unknown day"
 
 playwright_stubs() {
   mkdir -p "$R/node_modules/.bin"
-  printf '%s\n' '#!/bin/sh' 'echo "playwright $*" >> "$CALLS"' 'for f; do last="$f"; done' \
+  printf '%s\n' '#!/bin/sh' 'echo "playwright $* cwd=$PWD" >> "$CALLS"' 'for f; do last="$f"; done' \
     'if grep -q BROKEN "$last"; then echo "Error: $last:7:3: Unexpected token"; exit 1; fi' 'exit 0' \
     > "$R/node_modules/.bin/playwright"
-  printf '%s\n' '#!/bin/sh' 'echo "prettier $*" >> "$CALLS"' > "$R/node_modules/.bin/prettier"
+  printf '%s\n' '#!/bin/sh' 'echo "prettier $* cwd=$PWD" >> "$CALLS"' 'cat' > "$R/node_modules/.bin/prettier"
   chmod +x "$R/node_modules/.bin/playwright" "$R/node_modules/.bin/prettier"
 }
 
@@ -86,16 +88,32 @@ playwright_stubs() {
   contains "$output" '"path":"tests/acceptance/cli/tc-2-unknown-day.bats"'
 }
 
+@test "a failing bats --count is a JSON line with the runner's line and message" {
+  good_bats "$OUT/cli/tc-1-export.bats"
+  printf '%s\n' '#!/bin/sh' 'for f; do last="$f"; done' 'echo "$last: line 3: duplicate test name" >&2' 'exit 1' \
+    > "$STUBS/bats"
+  chmod +x "$STUBS/bats"
+  dry
+  [ "$status" -eq 1 ]
+  [ "$output" = '{"path":"tests/acceptance/cli/tc-1-export.bats","line":3,"message":"tests/acceptance/cli/tc-1-export.bats: line 3: duplicate test name"}' ]
+}
+
 # ---- pytest -----------------------------------------------------------------
 
-@test "a pytest test is formatted, then collected from the repo" {
+@test "a pytest test is formatted, then collected from the repo at its sealed path beside the existing helpers" {
+  mkdir -p "$R/tests/acceptance/lib"
+  printf 'def orders(): ...\n' > "$R/tests/acceptance/lib/orders.py"
   printf 'def test_tc_1():\n    pass\n' > "$OUT/cli/test_tc_1.py"
   dry
   [ "$status" -eq 0 ]
   [ -z "$output" ]
   [ "$(tail -n 1 "$OUT/cli/test_tc_1.py")" = "# formatted" ]
-  contains "$(cat "$CALLS")" "ruff format --quiet -- $OUT/cli/test_tc_1.py"
-  contains "$(cat "$CALLS")" "python3 -m pytest --collect-only -q -p no:cacheprovider --rootdir $OUT -- $OUT/cli/test_tc_1.py"
+  contains "$(cat "$CALLS")" "ruff format --quiet --stdin-filename tests/acceptance/cli/test_tc_1.py - cwd=$R"
+  contains "$(cat "$CALLS")" "python3 -m pytest --collect-only -q -p no:cacheprovider --rootdir "
+  contains "$(cat "$CALLS")" "/o/tests/acceptance/cli/test_tc_1.py cwd=$R"
+  contains "$(cat "$CALLS")" "helper beside "
+  # the runner is never pointed into --from, so it leaves no bytecode there
+  lacks "$(cat "$CALLS")" "-- $OUT/"
 }
 
 @test "a pytest collect error is a JSON line with the runner's line and message" {
@@ -153,9 +171,10 @@ playwright_stubs() {
   printf 'BROKEN\n' > "$OUT/web/tc-4.spec.ts"
   dry playwright
   [ "$status" -eq 1 ]
-  [ "$output" = '{"path":"tests/acceptance/web/tc-4.spec.ts","line":7,"message":"Error: '"$OUT"'/web/tc-4.spec.ts:7:3: Unexpected token"}' ]
-  contains "$(cat "$CALLS")" "prettier --write -- $OUT/web/tc-3.spec.ts"
-  contains "$(cat "$CALLS")" "playwright test --list -- $OUT/web/tc-3.spec.ts"
+  [ "$output" = '{"path":"tests/acceptance/web/tc-4.spec.ts","line":7,"message":"Error: tests/acceptance/web/tc-4.spec.ts:7:3: Unexpected token"}' ]
+  contains "$(cat "$CALLS")" "prettier --stdin-filepath $R/tests/acceptance/web/tc-3.spec.ts cwd=$R"
+  contains "$(cat "$CALLS")" "playwright test --list --config "
+  contains "$(cat "$CALLS")" "/o/tests/acceptance/web/tc-3.spec.ts cwd=$R"
 }
 
 # ---- the surface directory --------------------------------------------------
@@ -170,6 +189,23 @@ playwright_stubs() {
   dry curl
   [ "$status" -eq 1 ]
   [ "$(jq -r .path <<< "$output")" = "tests/acceptance/rest/tc-5-export-api.bats" ]
+  mkdir -p "$OUT/grpc"
+  broken_bats "$OUT/grpc/tc-6-export-rpc.bats"
+  dry grpcurl
+  [ "$status" -eq 1 ]
+  [ "$(jq -r .path <<< "$output")" = "tests/acceptance/grpc/tc-6-export-rpc.bats" ]
+}
+
+@test "a test in a subdirectory is collected, and a hidden file is a file with no runner" {
+  mkdir -p "$OUT/cli/orders"
+  broken_bats "$OUT/cli/orders/tc-2.bats"
+  dry
+  [ "$status" -eq 1 ]
+  [ "$(jq -r .path <<< "$output")" = "tests/acceptance/cli/orders/tc-2.bats" ]
+  printf 'later\n' > "$OUT/cli/.notes"
+  dry
+  [ "$status" -eq 3 ]
+  [ "$stderr" = "dry-run-tests: no runner for cli/.notes (cli)" ]
 }
 
 @test "usage errors exit 2" {

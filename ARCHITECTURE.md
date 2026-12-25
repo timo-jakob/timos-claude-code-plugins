@@ -11470,10 +11470,10 @@ per finding, `acceptance-author: <rule>: <detail>`:
 | Rule | The verdict is refused when |
 | --- | --- |
 | `schema` | `out/verdict.json` is missing, not one JSON object, not `acceptance-author/v1`, names another verdict, has a field of the wrong type, or is `unclear` or `stands` and writes or removes a test |
-| `missing-field` | `written` or `corrected` has neither `tests` nor `removed`; `unclear` has no question; `stands` has no `reason`; a test has no `path`, `test_case` or `criterion` |
+| `missing-field` | `written` or `corrected` has neither `tests` nor `removed`; `corrected` neither rewrites nor removes the disputed test; `unclear` has no question; `stands` has no `reason`; a test has no `path`, `test_case` or `criterion` |
 | `unplanned-test` | a test's `test_case` is no `id` of the plan, or a file under `out/` is named by no test or helper |
 | `uncovered-case` | on `written`, a planned test case has no test |
-| `wrong-dir` | a test is not under its plan entry's `dir`, or a test, helper or removed path is not a clean path under `tests/acceptance/` (no empty, `.` or `..` segment, no control character, never `tests/acceptance/SEALED.json`) |
+| `wrong-dir` | a test is not under its plan entry's `dir`, a helper is inside a plan entry's `dir` (the dry run takes every file there for a test), or a test, helper or removed path is not a clean path under `tests/acceptance/` (no empty, `.` or `..` segment, no control character, never `tests/acceptance/SEALED.json`) |
 | `no-dispute` | `corrected` or `stands` with no `dispute.json` in the bundle |
 | `file-missing` | a test or helper is not in `out/`, or a removed path is not in the bundle's `acceptance/` |
 
@@ -11511,7 +11511,20 @@ regular file in the tooling's surface directory under `--from` (`cli/`,
 | 2 | usage: a flag missing, unknown or given twice, an unknown tooling, a `--repo` or `--from` that is no directory |
 | 3 | no runner: a test of a kind the tooling has no runner for, or a runner the repo lacks; stderr names it. Checked before any file is formatted |
 
-An error goes back to the agent as a `defect` dispute.
+**A test is formatted and collected as the file it will be sealed as.** The
+formatter reads it under its sealed path, so the repo's formatting
+configuration applies. The runner collects it in a scratch copy of the
+checkout's `tests/acceptance/` with `--from` laid over it, so a test finds the
+existing helpers and the runner writes nothing into `--from`; Playwright is
+given a config whose `testDir` is that copy, with the repo's `node_modules`
+linked beside it. In an error line, `line` is the last line number the runner
+gives for the test itself, and `message` is the runner's error line with the
+scratch path read as the sealed one.
+
+**The script reports an error and sends nothing back.** What the run does
+with an error line is the run's to state, not this contract's. A test that
+fails the dry run is not sealed, so it is no subject of a dispute
+(`acceptance-dispute/v1`).
 
 ## Acceptance dispute (`acceptance-dispute/v1`)
 
@@ -11543,7 +11556,8 @@ the implementation.**
 | `errors` | `defect` only: the runner's error lines, each naming the test file |
 
 No other field is allowed. The agent answers a `wrong` dispute `corrected`,
-`stands` or `unclear`, and a `defect` dispute `corrected`; what the product
+`stands` or `unclear`, and a `defect` dispute `corrected`, or `stands` when
+the error lines show no defect it can repair in the test; what the product
 does is never by itself a reason to change a test.
 
 ### The validator (`validate-dispute.zsh`)

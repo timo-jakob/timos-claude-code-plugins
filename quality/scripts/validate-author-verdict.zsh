@@ -122,6 +122,9 @@ findings="$(jq -rs --slurpfile b "$bj" --argjson outs "$out_files" --argjson acc
              "missing-field: an unclear verdict needs questions" else empty end),
           (if $v.verdict == "stands" and ($reason | nonempty | not) then
              "missing-field: a stands verdict needs a reason" else empty end),
+          (if $v.verdict == "corrected" and $disputed != ""
+              and ((($tests | map(.path)) + $removed) | index($disputed)) == null then
+             "missing-field: a corrected verdict rewrites or removes the disputed test \($disputed)" else empty end),
           (if ($v.verdict | IN("corrected", "stands")) and ($has_dispute | not) then
              "no-dispute: a \($v.verdict) verdict needs a dispute in the bundle" else empty end),
           # each test entry
@@ -141,6 +144,8 @@ findings="$(jq -rs --slurpfile b "$bj" --argjson outs "$out_files" --argjson acc
               else empty end)),
           # helpers and removed paths
           ($helpers[] | select(safe | not) | "wrong-dir: helper \(.) is no path under tests/acceptance/"),
+          ($helpers[] | select(safe) | select(. as $h | any($plan[]; .dir as $d | $h | under($d)))
+           | "wrong-dir: helper \(.) is inside a surface directory"),
           ($removed[] | select(safe | not) | "wrong-dir: removed \(.) is no path under tests/acceptance/"),
           # the files the verdict names, against the bundle
           (($tests | map(.path | select(nonempty and safe))) + ($helpers | map(select(safe)))

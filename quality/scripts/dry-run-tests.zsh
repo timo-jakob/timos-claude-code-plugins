@@ -14,12 +14,17 @@
 #
 #   Every regular file under --from's surface directory (cli/, rest/, grpc/ or
 #   web/, the plan's `dir` for the tooling) is a test. Each is formatted in
-#   place with the repo's formatter for its kind, when the repo has one, and
-#   then collected by the runner for its kind, from --repo:
+#   place with the repo's formatter for its kind, when the repo has one, run
+#   from --repo under the path the test will be sealed at, so the repo's own
+#   formatting configuration applies. Each is then collected by the runner for
+#   its kind, from --repo, in a scratch copy of the checkout's tests/acceptance/
+#   with --from laid over it: a test is collected where it will be sealed,
+#   beside the existing helpers, and the runner writes nothing into --from.
 #     *.bats                      bats: `bats --count`, and the file parsed as bash
 #     *.py                        pytest: `python3 -m pytest --collect-only`; ruff format
 #     *.spec.ts|js, *.test.ts|js  Playwright (web/ only): `playwright test --list`
-#                                 from <repo>/node_modules/.bin; prettier from there
+#                                 from <repo>/node_modules/.bin, with a config whose
+#                                 testDir is the scratch copy; prettier from there
 #
 # Exit codes:
 #   0  every test collects; nothing on stdout (also when the surface directory
@@ -32,6 +37,7 @@
 #   3  no runner for a test of this tooling in this repo (a kind the tooling
 #      has no runner for, or a runner the repo lacks); stderr names the file.
 #      Checked before any file is formatted, so an exit 3 changes nothing.
+#      Also jq missing, or a scratch copy that cannot be made.
 
 emulate -L zsh
 set -uo pipefail
@@ -106,7 +112,47 @@ done
 
 local tmp
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/dry-run-tests.XXXXXX")" || die 3 "cannot create a scratch directory"
+tmp="${tmp:A}"
 trap 'rm -rf -- "$tmp"' EXIT
+
+# The scratch copy: the checkout's acceptance tree with --from laid over it,
+# under $o/tests/acceptance/, so each test is collected at its sealed path.
+local o="$tmp/o"
+local acc="$o/tests/acceptance"
+mkdir -p "$acc" || die 3 "cannot create a scratch directory"
+if [[ -d "$repo/tests/acceptance" ]]; then
+  cp -R "$repo/tests/acceptance/." "$acc/" || die 3 "cannot copy $repo/tests/acceptance"
+fi
+cp -R "$from/." "$acc/" || die 3 "cannot copy $from"
+if (( ${+seen[playwright]} )); then
+  ln -s "$repo/node_modules" "$o/node_modules" || die 3 "cannot link $repo/node_modules"
+  jq -rn --arg d "$acc" '"module.exports = { testDir: \($d | tojson) };"' > "$o/playwright.config.cjs" \
+    || die 3 "cannot write a Playwright config"
+fi
+
+# --- format: from the repo, under the sealed path ----------------------------
+local sealed
+for f in "${files[@]}"; do
+  sealed="tests/acceptance/${f#$from/}"
+  : > "$tmp/fmt"
+  case "${kinds[$f]}" in
+    pytest)
+      command -v ruff >/dev/null 2>&1 \
+        && (cd "$repo" && ruff format --quiet --stdin-filename "$sealed" - < "$f") > "$tmp/fmt" 2>/dev/null \
+        || : > "$tmp/fmt"
+      ;;
+    playwright)
+      [[ -x "$repo/node_modules/.bin/prettier" ]] \
+        && (cd "$repo" && "$repo/node_modules/.bin/prettier" --stdin-filepath "$repo/$sealed" < "$f") \
+             > "$tmp/fmt" 2>/dev/null \
+        || : > "$tmp/fmt"
+      ;;
+  esac
+  if [[ -s "$tmp/fmt" ]]; then
+    cat "$tmp/fmt" > "$f"
+    cat "$tmp/fmt" > "$o/$sealed"
+  fi
+done
 
 local -i errors=0
 # report <file> <line or empty> <message>: one JSON error line.
@@ -115,65 +161,74 @@ report() {
     '{path: $path, line: (if $line == "" then null else ($line | tonumber) end), message: $message}'
   errors+=1
 }
-# first_error <log>: the line number and message a runner's output gives, as
-# "<line>\t<message>"; the line is empty when the output names none.
+# first_error <log> <sealed path>: the line number and message a runner's
+# output gives, as "<line>\t<message>", with every scratch path read as the
+# sealed one. The line is the last one the output gives for the test itself
+# (`<path>:N`, `<path>", line N` or `<path>: line N`), empty when it gives
+# none. The message is pytest's last `E   <error>` line, else the first line
+# that says error, else the last line.
 first_error() {
-  local l n="" msg="" last=""
+  local l rest n="" e="" r="" last="" parsed="$tmp/parsed.bash" scratch="$o/"
   for l in "${(@f)$(<"$1")}"; do
     [[ -n "${l//[[:space:]]/}" ]] || continue
+    l="${l//$parsed/$2}"
+    l="${l//$scratch/}"
     last="$l"
-    if [[ -z "$n" && "$l" =~ '(line |:)([0-9]+)(:|,| |$)' ]]; then
-      n="${match[2]}"
+    if [[ "$l" == *"$2"* ]]; then
+      rest="${l#*$2}"
+      if [[ "$rest" == (\", line |: line |:)<->* ]]; then
+        rest="${${${rest#\", line }#: line }#:}"
+        n="${rest%%[^0-9]*}"
+      fi
     fi
-    if [[ -z "$msg" && "$l" == E\ * ]]; then
-      msg="${${l#E}##[[:space:]]#}"   # pytest's `E   <error>` line
-    elif [[ -z "$msg" && "$l" == *rror* ]]; then
-      msg="$l"
+    if [[ "$l" == E\ * ]]; then
+      e="${${l#E}##[[:space:]]#}"
+    elif [[ -z "$r" && "$l" == *rror* ]]; then
+      r="$l"
     fi
   done
-  print -r -- "$n"$'\t'"${msg:-$last}"
+  print -r -- "$n"$'\t'"${e:-${r:-$last}}"
 }
 
-local log res rc
+# --- collect: from the repo, each test at its sealed path in the scratch copy -
+local log="$tmp/log" res rc t
 for f in "${files[@]}"; do
-  log="$tmp/log"
+  sealed="tests/acceptance/${f#$from/}"
+  t="$o/$sealed"
+  rc=0
   case "${kinds[$f]}" in
     bats)
       # bats has no collect-only mode: its test count, and the file parsed as
       # the bash bats turns it into, each `@test` line a function header
-      sed -E 's/^([[:space:]]*)@test[[:space:]].*\{[[:space:]]*$/\1__bats_test() {/' "$f" > "$tmp/parsed.bash"
+      sed -E 's/^([[:space:]]*)@test[[:space:]].*\{[[:space:]]*$/\1__bats_test() {/' "$t" > "$tmp/parsed.bash"
       if ! bash -n "$tmp/parsed.bash" > "$log" 2>&1; then
-        res="$(sed "s|$tmp/parsed.bash|tests/acceptance/${f#$from/}|g" "$log" > "$tmp/log2"; first_error "$tmp/log2")"
+        res="$(first_error "$log" "$sealed")"
         report "$f" "${res%%$'\t'*}" "${res#*$'\t'}"
         continue
       fi
-      rc=0
-      res="$(cd "$repo" && bats --count "$f" 2> "$log")" || rc=$?
+      res="$(cd "$repo" && bats --count "$t" 2> "$log")" || rc=$?
       if (( rc != 0 )); then
-        res="$(first_error "$log")"
+        res="$(first_error "$log" "$sealed")"
         report "$f" "${res%%$'\t'*}" "${res#*$'\t'}"
       elif [[ "$res" != <1-> ]]; then
         report "$f" "" "no test found"
       fi
       ;;
     pytest)
-      command -v ruff >/dev/null 2>&1 && ruff format --quiet -- "$f" >/dev/null 2>&1
-      rc=0
-      (cd "$repo" && python3 -m pytest --collect-only -q -p no:cacheprovider --rootdir "$from" -- "$f") \
+      (cd "$repo" && python3 -m pytest --collect-only -q -p no:cacheprovider --rootdir "$o" -- "$t") \
         > "$log" 2>&1 || rc=$?
       if (( rc == 5 )); then
         report "$f" "" "no test found"
       elif (( rc != 0 )); then
-        res="$(first_error "$log")"
+        res="$(first_error "$log" "$sealed")"
         report "$f" "${res%%$'\t'*}" "${res#*$'\t'}"
       fi
       ;;
     playwright)
-      [[ -x "$repo/node_modules/.bin/prettier" ]] && "$repo/node_modules/.bin/prettier" --write -- "$f" >/dev/null 2>&1
-      rc=0
-      (cd "$repo" && "$repo/node_modules/.bin/playwright" test --list -- "$f") > "$log" 2>&1 || rc=$?
+      (cd "$repo" && "$repo/node_modules/.bin/playwright" test --list --config "$o/playwright.config.cjs" -- "$t") \
+        > "$log" 2>&1 || rc=$?
       if (( rc != 0 )); then
-        res="$(first_error "$log")"
+        res="$(first_error "$log" "$sealed")"
         report "$f" "${res%%$'\t'*}" "${res#*$'\t'}"
       fi
       ;;

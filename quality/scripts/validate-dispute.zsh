@@ -120,7 +120,11 @@ elif ! jq -e --arg p "$rel" '.files | has($p)' -- "$manifest" >/dev/null 2>&1; t
 fi
 
 # collapse <text>: every run of whitespace as one space, trimmed.
-collapse() { print -r -- "${(j: :)${=1}}" }
+collapse() {
+  local s="${1//[[:space:]]##/ }"
+  s="${s# }"
+  print -r -- "${s% }"
+}
 
 # --- requirement-not-found: the quoted text is in a requirement document -----
 if [[ "$kind" == wrong ]]; then
