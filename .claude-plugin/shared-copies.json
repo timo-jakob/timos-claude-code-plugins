@@ -18,6 +18,7 @@
     ["product/scripts/resolve-product-doc.zsh", "development/scripts/reference-docs/resolve-product-doc.zsh"],
     ["product/scripts/prose-hash.zsh", "development/skills/refine-issue/scripts/story-spec-prose-hash.zsh"],
     ["development/scripts/telemetry/emit-telemetry.zsh", "product/scripts/emit-telemetry.zsh"],
-    ["development/scripts/telemetry/telemetry-sink-lib.zsh", "product/scripts/telemetry-sink-lib.zsh"]
+    ["development/scripts/telemetry/telemetry-sink-lib.zsh", "product/scripts/telemetry-sink-lib.zsh"],
+    ["quality/scripts/acceptance-seal.zsh", "development/skills/bootstrap/templates/common/scripts/check-acceptance-seal.zsh"]
   ]
 }

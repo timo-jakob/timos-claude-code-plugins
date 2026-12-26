@@ -11165,6 +11165,18 @@ default branch.** Nothing else means adopted. Adoption adds the manifest once,
 with `"files": {}`, or, when bootstrap renders a first set of acceptance tests,
 with one `story` 0 entry per rendered file.
 
+In a new repo, bootstrap writes the first manifest. It lists every file
+bootstrap rendered under `tests/acceptance/`, each with the hash of the rendered
+file and `story` 0, so no file there is unlisted on the first commit; a repo
+where bootstrap rendered none gets `"files": {}`. From then on only `seal`
+writes the manifest. Once a repo carries the manifest, bootstrap renders no file
+under `tests/acceptance/`. Bootstrap seeds the manifest together with
+`scripts/check-acceptance-seal.zsh`, a byte-identical copy of
+`acceptance-seal.zsh`, and the `acceptance-seal` workflow that runs its
+integrity check on every pull request; its
+`development/skills/bootstrap/scripts/seed-acceptance-seal.zsh` writes the
+manifest (#3850).
+
 **Exit 4 describes the checkout, never adoption.** `seal` and `check` exit 4
 and change nothing when the checkout at `--repo` has no manifest. A caller
 decides adoption from the default branch. In an adopted repo an exit 4 is a

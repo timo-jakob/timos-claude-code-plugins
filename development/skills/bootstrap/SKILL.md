@@ -658,7 +658,11 @@ flow. Stop and ask for input wherever marked; do not guess.
    set to the `interfaces` names minus `library` (e.g. `cli, web-ui`) for the
    workflow, and `--cli-entry-point` set to the first `[project.scripts]` name
    (or `python -m PACKAGE`) for the smoke test. (Rendering either blind trips
-   `render.zsh`'s leftover check by design, so this never fails silently.)
+   `render.zsh`'s leftover check by design, so this never fails silently.) The
+   smoke test is never listed in a repo that carries
+   `tests/acceptance/SEALED.json`, and the acceptance seal's three files are
+   never listed at all: a gap-fill neither adopts a repo nor renders into an
+   adopted `tests/acceptance/` (§3g, *Acceptance seal*, #3850).
 
    **The toolchain gates the gap-fill, and step 5b's re-render, first (#1651).**
    Off the §3l path (once the IaC set's Q4 below has settled it), run
@@ -2676,6 +2680,50 @@ code) into `tests/acceptance/cli/` alongside the seed. rest / web-ui harnesses
 land with epic #704. See `docs/ACCEPTANCE-CLI-VALIDATION.md` for end-to-end
 evidence on ai-doc-organizer and a fresh-reader guide to adding cli acceptance
 tests (#699).
+
+**Acceptance seal (#3850).** On a repo's first bootstrap, whenever this section
+renders `acceptance.yml`, bootstrap also makes the repo adopted — ARCHITECTURE.md,
+*Acceptance seal contract (`acceptance-seal/v1`)*: it seeds
+`tests/acceptance/SEALED.json`, `scripts/check-acceptance-seal.zsh` and
+`.github/workflows/acceptance-seal.yml`, all three or none. A repo with no
+interface or only `library`, and every repo on the §3l IaC path, gets none of
+them. In this order:
+
+1. Copy every file this run renders under `tests/acceptance/` into the repo
+   first — today the cli smoke test, when `cli` is in the set.
+2. Write the first manifest, after that last render into `tests/acceptance/`:
+
+   ```bash
+   "<skill-base-dir>/scripts/seed-acceptance-seal.zsh" --repo "<repo-path>" \
+     --rendered cli/test_smoke.py   # one --rendered per file step 1 copied; none → "files": {}
+   ```
+
+   It lists each rendered file with the SHA-256 of the file and `story` 0, and
+   writes `"files": {}` when none was rendered. There is no manifest template.
+3. Only on its exit 0, render the other two: the check script — a static copy of
+   `common/scripts/check-acceptance-seal.zsh`, `chmod +x`, byte-identical to the
+   quality plugin's `acceptance-seal.zsh` and the one copy of a quality script
+   outside that plugin — and `common/.github/workflows/acceptance-seal.yml.tmpl`
+   (`--default-branch`). Its job, `acceptance-seal`, runs
+   `scripts/check-acceptance-seal.zsh check --repo .` on every pull request with
+   no path filter and fails when the check does not exit 0. It reports on every
+   pull request but is not yet a required context.
+
+On exit 1 — the repo already carries a manifest, or holds a file under
+`tests/acceptance/` this run did not render — render neither, and name it in the
+final report: an existing repo adopts only through its adoption issue, never by
+a bootstrap run. Exit 2 is your own malformed call: fix it and re-run once. Exit
+3 is a runtime error: relay its stderr and render neither. None of the three
+files is stamped with a provenance marker (Step 3.6): the check script stays
+byte-identical to its source.
+
+**A re-run never seeds, and never renders into an adopted tree.**
+`detect-stack.sh` never lists one of the three in `missing_artifacts`, so a
+State-D gap-fill adds none of them. Once a repo carries the manifest,
+`tests/acceptance/` belongs to quality: `detect-stack.sh` holds the cli smoke
+test out of `missing_artifacts` whatever interfaces it detects, so a bootstrap
+re-run renders no file there and the seal stays intact. A repo without the
+manifest keeps the smoke test's gap-fill above.
 
 ### 3h. End-user docs machinery (every repo, IaC included — #766, epic #745)
 

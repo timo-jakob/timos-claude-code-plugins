@@ -139,8 +139,9 @@
 #                                  the State D auto-render gap-fill signal. Carries
 #                                  only confidently-expected gaps; holds out non-1:1
 #                                  candidates (.gitignore, LICENSE), the non-selected
-#                                  bot file, and flag/spec-gated files (Approver
-#                                  pair, api-stability.yml) — see the held_out note.
+#                                  bot file, flag/spec-gated files (Approver
+#                                  pair, api-stability.yml) and the acceptance
+#                                  seal's three files (#3850) — see the held_out note.
 #   github_state          object   GitHub-side state — see github_state shape below
 #
 # language_meta shape (added 2026-06-17 per issue #305 — nests what used to be
@@ -2059,7 +2060,12 @@ fi
 #   the interface flags detection already supplies (--acceptance-interfaces from
 #   `interfaces` minus library; --cli-entry-point from [project.scripts]) — see
 #   SKILL.md §"State D" step 4 and §3g. This is what lets an already-bootstrapped
-#   repo (e.g. ai-doc-organizer) adopt the stage on re-bootstrap.
+#   repo (e.g. ai-doc-organizer) adopt the stage on re-bootstrap — except in a
+#   repo that carries tests/acceptance/SEALED.json, where the smoke test is
+#   always held out (#3850).
+#   The acceptance seal (tests/acceptance/SEALED.json,
+#   scripts/check-acceptance-seal.zsh, acceptance-seal.yml, #3850) is held out
+#   UNCONDITIONALLY: it is seeded on a repo's first bootstrap only.
 #   The per-surface docs how-to stubs (docs/how-to/use-the-{cli,rest-api,web-ui}.md,
 #   #766) are held out CONDITIONALLY on the same interface signal: each is an
 #   expected gap only when its interface is detected. Like the acceptance pair,
@@ -2086,6 +2092,18 @@ for _iface in ${detected_ifaces}; do
 done
 [[ "$acceptance_gappable" == "true" ]] || held_out+=(".github/workflows/acceptance.yml")
 [[ "$cli_gappable" == "true" ]] || held_out+=("tests/acceptance/cli/test_smoke.py")
+# The acceptance seal (#3850) is held out UNCONDITIONALLY: bootstrap seeds the
+# manifest, its check script and its workflow on a repo's first bootstrap only,
+# together, so none of the three is ever a gap — a State-D gap-fill that
+# rendered one would adopt an existing repo nobody decided to adopt, or leave a
+# manifest without its check (or the reverse). And once a repo carries the
+# manifest, tests/acceptance/ belongs to quality: bootstrap renders nothing into
+# it, so the cli smoke test is held out too, whatever interfaces are detected —
+# an unlisted file there would break the seal.
+held_out+=("tests/acceptance/SEALED.json" "scripts/check-acceptance-seal.zsh" ".github/workflows/acceptance-seal.yml")
+if [[ -e "$cwd/tests/acceptance/SEALED.json" || -L "$cwd/tests/acceptance/SEALED.json" ]]; then
+	held_out+=("tests/acceptance/cli/test_smoke.py")
+fi
 # The per-surface docs how-to stubs (#766) follow the same conditional pattern:
 # each is an expected gap only when its interface is detected — a CLI-only repo
 # must never be told it's missing the REST how-to (and blind-rendering it would
