@@ -3,7 +3,8 @@
 #
 # A repo that has adopted quality carries tests/acceptance/SEALED.json, a
 # manifest of the SHA-256 of every file under tests/acceptance/ and the story
-# that produced it. This script is the manifest's only writer and its checker.
+# that produced it. Once adoption has added the manifest, this script is its
+# only writer and its checker.
 # ARCHITECTURE.md (*Acceptance seal contract (`acceptance-seal/v1`)*) states
 # the contract; this script is its implementation.
 #

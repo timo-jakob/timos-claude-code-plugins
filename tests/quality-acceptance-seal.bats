@@ -385,6 +385,40 @@ bootstrap_sealed() {
   [ "$status" -eq 0 ]
 }
 
+@test "a story 0 entry on the base is sealed like any other: a hand edit or a removal with no ledger line is refused" {
+  bootstrap_sealed
+  commit "bootstrap: seed the acceptance tests"
+  BASE="$(git -C "$R" rev-parse HEAD)"
+  printf '# the order export prints nothing\n' > "$T/cli/help.bats"
+  jq --arg h "$(sha "$T/cli/help.bats")" '.files["cli/help.bats"].sha256 = $h' "$M" > "$M.new"
+  mv "$M.new" "$M"
+  [ "$(jq -c '.files["cli/help.bats"].story' "$M")" = "0" ]
+  check
+  [ "$status" -eq 0 ]
+  run_check
+  [ "$status" -eq 1 ]
+  [ "$stderr" = "acceptance-seal: unaccounted: cli/help.bats" ]
+  : > "$BODY"
+  approval
+  [ "$status" -eq 1 ]
+  [ "$stderr" = "acceptance-seal: human-approval: cli/help.bats" ]
+  STORY=520 seal --remove cli/help.bats
+  [ "$status" -eq 0 ]
+  mv "$LEDGER" "$LEDGER.kept"
+  run_check
+  [ "$status" -eq 1 ]
+  [ "$stderr" = "acceptance-seal: unaccounted: cli/help.bats" ]
+  approval
+  [ "$status" -eq 1 ]
+  [ "$stderr" = "acceptance-seal: human-approval: cli/help.bats" ]
+  mv "$LEDGER.kept" "$LEDGER"
+  run_check
+  [ "$status" -eq 0 ]
+  zsh "$S" evidence --ledger "$LEDGER" > "$BODY"
+  approval
+  [ "$status" -eq 0 ]
+}
+
 @test "no run writes story 0: seal --story 0 is a usage error and a ledger line with story 0 is refused" {
   author "$EXPORT" '# exports one row per order'
   STORY=0 seal
