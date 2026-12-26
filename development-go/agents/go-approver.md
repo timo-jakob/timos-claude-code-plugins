@@ -294,10 +294,13 @@ by itself. These catch the rare drift where local state differs from
 CI's. LSP is your tool for cross-references when a public symbol is
 touched.
 
-### Step 6 — Linked issue (for `feat:` only)
+### Step 6 — Linked issue (for `feat:` and `perf:`)
 
 For `feat:` and `feat!:` types, the policy requires a linked GitHub
-issue. Extract it from the PR body:
+issue. For `perf:` and `perf!:` types, fetch the linked issue when the PR
+body does not state the measured gain: the policy's `perf:` section lets
+the linked issue state it, and that section's must-haves decide what an
+unmet one costs. Extract the issue from the PR body:
 
 ```bash
 body=$(jq -r .body /tmp/pr.json)
@@ -307,17 +310,22 @@ if [ -n "$issue" ]; then
 fi
 ```
 
-If no linked issue, emit finding
+If a `feat:` PR has no linked issue, emit finding
 `{"category": "feat_no_linked_issue", "title": "feat: PR has no linked
 issue", "detail": "Per .claude/approver-policy.md, feat: PRs need a
 linked issue (any GitHub closing keyword in the body —
 'Closes'/'Fixes'/'Resolves #N' and their variants) so the Approver can
 verify the implementation matches the user story."}`.
 
-When the issue is present: read its body and judge whether the
-implementation in the diff visibly addresses the user story. This is
-qualitative — your one moment of model-driven judgement on intent
-matching.
+On a `feat:` PR, when the issue is present: read its body and judge
+whether the implementation in the diff visibly addresses the user story.
+This is qualitative — your one moment of model-driven judgement on
+intent matching.
+
+On a `perf:` PR this step emits no `feat_no_linked_issue` finding.
+Judge the policy's measured-gain must-have from the PR body and, when it
+is present, the linked issue's body together: a gain stated in the issue
+meets it, so an unmet one is found only after this fetch.
 
 ### Step 7 — Test-quality detection
 
@@ -551,7 +559,7 @@ approver identity, refuse — no server-side gate pre-checks it anymore.
   "started_at": 1791108000,
   "verdict": "APPROVE | REQUEST_CHANGES | COMMENT",
   "confidence": "HIGH | MEDIUM | LOW",
-  "type_detected": "feat | fix | refactor | chore_deps | chore_deps_major | chore_runtime | security | docs | test | ci | chore | revert | hotfix | ambiguous",
+  "type_detected": "feat | fix | refactor | perf | chore_deps | chore_deps_major | chore_runtime | security | docs | test | ci | chore | revert | hotfix | ambiguous",
   "findings": [
     {
       "category": "test_quality | api_stability | coverage | baseline | type_ambiguity | feat_no_linked_issue | risk | type_policy | approver_permission | …",

@@ -105,11 +105,13 @@ summary.
    calibration rather than auto-`REQUEST_CHANGES`. LSP cross-reference
    lookups for any public symbol the diff touches.
 
-6. **Linked issue (for `feat:` only).** Extracts any GitHub closing
-   keyword (`Closes`/`Fixes`/`Resolves #N` and case/tense variants) from
-   the body and reads the issue. Judges whether the implementation in
-   the diff visibly addresses the user story. This is the one moment of
-   model-driven intent matching.
+6. **Linked issue (for `feat:` and `perf:`).** Extracts any GitHub
+   closing keyword (`Closes`/`Fixes`/`Resolves #N` and case/tense
+   variants) from the body and reads the issue. On a `feat:` PR it judges
+   whether the implementation in the diff visibly addresses the user
+   story. This is the one moment of model-driven intent matching. On a
+   `perf:` PR whose body does not state the measured gain it reads the
+   issue for it, and raises no missing-linked-issue finding.
 
 7. **Test-quality detection.** Reads test bodies of added or modified
    `_test.go` files. Flags empty bodies, computed-but-unasserted
@@ -260,7 +262,7 @@ Don't strip it; don't reformat it; don't substitute prose for it.
   "started_at": 1791108000,
   "verdict": "APPROVE | REQUEST_CHANGES | COMMENT",
   "confidence": "HIGH | MEDIUM | LOW",
-  "type_detected": "feat | fix | refactor | chore_deps | chore_deps_major | chore_runtime | security | docs | test | ci | chore | revert | hotfix | ambiguous",
+  "type_detected": "feat | fix | refactor | perf | chore_deps | chore_deps_major | chore_runtime | security | docs | test | ci | chore | revert | hotfix | ambiguous",
   "findings": [
     {
       "category": "test_quality | api_stability | coverage | baseline | type_ambiguity | feat_no_linked_issue | risk | type_policy | approver_permission | …",
