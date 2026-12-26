@@ -36,7 +36,7 @@ turning the webhook on would add a delivery destination we don't use.
 | --- | --- | --- |
 | `pull_requests` | write | Post reviews. |
 | `contents` | **write** | **Makes the App's `APPROVE` *count*.** GitHub tallies an approval toward a branch's `required_approving_review_count` only from a reviewer who **can push to the repo**, and push access *is* the Contents permission — not Pull requests. With `contents:read` the review posts but `authorCanPushToRepository=false`, so a green + approved PR stays `reviewDecision=REVIEW_REQUIRED` / `mergeStateStatus=BLOCKED` and never auto-merges (#418). Also reads the PR diff. The Approver never pushes — `main` stays PR-protected, so the bot can't write to a protected branch; the grant only confers the "counts as an approval" property. |
-| `issues` | read | Read the linked issue body for `feat:` PRs (per the Approver's per-PR-type criteria). |
+| `issues` | read | Read the linked issue body for `feat:` and `perf:` PRs (per the Approver's per-PR-type criteria). |
 | `actions` | read | Read GitHub Actions workflow runs and their conclusions (the "everything green" gate). |
 | `checks` | read | Read check runs from third-party integrations (Sonar, Snyk, CodeQL) that don't post via Actions. |
 | `security_events` | read | Verify Code Scanning alert states (e.g. "is CodeQL alert #N fixed at this head?") under the App's own identity when reviewing security-fix PRs. Without it those reads 403 (`Resource not accessible by integration`) and the approver agent falls back to the user's `gh` auth for the read-only query (#654). Same re-accept dance as #418 for existing installations. |
