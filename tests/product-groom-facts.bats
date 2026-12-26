@@ -210,6 +210,41 @@ facts_body() {
   [ "$(calls | tail -n 1)" = 'api -X DELETE repos/acme/widgets/issues/comments/100' ]
 }
 
+# authored <id> <body> <type> <login> — append one comment by that author, association NONE,
+# as the maintenance App bot's comments and a mimicking user's both carry
+authored() {
+  jq --argjson id "$1" --arg b "$2" --arg t "$3" --arg l "$4" \
+    '. + [{id: $id, body: $b, author_association: "NONE", user: {type: $t, login: $l}}]' \
+    "$GH_DIR/comments.json" > "$GH_DIR/c.new"
+  mv "$GH_DIR/c.new" "$GH_DIR/comments.json"
+}
+
+@test "a second write edits the maintenance App bot's facts comment in place and creates none (#3934)" {
+  authored 41 "$(facts_body "$BLOCK")" Bot 'claude-maintenance-Acme[bot]'
+  block '.verdict = "refine" | .missing = ["No acceptance criteria"]'
+  run --separate-stderr "$SCRIPT" write --repo acme/widgets --issue 7 --file "$BATS_TEST_TMPDIR/block.json"
+  [ "$status" -eq 0 ]
+  [ "$output" = "groom-facts: edited 41" ]
+  [ "$(calls)" = "$(printf '%s\n' "$LIST" 'api -X PATCH repos/acme/widgets/issues/comments/41 --input -')" ]
+  [ "$(jq -c 'map(.id)' "$GH_DIR/comments.json")" = '[41]' ]
+  run --separate-stderr "$SCRIPT" read --repo acme/widgets --issue 7
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(jq -c . "$BATS_TEST_TMPDIR/block.json")" ]
+}
+
+@test "beside the bot's facts comment, one from a user whose login mimics the bot is never edited (#3934)" {
+  authored 41 "$(facts_body "$BLOCK")" Bot 'claude-maintenance-Acme[bot]'
+  authored 42 "$(facts_body "$BLOCK")" User claude-maintenance-acme
+  block '.verdict = "refine" | .missing = ["No acceptance criteria"]'
+  run --separate-stderr "$SCRIPT" write --repo acme/widgets --issue 7 --file "$BATS_TEST_TMPDIR/block.json"
+  [ "$status" -eq 0 ]
+  [ "$output" = "groom-facts: edited 41" ]
+  [ "$(calls)" = "$(printf '%s\n' "$LIST" 'api -X PATCH repos/acme/widgets/issues/comments/41 --input -')" ]
+  lacks "$(calls)" 'comments/42'
+  [ "$(jq -r '.[] | select(.id == 42) | .body' "$GH_DIR/comments.json")" = "$(facts_body "$BLOCK")" ]
+  [ "$(jq -c 'map(.id)' "$GH_DIR/comments.json")" = '[41,42]' ]
+}
+
 @test "repeated refused writes leave no comment behind (#3807)" {
   GH_POST_AS=CONTRIBUTOR run "$SCRIPT" write --repo acme/widgets --issue 7 --file "$BLOCK"
   [ "$status" -eq 3 ]
