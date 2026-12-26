@@ -39,7 +39,7 @@ failing_list() {
 }
 
 @test "issue-refiner drafts each test case with its outside interface named (#3838)" {
-  contains "$(tr '\n' ' ' < "$REPO_ROOT/development/agents/issue-refiner.md" | tr -s ' ')" 'Each case'"'"'s `shape` names its outside interface as `development:story-readiness` check 5 lists it per surface, or points at the published contract that states it (#3838).'
+  contains "$(tr '\n' ' ' < "$REPO_ROOT/development/agents/issue-refiner.md" | tr -s ' ')" 'Each case'"'"'s `shape` names its outside interface: the command and its flags (`cli`); the method, the path and the expected status (`rest`); the service and the method (`grpc`); the visible label or role of the element the case acts on (`web-ui`). Only a `rest` or `grpc` case may instead point at the operation or method in the repo'"'"'s published contract, and it still names what the contract leaves open, such as the expected status (#3838).'
 }
 
 @test "the refinement question names the test case and what is missing (#3838)" {
