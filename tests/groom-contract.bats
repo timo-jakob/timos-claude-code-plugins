@@ -86,10 +86,10 @@ flat() { section | tr -s '[:space:]' ' '; }
   contains "$s" 'and `bad-id-shape` (a charter id, repository, plugin name, time or charter digest of the wrong shape).'
   contains "$s" 'The script never edits the issue body and never adds or removes a label: every `gh` call it makes lists, creates, edits or deletes a comment.'
   contains "$s" 'and 4 on an invalid block, in which case it makes no `gh` call at all.'
-  contains "$s" 'so that write deletes the comment it created, and a refused write leaves no comment behind (#3807).'
+  contains "$s" 'so that write deletes the comment it created, and a refused write leaves no comment behind unless that delete fails, when the script names the comment to delete by hand (#3807).'
   h="$(sed -n '1,/^emulate/p' "$REPO_ROOT/product/scripts/groom-facts.zsh" | sed 's/^#//' | tr -s '[:space:]' ' ')"
   contains "$h" "It never edits the issue body and never adds or removes a label: both are in the readiness stamp's key."
   contains "$h" 'read 0 the block · 1 no facts comment · 2 usage · 3 a gh failure'
   contains "$h" 'write 0 written · 2 usage · 3 a gh failure, two facts comments or a writer the trust rule does not cover · 4 an invalid block'
-  contains "$h" 'A writer the trust rule does not cover leaves no comment: the one it created is deleted.'
+  contains "$h" 'A writer the trust rule does not cover leaves no comment: the one it created is deleted, unless that delete fails, when the script names the comment to delete by hand.'
 }

@@ -29,7 +29,9 @@
 #   write     0 written · 2 usage · 3 a gh failure, two facts comments or a
 #             writer the trust rule does not cover · 4 an invalid block
 #             (nothing written, no gh call made). A writer the trust rule does
-#             not cover leaves no comment: the one it created is deleted.
+#             not cover leaves no comment: the one it created is deleted,
+#             unless that delete fails, when the script names the comment to
+#             delete by hand.
 #   validate  0 valid · 2 usage or an unreadable file · 4 invalid
 #   any       0 for -h or --help (the usage on stdout) · 3 when jq is not on PATH
 
@@ -249,7 +251,8 @@ else
   id="$(print -r -- "$made" | jq -r '.id // empty' 2>/dev/null)"
   # Whether the author is trusted is known only once GitHub has made the comment
   # (its author_association is GitHub's), so a refused write deletes the comment
-  # it just created: a retry then adds no stray comment (#3807).
+  # it just created: a retry then adds no stray comment, unless that delete
+  # fails, when the stderr line names the comment to delete by hand (#3807).
   print -r -- "$made" | jq -e --arg owner "${repo%%/*}" "$TRUSTED"'trusted($owner)' >/dev/null 2>&1 || {
     local author
     author="$(print -r -- "$made" | jq -r '.user.login // empty' 2>/dev/null)"

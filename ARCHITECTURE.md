@@ -10790,7 +10790,8 @@ export of the order list. It is a Feature resting on the charter's scope entry
   invalid block, in which case it makes no `gh` call at all. A writer the
   trust rule does not cover is known only once the comment exists, so that
   write deletes the comment it created, and a refused write leaves no comment
-  behind (#3807).
+  behind unless that delete fails, when the script names the comment to delete
+  by hand (#3807).
 - `validate --file <block.json>` exits 0 on a valid block and 4 on an invalid
   one, 2 on a usage error or a file it cannot read.
 
