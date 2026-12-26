@@ -9053,7 +9053,11 @@ testability**: a concrete `use_case`, `test_cases` covering happy/corner/error i
 **each classified surface's** native tooling — `interface_surfaces` is an array,
 so a `rest`+`web-ui` story needs both a `curl` and a `playwright` happy/corner/
 error set, and `curl`-only cases leave `web-ui` unexercised and fail — and the
-spun-out `test-case` issues existing and linked (#671). A `none`-surface story skips check 5 (proportionality — the
+spun-out `test-case` issues existing and linked (#671). Each test case also names its outside interface concretely
+— the command and its flags (`cli`), the method, path and expected status (`rest`), the service and method (`grpc`),
+the visible label or role (`web-ui`) — or points at the contract that states it, and the refinement question for a
+case that does neither names the case and what it is missing (#3838). A `none`-surface story skips check 5
+(proportionality — the
 backlog is not mass-flipped). The verdict JSON grows two fields:
 `surface` (the classified surfaces, `[]` for none — reported at verdict level
 because it's needed even when `story_spec` is `null`) and
