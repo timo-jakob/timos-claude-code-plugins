@@ -2094,7 +2094,7 @@ done
 [[ "$cli_gappable" == "true" ]] || held_out+=("tests/acceptance/cli/test_smoke.py")
 # The acceptance seal (#3850) is held out UNCONDITIONALLY: bootstrap seeds the
 # manifest, its check script and its workflow on a repo's first bootstrap only,
-# together, so none of the three is ever a gap — a State-D gap-fill that
+# together, so none of the three is ever a gap — a re-run's gap-fill that
 # rendered one would adopt an existing repo nobody decided to adopt, or leave a
 # manifest without its check (or the reverse). And once a repo carries the
 # manifest, tests/acceptance/ belongs to quality: bootstrap renders nothing into

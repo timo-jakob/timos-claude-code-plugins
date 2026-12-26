@@ -202,10 +202,16 @@ sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
   sec="$(awk '/^### 3g\. /{f=1; print; next} f && /^### /{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
   contains "$sec" 'whenever this section renders `acceptance.yml`, bootstrap also makes the repo adopted'
   contains "$sec" 'all three or none. A repo with no interface or only `library`, and every repo on the §3l IaC path, gets none of them.'
+  contains "$sec" 'A run is a first bootstrap when `HEAD` holds no `.maintenance.yml` and no file with a provenance marker (Step 3.6), or the repo has no commit; every other run is a re-run.'
+  contains "$sec" 'a first bootstrap that lands in State D seeds too'
+  contains "$sec" '1. Copy every file this run renders under `tests/acceptance/` into the repo first'
+  contains "$sec" '2. Write the first manifest, after that last render into `tests/acceptance/`:'
   contains "$sec" '"<skill-base-dir>/scripts/seed-acceptance-seal.zsh" --repo "<repo-path>"'
+  contains "$sec" 'If either of the two cannot be rendered and copied, delete the `SEALED.json` step 2 wrote'
+  contains "$sec" 'A manifest `HEAD` does not hold is not an adoption but what an earlier attempt of this first bootstrap left: delete it and run step 2 again.'
   contains "$sec" '3. Only on its exit 0, render the other two'
   contains "$sec" 'On exit 1 — the repo already carries a manifest, or holds a file under `tests/acceptance/` this run did not render — render neither'
-  contains "$sec" '`detect-stack.sh` never lists one of the three in `missing_artifacts`, so a State-D gap-fill adds none of them.'
+  contains "$sec" '`detect-stack.sh` never lists one of the three in `missing_artifacts`, so a re-run'\''s gap-fill adds none of them.'
   contains "$sec" 'It lists each rendered file with the SHA-256 of the file and `story` 0, and writes `"files": {}` when none was rendered.'
   contains "$sec" 'It reports on every pull request but is not yet a required context.'
   contains "$sec" '**A re-run never seeds, and never renders into an adopted tree.**'
@@ -215,5 +221,5 @@ sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
 @test "#3850 SKILL.md State D's gap-fill neither adopts a repo nor renders into an adopted tree" {
   local flat
   flat="$(tr '\n' ' ' < "$SKILL" | tr -s ' ')"
-  contains "$flat" "(Rendering either blind trips \`render.zsh\`'s leftover check by design, so this never fails silently.) The smoke test is never listed in a repo that carries \`tests/acceptance/SEALED.json\`, and the acceptance seal's three files are never listed at all"
+  contains "$flat" "(Rendering either blind trips \`render.zsh\`'s leftover check by design, so this never fails silently.) The smoke test is never listed in a repo that carries \`tests/acceptance/SEALED.json\`, and the acceptance seal's three files are never listed at all: a re-run's gap-fill neither adopts a repo nor renders into an adopted \`tests/acceptance/\`, and a first bootstrap that lands here seeds the seal after this render"
 }

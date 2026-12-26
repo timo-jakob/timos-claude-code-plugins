@@ -661,8 +661,9 @@ flow. Stop and ask for input wherever marked; do not guess.
    `render.zsh`'s leftover check by design, so this never fails silently.) The
    smoke test is never listed in a repo that carries
    `tests/acceptance/SEALED.json`, and the acceptance seal's three files are
-   never listed at all: a gap-fill neither adopts a repo nor renders into an
-   adopted `tests/acceptance/` (§3g, *Acceptance seal*, #3850).
+   never listed at all: a re-run's gap-fill neither adopts a repo nor renders
+   into an adopted `tests/acceptance/`, and a first bootstrap that lands here
+   seeds the seal after this render (§3g, *Acceptance seal*, #3850).
 
    **The toolchain gates the gap-fill, and step 5b's re-render, first (#1651).**
    Off the §3l path (once the IaC set's Q4 below has settled it), run
@@ -2687,7 +2688,11 @@ renders `acceptance.yml`, bootstrap also makes the repo adopted — ARCHITECTURE
 `tests/acceptance/SEALED.json`, `scripts/check-acceptance-seal.zsh` and
 `.github/workflows/acceptance-seal.yml`, all three or none. A repo with no
 interface or only `library`, and every repo on the §3l IaC path, gets none of
-them. In this order:
+them. A run is a first bootstrap when `HEAD` holds no `.maintenance.yml` and no
+file with a provenance marker (Step 3.6), or the repo has no commit; every other
+run is a re-run. The detection state does not decide it: a first bootstrap that
+lands in State D seeds too, once step 4's gap-fill has rendered `acceptance.yml`.
+In this order:
 
 1. Copy every file this run renders under `tests/acceptance/` into the repo
    first — today the cli smoke test, when `cli` is in the set.
@@ -2707,19 +2712,23 @@ them. In this order:
    (`--default-branch`). Its job, `acceptance-seal`, runs
    `scripts/check-acceptance-seal.zsh check --repo .` on every pull request with
    no path filter and fails when the check does not exit 0. It reports on every
-   pull request but is not yet a required context.
+   pull request but is not yet a required context. If either of the two cannot
+   be rendered and copied, delete the `SEALED.json` step 2 wrote and name it in
+   the final report, so none of the three stays.
 
 On exit 1 — the repo already carries a manifest, or holds a file under
 `tests/acceptance/` this run did not render — render neither, and name it in the
 final report: an existing repo adopts only through its adoption issue, never by
-a bootstrap run. Exit 2 is your own malformed call: fix it and re-run once. Exit
+a bootstrap run. A manifest `HEAD` does not hold is not an adoption but what an
+earlier attempt of this first bootstrap left: delete it and run step 2 again.
+Exit 2 is your own malformed call: fix it and re-run once. Exit
 3 is a runtime error: relay its stderr and render neither. None of the three
 files is stamped with a provenance marker (Step 3.6): the check script stays
 byte-identical to its source.
 
 **A re-run never seeds, and never renders into an adopted tree.**
 `detect-stack.sh` never lists one of the three in `missing_artifacts`, so a
-State-D gap-fill adds none of them. Once a repo carries the manifest,
+re-run's gap-fill adds none of them. Once a repo carries the manifest,
 `tests/acceptance/` belongs to quality: `detect-stack.sh` holds the cli smoke
 test out of `missing_artifacts` whatever interfaces it detects, so a bootstrap
 re-run renders no file there and the seal stays intact. A repo without the
