@@ -109,6 +109,11 @@ sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
   render_smoke
   mkdir -p "$WORK/tests/acceptance/cli/__pycache__"
   printf 'x' > "$WORK/tests/acceptance/cli/__pycache__/c.pyc"
+  printf 'old\n' > "$WORK/tests/acceptance/cli/old_case.py"
+  run -1 --separate-stderr zsh "$SEED" --repo "$WORK" --rendered cli/test_smoke.py
+  contains "$stderr" "refused: $WORK already holds a file bootstrap did not render: tests/acceptance/cli/old_case.py"
+  [ ! -e "$WORK/tests/acceptance/SEALED.json" ]
+  rm "$WORK/tests/acceptance/cli/old_case.py"
   run -0 zsh "$SEED" --repo "$WORK" --rendered cli/test_smoke.py
   [ "$(jq -c '.files | keys' "$WORK/tests/acceptance/SEALED.json")" = '["cli/test_smoke.py"]' ]
   run -0 zsh "$QUALITY" check --repo "$WORK"
@@ -172,6 +177,13 @@ sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
   printf '{"schema":"acceptance-seal/v1","files":{}}\n' > tests/acceptance/SEALED.json
   out=$(bash "$DETECT" 2>/dev/null)
   [ "$(jq -r '[.missing_artifacts[] | select(. == "scripts/check-acceptance-seal.zsh" or . == ".github/workflows/acceptance-seal.yml")] | length' <<<"$out")" = "0" ]
+  # A library-only repo: no interface makes the acceptance stage a gap.
+  rm -rf tests
+  printf '[project]\nname = "x"\nversion = "0.1.0"\n' > pyproject.toml
+  out=$(bash "$DETECT" 2>/dev/null)
+  [ "$(jq -r '.missing_artifacts | index(".maintenance.yml")' <<<"$out")" != "null" ]
+  [ "$(jq -r '.missing_artifacts | index(".github/workflows/acceptance.yml")' <<<"$out")" = "null" ]
+  [ "$(jq -r '[.missing_artifacts[] | select(. == "tests/acceptance/SEALED.json" or . == "scripts/check-acceptance-seal.zsh" or . == ".github/workflows/acceptance-seal.yml")] | length' <<<"$out")" = "0" ]
 }
 
 @test "#3850 detect-stack holds the cli smoke test out once the repo carries the manifest" {
