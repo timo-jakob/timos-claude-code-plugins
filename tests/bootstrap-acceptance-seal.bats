@@ -75,6 +75,21 @@ sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
   [ "$output" = "acceptance-seal: intact" ]
 }
 
+@test "#3850 a render of two acceptance files is sealed with one story 0 entry each" {
+  render_smoke
+  mkdir -p "$WORK/tests/acceptance/rest"
+  printf 'def test_smoke():\n    assert True\n' > "$WORK/tests/acceptance/rest/test_smoke.py"
+  run -0 zsh "$SEED" --repo "$WORK" --rendered cli/test_smoke.py --rendered rest/test_smoke.py
+  [ "$output" = "seed-acceptance-seal: seeded: 2 files" ]
+  local m="$WORK/tests/acceptance/SEALED.json"
+  [ "$(jq -c '.files | keys' "$m")" = '["cli/test_smoke.py","rest/test_smoke.py"]' ]
+  [ "$(jq -c '[.files[].story]' "$m")" = '[0,0]' ]
+  [ "$(jq -r '.files["cli/test_smoke.py"].sha256' "$m")" = "$(sha "$WORK/tests/acceptance/cli/test_smoke.py")" ]
+  [ "$(jq -r '.files["rest/test_smoke.py"].sha256' "$m")" = "$(sha "$WORK/tests/acceptance/rest/test_smoke.py")" ]
+  run -0 zsh "$QUALITY" check --repo "$WORK"
+  [ "$output" = "acceptance-seal: intact" ]
+}
+
 @test "#3850 a fresh render with no acceptance test gets an empty manifest, and the check is intact" {
   run -0 zsh "$SEED" --repo "$WORK"
   [ "$output" = "seed-acceptance-seal: seeded: 0 files" ]
