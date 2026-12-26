@@ -325,7 +325,10 @@ path_with() {
   for bad in '{"schema":"acceptance-seal/v2","files":{}}' '{"schema":"acceptance-seal/v1","files":[]}' \
     '{"schema":"acceptance-seal/v1","files":{"../escape.bats":{"sha256":"'"$(printf 'a%.0s' {1..64})"'","story":1}}}' \
     '{"schema":"acceptance-seal/v1","files":{"cli/a.bats":{"sha256":"abc","story":1}}}' \
-    '{"schema":"acceptance-seal/v1","files":{"cli/a.bats":{"sha256":"'"$(printf 'a%.0s' {1..64})"'","story":0}}}' \
+    '{"schema":"acceptance-seal/v1","files":{"cli/a.bats":{"sha256":"'"$(printf 'a%.0s' {1..64})"'","story":-1}}}' \
+    '{"schema":"acceptance-seal/v1","files":{"cli/a.bats":{"sha256":"'"$(printf 'a%.0s' {1..64})"'","story":1.5}}}' \
+    '{"schema":"acceptance-seal/v1","files":{"cli/a.bats":{"sha256":"'"$(printf 'a%.0s' {1..64})"'","story":"412"}}}' \
+    '{"schema":"acceptance-seal/v1","files":{"cli/a.bats":{"sha256":"'"$(printf 'a%.0s' {1..64})"'"}}}' \
     'not json'; do
     printf '%s\n' "$bad" > "$M"
     check
@@ -342,6 +345,98 @@ path_with() {
     [ "$status" -eq 3 ]
     [ ! -e "$T/$EXPORT" ]
   done
+}
+
+# Bootstrap renders a first set of tests and lists each with story 0 (#3929).
+bootstrap_sealed() {
+  mkdir -p "$T/cli"
+  printf '# the order export prints its help\n' > "$T/cli/help.bats"
+  jq --arg h "$(sha "$T/cli/help.bats")" '.files["cli/help.bats"] = {sha256: $h, story: 0}' "$M" > "$M.new"
+  mv "$M.new" "$M"
+}
+
+@test "check is intact on a manifest entry with story 0, sealed by bootstrap, whose hash matches" {
+  bootstrap_sealed
+  check
+  [ "$status" -eq 0 ]
+  [ "$output" = "acceptance-seal: intact" ]
+  [ -z "$stderr" ]
+  printf '# the order export prints nothing\n' > "$T/cli/help.bats"
+  check
+  [ "$status" -eq 1 ]
+  [ "$stderr" = "acceptance-seal: changed: cli/help.bats" ]
+}
+
+@test "a story 0 entry on the base needs no ledger line, and a later seal keeps it" {
+  bootstrap_sealed
+  commit "bootstrap: seed the acceptance tests"
+  BASE="$(git -C "$R" rev-parse HEAD)"
+  run_check
+  [ "$status" -eq 0 ]
+  [ "$output" = "acceptance-seal: intact" ]
+  author "$EXPORT" '# exports one row per order'
+  seal
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '.files["cli/help.bats"].story' "$M")" = "0" ]
+  run_check
+  [ "$status" -eq 0 ]
+  : > "$BODY"
+  approval
+  [ "$status" -eq 0 ]
+}
+
+@test "a story 0 entry on the base is sealed like any other: a hand edit or a removal with no ledger line is refused" {
+  bootstrap_sealed
+  commit "bootstrap: seed the acceptance tests"
+  BASE="$(git -C "$R" rev-parse HEAD)"
+  printf '# the order export prints nothing\n' > "$T/cli/help.bats"
+  jq --arg h "$(sha "$T/cli/help.bats")" '.files["cli/help.bats"].sha256 = $h' "$M" > "$M.new"
+  mv "$M.new" "$M"
+  [ "$(jq -c '.files["cli/help.bats"].story' "$M")" = "0" ]
+  check
+  [ "$status" -eq 0 ]
+  run_check
+  [ "$status" -eq 1 ]
+  [ "$stderr" = "acceptance-seal: unaccounted: cli/help.bats" ]
+  : > "$BODY"
+  approval
+  [ "$status" -eq 1 ]
+  [ "$stderr" = "acceptance-seal: human-approval: cli/help.bats" ]
+  STORY=520 seal --remove cli/help.bats
+  [ "$status" -eq 0 ]
+  mv "$LEDGER" "$LEDGER.kept"
+  run_check
+  [ "$status" -eq 1 ]
+  [ "$stderr" = "acceptance-seal: unaccounted: cli/help.bats" ]
+  approval
+  [ "$status" -eq 1 ]
+  [ "$stderr" = "acceptance-seal: human-approval: cli/help.bats" ]
+  mv "$LEDGER.kept" "$LEDGER"
+  run_check
+  [ "$status" -eq 0 ]
+  zsh "$S" evidence --ledger "$LEDGER" > "$BODY"
+  approval
+  [ "$status" -eq 0 ]
+}
+
+@test "no run writes story 0: seal --story 0 is a usage error and a ledger line with story 0 is refused" {
+  author "$EXPORT" '# exports one row per order'
+  STORY=0 seal
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  contains "$stderr" "usage: acceptance-seal.zsh seal"
+  [ ! -e "$T/$EXPORT" ]
+  [ ! -e "$LEDGER" ]
+  bootstrap_sealed
+  printf '%s\n' '{"ts":"2026-12-23T10:00:00Z","story":0,"path":"cli/help.bats","change":"added","sha256":"'"$(sha "$T/cli/help.bats")"'","verdict":"written"}' > "$LEDGER"
+  run_check
+  [ "$status" -eq 3 ]
+  [ -z "$output" ]
+  [ "$stderr" = "acceptance-seal: not a seal ledger: $LEDGER" ]
+  printf '%s\n' '{"ts":"2026-12-23T10:00:00Z","story":1,"path":"cli/help.bats","change":"added","sha256":"'"$(sha "$T/cli/help.bats")"'","verdict":"written"}' > "$LEDGER"
+  run_check
+  [ "$status" -eq 1 ]
+  [ "$stderr" = "acceptance-seal: unaccounted: cli/help.bats" ]
 }
 
 @test "seal handles a path with spaces in a nested directory under tests/acceptance/web/" {

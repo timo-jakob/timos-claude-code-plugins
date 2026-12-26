@@ -1,7 +1,7 @@
 {
   "name": "quality",
   "description": "The quality part: it reads requirements and never implementation code. It owns the seal on a repo's acceptance tests (acceptance-seal/v1), the manifest that records them and the script that writes and checks it, the requirements bundle (requirements-bundle/v1), the only input its agent gets, and that agent, acceptance-author, which writes a story's acceptance tests from the bundle and answers with an acceptance-author/v1 verdict, with the acceptance-dispute/v1 dispute by which anyone else says a sealed test is wrong or broken. Not a language or topic plugin — it takes no part in maintenance discovery or review.",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "author": {
     "name": "Timo Jakob"
   },

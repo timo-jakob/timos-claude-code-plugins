@@ -48,7 +48,7 @@ block() {
   contains "$SECTION" '**A repo has adopted quality when `tests/acceptance/SEALED.json` exists on its default branch.** Nothing else means adopted.'
   contains "$SECTION" '**Exit 4 describes the checkout, never adoption.** `seal` and `check` exit 4 and change nothing when the checkout at `--repo` has no manifest.'
   contains "$SECTION" 'A caller decides adoption from the default branch. In an adopted repo an exit 4 is a broken seal: the checkout deleted the manifest.'
-  contains "$SECTION" 'Adoption adds the manifest once, with `"files": {}`.'
+  contains "$SECTION" 'Adoption adds the manifest once, with `"files": {}`, or, when bootstrap renders a first set of acceptance tests, with one `story` 0 entry per rendered file.'
 }
 
 @test "the section says what the seal covers and what it leaves out" {
@@ -60,6 +60,7 @@ block() {
 
 @test "the section says only seal writes the manifest" {
   contains "$SECTION" '**Only `acceptance-seal.zsh seal` writes the manifest.** No agent, session or other script edits `SEALED.json` once adoption has added it.'
+  contains "$SECTION" 'Bootstrap writes the `story` 0 entries of the manifest it adds itself, never through `seal`: `seal` refuses `--story 0` and no ledger line carries `story` 0, so the run check reports a `story` 0 entry the manifest at `<sha>` does not hold as `unaccounted`.'
   contains "$SECTION" 'A file whose entry already holds its hash changes nothing.'
   contains "$SECTION" '`seal` never takes a manifest from the directory it copies from.'
 }
@@ -127,6 +128,10 @@ block() {
 @test "the schema string is the same in the section and in the script" {
   contains "$SECTION" '| `schema` | `"acceptance-seal/v1"` |'
   [ "$(grep -c '^schema="acceptance-seal/v1"$' "$S")" = "1" ]
+}
+
+@test "the section says an entry's story 0 means sealed by bootstrap, and that only bootstrap writes it (#3929)" {
+  contains "$SECTION" '| `files.<path>.story` | the number of the story whose run last sealed the file, 1 or more; `0` means sealed by bootstrap, and only bootstrap writes `0` |'
 }
 
 @test "the section's example manifest is one the script reads" {

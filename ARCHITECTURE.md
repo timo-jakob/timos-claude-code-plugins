@@ -11155,13 +11155,15 @@ writes no plan.
 The seal keeps a repo's acceptance tests out of the hands of the session that
 writes the code they check (epic #3830). A manifest committed beside the tests
 records every sealed file, and `quality/scripts/acceptance-seal.zsh` (#3831) is
-the contract's one implementation: the manifest's only writer and its checker.
+the contract's one implementation: the manifest's only writer once adoption
+has added it, and its checker.
 
 ### Adoption and what the seal covers
 
 **A repo has adopted quality when `tests/acceptance/SEALED.json` exists on its
 default branch.** Nothing else means adopted. Adoption adds the manifest once,
-with `"files": {}`.
+with `"files": {}`, or, when bootstrap renders a first set of acceptance tests,
+with one `story` 0 entry per rendered file.
 
 **Exit 4 describes the checkout, never adoption.** `seal` and `check` exit 4
 and change nothing when the checkout at `--repo` has no manifest. A caller
@@ -11195,7 +11197,7 @@ outside `tests/acceptance/` and are not sealed.
 | `schema` | `"acceptance-seal/v1"` |
 | `files` | one entry per sealed file, keyed by its path relative to `tests/acceptance/`, keys sorted; `{}` when nothing is sealed yet |
 | `files.<path>.sha256` | the SHA-256 of the file's bytes, 64 lowercase hex digits |
-| `files.<path>.story` | the number of the story whose run last sealed the file |
+| `files.<path>.story` | the number of the story whose run last sealed the file, 1 or more; `0` means sealed by bootstrap, and only bootstrap writes `0` |
 
 A path has no leading slash, no empty, `.` or `..` segment and no control
 character.
@@ -11203,7 +11205,11 @@ character.
 ### Who writes the manifest
 
 **Only `acceptance-seal.zsh seal` writes the manifest.** No agent, session or
-other script edits `SEALED.json` once adoption has added it. `seal` copies the
+other script edits `SEALED.json` once adoption has added it. Bootstrap writes
+the `story` 0 entries of the manifest it adds itself, never through `seal`:
+`seal` refuses `--story 0` and no ledger line carries `story` 0, so the run
+check reports a `story` 0 entry the manifest at `<sha>` does not hold as
+`unaccounted`. `seal` copies the
 files it is given into `tests/acceptance/`, removes the paths it is told to
 remove, and records each entry it added, changed or removed in the manifest
 and in the ledger. A file whose entry already holds its hash changes nothing.

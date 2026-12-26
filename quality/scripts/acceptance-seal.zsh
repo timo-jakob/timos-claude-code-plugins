@@ -3,7 +3,8 @@
 #
 # A repo that has adopted quality carries tests/acceptance/SEALED.json, a
 # manifest of the SHA-256 of every file under tests/acceptance/ and the story
-# that produced it. This script is the manifest's only writer and its checker.
+# that produced it. Once adoption has added the manifest, this script is its
+# only writer and its checker.
 # ARCHITECTURE.md (*Acceptance seal contract (`acceptance-seal/v1`)*) states
 # the contract; this script is its implementation.
 #
@@ -90,9 +91,11 @@ is_rel() {
 defs='
   def rel: type == "string" and length > 0 and (test("[[:cntrl:]]") | not) and . != "SEALED.json"
     and (split("/") | all(. != "" and . != "." and . != ".."));
+  # an entry with story 0 was sealed by bootstrap (#3929); no run writes 0, so
+  # a ledger line and seal --story keep requiring 1 or more
   def entry: type == "object" and (keys == ["sha256", "story"])
     and (.sha256 | type == "string" and test("^[0-9a-f]{64}$"))
-    and (.story | type == "number" and . >= 1 and . == floor);
+    and (.story | type == "number" and . >= 0 and . == floor);
   def manifest: type == "object" and .schema == "acceptance-seal/v1" and (.files | type == "object")
     and (.files | to_entries | all((.key | rel) and (.value | entry)));
   def ledger_line: type == "object" and (.ts | type == "string") and (.path | rel)
