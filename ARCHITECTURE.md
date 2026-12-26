@@ -10787,7 +10787,10 @@ export of the order list. It is a Feature resting on the charter's scope entry
   write creates no second comment, and a write of the body the comment already
   holds edits nothing. It exits 0, 2 on a usage error, 3 on a `gh` failure,
   two facts comments or a writer the trust rule does not cover, and 4 on an
-  invalid block, in which case it makes no `gh` call at all.
+  invalid block, in which case it makes no `gh` call at all. A writer the
+  trust rule does not cover is known only once the comment exists, so that
+  write deletes the comment it created, and a refused write leaves no comment
+  behind (#3807).
 - `validate --file <block.json>` exits 0 on a valid block and 4 on an invalid
   one, 2 on a usage error or a file it cannot read.
 
@@ -10798,8 +10801,8 @@ by its path), `bad-value` (a value outside its set or of the wrong type, a field
 the block does not define, `missing` that contradicts the verdict, `rests_on` on
 a non-Feature) and `bad-id-shape` (a charter id, repository, plugin name, time
 or charter digest of the wrong shape). The script never edits the issue body
-and never adds or removes a label: every `gh` call it makes lists, creates or
-edits a comment.
+and never adds or removes a label: every `gh` call it makes lists, creates,
+edits or deletes a comment.
 
 ## Grooming rules contract (`grooming-rules/v1`)
 
