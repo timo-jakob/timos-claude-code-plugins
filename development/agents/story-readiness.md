@@ -456,7 +456,25 @@ that would unblock it.
      surface is missing;
    - **defined but not spun out** — `test_cases` whose `issue` links are
      null, or point at closed/missing/unlabelled issues → cite the unlinked
-     cases.
+     cases;
+   - **no named outside interface** (#3838) — a test case that names neither
+     its outside interface concretely nor the contract that states it. Naming
+     the interface means, per surface: the command and its flags for `cli`;
+     the method, the path and the expected status for `rest`; the service and
+     the method for `grpc`; the visible label or role of the element the case
+     acts on for `web-ui`. A case that points at the contract that states its
+     interface instead — the OpenAPI operation, the proto method — passes
+     only when you find that operation or method in the repo's published
+     contract, and the case still names what the contract leaves open for
+     it, such as the expected status where the operation lists several
+     responses. A pointer that does not resolve there counts as unnamed,
+     and so does one in a `cli` or `web-ui` case, which have no such
+     contract: the question names the pointer. A blind test author
+     (`quality:acceptance-author`, #3833) writes a test from the requirements
+     alone, so a case that leaves its interface unnamed cannot be written
+     without guessing → the refinement question names the test case by its
+     `id` and what is missing from it, e.g. "test case `error-1` names no
+     method or expected status for its `rest` call".
 
    **Personas stay advisory** — a missing or ill-fitting persona is an advisory
    (above), never a check-5 failure. Set `checks.outside_in_testable`

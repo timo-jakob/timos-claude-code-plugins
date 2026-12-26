@@ -128,6 +128,7 @@ Detection: conventional-commit prefix in PR title (primary), diff heuristic
 | `feat:` | New feature | Implementation matches the story; tests are meaningful, not coverage farming |
 | `fix:` | Bug fix | Regression test exists; root cause addressed, not the symptom |
 | `refactor:` | Behavior preserved | No public-API change; coverage holds; diff is atomic |
+| `perf:` | Performance improvement | Judged as `refactor:`, plus the measured gain and how it was measured are stated |
 | `chore(deps):` | Patch/minor dep bump | Changelog scanned; supplements `python-dependabot-snyk-triage` |
 | `chore(deps-major):` | Major dep bump | Migration notes verifiably addressed |
 | `chore(runtime):` | Python / Docker base-image bump | Structured commit body from `python-runtime-upgrade` matches the diff |
@@ -164,11 +165,11 @@ structure the Approver expects:
 
 ```markdown
 ## Type
-<!-- feat | fix | refactor | chore(deps) | chore(deps-major) |
+<!-- feat | fix | refactor | perf | chore(deps) | chore(deps-major) |
      chore(runtime) | security | docs | test | ci | chore | revert | hotfix -->
 
 ## Linked issue
-<!-- #123 or Closes #123 — GitHub issue body is read by the Approver for `feat:` -->
+<!-- #123 or Closes #123 — GitHub issue body is read by the Approver for `feat:` and `perf:` -->
 
 ## Risk
 <!-- What could go wrong? Edge cases not exercised? Anything load-bearing untested? -->
