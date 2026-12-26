@@ -615,6 +615,19 @@ five() {
   [ "$(comments_of 14 | jq 'length')" -eq 1 ]
 }
 
+@test "a facts write groom-facts.zsh refuses, two facts comments on a kept issue, exits 3 with no result (#3807)" {
+  issue 14
+  item 14 keep
+  write_report
+  approve '[]'
+  comment 14 "$(printf '<!-- groom/v1 -->\nOwned by the groomer.')"
+  comment 14 "$(printf '<!-- groom/v1 -->\nOwned by the groomer.')"
+  run_apply
+  [ "$status" -eq 3 ]
+  [ -z "$output" ]
+  contains "$stderr" 'groom-facts.zsh could not write the facts of #14 of acme/widgets'
+}
+
 # --- the contract ---------------------------------------------------------------
 
 @test "the contract: the close comment names the report it applies, and only that report's stops a second (#3785)" {

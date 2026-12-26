@@ -5342,6 +5342,17 @@ as a `SUGGESTION` stamped `closing_sweep_follow_up: {full_review_round}`, its
 description gaining a `follow-up:` line, and is counted in
 `summary.sweep_follow_ups`; a Critical, a tool red and a finding with no
 numeric line stay in `blocking[]`. Without the flag neither key appears.
+With `--sealed-manifest` (#3835), an `acceptance-seal/v1` manifest the loop
+passes whenever the checkout has `tests/acceptance/SEALED.json` and the loop's
+`--base` has it too, which is an adopted repo, a finding at
+any severity on a file the manifest lists leaves `blocking[]` and
+`suggestions[]` for a top-level `sealed_findings[]`, after the Low filter and
+before the conflict pass, so it never blocks, conflicts or carries; no summary
+key counts it. A finding on a file under `tests/acceptance/` that the manifest
+does not list is consolidated as any other, and a manifest of another shape is
+exit 2. Without the flag the key does not appear. Only quality edits a sealed
+test: the run disputes each such finding, as resolve-issue's
+`reference/blind-tests.md` § *Disputes (#3835)* says.
 
 ## Review-loop state machine (#562)
 
@@ -10776,7 +10787,10 @@ export of the order list. It is a Feature resting on the charter's scope entry
   write creates no second comment, and a write of the body the comment already
   holds edits nothing. It exits 0, 2 on a usage error, 3 on a `gh` failure,
   two facts comments or a writer the trust rule does not cover, and 4 on an
-  invalid block, in which case it makes no `gh` call at all.
+  invalid block, in which case it makes no `gh` call at all. A writer the
+  trust rule does not cover is known only once the comment exists, so that
+  write deletes the comment it created, and a refused write leaves no comment
+  behind (#3807).
 - `validate --file <block.json>` exits 0 on a valid block and 4 on an invalid
   one, 2 on a usage error or a file it cannot read.
 
@@ -10787,8 +10801,8 @@ by its path), `bad-value` (a value outside its set or of the wrong type, a field
 the block does not define, `missing` that contradicts the verdict, `rests_on` on
 a non-Feature) and `bad-id-shape` (a charter id, repository, plugin name, time
 or charter digest of the wrong shape). The script never edits the issue body
-and never adds or removes a label: every `gh` call it makes lists, creates or
-edits a comment.
+and never adds or removes a label: every `gh` call it makes lists, creates,
+edits or deletes a comment.
 
 ## Grooming rules contract (`grooming-rules/v1`)
 

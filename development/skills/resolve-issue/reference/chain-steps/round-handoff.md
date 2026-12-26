@@ -123,6 +123,9 @@ straight to the next round boundary. A result stopped at `fix` with
 `verdicts.fix` set, a fix verdict that is not `ok` or a fix that changed nothing
 and parked fewer than every blocker, takes the fix step's report-and-stop and
 never asks for the next round.
+Whatever its verdict, a pass that wrote a dispute takes
+`reference/blind-tests.md`, *Disputes*, first, before the next round boundary
+or this report-and-stop.
 **A fix that changed nothing and parked every blocker may end its round
 (#3560).** Each `parked` item of a fix verdict is `{issue, ac_check, file,
 dimension, title, settled_by}`, `settled_by` naming the `question` of the human

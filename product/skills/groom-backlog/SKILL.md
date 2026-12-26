@@ -318,11 +318,13 @@ unchanged. Report its stdout's lists.
 - **Exit 2** → nothing was applied. Relay the stderr; a refusal of
   `approved.json` is your own write's, fixed and run once more.
 - **Exit 3** → it stopped and printed no result. Relay the stderr. When it
-  names facts `groom-facts.zsh` could not write, or an issue that cannot be
-  found any more, say that it needs a human before the next run, and recommend
-  no re-run: a re-run can leave one more facts comment on that issue. For any
-  other `gh` failure, say that running the same command again, once the cause is
-  gone, finishes the rest and repeats no close and no close comment.
+  names two facts comments on an issue, a writer the trust rule does not cover,
+  or an issue that cannot be found any more, say that it needs a human before
+  the next run, and recommend no re-run: a re-run stops the same way until a
+  human has fixed what the stderr names. For any other failure, a `gh` failure
+  inside a facts write included, say that running the same command again, once
+  the cause is gone, finishes the rest and repeats no close and no close
+  comment.
 
 ## Step 8 — sync the board
 

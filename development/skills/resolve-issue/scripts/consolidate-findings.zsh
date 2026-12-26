@@ -179,10 +179,22 @@
 #     carried-blocker match. Without the flag no item is stamped and no summary key
 #     appears, so the output is byte-identical to a run without it.
 #
+#   - Sealed findings (#3835): with --sealed-manifest, an acceptance-seal/v1
+#     manifest (the checkout's tests/acceptance/SEALED.json), a finding at any
+#     severity on a file the manifest lists leaves `blocking[]` and
+#     `suggestions[]` for a top-level `sealed_findings[]`: only quality edits a
+#     sealed test, so the run disputes it rather than fixing it. A file under
+#     tests/acceptance/ that the manifest does not list is consolidated as any
+#     other. Placed after the Low filter and BEFORE the conflict pass, so a
+#     sealed finding never seeds a conflict, a park or a carried-blocker match,
+#     and no summary key counts it. Without the flag the key does not appear, so
+#     the output is byte-identical to a run without it.
+#
 # Usage:
 #   consolidate-findings.zsh --findings FILE [--round N] [--prev FILE]
 #                            [--fix-touched FILE] [--risk FILE] [--extension]
 #                            [--settled-parks FILE] [--closing-sweep-lines FILE]
+#                            [--sealed-manifest FILE]
 #     --findings  aggregate findings JSON for THIS round (required)
 #     --round     round number (default 1)
 #     --prev      previous round's changelist JSON (this script's own output);
@@ -209,6 +221,10 @@
 #                 positive-integer `full_review_round` and a `changed` object
 #                 mapping each repo-relative path to an array of [start, end]
 #                 line ranges. A file of any other shape is exit 2.
+#     --sealed-manifest  the checkout's tests/acceptance/SEALED.json (#3835): an
+#                 object with `schema: "acceptance-seal/v1"` and a `files` object
+#                 keyed by paths relative to tests/acceptance/. A file of any
+#                 other shape is exit 2.
 #
 # Exit codes: 0 ok · 2 usage error (including a malformed --risk while the
 #             threshold is on, and any unknown option — the #994 overlay's
@@ -219,7 +235,7 @@
 emulate -L zsh
 setopt nounset pipefail
 
-local usage="usage: consolidate-findings.zsh --findings FILE [--round N] [--prev FILE] [--fix-touched FILE] [--risk FILE] [--extension] [--settled-parks FILE] [--closing-sweep-lines FILE]"
+local usage="usage: consolidate-findings.zsh --findings FILE [--round N] [--prev FILE] [--fix-touched FILE] [--risk FILE] [--extension] [--settled-parks FILE] [--closing-sweep-lines FILE] [--sealed-manifest FILE]"
 
 # A value flag with no value, or one whose value is the NEXT FLAG, is a caller
 # mistake that this script used to turn into the wrong failure. Under `nounset`
@@ -244,7 +260,7 @@ _need_val() {  # $1 = flag, $2 = remaining arg count, $3 = candidate value
     print -u2 -- "consolidate-findings: $1 requires a non-empty value"; exit 2 }
 }
 
-local findings="" round=1 prev="" fix_touched="" risk_file="" extension=0 settled_file="" sweep_file=""
+local findings="" round=1 prev="" fix_touched="" risk_file="" extension=0 settled_file="" sweep_file="" sealed_file=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
   --findings) _need_val "$1" $# "${2:-}"; findings="$2"; shift 2 ;;
@@ -258,6 +274,7 @@ while [[ $# -gt 0 ]]; do
   --extension) extension=1; shift ;;
   --settled-parks) _need_val "$1" $# "${2:-}"; settled_file="$2"; shift 2 ;;
   --closing-sweep-lines) _need_val "$1" $# "${2:-}"; sweep_file="$2"; shift 2 ;;
+  --sealed-manifest) _need_val "$1" $# "${2:-}"; sealed_file="$2"; shift 2 ;;
   -h|--help) print -r -- "$usage"; exit 0 ;;
   -*) print -u2 -- "unknown flag: $1"; exit 2 ;;
   *) print -u2 -- "unexpected argument: $1"; exit 2 ;;
@@ -340,6 +357,18 @@ if [[ -n "$sweep_file" ]]; then
     then . else error("shape") end' -- "$sweep_file" 2>/dev/null) || {
     print -u2 -- "consolidate-findings: --closing-sweep-lines is not an object of {full_review_round, changed: {path: [[start, end], ...]}}: $sweep_file"; exit 2 }
   has_sweep='true'
+fi
+
+# The sealed paths (#3835): the manifest's keys, read as repo-relative paths.
+# `has_sealed` gates the `sealed_findings` output, as `has_settled` gates `parked`.
+local sealed_json='[]' has_sealed='false'
+if [[ -n "$sealed_file" ]]; then
+  [[ -f "$sealed_file" && -r "$sealed_file" ]] || {
+    print -u2 -- "consolidate-findings: --sealed-manifest is not a readable file: $sealed_file"; exit 2 }
+  sealed_json=$(jq -ce 'if type == "object" and .schema == "acceptance-seal/v1" and (.files | type == "object")
+    then [ .files | keys[] | "tests/acceptance/" + . ] else error("shape") end' -- "$sealed_file" 2>/dev/null) || {
+    print -u2 -- "consolidate-findings: --sealed-manifest is not an acceptance-seal/v1 manifest: $sealed_file"; exit 2 }
+  has_sealed='true'
 fi
 
 # The risk demotion (#1921). The threshold is parsed by the SAME parser the
@@ -665,6 +694,13 @@ def nearest($c): sort_by(
                or has("closing_sweep_follow_up"))
       | del(.group_red, ._lane) ] ) as $items
 
+# SEALED FINDINGS (#3835) — a finding on a sealed path leaves the item list here,
+# whatever its severity, before the conflict pass, the settled parks and the
+# non-convergence classification, so it never blocks, conflicts or carries.
+# NB: no apostrophes in this block — the jq program is single-quoted.
+| ( [ $items[] | select(.file as $f | $sealed | index($f) != null) ] ) as $sealedf
+| ( [ $items[] | select(.file as $f | $sealed | index($f) == null) ] ) as $items
+
 # conflicts: co-located, opposite-direction dimensions (performance vs code_quality)
 | ( $items | group_by([.file, (.line|tostring)]) | map(
       select( (length >= 2)
@@ -813,6 +849,7 @@ def nearest($c): sort_by(
       + ( if $nonconv then ["non_converging_blocker"] else [] end )
     )
   } + ( if $has_settled then { parked: $parked } else {} end )
+    + ( if $has_sealed then { sealed_findings: $sealedf } else {} end )
 '
 
 jq -c --argjson round "$round" --argjson prev "$prev_json" \
@@ -821,6 +858,7 @@ jq -c --argjson round "$round" --argjson prev "$prev_json" \
   --arg thr_raw "$thr_raw" --argjson thr_milli "$thr_milli" --argjson extbar "$extbar" \
   --argjson settled "$settled_json" --argjson has_settled "$has_settled" \
   --argjson sweep "$sweep_json" --argjson has_sweep "$has_sweep" \
+  --argjson sealed "$sealed_json" --argjson has_sealed "$has_sealed" \
   "$PROG" -- "$findings" || {
   print -u2 -- "consolidate-findings: invalid findings JSON: $findings"; exit 1
 }
