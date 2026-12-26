@@ -10894,7 +10894,10 @@ the block or on a rule, is refused.
   rule keeps its id, so a new rule takes a new one.
 - **An active rule's text is never changed in place.** A rule whose wording
   must change, a typo fix included, is retired, and the new sentence is a new
-  rule with a new id and its own `approved_at`.
+  rule with a new id and its own `approved_at`. Regenerating a stale block
+  never carries a changed sentence onto an existing id: where the prose words
+  an active rule differently from the block's `text`, that rule is retired
+  under its old text and the new sentence becomes a new rule.
 
 ### The validator (`validate-grooming-rules.zsh`)
 
