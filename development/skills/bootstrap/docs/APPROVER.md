@@ -298,7 +298,7 @@ sections the Approver expects:
 
 ```markdown
 ## Type
-<!-- One of: feat | fix | refactor | chore(deps) | chore(deps-major) |
+<!-- One of: feat | fix | refactor | perf | chore(deps) | chore(deps-major) |
      chore(runtime) | security | docs | test | ci | build | chore |
      revert | hotfix. Add `!` for breaking. -->
 
@@ -352,6 +352,7 @@ finding for a human to judge.
 | `feat:` | New feature | Tests look like coverage-farming (assertions only on mocks); implementation doesn't match the linked issue's story |
 | `fix:` | Bug fix | No regression test; fix narrows error handling without addressing root cause |
 | `refactor:` | Behaviour-preserving | Public API actually changed (caught by api-stability gate); coverage dropped |
+| `perf:` | Performance improvement | Everything `refactor:` checks, plus no stated measured gain or how it was measured |
 | `chore(deps):` | Patch/minor bump | Release-notes link missing; bumped package has known breaking-change history |
 | `chore(deps-major):` | Major bump | Migration sections not visibly addressed; consumers in this repo not updated |
 | `chore(runtime):` | Python/Docker base bump | Cascade-upgrade body doesn't match diff |
@@ -391,7 +392,7 @@ Policy changes go through normal code review:
 ### What you'll most often want to customise
 
 - **Per-type criteria.** Tighten or loosen the must-haves for any of
-  the 13 types. E.g., add "all new public functions have docstrings"
+  the 14 types. E.g., add "all new public functions have docstrings"
   to the `feat:` must-haves.
 - **Confidence calibration.** Adjust the file-count or line-count
   caps. The default is 30 files / 1000 lines → cap at MEDIUM.

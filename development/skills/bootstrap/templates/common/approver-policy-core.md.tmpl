@@ -87,6 +87,7 @@ case is exempt — its title read is already live at post time.)
 | `feat:` / `feat(*):` | `feat` |
 | `fix:` / `fix(*):` | `fix` |
 | `refactor:` / `refactor(*):` | `refactor` |
+| `perf:` / `perf(*):` | `perf` |
 | `chore(deps):` / `chore(deps:*)` | `chore_deps` |
 | `chore(deps-major):` | `chore_deps_major` |
 | `chore(runtime):` | `chore_runtime` |
@@ -261,6 +262,31 @@ below; apply core + overlay together.
 - Touched code's tests not re-run (CI ran but the touched module's
   tests are filtered out by a path-include rule).
 
+### `perf:` — performance improvement
+
+A `perf:` PR is judged as a `refactor:` PR with one more must-have. The
+criteria of the *`refactor:` — behaviour-preserving restructure* section
+above apply here by reference and are not repeated, so a change to that
+section reaches `perf:` with no second edit. Where those criteria name
+`refactor:` or `refactor!:`, read `perf:` or `perf!:`.
+
+**Must-haves:**
+
+- Every must-have of the *`refactor:` — behaviour-preserving
+  restructure* section above.
+- The PR body or the linked issue states the measured gain and how it
+  was measured. A `perf:` PR with no stated measurement has an unmet
+  must-have and gets a finding; that is never an automatic stop of its
+  own.
+
+**Risk factors:**
+
+- Every risk factor of the *`refactor:` — behaviour-preserving
+  restructure* section above.
+- The stated gain rests only on evidence outside the repo, such as a
+  measurement no file, test or CI run in this repo shows. This is a
+  risk factor only: on its own it does not cap confidence.
+
 ### `chore(deps):` — patch / minor dependency bump
 
 **Must-haves:**
@@ -416,6 +442,7 @@ applies these per-type additions:
   the PR title declares `feat!:` / `fix!:` AND a matching version bump
   is in the diff (the overlay names where this repo's version lives).
 - `refactor:` → `contracts/` MUST NOT change.
+- `perf:` → held to the `refactor:` rule above, by reference.
 - `chore(deps-major):` → consider whether the upgrade itself forces a
   contract change downstream.
 
@@ -441,7 +468,8 @@ A breaking diff without the matching version-bump signal is automatic
 version bump) is **not** the same as the Approver's per-type rules —
 `refactor:` PRs that a gate allowed through with `!` still trigger
 `REQUEST_CHANGES` here, because refactors are non-negotiably
-behaviour-preserving.
+behaviour-preserving. `perf:` PRs are held to the same `refactor:`
+rule.
 
 ---
 

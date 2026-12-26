@@ -1,7 +1,7 @@
 ## Type
 
 <!-- One of:
-       feat | fix | refactor | chore(deps) | chore(deps-major) |
+       feat | fix | refactor | perf | chore(deps) | chore(deps-major) |
        chore(runtime) | security | docs | test | ci | build | chore |
        revert | hotfix
      Add a trailing `!` (e.g. `feat!`) for breaking changes.
