@@ -163,6 +163,12 @@ valid() {
   run --separate-stderr zsh "$S" "$G"
   only_rule schema
   contains "$stderr" 'not inside a <details> element'
+  cp "$FIX" "$G"
+  grep -v '^<details>$' "$G" > "$G.new"
+  mv "$G.new" "$G"
+  run --separate-stderr zsh "$S" "$G"
+  only_rule schema
+  contains "$stderr" 'not inside a <details> element'
 }
 
 @test "schema: a status that is neither active nor retired" {
