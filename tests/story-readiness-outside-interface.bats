@@ -65,6 +65,14 @@ failing_list() {
   contains "$arch" 'Each test case also names its outside interface concretely — the command and its flags (`cli`), the method, path and expected status (`rest`), the service and method (`grpc`), the visible label or role (`web-ui`) — or points at the contract that states it, and the refinement question for a case that does neither names the case and what it is missing (#3838). A pointer passes only when the gate finds the OpenAPI operation or the proto method it names in the repo'"'"'s published contract.'
 }
 
+@test "the story-spec example's web-ui cases name their elements by role and label (#3838)" {
+  local arch
+  arch="$(tr '\n' ' ' < "$REPO_ROOT/ARCHITECTURE.md" | tr -s ' ')"
+  contains "$arch" "\"shape\": \"fill the field 'Site name', click the button 'File job' -> heading 'Job filed' visible\", \"tooling\": \"playwright\""
+  contains "$arch" "\"shape\": \"type 'Müller & Sons' into the field 'Site name', click the button 'File job' -> heading 'Job filed' shows it unchanged\", \"tooling\": \"playwright\""
+  contains "$arch" "\"shape\": \"drop the connection while typing in the field 'Site name' -> alert 'Connection lost', the field keeps its text\", \"tooling\": \"playwright\""
+}
+
 @test "the gate version moved, so every stamp written before #3838 is judged again (#3838)" {
   local now
   now="$(cat "$AGENT" "$SIZE_CHECK" | shasum -a 256 | awk '{print $1}')"
