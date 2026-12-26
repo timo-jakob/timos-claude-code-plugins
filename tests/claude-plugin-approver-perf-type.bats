@@ -104,6 +104,10 @@ _section() {
     *) printf 'the feat_no_linked_issue finding is not scoped to feat:\n%s\n' "$step" >&2; return 1 ;;
   esac
   case "$step" in
+    *'On a `feat:` PR, when the issue is present: read its body and judge whether the implementation in the diff visibly addresses the user story.'*) : ;;
+    *) printf 'the user-story judgement is not scoped to feat:\n%s\n' "$step" >&2; return 1 ;;
+  esac
+  case "$step" in
     *'On a `perf:` PR this step emits no `feat_no_linked_issue` finding.'*) : ;;
     *) printf 'a perf: PR could get feat_no_linked_issue:\n%s\n' "$step" >&2; return 1 ;;
   esac
