@@ -223,10 +223,13 @@ A failure is a baseline-criteria finding. These are
 **defence-in-depth checks**: CI has already passed; you're catching the
 rare drift where local state differs from CI's.
 
-### Step 5 — Linked issue (for `feat:` only)
+### Step 5 — Linked issue (for `feat:` and `perf:`)
 
 For `feat:` and `feat!:` types, the policy requires a linked GitHub
-issue. Extract it from the PR body:
+issue. For `perf:` and `perf!:` types, fetch the linked issue when the PR
+body does not state the measured gain: the policy's `perf:` section lets
+the linked issue state it, and that section's must-haves decide what an
+unmet one costs. Extract the issue from the PR body:
 
 ```bash
 work=<the path Step 2 printed>; [ -d "$work" ] || exit 1
@@ -237,7 +240,7 @@ if [ -n "$issue" ]; then
 fi
 ```
 
-If no linked issue, emit finding
+If a `feat:` PR has no linked issue, emit finding
 `{"category": "feat_no_linked_issue", "title": "feat: PR has no
 linked issue", "detail": "Per the policy, feat: PRs need a linked issue
 (any GitHub closing keyword in the body — 'Closes'/'Fixes'/'Resolves #N'
@@ -248,6 +251,11 @@ When the issue is present: read its body and judge whether the
 implementation in the diff visibly addresses the user story. This is
 qualitative — your one moment of model-driven judgement on intent
 matching.
+
+On a `perf:` PR this step emits no `feat_no_linked_issue` finding.
+Judge the policy's measured-gain must-have from the PR body and, when it
+is present, the linked issue's body together: a gain stated in the issue
+meets it, so an unmet one is found only after this fetch.
 
 ### Step 6 — Test-quality detection
 
@@ -533,7 +541,7 @@ the approver identity, refuse.
   "started_at": 1791108000,
   "verdict": "APPROVE | REQUEST_CHANGES | COMMENT",
   "confidence": "HIGH | MEDIUM | LOW",
-  "type_detected": "feat | fix | refactor | chore_deps | chore_deps_major | chore_runtime | security | docs | test | ci | chore | revert | hotfix | ambiguous",
+  "type_detected": "feat | fix | refactor | perf | chore_deps | chore_deps_major | chore_runtime | security | docs | test | ci | chore | revert | hotfix | ambiguous",
   "findings": [
     {
       "category": "never_approve_bar | test_quality | baseline | type_ambiguity | feat_no_linked_issue | risk | type_policy | approver_permission | ...",
