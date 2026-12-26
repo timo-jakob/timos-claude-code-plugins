@@ -86,8 +86,9 @@ summary.
    **then** records the informational finding reflecting what that pass
    actually did. If LSP is unavailable or errors, the finding says so
    honestly (judged from the diff only, not machine-verified), and a
-   `refactor:` PR touching exported symbols is treated as a public break
-   rather than assumed safe. Generated `*.pb.go` / `*.pb.gw.go` symbols
+   `refactor:` PR, or a PR of any type the policy judges as a
+   `refactor:` PR, touching exported symbols is treated as a public
+   break rather than assumed safe. Generated `*.pb.go` / `*.pb.gw.go` symbols
    are never treated as hand-authored API — the `.proto` is the source
    of truth.
 
@@ -213,7 +214,7 @@ LSP check, and gains a CI artifact once the Go gate lands.
 | Layer | When breaking changes are allowed | What it checks |
 | --- | --- | --- |
 | Gate (CI) | Not configured for Go yet | n/a until apidiff/gorelease ships |
-| Approver (this agent) | Depends on PR type — `feat!:` allows it, `refactor:` does not | Type-aware, via LSP find-references until the gate exists |
+| Approver (this agent) | Depends on PR type — `feat!:` allows it; `refactor:`, and any type the policy judges as a `refactor:` PR, does not | Type-aware, via LSP find-references until the gate exists |
 
 ## Output: review body + hidden JSON
 

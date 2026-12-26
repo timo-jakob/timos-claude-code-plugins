@@ -227,7 +227,8 @@ additionally probes for a future CI artifact; Go, like Swift, does not):
    in exported types) the diff removes or changes signature of, use
    `lsp_find_references` to enumerate call sites and judge whether the
    change is an internal detail or a public-surface break. A public
-   break on a `refactor:` PR is non-negotiably a finding, because
+   break on a `refactor:` PR, or on a PR of any type the policy judges
+   as a `refactor:` PR, is non-negotiably a finding, because
    `refactor:` is no-break regardless of any gate bypass. Generated
    sources (`*.pb.go`, `*.pb.gw.go`) are emitted by `buf generate` —
    never treat an "exported symbol" change in them as a hand-authored
@@ -244,7 +245,8 @@ additionally probes for a future CI artifact; Go, like Swift, does not):
      tree, or the tool errored) → say so honestly:
      `{"detail": "No apidiff/gorelease CI gate exists yet, and LSP was
      unavailable — exported-symbol stability was judged from the diff
-     only, not machine-verified."}`. In that state a `refactor:` PR that
+     only, not machine-verified."}`. In that state a `refactor:` PR, or
+     a PR of any type the policy judges as a `refactor:` PR, that
      touches exported symbols **cannot** be judged no-break on the diff
      alone: emit the public-break finding (calibration weighs it) rather
      than assume safety.

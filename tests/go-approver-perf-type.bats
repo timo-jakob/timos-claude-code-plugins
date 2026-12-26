@@ -108,6 +108,10 @@ _docs_item6() {
     *) printf 'the docs item is not for feat: and perf:\n%s\n' "$item" >&2; return 1 ;;
   esac
   case "$item" in
+    *'On a `feat:` PR it judges whether the implementation in the diff visibly addresses the user story.'*) : ;;
+    *) printf 'the docs user-story judgement is not scoped to feat:\n%s\n' "$item" >&2; return 1 ;;
+  esac
+  case "$item" in
     *'On a `perf:` PR whose body does not state the measured gain it reads the issue for it, and raises no missing-linked-issue finding.'*) : ;;
     *) printf 'the docs item does not describe the perf: fetch:\n%s\n' "$item" >&2; return 1 ;;
   esac
@@ -117,8 +121,9 @@ _docs_item6() {
   # every line naming the perf type (the word, not `performance`) sits in the
   # linked-issue step or is the enum line
   step_start="$(grep -nxF "### $STEP" "$AGENT" | cut -d: -f1)"
+  [ -n "$step_start" ] || { echo "no '### $STEP' heading in the agent" >&2; return 1; }
   step_end="$(awk -v s="$step_start" 'NR > s && /^##/ { print NR; exit }' "$AGENT")"
-  [ -n "$step_start" ] && [ -n "$step_end" ]
+  [ -n "$step_end" ] || { echo 'no heading closes the linked-issue step' >&2; return 1; }
   while IFS=: read -r n line; do
     if [ "$n" -ge "$step_start" ] && [ "$n" -lt "$step_end" ]; then continue; fi
     case "$line" in
@@ -127,4 +132,22 @@ _docs_item6() {
     printf 'perf named outside the enum and the linked-issue step: %s:%s\n' "$n" "$line" >&2
     return 1
   done < <(grep -nE '(^|[^[:alnum:]_])perf([^[:alnum:]_]|$)' "$AGENT")
+}
+
+@test "#3922 the no-break rule of the API-stability step binds every type the policy judges as a refactor: PR" {
+  step="$(_section "$AGENT" 'Step 4 — Go API-stability gate (not configured)')"
+  [ -n "$step" ] || { echo 'no API-stability step in the agent' >&2; return 1; }
+  case "$step" in
+    *'A public break on a `refactor:` PR, or on a PR of any type the policy judges as a `refactor:` PR, is non-negotiably a finding'*) : ;;
+    *) printf 'the public-break rule binds refactor: only:\n%s\n' "$step" >&2; return 1 ;;
+  esac
+  case "$step" in
+    *'In that state a `refactor:` PR, or a PR of any type the policy judges as a `refactor:` PR, that touches exported symbols **cannot** be judged no-break on the diff alone: emit the public-break finding'*) : ;;
+    *) printf 'the LSP-unavailable rule binds refactor: only:\n%s\n' "$step" >&2; return 1 ;;
+  esac
+  docs="$(tr '\n' ' ' < "$DOCS" | tr -s ' ')"
+  case "$docs" in
+    *'a `refactor:` PR, or a PR of any type the policy judges as a `refactor:` PR, touching exported symbols is treated as a public break rather than assumed safe.'*) : ;;
+    *) echo 'the docs LSP-unavailable rule binds refactor: only' >&2; return 1 ;;
+  esac
 }
