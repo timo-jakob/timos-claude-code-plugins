@@ -129,6 +129,10 @@ block() {
   [ "$(grep -c '^schema="acceptance-seal/v1"$' "$S")" = "1" ]
 }
 
+@test "the section says an entry's story 0 means sealed by bootstrap, and that only bootstrap writes it (#3929)" {
+  contains "$SECTION" '| `files.<path>.story` | the number of the story whose run last sealed the file, 1 or more; `0` means sealed by bootstrap, and only bootstrap writes `0` |'
+}
+
 @test "the section's example manifest is one the script reads" {
   local repo="$BATS_TEST_TMPDIR/repo"
   mkdir -p "$repo/tests/acceptance"

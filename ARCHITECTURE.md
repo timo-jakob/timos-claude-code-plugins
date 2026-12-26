@@ -11195,7 +11195,7 @@ outside `tests/acceptance/` and are not sealed.
 | `schema` | `"acceptance-seal/v1"` |
 | `files` | one entry per sealed file, keyed by its path relative to `tests/acceptance/`, keys sorted; `{}` when nothing is sealed yet |
 | `files.<path>.sha256` | the SHA-256 of the file's bytes, 64 lowercase hex digits |
-| `files.<path>.story` | the number of the story whose run last sealed the file |
+| `files.<path>.story` | the number of the story whose run last sealed the file, 1 or more; `0` means sealed by bootstrap, and only bootstrap writes `0` |
 
 A path has no leading slash, no empty, `.` or `..` segment and no control
 character.
