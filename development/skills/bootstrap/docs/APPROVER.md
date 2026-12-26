@@ -81,7 +81,8 @@ The short version:
    --collect-only`, LSP cross-reference lookups when a public symbol
    is touched.
 5. **For `feat:` PRs**, fetch the linked issue and judge whether the
-   implementation matches the story.
+   implementation matches the story. **For `perf:` PRs**, fetch it when
+   the PR body does not state the measured gain.
 6. **Detect test-quality patterns** — `assert True`-style filler,
    assertions only on mock return values, tests that mock the unit
    under test, name-promises-behaviour-the-assertions-don't-verify.
@@ -323,7 +324,7 @@ Each section serves the Approver concretely:
 | --- | --- |
 | `## Type` | Drives type detection (primary signal). Wrong / missing type caps confidence at `LOW`. |
 | `## Summary` | Read by the model as part of intent matching. |
-| `## Linked issue` | For `feat:`, the linked issue body is the user-story the implementation is judged against. Missing on `feat:` is a finding. |
+| `## Linked issue` | For `feat:`, the linked issue body is the user-story the implementation is judged against. Missing on `feat:` is a finding. For `perf:`, it is read for the measured gain when the PR body does not state it. |
 | `## Risk` | Seeded into the agent's risk register. A specific honest risk ("this could break X under Y") is more useful than "no known risks". |
 | `## Test plan` | Cross-checked against the actual added/modified tests. |
 
@@ -656,7 +657,8 @@ What you generally **should not** customise without thinking carefully:
 - Diff size (the agent reads the full diff).
 - Number of added/modified test files (Step 7's test-quality
   detection reads each test body).
-- For `feat:`, the linked issue body.
+- For `feat:`, and for a `perf:` PR whose body states no measured
+  gain, the linked issue body.
 
 At Anthropic's current Fable 5 pricing,
 that's roughly **$0.30–$2.00 per evaluated PR.** Skipped PRs (gate

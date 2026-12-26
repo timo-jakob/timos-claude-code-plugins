@@ -275,9 +275,12 @@ section reaches `perf:` with no second edit. Where those criteria name
 - Every must-have of the *`refactor:` — behaviour-preserving
   restructure* section above.
 - The PR body or the linked issue states the measured gain and how it
-  was measured. A `perf:` PR with no stated measurement has an unmet
-  must-have and gets a finding; that is never an automatic stop of its
-  own.
+  was measured. When the body does not state it, read the issue the body
+  links with a GitHub closing keyword before judging this unmet. A
+  `perf:` PR with no stated measurement has an unmet must-have and gets
+  a finding, with the drop *Confidence calibration* gives each unmet
+  per-type must-have; that is never an automatic `REQUEST_CHANGES` of
+  its own.
 
 **Risk factors:**
 

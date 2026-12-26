@@ -61,6 +61,14 @@ _h2_section() {
   # the referenced heading exists, so the reference resolves
   grep -qxF "### $REFACTOR_HEADING" "$CORE"
   case "$perf" in
+    *'A `perf:` PR is judged as a `refactor:` PR with one more must-have.'*) : ;;
+    *) printf 'the perf: section does not say it is judged as refactor:\n%s\n' "$perf" >&2; return 1 ;;
+  esac
+  case "$perf" in
+    *'Where those criteria name `refactor:` or `refactor!:`, read `perf:` or `perf!:`.'*) : ;;
+    *) printf 'the refactor: criteria are not read with perf: in place of refactor:\n%s\n' "$perf" >&2; return 1 ;;
+  esac
+  case "$perf" in
     *"**Must-haves:** - Every must-have of the *$REFACTOR_HEADING* section above."*) : ;;
     *) printf 'the must-haves do not refer to the refactor: section:\n%s\n' "$perf" >&2; return 1 ;;
   esac
@@ -98,8 +106,12 @@ _h2_section() {
     *) printf 'no measured-gain must-have:\n%s\n' "$must" >&2; return 1 ;;
   esac
   case "$must" in
-    *'never an automatic stop of its own.'*) : ;;
-    *) printf 'the missing measurement is not kept a finding only:\n%s\n' "$must" >&2; return 1 ;;
+    *'When the body does not state it, read the issue the body links with a GitHub closing keyword before judging this unmet.'*) : ;;
+    *) printf 'the linked issue is not read for the measured gain:\n%s\n' "$must" >&2; return 1 ;;
+  esac
+  case "$must" in
+    *'A `perf:` PR with no stated measurement has an unmet must-have and gets a finding, with the drop *Confidence calibration* gives each unmet per-type must-have; that is never an automatic `REQUEST_CHANGES` of its own.'*) : ;;
+    *) printf 'the missing measurement is not an unmet must-have with a finding only:\n%s\n' "$must" >&2; return 1 ;;
   esac
   case "$risk" in
     *'- The stated gain rests only on evidence outside the repo'*'on its own it does not cap confidence.'*) : ;;

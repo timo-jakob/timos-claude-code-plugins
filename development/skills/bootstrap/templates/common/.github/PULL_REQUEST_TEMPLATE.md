@@ -20,7 +20,8 @@
 
      For feat: PRs evaluated by the Claude Approver, the linked issue's
      body is read as the user-story context to match against the
-     implementation. -->
+     implementation. For perf: PRs it is read for the measured gain
+     when this body does not state it. -->
 
 ## Risk
 

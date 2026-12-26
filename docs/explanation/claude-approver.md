@@ -169,7 +169,7 @@ structure the Approver expects:
      chore(runtime) | security | docs | test | ci | chore | revert | hotfix -->
 
 ## Linked issue
-<!-- #123 or Closes #123 — GitHub issue body is read by the Approver for `feat:` -->
+<!-- #123 or Closes #123 — GitHub issue body is read by the Approver for `feat:` and `perf:` -->
 
 ## Risk
 <!-- What could go wrong? Edge cases not exercised? Anything load-bearing untested? -->
