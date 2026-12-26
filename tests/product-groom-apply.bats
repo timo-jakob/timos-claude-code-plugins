@@ -34,8 +34,11 @@ setup() {
 #   api -X POST repos/<r>/issues/<n>/comments --input -    adds a comment, author OWNER
 #   api -X PATCH repos/<r>/issues/comments/<id> --input -  replaces a comment's body
 #   api -X PATCH repos/<r>/issues/<n> -f state=closed -f state_reason=<r>   closes the issue
+#   api -X DELETE repos/<r>/issues/comments/<id>           removes a comment
 # GH_FAIL=read|comments|post|close fails that call; GH_FAIL_CLOSES_AFTER=<k>
-# fails every close once <k> issues were closed. Anything else exits 1.
+# fails every close once <k> issues were closed. GH_POST_AS is a new comment's
+# author association, OWNER when unset, and GH_POST_LOGIN its author's login,
+# octo-writer when unset. Anything else exits 1.
 stub_gh() {
   cat > "$BIN/gh" <<'EOF'
 #!/bin/sh
@@ -61,10 +64,14 @@ case "$1 $2 $3" in
     [ "${GH_FAIL:-}" != post ] || fail
     n="$(printf '%s' "$4" | sed -n 's|.*/issues/\([0-9]*\)/comments$|\1|p')"
     body="$(jq -r .body)"
-    jq --arg n "$n" --arg b "$body" '([.[][]] | length) as $k
-      | .[$n] = ((.[$n] // []) + [{id: (100 + $k), body: $b, author_association: "OWNER"}])' "$c" > "$c.new" \
+    jq --arg n "$n" --arg b "$body" --arg a "${GH_POST_AS:-OWNER}" --arg l "${GH_POST_LOGIN:-octo-writer}" \
+      '([.[][]] | length) as $k | .[$n] = ((.[$n] // [])
+        + [{id: (100 + $k), body: $b, author_association: $a, user: {type: "User", login: $l}}])' "$c" > "$c.new" \
       && mv "$c.new" "$c"
     jq -c --arg n "$n" '.[$n][-1]' "$c" ;;
+  "api -X DELETE")
+    id="${4##*/}"
+    jq --argjson id "$id" 'map_values(map(select(.id != $id)))' "$c" > "$c.new" && mv "$c.new" "$c" ;;
   "api -X PATCH")
     case "$4" in
       */issues/comments/*)
@@ -626,6 +633,20 @@ five() {
   [ "$status" -eq 3 ]
   [ -z "$output" ]
   contains "$stderr" 'groom-facts.zsh could not write the facts of #14 of acme/widgets'
+}
+
+@test "a facts write refused for an untrusted author passes groom-facts.zsh's refusal line to stderr, exit 3 (#3917)" {
+  issue 14
+  item 14 keep
+  write_report
+  approve '[]'
+  GH_POST_AS=NONE run_apply
+  [ "$status" -eq 3 ]
+  [ -z "$output" ]
+  contains "$stderr" \
+    'groom-facts.zsh: the comment 100 created on acme/widgets#14 is not a facts comment: its author octo-writer is not trusted'
+  contains "$stderr" 'groom-facts.zsh could not write the facts of #14 of acme/widgets'
+  [ "$(comments_of 14)" = '[]' ]
 }
 
 # --- the contract ---------------------------------------------------------------
