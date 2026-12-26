@@ -463,8 +463,13 @@ that would unblock it.
      the method, the path and the expected status for `rest`; the service and
      the method for `grpc`; the visible label or role of the element the case
      acts on for `web-ui`. A case that points at the contract that states its
-     interface instead — the OpenAPI operation, the proto method, the
-     command's documented usage — passes. A blind test author
+     interface instead — the OpenAPI operation, the proto method — passes
+     only when you find that operation or method in the repo's published
+     contract, and the case still names what the contract leaves open for
+     it, such as the expected status where the operation lists several
+     responses. A pointer that does not resolve there counts as unnamed,
+     and so does one in a `cli` or `web-ui` case, which have no such
+     contract: the question names the pointer. A blind test author
      (`quality:acceptance-author`, #3833) writes a test from the requirements
      alone, so a case that leaves its interface unnamed cannot be written
      without guessing → the refinement question names the test case by its

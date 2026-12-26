@@ -34,8 +34,12 @@ failing_list() {
   contains "$(failing_list)" '- **no named outside interface** (#3838) — a test case that names neither its outside interface concretely nor the contract that states it. Naming the interface means, per surface: the command and its flags for `cli`; the method, the path and the expected status for `rest`; the service and the method for `grpc`; the visible label or role of the element the case acts on for `web-ui`.'
 }
 
-@test "a test case that points at its contract passes (#3838)" {
-  contains "$(failing_list)" 'A case that points at the contract that states its interface instead — the OpenAPI operation, the proto method, the command'"'"'s documented usage — passes.'
+@test "a test case that points at its contract passes only when the pointer resolves (#3838)" {
+  contains "$(failing_list)" 'A case that points at the contract that states its interface instead — the OpenAPI operation, the proto method — passes only when you find that operation or method in the repo'"'"'s published contract, and the case still names what the contract leaves open for it, such as the expected status where the operation lists several responses. A pointer that does not resolve there counts as unnamed, and so does one in a `cli` or `web-ui` case, which have no such contract: the question names the pointer.'
+}
+
+@test "issue-refiner drafts each test case with its outside interface named (#3838)" {
+  contains "$(tr '\n' ' ' < "$REPO_ROOT/development/agents/issue-refiner.md" | tr -s ' ')" 'Each case'"'"'s `shape` names its outside interface as `development:story-readiness` check 5 lists it per surface, or points at the published contract that states it (#3838).'
 }
 
 @test "the refinement question names the test case and what is missing (#3838)" {
@@ -58,7 +62,7 @@ failing_list() {
 @test "ARCHITECTURE.md records the new check 5 condition (#3838)" {
   local arch
   arch="$(tr '\n' ' ' < "$REPO_ROOT/ARCHITECTURE.md" | tr -s ' ')"
-  contains "$arch" 'Each test case also names its outside interface concretely — the command and its flags (`cli`), the method, path and expected status (`rest`), the service and method (`grpc`), the visible label or role (`web-ui`) — or points at the contract that states it, and the refinement question for a case that does neither names the case and what it is missing (#3838).'
+  contains "$arch" 'Each test case also names its outside interface concretely — the command and its flags (`cli`), the method, path and expected status (`rest`), the service and method (`grpc`), the visible label or role (`web-ui`) — or points at the contract that states it, and the refinement question for a case that does neither names the case and what it is missing (#3838). A pointer passes only when the gate finds the OpenAPI operation or the proto method it names in the repo'"'"'s published contract.'
 }
 
 @test "the gate version moved, so every stamp written before #3838 is judged again (#3838)" {

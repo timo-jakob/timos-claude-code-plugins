@@ -217,7 +217,9 @@ authoring it. Draft it from real evidence (`Read`/`Grep`/`Glob`; `Bash` for
 - **Draft `test_cases`** in the surface's native tooling — `curl` (REST),
   `grpcurl` (gRPC), `playwright` (Web UI), `cli` (CLI) — covering **happy,
   corner, and error** cases. Mine OpenAPI/proto specs, UI routes, and existing
-  `tests/acceptance/` for the real shapes.
+  `tests/acceptance/` for the real shapes. Each case's `shape` names its
+  outside interface as `development:story-readiness` check 5 lists it per
+  surface, or points at the published contract that states it (#3838).
 - **Draft `use_case`** (`actor`, `goal`, `data_sketch`) concrete enough to
   derive realistic data.
 - **Reference personas** from the target repo's `personas/v1` registry (#665),
