@@ -108,9 +108,9 @@ standalone run has no descriptor at all, which the **Runs** cells name as *no pl
 | Reviewer | Kind | Model | Effort | Dimension | Runs |
 | --------------------------------- | ------ | ------ | ------ | -------------- | ---- |
 | claude-plugin-prose-logic | agent | fable | high | prose_logic | `scope_mode` is `"full"`, or no plan, or `prose_logic` is not in `skippable_dimensions`, or the split-carry map holds `prose_logic` |
-| claude-plugin-contract-integrity | agent | opus | high | contract | `scope_mode` is `"full"`, or no plan, or `contract` is not in `skippable_dimensions`, or the split-carry map holds `contract` |
+| claude-plugin-contract-integrity | agent | sonnet | high | contract | `scope_mode` is `"full"`, or no plan, or `contract` is not in `skippable_dimensions`, or the split-carry map holds `contract` |
 | claude-plugin-script-reviewer | agent | fable | high | script_quality | `scope_mode` is `"full"`, or no plan, or `script_quality` is not in `skippable_dimensions`, or the split-carry map holds `script_quality` |
-| claude-plugin-test-reviewer | agent | opus | high | tests | `scope_mode` is `"full"`, or no plan, or `tests` is not in `skippable_dimensions`, or the split-carry map holds `tests` |
+| claude-plugin-test-reviewer | agent | sonnet | high | tests | `scope_mode` is `"full"`, or no plan, or `tests` is not in `skippable_dimensions`, or the split-carry map holds `tests` |
 | claude-plugin-manifest-check | agent | sonnet | high | manifest_bump | `scope_mode` is `"full"`, or no plan, or `manifest_bump` is not in `skippable_dimensions`, or the split-carry map holds `manifest_bump` |
 | check-manifests.zsh | script | — | — | manifest | every round |
 
