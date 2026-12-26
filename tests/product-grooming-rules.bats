@@ -438,12 +438,14 @@ flat() { section | tr -s '[:space:]' ' '; }
   contains "$s" '`provenance.prose_sha256` hashes the bytes between the two sentinels'
 }
 
-@test "the contract: ids are never reused, and a rule is retired, never deleted" {
+@test "the contract: ids are never reused, a rule is retired, never deleted, and never reworded in place (#3811)" {
   local s
   s="$(flat)"
   contains "$s" '**A rule is retired, never deleted.**'
   contains "$s" 'A retired rule is still valid.'
   contains "$s" '**An id is unique in the file, and never reused or renumbered.**'
+  contains "$s" '**An active rule'"'"'s text is never changed in place.**'
+  contains "$s" 'A rule whose wording must change, a typo fix included, is retired, and the new sentence is a new rule with a new id and its own `approved_at`.'
   contains "$s" 'A field the contract does not name, on the block or on a rule, is refused.'
   contains "$s" '| `rules` | the rules, below; may be empty |'
   contains "$s" 'has four fields, all required: `id` (`GR-<n>`, `n` a positive integer with no leading zero)'
@@ -456,9 +458,15 @@ flat() { section | tr -s '[:space:]' ' '; }
   contains "$s" 'It exits 0 on a valid file, printing `grooming-rules: valid`, and 1 on an invalid one'
   contains "$s" 'with one stderr line `grooming-rules: <rule>: <detail>` for every violation, not only the first.'
   contains "$s" 'It exits 2 on a usage error or an unreadable file'
-  contains "$s" 'The validator checks a single file, so it cannot see a rule deleted or an id reused or renumbered.'
+  contains "$s" 'The validator checks a single file, so it cannot see a rule deleted, an id reused or renumbered, or an active rule reworded in place.'
   contains "$s" 'the human who approves the PR reads the diff for each of them.'
   for rule in schema stale-prose missing-field bad-id-shape duplicate-id; do
     [ "$(section | sed -n '/^### The validator/,$p' | grep -c "^| \`$rule\` |")" -eq 1 ]
   done
+}
+
+@test "the validator's header names the same three things it cannot see (#3811)" {
+  local h
+  h="$(sed -n '2,/^$/p' "$S" | sed 's/^# \{0,1\}//' | tr -s '[:space:]' ' ')"
+  contains "$h" 'so it cannot see a rule deleted, an id reused or renumbered, or an active rule reworded in place, which only the file'"'"'s history would show.'
 }
