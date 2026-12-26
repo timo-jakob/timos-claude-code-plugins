@@ -247,10 +247,10 @@ linked issue", "detail": "Per the policy, feat: PRs need a linked issue
 and their variants) so the Approver can verify the implementation
 matches the user story."}`.
 
-When the issue is present: read its body and judge whether the
-implementation in the diff visibly addresses the user story. This is
-qualitative — your one moment of model-driven judgement on intent
-matching.
+On a `feat:` PR, when the issue is present: read its body and judge
+whether the implementation in the diff visibly addresses the user story.
+This is qualitative — your one moment of model-driven judgement on
+intent matching.
 
 On a `perf:` PR this step emits no `feat_no_linked_issue` finding.
 Judge the policy's measured-gain must-have from the PR body and, when it

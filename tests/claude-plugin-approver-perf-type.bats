@@ -96,7 +96,7 @@ _section() {
     *) printf 'the feat: linked-issue requirement is gone:\n%s\n' "$step" >&2; return 1 ;;
   esac
   case "$step" in
-    *'For `perf:` and `perf!:` types, fetch the linked issue when the PR body does not state the measured gain'*) : ;;
+    *'For `perf:` and `perf!:` types, fetch the linked issue when the PR body does not state the measured gain: the policy'"'"'s `perf:` section lets the linked issue state it, and that section'"'"'s must-haves decide what an unmet one costs.'*) : ;;
     *) printf 'the step does not fetch the issue on a perf: PR:\n%s\n' "$step" >&2; return 1 ;;
   esac
   case "$step" in
@@ -108,7 +108,7 @@ _section() {
     *) printf 'a perf: PR could get feat_no_linked_issue:\n%s\n' "$step" >&2; return 1 ;;
   esac
   case "$step" in
-    *'a gain stated in the issue meets it, so an unmet one is found only after this fetch.'*) : ;;
+    *'Judge the policy'"'"'s measured-gain must-have from the PR body and, when it is present, the linked issue'"'"'s body together: a gain stated in the issue meets it, so an unmet one is found only after this fetch.'*) : ;;
     *) printf 'the issue body is not read for the measured gain:\n%s\n' "$step" >&2; return 1 ;;
   esac
   # no other step heading still says the fetch is for feat: only
