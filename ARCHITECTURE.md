@@ -8902,21 +8902,21 @@ One fenced `json` object inside the `<details>`. Shape:
     {
       "id": "tc-happy-file-job-ui",
       "kind": "happy",
-      "shape": "fill the job form, submit -> confirmation visible without reading",
+      "shape": "fill the field 'Site name', click the button 'File job' -> heading 'Job filed' visible",
       "tooling": "playwright",
       "issue": null
     },
     {
       "id": "tc-corner-unicode-site-ui",
       "kind": "corner",
-      "shape": "type site 'Müller & Sons' -> renders unchanged in the confirmation",
+      "shape": "type 'Müller & Sons' into the field 'Site name', click the button 'File job' -> heading 'Job filed' shows it unchanged",
       "tooling": "playwright",
       "issue": null
     },
     {
       "id": "tc-error-drop-mid-entry-ui",
       "kind": "error",
-      "shape": "drop the connection mid-entry -> inline error, half-typed draft preserved",
+      "shape": "drop the connection while typing in the field 'Site name' -> alert 'Connection lost', the field keeps its text",
       "tooling": "playwright",
       "issue": null
     }
@@ -9053,7 +9053,12 @@ testability**: a concrete `use_case`, `test_cases` covering happy/corner/error i
 **each classified surface's** native tooling — `interface_surfaces` is an array,
 so a `rest`+`web-ui` story needs both a `curl` and a `playwright` happy/corner/
 error set, and `curl`-only cases leave `web-ui` unexercised and fail — and the
-spun-out `test-case` issues existing and linked (#671). A `none`-surface story skips check 5 (proportionality — the
+spun-out `test-case` issues existing and linked (#671). Each test case also names its outside interface concretely
+— the command and its flags (`cli`), the method, path and expected status (`rest`), the service and method (`grpc`),
+the visible label or role (`web-ui`) — or points at the contract that states it, and the refinement question for a
+case that does neither names the case and what it is missing (#3838). A pointer passes only when the gate finds the
+OpenAPI operation or the proto method it names in the repo's published contract. A `none`-surface story skips check 5
+(proportionality — the
 backlog is not mass-flipped). The verdict JSON grows two fields:
 `surface` (the classified surfaces, `[]` for none — reported at verdict level
 because it's needed even when `story_spec` is `null`) and

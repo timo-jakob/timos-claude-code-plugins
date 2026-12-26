@@ -217,7 +217,13 @@ authoring it. Draft it from real evidence (`Read`/`Grep`/`Glob`; `Bash` for
 - **Draft `test_cases`** in the surface's native tooling — `curl` (REST),
   `grpcurl` (gRPC), `playwright` (Web UI), `cli` (CLI) — covering **happy,
   corner, and error** cases. Mine OpenAPI/proto specs, UI routes, and existing
-  `tests/acceptance/` for the real shapes.
+  `tests/acceptance/` for the real shapes. Each case's `shape` names its
+  outside interface: the command and its flags (`cli`); the method, the path
+  and the expected status (`rest`); the service and the method (`grpc`); the
+  visible label or role of the element the case acts on (`web-ui`). Only a
+  `rest` or `grpc` case may instead point at the operation or method in the
+  repo's published contract, and it still names what the contract leaves
+  open, such as the expected status (#3838).
 - **Draft `use_case`** (`actor`, `goal`, `data_sketch`) concrete enough to
   derive realistic data.
 - **Reference personas** from the target repo's `personas/v1` registry (#665),
