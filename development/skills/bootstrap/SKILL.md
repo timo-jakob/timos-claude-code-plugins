@@ -663,7 +663,7 @@ flow. Stop and ask for input wherever marked; do not guess.
    `tests/acceptance/SEALED.json`, and the acceptance seal's three files are
    never listed at all: a re-run's gap-fill neither adopts a repo nor renders
    into an adopted `tests/acceptance/`, and a first bootstrap that lands here
-   seeds the seal after this render (§3g, *Acceptance seal*, #3850).
+   seeds the seal after this gap-fill (§3g, *Acceptance seal*, #3850).
 
    **The toolchain gates the gap-fill, and step 5b's re-render, first (#1651).**
    Off the §3l path (once the IaC set's Q4 below has settled it), run
@@ -2682,8 +2682,9 @@ land with epic #704. See `docs/ACCEPTANCE-CLI-VALIDATION.md` for end-to-end
 evidence on ai-doc-organizer and a fresh-reader guide to adding cli acceptance
 tests (#699).
 
-**Acceptance seal (#3850).** On a repo's first bootstrap, whenever this section
-renders `acceptance.yml`, bootstrap also makes the repo adopted — ARCHITECTURE.md,
+**Acceptance seal (#3850).** On a repo's first bootstrap, whenever the working
+tree holds `.github/workflows/acceptance.yml` and `HEAD` does not, rendered by
+this run or by an earlier attempt of it, bootstrap also makes the repo adopted — ARCHITECTURE.md,
 *Acceptance seal contract (`acceptance-seal/v1`)*: it seeds
 `tests/acceptance/SEALED.json`, `scripts/check-acceptance-seal.zsh` and
 `.github/workflows/acceptance-seal.yml`, all three or none. A repo with no
@@ -2691,7 +2692,7 @@ interface or only `library`, and every repo on the §3l IaC path, gets none of
 them. A run is a first bootstrap when `HEAD` holds no `.maintenance.yml` and no
 file with a provenance marker (Step 3.6), or the repo has no commit; every other
 run is a re-run. The detection state does not decide it: a first bootstrap that
-lands in State D seeds too, once step 4's gap-fill has rendered `acceptance.yml`.
+lands in State D seeds too, once step 4's gap-fill has run.
 In this order:
 
 1. Copy every file this run renders under `tests/acceptance/` into the repo
@@ -2700,7 +2701,7 @@ In this order:
 
    ```bash
    "<skill-base-dir>/scripts/seed-acceptance-seal.zsh" --repo "<repo-path>" \
-     --rendered cli/test_smoke.py   # one --rendered per file step 1 copied; none → "files": {}
+     --rendered cli/test_smoke.py   # one --rendered per rendered file there HEAD does not hold; none → "files": {}
    ```
 
    It lists each rendered file with the SHA-256 of the file and `story` 0, and
@@ -2717,7 +2718,7 @@ In this order:
    the final report, so none of the three stays.
 
 On exit 1 — the repo already carries a manifest, or holds a file under
-`tests/acceptance/` this run did not render — render neither, and name it in the
+`tests/acceptance/` no `--rendered` names — render neither, and name it in the
 final report: an existing repo adopts only through its adoption issue, never by
 a bootstrap run. A manifest `HEAD` does not hold is not an adoption but what an
 earlier attempt of this first bootstrap left: delete it and run step 2 again.
