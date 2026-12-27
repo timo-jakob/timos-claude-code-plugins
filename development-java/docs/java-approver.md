@@ -94,11 +94,13 @@ operator's summary.
    confirm tests still resolve into the task graph. LSP cross-reference
    lookups for any public symbol the diff touches.
 
-6. **Linked issue (for `feat:` only).** Extracts any GitHub closing
-   keyword (`Closes`/`Fixes`/`Resolves #N` and case/tense variants)
-   from the body and reads the issue. Judges whether the
-   implementation in the diff visibly addresses the user story. This
-   is the one moment of model-driven intent matching.
+6. **Linked issue (for `feat:` and `perf:`).** Extracts any GitHub
+   closing keyword (`Closes`/`Fixes`/`Resolves #N` and case/tense
+   variants) from the body and reads the issue. On a `feat:` PR it judges
+   whether the implementation in the diff visibly addresses the user
+   story. This is the one moment of model-driven intent matching. On a
+   `perf:` PR whose body does not state the measured gain it reads the
+   issue for it, and raises no missing-linked-issue finding.
 
 7. **Test-quality detection.** Reads test bodies of added or modified
    test files (JUnit / Mockito). Flags:
@@ -197,7 +199,7 @@ becomes active once the Java gate lands.
 | Layer | When breaking changes are allowed | What it checks |
 | --- | --- | --- |
 | Gate (CI) | Not configured for Java yet | n/a until japicmp/revapi ships |
-| Approver (this agent) | Depends on PR type — `feat!:` allows it, `refactor:` does not | Type-aware, but records "gate not configured" until the gate exists |
+| Approver (this agent) | Depends on PR type — `feat!:` allows it; `refactor:`, and any type the policy judges as a `refactor:` PR, does not | Type-aware, but records "gate not configured" until the gate exists |
 
 When the Java gate ships, this table gains the same deterministic-CI /
 type-aware-Approver split the Python doc describes. Both layers are
@@ -261,7 +263,7 @@ Don't strip it; don't reformat it; don't substitute prose for it.
   "started_at": 1791108000,
   "verdict": "APPROVE | REQUEST_CHANGES | COMMENT",
   "confidence": "HIGH | MEDIUM | LOW",
-  "type_detected": "feat | fix | refactor | chore_deps | chore_deps_major | chore_runtime | security | docs | test | ci | chore | revert | hotfix | ambiguous",
+  "type_detected": "feat | fix | refactor | perf | chore_deps | chore_deps_major | chore_runtime | security | docs | test | ci | chore | revert | hotfix | ambiguous",
   "findings": [
     {
       "category": "test_quality | api_stability | coverage | baseline | type_ambiguity | feat_no_linked_issue | risk | type_policy | approver_permission | …",
