@@ -16,6 +16,9 @@ setup() {
   AGENT="$REPO_ROOT/development-java/agents/java-approver.md"
   DOCS="$REPO_ROOT/development-java/docs/java-approver.md"
   STEP='Step 6 — Linked issue (for `feat:` and `perf:`)'
+  # the linked-issue step's two sentences that name the perf type
+  PERF_FETCH='For `perf:` and `perf!:` types, fetch the linked issue when the PR body does not state the measured gain: the policy'"'"'s `perf:` section lets the linked issue state it, and that section'"'"'s must-haves decide what an unmet one costs.'
+  PERF_NO_FINDING='On a `perf:` PR this step emits no `feat_no_linked_issue` finding.'
   export LC_ALL=C
   [ -s "$AGENT" ]
   [ -s "$DOCS" ]
@@ -76,7 +79,7 @@ _docs_item6() {
     *) printf 'the feat: linked-issue requirement is gone:\n%s\n' "$step" >&2; return 1 ;;
   esac
   case "$step" in
-    *'For `perf:` and `perf!:` types, fetch the linked issue when the PR body does not state the measured gain: the policy'"'"'s `perf:` section lets the linked issue state it, and that section'"'"'s must-haves decide what an unmet one costs.'*) : ;;
+    *"$PERF_FETCH"*) : ;;
     *) printf 'the step does not fetch the issue on a perf: PR:\n%s\n' "$step" >&2; return 1 ;;
   esac
   case "$step" in
@@ -88,7 +91,7 @@ _docs_item6() {
     *) printf 'the user-story judgement is not scoped to feat:\n%s\n' "$step" >&2; return 1 ;;
   esac
   case "$step" in
-    *'On a `perf:` PR this step emits no `feat_no_linked_issue` finding.'*) : ;;
+    *"$PERF_NO_FINDING"*) : ;;
     *) printf 'a perf: PR could get feat_no_linked_issue:\n%s\n' "$step" >&2; return 1 ;;
   esac
   case "$step" in
@@ -119,7 +122,8 @@ _docs_item6() {
 
 @test "#3923 the agent states no perf: criteria of its own: perf appears only in the enum and the linked-issue step" {
   # every line naming the perf type (the word, not `performance`) sits in the
-  # linked-issue step or is the enum line
+  # linked-issue step or is the enum line, and inside that step only the two
+  # pinned sentences name it
   step_start="$(grep -nxF "### $STEP" "$AGENT" | cut -d: -f1)"
   [ -n "$step_start" ] || { echo "no '### $STEP' heading in the agent" >&2; return 1; }
   step_end="$(awk -v s="$step_start" 'NR > s && /^##/ { print NR; exit }' "$AGENT")"
@@ -132,6 +136,11 @@ _docs_item6() {
     printf 'perf named outside the enum and the linked-issue step: %s:%s\n' "$n" "$line" >&2
     return 1
   done < <(grep -nE '(^|[^[:alnum:]_])perf([^[:alnum:]_]|$)' "$AGENT")
+  rest="$(_section "$AGENT" "$STEP")"
+  rest="${rest/"$PERF_FETCH"/}"
+  rest="${rest/"$PERF_NO_FINDING"/}"
+  run grep -oE '.{0,60}(^|[^[:alnum:]_])perf([^[:alnum:]_]|$).{0,60}' <<<"$rest"
+  [ "$status" -eq 1 ] || { printf 'the linked-issue step names perf outside its two pinned sentences: %s\n' "$output" >&2; return 1; }
 }
 
 @test "#3923 the no-break rule of the API-stability and per-type steps binds every type the policy judges as a refactor: PR" {
