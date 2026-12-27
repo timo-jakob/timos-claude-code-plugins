@@ -326,9 +326,10 @@ if [[ "$IAC_ONLY" == "false" ]]; then
 		missing_half="$seal_wf"
 		[[ -f "$missing_half" ]] && missing_half="$seal_script"
 		warn "\`$missing_half\` is absent — NOT requiring the \`acceptance-seal\`"
-		warn "check (it would never report a usable verdict). Restore the missing file —"
-		warn "a bootstrap re-run does not, since only a first bootstrap seeds the seal"
-		warn "(#3850) — then re-run this script."
+		warn "check (it would never report a usable verdict). With tests/acceptance/SEALED.json"
+		warn "in the repo, restore the missing file — a bootstrap re-run does not, since only"
+		warn "a first bootstrap seeds the seal (#3850); without it, delete the other half."
+		warn "Then re-run this script."
 	fi
 fi
 

@@ -178,9 +178,9 @@
 #                                 any other value is a usage error (exit 2)
 #   --acceptance-seal true|false  ACCEPTANCE_SEAL block (default: false), and
 #                                 `acceptance-seal` in {{REQUIRED_CONTEXTS}} —
-#                                 the skill passes true exactly when §3g seeded
-#                                 all three seal files (#3851); any other value
-#                                 is a usage error (exit 2)
+#                                 the skill passes true by SKILL.md §3g step 4's
+#                                 rule (#3851); any other value is a usage
+#                                 error (exit 2)
 #   --swift-build-system swiftpm|xcode
 #                                 SWIFT_SWIFTPM / SWIFT_XCODE blocks
 #                                 (default: swiftpm)

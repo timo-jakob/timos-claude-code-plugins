@@ -384,7 +384,7 @@ stage_seal() {
     : > "$CURL_DATA"
     run protect_row "$sa" "$v" "$cs"
     [ "$status" -eq 0 ] || { echo "row $n exited $status: $output"; return 1; }
-    lacks "$output" 'acceptance-seal` check'
+    lacks "$output" 'NOT requiring the `acceptance-seal`'
     want="$({ d4_contexts "$n"; echo acceptance-seal; } | LC_ALL=C sort)"
     [ "$(put_contexts)" = "$want" ] || { echo "row $n: got [$(put_contexts | paste -sd, -)]"; return 1; }
   done
@@ -468,9 +468,9 @@ stage_seal() {
   joined="$(tr '\n' ' ' < "$SKILL" | tr -s ' ')"
   contains "$joined" 'and `acceptance-seal` when both `.github/workflows/acceptance-seal.yml` and `scripts/check-acceptance-seal.zsh` are on disk (#3851), on a sole-Go repo too, since its gate runs no seal check, and never on the IaC path.'
   contains "$joined" '**The acceptance seal'"'"'s fallback (#3851).** The script also exits 0 after `WARN`ing that one of the seal'"'"'s two halves'
-  contains "$joined" 'never report `acceptance-seal` as required after that warning. A repo with neither half was never sealed, and the script says nothing.'
+  contains "$joined" 'Never report `acceptance-seal` as required after that warning. A repo with neither half and no `SEALED.json` was never sealed, and the script says nothing;'
   contains "$joined" '4. Once all three are in the repo, render `SETUP.md` with `render.zsh --acceptance-seal true`'
-  contains "$joined" '| `ACCEPTANCE_SEAL` | `--acceptance-seal true` — §3g seeded all three seal files (#3851)'
+  contains "$joined" '| `ACCEPTANCE_SEAL` | `--acceptance-seal true` — §3g step 4'"'"'s rule (#3851)'
   local arch
   arch="$(tr '\n' ' ' < "$REPO_ROOT/ARCHITECTURE.md" | tr -s ' ')"
   contains "$arch" 'Bootstrap'"'"'s `branch-protection.sh` makes `acceptance-seal` a required context exactly when the workflow and the script are both on disk, off the IaC path'
@@ -942,7 +942,7 @@ full_go_set() {
   contains "$joined" 'refuses** — exit 1, `NOT applying branch protection`, no rule written — as the IaC path does: list the unapplied rule and merge settings as an outstanding Step 5 item quoting the message.'
   contains "$joined" '`--sole-go` (off the §3l path), `--default-branch` and'
   contains "$joined" 'For a sole-Go repo that `branch-protection.sh` narrows the comparison set is the **sole-Go set** (Step 4b states when, #2616)'
-  contains "$joined" 'For a **sole-Go** render (render.zsh'"'"'s own sole-Go derivation, #2615) the list is the sole-Go set instead (#2616): `gate`, the analyser'"'"'s job, the `analyze (<lang>)` legs and `image` on the same conditions, plus `test-and-coverage` when `--languages` includes `swift` (its Swift job reports under that name and the gate runs no Swift). Either list adds `acceptance-seal` when `--acceptance-seal true` is passed, exactly when §3g seeded the seal'"'"'s three files (#3851) |'
+  contains "$joined" 'For a **sole-Go** render (render.zsh'"'"'s own sole-Go derivation, #2615) the list is the sole-Go set instead (#2616): `gate`, the analyser'"'"'s job, the `analyze (<lang>)` legs and `image` on the same conditions, plus `test-and-coverage` when `--languages` includes `swift` (its Swift job reports under that name and the gate runs no Swift). Either list adds `acceptance-seal` when `--acceptance-seal true` is passed, by §3g step 4'"'"'s rule (#3851) |'
   contains "$joined" 'A narrowed Go+Swift repo still requires `test-and-coverage` when a `quality-*.yml` on disk carries the `test-and-coverage-swift` job: that job runs the Swift tests and coverage floor, reports as `test-and-coverage`, and the gate runs no Swift.'
   contains "$(tr -s '[:space:]' ' ' < "$REPO_ROOT/development/skills/bootstrap/templates/common/SETUP.md.tmpl")" \
     'A Go repository with Swift keeps `test-and-coverage`: its Swift job reports under that name, and the gate runs no Swift.'
