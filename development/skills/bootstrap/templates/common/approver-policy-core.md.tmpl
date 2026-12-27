@@ -51,9 +51,11 @@ For every PR the approve skill is invoked on:
    the same type.
 5. Build a risk register from the **Per-type risk factors** (core +
    overlay), folding in the **Review dossier** if the PR body carries one.
-6. Calibrate confidence per **Confidence calibration** (the overlay may
+6. Apply **Sealed acceptance tests** when the PR's merge-base carries
+   `tests/acceptance/SEALED.json`.
+7. Calibrate confidence per **Confidence calibration** (the overlay may
    add caps).
-7. Render the verdict: `APPROVE` / `REQUEST_CHANGES` / `COMMENT`-with-reservations.
+8. Render the verdict: `APPROVE` / `REQUEST_CHANGES` / `COMMENT`-with-reservations.
 
 If type cannot be unambiguously determined, the Approver emits an
 "ambiguous type" finding and `REQUEST_CHANGES`.
@@ -476,6 +478,75 @@ rule.
 
 ---
 
+## Sealed acceptance tests (when the merge-base carries `tests/acceptance/SEALED.json`)
+
+A repo that has adopted quality seals its acceptance tests: the manifest
+`tests/acceptance/SEALED.json` holds the hash of every file under
+`tests/acceptance/`. A PR that changes a sealed test without the quality
+evidence of the run that wrote it goes to a human, never to an AI approval.
+
+**One base: the merge-base.** "The merge-base" in this section is the
+merge-base of the PR's head and its base branch
+(`git merge-base <head SHA> origin/<base branch>`). Whether this section
+applies, the script that decides and the manifest entries compared are all
+read on the merge-base, never on the base branch's tip and never on the PR's
+head.
+
+**Whether this section applies is judged on the merge-base alone, whatever
+the PR's head carries:** it applies when
+`git cat-file -e <merge-base>:tests/acceptance/SEALED.json` succeeds. Where
+the merge-base carries no manifest, this section changes no verdict: the PR is
+judged by the rest of this policy exactly as before, whatever its head adds
+under `tests/acceptance/`.
+
+Where the merge-base carries the manifest:
+
+1. **A removed manifest goes to a human.** When the PR's head no longer
+   carries `tests/acceptance/SEALED.json`, the Approver does not approve and
+   posts `COMMENT` for a human. A PR never leaves this section's reach by
+   deleting the manifest.
+2. **A changed or removed seal script goes to a human.** When the PR changes
+   or removes `scripts/check-acceptance-seal.zsh` (the head's copy differs from
+   the merge-base's, or the head has none), the Approver does not approve and
+   posts `COMMENT` for a human.
+3. **The approval check decides the rest.** The script that decides is the
+   copy of `scripts/check-acceptance-seal.zsh` on the merge-base, never the PR
+   head's copy, so a PR that changes or removes the script does not change its
+   own verdict. The Approver writes the PR's live body to a file and runs:
+
+   ```bash
+   git show <merge-base>:scripts/check-acceptance-seal.zsh > <scratch>/check-acceptance-seal.zsh
+   zsh <scratch>/check-acceptance-seal.zsh approval --repo <checkout of the PR's head> \
+     --base <merge-base> --body-file <pr body>
+   ```
+
+   The check's `--repo` is a checkout of the PR's head SHA, never the
+   Approver's invoking directory when that is another tree. On a local run it
+   is a scratch worktree at the head SHA
+   (`git worktree add --detach <scratch>/head <head SHA>`), the one the
+   language Approver already uses for its whole-tree checks, removed
+   afterwards (`git worktree remove --force <scratch>/head`).
+
+   - **Exit 0:** no sealed entry needs a human; this section changes no
+     verdict.
+   - **Exit 1:** the PR changes or removes a manifest entry that exists on the
+     merge-base without quality evidence in the PR body. The Approver does not
+     approve and posts `COMMENT` for a human, naming each path of the script's
+     `acceptance-seal: human-approval: <path>` lines.
+4. **A check that does not run to a verdict goes to a human.** When the
+   approval check cannot be run, a merge-base without
+   `scripts/check-acceptance-seal.zsh` included, or ends in any exit other
+   than 0 or 1, the Approver does not approve and posts `COMMENT` for a human,
+   naming what failed. A check that did not run is never read as exit 0.
+
+**This is a never-approve line.** Each case above that sends the PR to a
+human caps confidence at `MEDIUM` (*Confidence calibration*), whatever else
+holds, so no special case lifts the PR to `APPROVE`: a PR that would
+otherwise approve gets that `COMMENT`, and one that already earns
+`REQUEST_CHANGES` keeps it.
+
+---
+
 ## Review dossier (when present)
 
 A PR opened through the autonomous review loop carries a **Review dossier** in
@@ -546,6 +617,8 @@ Adjustments to a default `HIGH`:
 - Conventional-commit type cannot be determined: cap at `LOW`.
 - A Review dossier reporting `open > 0` on any lens: cap at `LOW`, whatever
   else holds.
+- *Sealed acceptance tests* sending the PR to a human: cap at `MEDIUM`,
+  whatever else holds.
 - Any additional caps the language overlay declares (e.g. a type whose
   supporting agent hasn't shipped yet).
 
@@ -553,7 +626,9 @@ Adjustments to a default `HIGH`:
 zero new tool findings start at `HIGH` and can `APPROVE` directly — the
 maintenance pipeline already ran tests + tool-specific verification, and
 the bot is on the allowlist by default. It does not apply when the Review
-dossier reports `open > 0` on any lens: the cap at `LOW` above holds.
+dossier reports `open > 0` on any lens: the cap at `LOW` above holds. Nor
+does it apply when *Sealed acceptance tests* sends the PR to a human: the cap
+at `MEDIUM` above holds.
 
 ---
 
