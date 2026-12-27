@@ -290,9 +290,9 @@ run_evidence() { run --separate-stderr "$SCRIPT" --repo acme/widgets --out "$OUT
 }
 
 @test "only a closing pull request merged after the latest reopen proves close-done; the outdated one is a hint (#3814)" {
-  issue 12 ".timelineItems.nodes = [$(merged_pr 40 2026-03-01T10:00:00Z 'first fix' 'Closes #12'),
-    $(reopened 2026-03-02T08:00:00Z), $(merged_pr 41 2026-03-05T10:00:00Z 'second fix' 'Closes #12'),
-    $(reopened 2026-02-20T08:00:00Z)]"
+  issue 12 ".timelineItems.nodes = [$(reopened 2026-02-20T08:00:00Z),
+    $(merged_pr 40 2026-03-01T10:00:00Z 'first fix' 'Closes #12'), $(reopened 2026-03-02T08:00:00Z),
+    $(merged_pr 41 2026-03-05T10:00:00Z 'second fix' 'Closes #12'), $(reopened 2026-02-25T08:00:00Z)]"
   run_evidence
   [ "$(entry 12 | jq -r '.proven.verdict')" = close-done ]
   [ "$(entry 12 | jq -c '.proven.evidence')" = \
