@@ -181,6 +181,22 @@ git_t() {
   contains "$stderr" 'component web-app has 2 contributions'
 }
 
+@test "a newline, carriage return or tab in a quoted document string keeps each violation on one line (#3941)" {
+  local c
+  for c in '\n' '\r' '\t' '\r\n'; do
+    cp "$FIX/assessments/valid.md" "$A"
+    derive ".schema += \"${c}X\""
+    validate
+    only_rule schema
+    [ "$stderr" = 'protection-needs: schema: schema is protection-needs/v1 X, expected "protection-needs/v1"' ]
+  done
+  cp "$FIX/assessments/valid.md" "$A"
+  derive '.changes[0].id = "PC-2026-11-02\nx"'
+  validate
+  only_rule bad-id-shape
+  [ "$stderr" = 'protection-needs: bad-id-shape: PC-2026-11-02 x does not match PC-<yyyy>-<mm>-<n>' ]
+}
+
 @test "bad-date: a change dated on a day the month does not have" {
   derive '.changes[0].date = "2026-11-31"'
   validate

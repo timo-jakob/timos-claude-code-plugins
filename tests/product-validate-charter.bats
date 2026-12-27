@@ -360,6 +360,22 @@ only_rule() {
   contains "$stderr" 'charter: bad-date: '
 }
 
+@test "a newline, carriage return or tab in a quoted document string keeps each violation on one line (#3941)" {
+  local c
+  for c in '\n' '\r' '\t' '\r\n'; do
+    cp "$FIX/charter.md" "$C"
+    edit_block ".schema += \"${c}X\""
+    run --separate-stderr zsh "$S" "$C"
+    only_rule schema
+    [ "$stderr" = 'charter: schema: schema is charter/v1 X, expected "charter/v1"' ]
+  done
+  cp "$FIX/charter.md" "$C"
+  edit_block '.scope[1].id = "S-2\nx"'
+  run --separate-stderr zsh "$S" "$C"
+  only_rule bad-id-shape
+  [ "$stderr" = 'charter: bad-id-shape: S-2 x in scope does not match S-<n>' ]
+}
+
 @test "CRLF prose hashes the same as LF: a CRLF copy of the valid charter is valid" {
   derive_crlf
   run grep -c $'\r$' "$C"

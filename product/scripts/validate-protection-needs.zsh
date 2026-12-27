@@ -299,7 +299,10 @@ if (( block_ok )); then
     def isodate: type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
       and (split("-") | map(tonumber) as [$y, $m, $d]
            | $m >= 1 and $m <= 12 and $d >= 1 and $d <= days($y; $m));
-    def v($rule; $detail): "\($rule)\t\($detail)";
+    # one violation per output line: a newline, carriage return or tab in a
+    # string the detail quotes from the document is flattened here, before the
+    # loop below splits the output into lines (#3941)
+    def v($rule; $detail): "\($rule)\t\($detail | gsub("[\\r\\n\\t]+"; " "))";
     def classes: $scale.classes | keys_unsorted;
     def known($c): $scale.classes | has($c);
     # rank of a level id, 0 = lowest; null for an unknown one

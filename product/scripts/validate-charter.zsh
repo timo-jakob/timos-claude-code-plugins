@@ -186,7 +186,10 @@ if (( block_ok )); then
     # the <n> of a well-formed DC-<yyyy>-<mm>-<n>, or null
     def dcseq: if test("^DC-[0-9]{4}-(0[1-9]|1[0-2])-[1-9][0-9]*$") then split("-")[3] | tonumber
                else null end;
-    def v($rule; $detail): "\($rule)\t\($detail)";
+    # one violation per output line: a newline, carriage return or tab in a
+    # string the detail quotes from the document is flattened here, before the
+    # loop below splits the output into lines (#3941)
+    def v($rule; $detail): "\($rule)\t\($detail | gsub("[\\r\\n\\t]+"; " "))";
     . as $c
     | (
       # schema: the top-level shape
