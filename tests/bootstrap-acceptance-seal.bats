@@ -240,7 +240,7 @@ sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
   contains "$sec" 'On exit 1 — the repo already carries a manifest, or holds a file under `tests/acceptance/` no `--rendered` names — render neither'
   contains "$sec" '`detect-stack.sh` never lists one of the three in `missing_artifacts`, so a re-run'\''s gap-fill adds none of them.'
   contains "$sec" 'It lists each rendered file with the SHA-256 of the file and `story` 0, and writes `"files": {}` when none was rendered.'
-  contains "$sec" 'It reports on every pull request but is not yet a required context.'
+  contains "$sec" 'It reports on every pull request, and Step 4b makes it a required context (#3851).'
   contains "$sec" '**A re-run never seeds, and never renders into an adopted tree.**'
 }
 
