@@ -191,10 +191,20 @@ git_t() {
     [ "$stderr" = 'protection-needs: schema: schema is protection-needs/v1 X, expected "protection-needs/v1"' ]
   done
   cp "$FIX/assessments/valid.md" "$A"
-  derive '.changes[0].id = "PC-2026-11-02\nx"'
+  derive '.changes[0].id = "PC-2026-11-2\n"'
   validate
   only_rule bad-id-shape
-  [ "$stderr" = 'protection-needs: bad-id-shape: PC-2026-11-02 x does not match PC-<yyyy>-<mm>-<n>' ]
+  [ "$stderr" = 'protection-needs: bad-id-shape: PC-2026-11-2  does not match PC-<yyyy>-<mm>-<n>' ]
+  cp "$FIX/assessments/valid.md" "$A"
+  derive '.components += [{"id": "kiosk\n", "name": "Kiosk", "status": "retired"}] | .changes[0].affects += ["kiosk\n"]'
+  validate
+  only_rule bad-id-shape
+  [ "$stderr" = 'protection-needs: bad-id-shape: component kiosk  is not a lower-case slug' ]
+  cp "$FIX/assessments/valid.md" "$A"
+  derive '.kinds[3].id = "K-4\n" | .changes[].affects |= map(if . == "K-4" then "K-4\n" else . end)'
+  validate
+  only_rule bad-id-shape
+  [ "$stderr" = 'protection-needs: bad-id-shape: kind K-4  does not match K-<n>' ]
 }
 
 @test "bad-date: a date ending in a newline is not a calendar date, and the validator still exits 1 (#3941)" {

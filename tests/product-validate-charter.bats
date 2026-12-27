@@ -374,6 +374,11 @@ only_rule() {
   run --separate-stderr zsh "$S" "$C"
   only_rule bad-id-shape
   [ "$stderr" = 'charter: bad-id-shape: S-2 x in scope does not match S-<n>' ]
+  cp "$FIX/charter.md" "$C"
+  edit_block '.direction_changes[0].id = "DC-2026-11-1\n"'
+  run --separate-stderr zsh "$S" "$C"
+  only_rule bad-id-shape
+  [ "$stderr" = 'charter: bad-id-shape: DC-2026-11-1  does not match DC-<yyyy>-<mm>-<n>' ]
 }
 
 @test "a newline in a ref path, an appendix or a serves id stays one entry, never two that resolve (#3941)" {
@@ -395,6 +400,13 @@ only_rule() {
   run --separate-stderr zsh "$S" "$C"
   only_rule unresolved-serves
   contains "$stderr" 'priya-commuter priya-commuter is not a persona id in the registry'
+  # the registry's own id carries the newline: it stays one id, never two known ones
+  cp "$FIX/charter.md" "$C"
+  sed 's/"id": "priya-commuter"/"id": "priya-commuter\\nx"/' "$FIX/personas.md" > "$R/docs/personas.md"
+  grep -qF '"id": "priya-commuter\nx"' "$R/docs/personas.md"
+  run --separate-stderr zsh "$S" "$C"
+  only_rule unresolved-serves
+  contains "$stderr" 'priya-commuter is not a persona id in the registry'
 }
 
 @test "bad-date: a date ending in a newline is not a calendar date, and the validator still exits 1 (#3941)" {
