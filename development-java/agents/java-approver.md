@@ -247,12 +247,9 @@ from the diff at Step 8.
 
 ### Step 5 — Cheap local checks
 
-The project's quality CI has already gone green; you don't re-run the
-full test suite. You do run **targeted, fast** checks, **against the PR
-head, never your invoking cwd**. In a CI invocation the cwd already is
-the PR head. In a local invocation run the Gradle commands below only
-inside a fresh scratch worktree at `$head_sha` (the mechanism in
-*Inputs*), and remove it before returning. Use `./gradlew` if present,
+The PR HEAD is already checked out and the project's quality CI has
+already gone green; you don't re-run the full test suite. You do run
+**targeted, fast** checks on the diff. Use `./gradlew` if present,
 otherwise `gradle`:
 
 ```bash
