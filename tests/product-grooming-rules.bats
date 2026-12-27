@@ -194,8 +194,8 @@ valid() {
   cp "$FIX" "$G"
   edit_block '.rules[2].approved_at += "\n"'
   run --separate-stderr zsh "$S" "$G"
-  [ "$status" -eq 1 ]
-  contains "$stderr" 'grooming-rules: schema: GR-3: approved_at 2026-12-20T10:05:00Z'
+  only_rule schema
+  contains "$stderr" 'grooming-rules: schema: GR-3: approved_at 2026-12-20T10:05:00Z  is not a UTC time'
 }
 
 @test "schema: an empty rule text" {
@@ -325,8 +325,52 @@ valid() {
 @test "bad-id-shape: an id with a trailing newline" {
   edit_block '.rules[1].id += "\n"'
   run --separate-stderr zsh "$S" "$G"
+  only_rule bad-id-shape
+  [ "$stderr" = "grooming-rules: bad-id-shape: GR-2  does not match GR-<n>" ]
+}
+
+# every_line_documented — the last run exited 1, wrote nothing on stdout, and
+# every stderr line names one of the five documented rules
+every_line_documented() {
   [ "$status" -eq 1 ]
-  contains "$stderr" 'grooming-rules: bad-id-shape: GR-2'
+  [ -z "$output" ]
+  local l
+  for l in "${stderr_lines[@]}"; do
+    [[ "$l" =~ ^grooming-rules:\ (schema|stale-prose|missing-field|bad-id-shape|duplicate-id):\  ]]
+  done
+}
+
+@test "a newline, carriage return or tab in a quoted document string keeps each violation on one line (#3936)" {
+  local c
+  for c in '\n' '\r' '\t' '\r\n'; do
+    cp "$FIX" "$G"
+    edit_block ".schema += \"$c\""
+    run --separate-stderr zsh "$S" "$G"
+    only_rule schema
+    [ "$stderr" = 'grooming-rules: schema: schema is grooming-rules/v1 , expected "grooming-rules/v1"' ]
+  done
+  cp "$FIX" "$G"
+  edit_block '.["own\ner"] = "sam"'
+  run --separate-stderr zsh "$S" "$G"
+  only_rule schema
+  [ "$stderr" = "grooming-rules: schema: own er is not a field of grooming-rules/v1" ]
+  cp "$FIX" "$G"
+  edit_block '.rules[0]["sco\npe"] = "settings"'
+  run --separate-stderr zsh "$S" "$G"
+  only_rule schema
+  [ "$stderr" = "grooming-rules: schema: GR-1: sco pe is not a field of a rule" ]
+  cp "$FIX" "$G"
+  edit_block '.rules[0].status = "act\nive"'
+  run --separate-stderr zsh "$S" "$G"
+  only_rule schema
+  [ "$stderr" = "grooming-rules: schema: GR-1: status is act ive, expected active or retired" ]
+  cp "$FIX" "$G"
+  edit_block '.rules[0].id = "GR-9\n" | .rules[1].id = "GR-9\n" | .rules[1].text = " "'
+  run --separate-stderr zsh "$S" "$G"
+  every_line_documented
+  [ "${#stderr_lines[@]}" -eq 4 ]
+  contains "$stderr" 'grooming-rules: duplicate-id: GR-9  is used 2 times'
+  contains "$stderr" 'grooming-rules: schema: GR-9 : text is empty or not a string'
 }
 
 @test "duplicate-id: one id on two rules, a retired one included" {
