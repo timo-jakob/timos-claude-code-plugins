@@ -336,7 +336,7 @@ every_line_documented() {
   [ -z "$output" ]
   local l
   for l in "${stderr_lines[@]}"; do
-    [[ "$l" =~ ^grooming-rules:\ (schema|stale-prose|missing-field|bad-id-shape|duplicate-id):\  ]]
+    matches "$l" '^grooming-rules: (schema|stale-prose|missing-field|bad-id-shape|duplicate-id): '
   done
 }
 
