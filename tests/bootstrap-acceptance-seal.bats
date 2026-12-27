@@ -234,7 +234,7 @@ sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
   contains "$sec" '1. Copy every file this run renders under `tests/acceptance/` into the repo first'
   contains "$sec" '2. Write the first manifest, after that last render into `tests/acceptance/`:'
   contains "$sec" '"<skill-base-dir>/scripts/seed-acceptance-seal.zsh" --repo "<repo-path>"'
-  contains "$sec" 'If either of the two cannot be rendered and copied, delete the `SEALED.json` step 2 wrote'
+  contains "$sec" 'If either of the two cannot be rendered and copied, delete the `SEALED.json` step 2 wrote and whichever of the two was copied, and name it in the final report, so none of the three stays.'
   contains "$sec" 'A manifest `HEAD` does not hold is not an adoption but what an earlier attempt of this first bootstrap left: delete it and run step 2 again.'
   contains "$sec" '3. Only on its exit 0, render the other two'
   contains "$sec" 'On exit 1 — the repo already carries a manifest, or holds a file under `tests/acceptance/` no `--rendered` names — render neither'
