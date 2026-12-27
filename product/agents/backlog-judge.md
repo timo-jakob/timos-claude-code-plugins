@@ -78,8 +78,10 @@ Your prompt gives you **one JSON object**:
 - `pull-request`: a **merged** pull request that names the issue, with its
   `repo`, `title` and whether it declared the issue closed (`closing_keyword`).
   You see one that declared it closed only on an epic, which no pull request
-  proves done. Naming an issue proves nothing by itself: `(#418 part 2)` is one
-  part of several.
+  proves done, or on an issue reopened after that pull request merged. That
+  reopen says the work is not done, so that pull request is never the evidence
+  for `close-done`. Naming an issue proves nothing by itself: `(#418 part 2)`
+  is one part of several.
 - `readiness-stamp`: the readiness gate's `verdict` on the issue, `READY` or
   `NEEDS_REFINEMENT`, still current.
 - `groom-facts`: what an earlier grooming run recorded. It is that run's

@@ -115,6 +115,12 @@ pr() {
       repository: {nameWithOwner: "acme/widgets"}}}'
 }
 
+# merged_pr <number> <mergedAt> <title> <body> — a merged pull request, with its merge time, as a cross-reference
+merged_pr() { pr "$1" true "$3" "$4" | jq -c --arg at "$2" '.source.mergedAt = $at'; }
+
+# reopened <createdAt> — a reopen event of the issue
+reopened() { jq -nc --arg at "$1" '{__typename: "ReopenedEvent", createdAt: $at}'; }
+
 # entry <number> — the output's entry for that issue, compact
 entry() { jq -c --argjson n "$1" '.issues[] | select(.number == $n)' "$OUT"; }
 
@@ -256,6 +262,69 @@ run_evidence() { run --separate-stderr "$SCRIPT" --repo acme/widgets --out "$OUT
     [ "$status" -eq 0 ]
     [ "$(entry 12 | jq -r '.proven.verdict')" = close-done ]
   done
+}
+
+@test "a reopen later than the closing pull request's merge proves nothing; the pull request stays a hint (#3814)" {
+  issue 12 ".timelineItems.nodes = [$(merged_pr 40 2026-03-01T10:00:00Z 'feat: export every row' 'Fixes #12'),
+    $(reopened 2026-03-02T08:00:00Z)]"
+  run_evidence
+  [ "$status" -eq 0 ]
+  [ "$(entry 12 | jq -c '.proven')" = null ]
+  [ "$(entry 12 | jq -c '[.hints[] | [.kind, .number, .repo, .closing_keyword]]')" = \
+    '[["pull-request",40,"acme/widgets",true]]' ]
+  [ "$(entry 12 | jq -c '.hints[0] | keys')" = '["closing_keyword","kind","number","repo","title"]' ]
+}
+
+@test "a reopen earlier than the merge, at the same second, or none at all still proves close-done (#3814)" {
+  local events
+  for events in "$(reopened 2026-02-20T08:00:00Z), $(merged_pr 40 2026-03-01T10:00:00Z 'a fix' 'Closes #12')" \
+    "$(merged_pr 40 2026-03-01T10:00:00Z 'a fix' 'Closes #12'), $(reopened 2026-03-01T10:00:00Z)" \
+    "$(merged_pr 40 2026-03-01T10:00:00Z 'a fix' 'Closes #12')"; do
+    echo '[]' > "$GH_DIR/issues.json"
+    issue 12 ".timelineItems.nodes = [$events]"
+    run_evidence
+    [ "$status" -eq 0 ]
+    [ "$(entry 12 | jq -r '.proven.verdict')" = close-done ]
+    [ "$(entry 12 | jq -c '.hints')" = '[]' ]
+  done
+}
+
+@test "only a closing pull request merged after the latest reopen proves close-done; the outdated one is a hint (#3814)" {
+  issue 12 ".timelineItems.nodes = [$(reopened 2026-02-20T08:00:00Z),
+    $(merged_pr 40 2026-03-01T10:00:00Z 'first fix' 'Closes #12'), $(reopened 2026-03-02T08:00:00Z),
+    $(merged_pr 41 2026-03-05T10:00:00Z 'second fix' 'Closes #12'), $(reopened 2026-02-25T08:00:00Z)]"
+  run_evidence
+  [ "$(entry 12 | jq -r '.proven.verdict')" = close-done ]
+  [ "$(entry 12 | jq -c '.proven.evidence')" = \
+    '["pull request #41, merged, closes the issue with a closing keyword: second fix"]' ]
+  [ "$(entry 12 | jq -c '[.hints[] | [.number, .closing_keyword]]')" = '[[40,true]]' ]
+}
+
+@test "a reopen outdates a pull request linked by closedByPullRequestsReferences too (#3814)" {
+  issue 12 ".closedByPullRequestsReferences.nodes = [{number: 40, title: \"a fix\", body: \"Closes #12\", merged: true,
+    mergedAt: \"2026-03-01T10:00:00Z\", repository: {nameWithOwner: \"acme/widgets\"}}]
+    | .timelineItems.nodes = [$(reopened 2026-03-02T08:00:00Z)]"
+  run_evidence
+  [ "$(entry 12 | jq -c '.proven')" = null ]
+  [ "$(entry 12 | jq -c '[.hints[] | [.number, .closing_keyword]]')" = '[[40,true]]' ]
+}
+
+@test "a reopen past the timeline's first 100 events still outdates the merge (#3814)" {
+  issue 61 '.timelineItems.pageInfo.hasNextPage = true'
+  { merged_pr 40 2026-03-01T10:00:00Z 'a fix' 'Closes #61'; reopened 2026-03-02T08:00:00Z; } \
+    | jq -s '[range(0; 100) | {__typename: "LabeledEvent", createdAt: "2026-01-06T00:00:00Z"}] + .' \
+    > "$GH_DIR/timeline-61.json"
+  run_evidence
+  [ "$(entry 61 | jq -c '.proven')" = null ]
+  [ "$(entry 61 | jq -c '[.hints[] | [.number, .closing_keyword]]')" = '[[40,true]]' ]
+  contains "$(calls)" 'api graphql GroomTimeline 61'
+}
+
+@test "the script's header says a later reopen outdates the closing pull request (#3814)" {
+  local head
+  head="$(sed -n '1,/^emulate/s/^#//p' "$SCRIPT" | tr -s '[:space:]' ' ')"
+  contains "$head" 'A reopen of the issue later than the pull request'"'"'s merge means the issue was reopened on purpose: that pull request then proves nothing and stays a hint (#3814).'
+  contains "$head" 'did not prove it closed, one a later reopen outdates included;'
 }
 
 @test "a pull request linked by closedByPullRequestsReferences is read like a cross-reference (#3782)" {
@@ -729,20 +798,20 @@ facts_node() {
 }
 
 @test "each query asks GitHub for every field and event type the script reads (#3782)" {
-  local pull='{ ... on PullRequest { number title body merged repository { nameWithOwner } } }'
+  local pull='{ ... on PullRequest { number title body merged mergedAt repository { nameWithOwner } } }'
   local either='{ ... on Issue { number } ... on PullRequest { number } }'
   local comment='nodes { body authorAssociation author { login __typename } }'
   local -a events=('[CROSS_REFERENCED_EVENT,' ', CONNECTED_EVENT,' ', MARKED_AS_DUPLICATE_EVENT,'
-    ' UNMARKED_AS_DUPLICATE_EVENT,' ', LABELED_EVENT,' ', UNLABELED_EVENT,' ', RENAMED_TITLE_EVENT]'
+    ' UNMARKED_AS_DUPLICATE_EVENT,' ', LABELED_EVENT,' ', UNLABELED_EVENT,' ', RENAMED_TITLE_EVENT,' ' REOPENED_EVENT]'
     "... on CrossReferencedEvent { source $pull }" "... on ConnectedEvent { subject $pull }"
     "... on MarkedAsDuplicateEvent { createdAt canonical $either duplicate $either }"
     "... on UnmarkedAsDuplicateEvent { createdAt duplicate $either }"
     '... on LabeledEvent { createdAt label { name } }' '... on UnlabeledEvent { createdAt label { name } }'
-    '... on RenamedTitleEvent { createdAt }' 'nodes { __typename')
+    '... on RenamedTitleEvent { createdAt }' '... on ReopenedEvent { createdAt }' 'nodes { __typename')
   local -a fields=('number title body state createdAt updatedAt lastEditedAt' 'labels(first: 100) { nodes { name } }'
     'parent { number state }' 'subIssuesSummary { total }'
     "comments(first: 100) { pageInfo { hasNextPage } $comment"
-    'RENAMED_TITLE_EVENT]) { pageInfo { hasNextPage } nodes { __typename'
+    'REOPENED_EVENT]) { pageInfo { hasNextPage } nodes { __typename'
     "closedByPullRequestsReferences(first: 25, includeClosedPrs: true) { nodes ${pull#*PullRequest }")
   local vars='$owner: String!, $name: String!' at='repository(owner: $owner, name: $name)'
   local paged='pageInfo { hasNextPage endCursor }'
