@@ -64,7 +64,8 @@
 # --sole-go is is-sole-go.zsh's verdict on the repo's primary and languages
 # (#2615), required off the IaC path and never read on it. For a sole-Go repo
 # (#2616) the gate runs every source-only check (#2614), so the required set
-# narrows to `gate`, the analyser's job, `image` and the CodeQL legs: the folded
+# narrows to `gate`, the analyser's job, `image`, the CodeQL legs and
+# `acceptance-seal` (#3851, which its gate does not run): the folded
 # contexts (test-and-coverage, semgrep, pre-commit, license-fs, trivy-fs,
 # no-cluster-deploy) are not required. The narrowing applies only when go-ci.yml
 # is on disk, scripts/go-gate.zsh carries #2614's secrets stage (its
@@ -301,6 +302,34 @@ if [[ "$IAC_ONLY" == "false" && "$narrow_sole_go" == "false" ]]; then
 		warn "\`$missing_half\` is absent — NOT requiring the \`no-cluster-deploy\`"
 		warn "check (it would never report a usable verdict). Re-run"
 		warn "/development:bootstrap to render the #1206 direct-to-cluster gate."
+	fi
+fi
+
+# --- the acceptance seal (#3851) ----------------------------------------------
+# `acceptance-seal` fails a pull request whose tests/acceptance/ no longer
+# matches its manifest (#3850). Required exactly when BOTH of its halves are on
+# disk, on the evidence of the files as `no-cluster-deploy` above is: the
+# workflow runs the script, so a workflow without it fails every PR with no
+# verdict, and a context with no workflow waits at `expected` forever. The
+# workflow carries no path filter, so when it exists it reports on every PR.
+#
+# Kept on a narrowed sole-Go repo: its gate runs no seal check. Never on the IaC
+# path, which renders no seal. A repo with neither half never adopted the seal —
+# a repo that predates it, or one with no runtime surface — so it gets no
+# warning; only one half on disk is a broken install worth naming.
+if [[ "$IAC_ONLY" == "false" ]]; then
+	seal_wf=".github/workflows/acceptance-seal.yml"
+	seal_script="scripts/check-acceptance-seal.zsh"
+	if [[ -f "$seal_wf" && -f "$seal_script" ]]; then
+		checks+=("acceptance-seal")
+	elif [[ -f "$seal_wf" || -f "$seal_script" ]]; then
+		missing_half="$seal_wf"
+		[[ -f "$missing_half" ]] && missing_half="$seal_script"
+		warn "\`$missing_half\` is absent — NOT requiring the \`acceptance-seal\`"
+		warn "check (it would never report a usable verdict). With tests/acceptance/SEALED.json"
+		warn "in the repo, restore the missing file — a bootstrap re-run does not, since only"
+		warn "a first bootstrap seeds the seal (#3850); without it, delete the other half."
+		warn "Then re-run this script."
 	fi
 fi
 

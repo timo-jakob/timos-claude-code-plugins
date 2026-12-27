@@ -11182,7 +11182,10 @@ under `tests/acceptance/`. Bootstrap seeds the manifest together with
 `acceptance-seal.zsh`, and the `acceptance-seal` workflow that runs its
 integrity check on every pull request; its
 `development/skills/bootstrap/scripts/seed-acceptance-seal.zsh` writes the
-manifest (#3850).
+manifest (#3850). Bootstrap's `branch-protection.sh` makes `acceptance-seal` a
+required context exactly when the workflow and the script are both on disk, off
+the IaC path, so a repo that carries the seal cannot merge a pull request that
+breaks it (#3851).
 
 **Exit 4 describes the checkout, never adoption.** `seal` and `check` exit 4
 and change nothing when the checkout at `--repo` has no manifest. A caller
