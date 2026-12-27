@@ -469,7 +469,7 @@ stage_seal() {
   contains "$joined" 'and `acceptance-seal` when both `.github/workflows/acceptance-seal.yml` and `scripts/check-acceptance-seal.zsh` are on disk (#3851), on a sole-Go repo too, since its gate runs no seal check, and never on the IaC path.'
   contains "$joined" '**The acceptance seal'"'"'s fallback (#3851).** The script also exits 0 after `WARN`ing that one of the seal'"'"'s two halves'
   contains "$joined" 'When `tests/acceptance/SEALED.json` is in the repo, restore the missing half as §3g step 3 renders it and re-run the script, or list it as an outstanding Step 5 item. When it is not, the half on disk is what a failed seed left: delete it and report the seal as not seeded, never restore the other.'
-  contains "$joined" 'Never report `acceptance-seal` as required after that warning. A repo with neither half and no `SEALED.json` was never sealed, and the script says nothing;'
+  contains "$joined" 'Never report `acceptance-seal` as required after that warning. A repo with neither half and no `SEALED.json` was never sealed, and the script says nothing; a `SEALED.json` with neither half is an outstanding Step 5 item.'
   contains "$joined" '4. Once all three are in the repo, render `SETUP.md` with `render.zsh --acceptance-seal true`'
   contains "$joined" '| `ACCEPTANCE_SEAL` | `--acceptance-seal true` — §3g step 4'"'"'s rule (#3851)'
   local arch
