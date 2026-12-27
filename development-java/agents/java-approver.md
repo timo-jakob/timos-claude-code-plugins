@@ -247,9 +247,12 @@ from the diff at Step 8.
 
 ### Step 5 — Cheap local checks
 
-The PR HEAD is already checked out and the project's quality CI has
-already gone green; you don't re-run the full test suite. You do run
-**targeted, fast** checks on the diff. Use `./gradlew` if present,
+The project's quality CI has already gone green; you don't re-run the
+full test suite. You do run **targeted, fast** checks, **against the PR
+head, never your invoking cwd**. In a CI invocation the cwd already is
+the PR head. In a local invocation run the Gradle commands below only
+inside a fresh scratch worktree at `$head_sha` (the mechanism in
+*Inputs*), and remove it before returning. Use `./gradlew` if present,
 otherwise `gradle`:
 
 ```bash
@@ -587,9 +590,10 @@ cell the lens carries there rather than treating this list as closed.
   finding describing the failure, not `APPROVE` with reduced
   confidence.
 - Do not post duplicate reviews. If a previous Approver review on this
-  PR's current head SHA already exists (check with `gh pr view
-  "$PR_NUMBER" --json reviews`), exit 0 silently — the gate workflow
-  already re-fires per event; we don't need redundant reviews.
+  PR's current head SHA already carries the same verdict you derived
+  (check with `gh pr view "$PR_NUMBER" --json reviews`), exit 0
+  silently. Otherwise post your review: it supersedes a prior
+  COMMENT/REQUEST_CHANGES whose blocking condition has been addressed.
 - Do not modify the PR branch. You are review-only. Even if you spot
   a one-line fix, your output is a finding, not a commit.
 - Do not approve `hotfix:` PRs under any circumstance. Always
