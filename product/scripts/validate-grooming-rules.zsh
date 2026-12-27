@@ -5,8 +5,9 @@
 #
 # The contract is ARCHITECTURE.md, *Grooming rules contract
 # (`grooming-rules/v1`)*. This script is its single-file check: it reads one
-# document and judges it alone, so it cannot see a rule deleted or an id reused
-# or renumbered, which only the file's history would show.
+# document and judges it alone, so it cannot see a rule deleted, an id reused
+# or renumbered, or an active rule reworded in place, which only the file's
+# history would show.
 #
 # Every violation is reported, not only the first: one stderr line each,
 #   grooming-rules: <rule>: <detail>
