@@ -296,7 +296,7 @@ if (( block_ok )); then
     def leap($y): ($y % 4 == 0 and $y % 100 != 0) or ($y % 400 == 0);
     def days($y; $m): if $m == 2 then (if leap($y) then 29 else 28 end)
                       elif ($m | IN(4, 6, 9, 11)) then 30 else 31 end;
-    def isodate: type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+    def isodate: type == "string" and test("\\A[0-9]{4}-[0-9]{2}-[0-9]{2}\\z")
       and (split("-") | map(tonumber) as [$y, $m, $d]
            | $m >= 1 and $m <= 12 and $d >= 1 and $d <= days($y; $m));
     # one violation per output line: a newline, carriage return or tab in a
@@ -326,7 +326,7 @@ if (( block_ok )); then
        else (["generated_by", "generated_at"][] as $k
              | select((.provenance[$k] | str) | not)
              | v("schema"; "provenance.\($k) is missing or empty")),
-            (select((.provenance.prose_sha256 | type == "string" and test("^[0-9a-f]{64}$")) | not)
+            (select((.provenance.prose_sha256 | type == "string" and test("\\A[0-9a-f]{64}\\z")) | not)
              | v("schema"; "provenance.prose_sha256 is not 64 lowercase hex digits"))
        end),
       (if (.scheme | type) != "object" then v("schema"; "scheme is missing or not an object")
@@ -343,7 +343,7 @@ if (( block_ok )); then
       # the components and the kinds
       ($comps[] as $e | ($e.id | if type == "string" then . else "components[?]" end) as $name
        | (if ($e.id | type) != "string" then v("bad-id-shape"; "a component has no string id")
-          elif ($e.id | test("^[a-z0-9]+(-[a-z0-9]+)*$") | not)
+          elif ($e.id | test("\\A[a-z0-9]+(-[a-z0-9]+)*\\z") | not)
           then v("bad-id-shape"; "component \($e.id) is not a lower-case slug") else empty end),
          (if ($e.name | str) | not then v("schema"; "component \($name) has no name") else empty end),
          (if ($e.status | IN("active", "retired")) | not
@@ -351,7 +351,7 @@ if (( block_ok )); then
           else empty end)),
       ($kinds[] as $e | ($e.id | if type == "string" then . else "kinds[?]" end) as $name
        | (if ($e.id | type) != "string" then v("bad-id-shape"; "a kind has no string id")
-          elif ($e.id | test("^K-[1-9][0-9]*$") | not)
+          elif ($e.id | test("\\AK-[1-9][0-9]*\\z") | not)
           then v("bad-id-shape"; "kind \($e.id) does not match K-<n>") else empty end),
          (if ($e.name | str) | not then v("schema"; "kind \($name) has no name") else empty end),
          (if ($e.status | IN("active", "retired")) | not
@@ -474,7 +474,7 @@ if (( block_ok )); then
       (objs("changes")[] as $d
        | ($d.id | if type == "string" then . else "changes[?]" end) as $name
        | (if ($d.id | type) != "string" then v("bad-id-shape"; "a change has no string id")
-          elif ($d.id | test("^PC-[0-9]{4}-(0[1-9]|1[0-2])-[1-9][0-9]*$") | not)
+          elif ($d.id | test("\\APC-[0-9]{4}-(0[1-9]|1[0-2])-[1-9][0-9]*\\z") | not)
           then v("bad-id-shape"; "\($d.id) does not match PC-<yyyy>-<mm>-<n>") else empty end),
          (if ($d.date | isodate) | not
           then v("bad-date"; "\($name): date \($d.date | show) is not a calendar date YYYY-MM-DD")

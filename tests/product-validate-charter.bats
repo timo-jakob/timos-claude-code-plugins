@@ -376,6 +376,34 @@ only_rule() {
   [ "$stderr" = 'charter: bad-id-shape: S-2 x in scope does not match S-<n>' ]
 }
 
+@test "a newline in a ref path, an appendix or a serves id stays one entry, never two that resolve (#3941)" {
+  edit_block '.values[0].id = "V-1\nx"'
+  run --separate-stderr zsh "$S" "$C"
+  only_rule bad-id-shape
+  cp "$FIX/charter.md" "$C"
+  edit_block '.values[0].ref.path = "docs/principles.md\ndocs/personas.md"'
+  run --separate-stderr zsh "$S" "$C"
+  only_rule ref-missing
+  [ "$stderr" = 'charter: ref-missing: V-1: ref path docs/principles.md docs/personas.md: no such file in the repo' ]
+  cp "$FIX/charter.md" "$C"
+  edit_block '.appendices = ["docs/principles.md\ndocs/personas.md"]'
+  run --separate-stderr zsh "$S" "$C"
+  only_rule appendix-missing
+  [ "$stderr" = 'charter: appendix-missing: docs/principles.md docs/personas.md: no such file in the repo' ]
+  cp "$FIX/charter.md" "$C"
+  edit_block '.serves = ["priya-commuter\npriya-commuter"]'
+  run --separate-stderr zsh "$S" "$C"
+  only_rule unresolved-serves
+  contains "$stderr" 'priya-commuter priya-commuter is not a persona id in the registry'
+}
+
+@test "bad-date: a date ending in a newline is not a calendar date, and the validator still exits 1 (#3941)" {
+  edit_block '.direction_changes[0].date += "\n"'
+  run --separate-stderr zsh "$S" "$C"
+  only_rule bad-date
+  contains "$stderr" 'is not a calendar date YYYY-MM-DD'
+}
+
 @test "CRLF prose hashes the same as LF: a CRLF copy of the valid charter is valid" {
   derive_crlf
   run grep -c $'\r$' "$C"

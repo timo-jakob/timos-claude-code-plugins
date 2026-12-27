@@ -197,6 +197,13 @@ git_t() {
   [ "$stderr" = 'protection-needs: bad-id-shape: PC-2026-11-02 x does not match PC-<yyyy>-<mm>-<n>' ]
 }
 
+@test "bad-date: a date ending in a newline is not a calendar date, and the validator still exits 1 (#3941)" {
+  derive '.changes[0].date += "\n"'
+  validate
+  only_rule bad-date
+  contains "$stderr" 'is not a calendar date YYYY-MM-DD'
+}
+
 @test "bad-date: a change dated on a day the month does not have" {
   derive '.changes[0].date = "2026-11-31"'
   validate
