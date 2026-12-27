@@ -154,10 +154,17 @@ this run — the hard-fail checks and the hotfix check included — run
    the toolchain is present — a `swift build` smoke (SwiftPM) to
    confirm the tree still compiles. LSP cross-reference lookups for
    any public symbol the diff touches.
-6. **Linked issue (for `feat:` only)**: read the linked issue (any
-   GitHub closing keyword in the body — `Closes`/`Fixes`/`Resolves
-   #N` and case/tense variants) and judge whether the diff visibly
-   addresses the story.
+6. **Linked issue (for `feat:` and `perf:`)**: read the linked issue
+   (any GitHub closing keyword in the body — `Closes`/`Fixes`/`Resolves
+   #N` and case/tense variants). On a `feat:` PR, judge whether the
+   diff visibly addresses the story; a `feat:` PR with no linked issue
+   gets the `feat_no_linked_issue` finding. On a `perf:` PR, fetch the
+   linked issue when the PR body does not state the measured gain: the
+   policy's `perf:` section lets the linked issue state it, and that
+   section's must-haves decide what an unmet one costs. A `perf:` PR
+   gets no `feat_no_linked_issue` finding, and its measured-gain
+   must-have is judged from the PR body and the linked issue's body
+   together, so an unmet one is found only after this fetch.
 7. **Test-quality detection** (XCTest): `XCTAssertTrue(true)`-style
    filler, assertions only on stub/mock returns, tests that stub the
    unit under test, names promising behaviour the assertions don't
@@ -268,7 +275,7 @@ this run — the hard-fail checks and the hotfix check included — run
   "started_at": 1791108000,
   "verdict": "APPROVE | REQUEST_CHANGES | COMMENT",
   "confidence": "HIGH | MEDIUM | LOW",
-  "type_detected": "feat | fix | refactor | chore_deps | chore_deps_major | chore_runtime | security | docs | test | ci | chore | revert | hotfix | ambiguous",
+  "type_detected": "feat | fix | refactor | perf | chore_deps | chore_deps_major | chore_runtime | security | docs | test | ci | chore | revert | hotfix | ambiguous",
   "findings": [
     {
       "category": "test_quality | api_stability | coverage | baseline | type_ambiguity | feat_no_linked_issue | risk | type_policy | approver_permission | …",
