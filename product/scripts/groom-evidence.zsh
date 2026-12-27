@@ -41,7 +41,10 @@
 #                    resolved, a colon allowed) before `#N` when the pull request
 #                    is in this repository, or before `<owner/name>#N` or the
 #                    issue's URL from any repository. A pull request that only
-#                    names the issue, as `(#12 part 3)` does, proves nothing.
+#                    names the issue, as `(#12 part 3)` does, proves nothing. A
+#                    reopen of the issue later than the pull request's merge
+#                    means the issue was reopened on purpose: that pull request
+#                    then proves nothing and stays a hint (#3814).
 #   close-duplicate  GitHub's duplicate marker: the latest duplicate event that names this
 #                    issue as the duplicate marks it, and names another issue or pull
 #                    request that still resolves as the one that carries on. The issue
@@ -50,7 +53,8 @@
 #   An issue with the `epic` label or with `sub_issues` above 0 is never proven.
 # hints        unproven evidence for the judge, in this order:
 #   {kind: "pull-request", number, repo, title, closing_keyword}  each merged
-#     pull request that names the issue and did not prove it closed;
+#     pull request that names the issue and did not prove it closed, one a
+#     later reopen outdates included;
 #   {kind: "readiness-stamp", verdict, risk, at}  the newest trusted readiness
 #     stamp, when it is current: no edit of the body, rename of the title or
 #     label change postdates it. A change of `needs-refinement` or `blocked` is
@@ -123,10 +127,10 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/groom-evidence.XXXXXX")" \
 trap 'rm -rf -- "$work"; [[ -z "$partial" ]] || rm -f -- "$partial"' EXIT
 fail() { print -r -- "$me: $*" >&2; exit 3; }
 
-readonly PR_FIELDS='number title body merged repository { nameWithOwner }'
+readonly PR_FIELDS='number title body merged mergedAt repository { nameWithOwner }'
 readonly COMMENT_FIELDS='body authorAssociation author { login __typename }'
 readonly EVENT_TYPES='[CROSS_REFERENCED_EVENT, CONNECTED_EVENT, MARKED_AS_DUPLICATE_EVENT,
-  UNMARKED_AS_DUPLICATE_EVENT, LABELED_EVENT, UNLABELED_EVENT, RENAMED_TITLE_EVENT]'
+  UNMARKED_AS_DUPLICATE_EVENT, LABELED_EVENT, UNLABELED_EVENT, RENAMED_TITLE_EVENT, REOPENED_EVENT]'
 readonly EVENT_FIELDS="__typename
   ... on CrossReferencedEvent { source { ... on PullRequest { $PR_FIELDS } } }
   ... on ConnectedEvent { subject { ... on PullRequest { $PR_FIELDS } } }
@@ -135,7 +139,8 @@ readonly EVENT_FIELDS="__typename
   ... on UnmarkedAsDuplicateEvent { createdAt duplicate { ... on Issue { number } ... on PullRequest { number } } }
   ... on LabeledEvent { createdAt label { name } }
   ... on UnlabeledEvent { createdAt label { name } }
-  ... on RenamedTitleEvent { createdAt }"
+  ... on RenamedTitleEvent { createdAt }
+  ... on ReopenedEvent { createdAt }"
 readonly ISSUE_FIELDS="number title body state createdAt updatedAt lastEditedAt
   labels(first: 100) { nodes { name } }
   parent { number state }
@@ -287,7 +292,7 @@ def closes($n):
    + ($repo | esc) + "#|https://github\\.com/" + ($repo | esc) + "/issues/)" + ($n | tostring) + "(?![0-9])") as $re
   | ((.title // "") + "\n" + (.body // "")) | test($re);
 def pr: {number, title: (.title // ""), body: (.body // ""), merged: (.merged == true),
-  repo: (.repository.nameWithOwner // $repo)};
+  merged_at: (.mergedAt // null), repo: (.repository.nameWithOwner // $repo)};
 
 ($fps[0]) as $fp | ($extra[0]) as $more | ($stories[0]) as $story_states
 | [ $nodes[] | . as $i | ($i.number | tostring) as $k
@@ -305,7 +310,10 @@ def pr: {number, title: (.title // ""), body: (.body // ""), merged: (.merged ==
        ($i.closedByPullRequestsReferences.nodes[]?) ]
      | map(select(type == "object" and .number != null) | pr | select(.merged))
      | unique_by([(.repo | lc), .number])
-     | map(. + {closing_keyword: closes($i.number)})) as $prs
+     | map(. + {closing_keyword: closes($i.number)})) as $named
+  | ([$events[] | select(.__typename == "ReopenedEvent") | .createdAt | select(. != null)] | max) as $reopened
+  | ($named | map(. + {proves: (.closing_keyword
+      and ($reopened == null or (.merged_at != null and .merged_at >= $reopened)))})) as $prs
   | ([$events[] | select(.__typename | IN("MarkedAsDuplicateEvent", "UnmarkedAsDuplicateEvent"))
       | select(.duplicate.number == $i.number)]
      | sort_by(.createdAt) | last) as $dup
@@ -324,8 +332,8 @@ def pr: {number, title: (.title // ""), body: (.body // ""), merged: (.merged ==
   | (if ($labels | index("epic")) or $sub_issues > 0 then null
      elif ($labels | index("test-case")) and $parent != null then
        {verdict: "follows-parent", evidence: ["a test-case of #\($parent.number), which is \($parent.state)"]}
-     elif any($prs[]; .closing_keyword) then
-       {verdict: "close-done", evidence: [$prs[] | select(.closing_keyword)
+     elif any($prs[]; .proves) then
+       {verdict: "close-done", evidence: [$prs[] | select(.proves)
          | "pull request \(if .repo == $repo then "" else .repo end)#\(.number), merged,"
            + " closes the issue with a closing keyword: \(.title)"]}
      elif $dup.__typename == "MarkedAsDuplicateEvent" and ($dup.canonical.number // $i.number) != $i.number then
@@ -336,7 +344,7 @@ def pr: {number, title: (.title // ""), body: (.body // ""), merged: (.merged ==
   | { number: $i.number, title: $i.title, labels: $labels, created_at: $i.createdAt, updated_at: $i.updatedAt,
       fingerprint: $fp[$k], parent: $parent, sub_issues: $sub_issues, proven: $proven,
       hints: (
-        [ $prs[] | select(($proven.verdict // "") != "close-done" or (.closing_keyword | not))
+        [ $prs[] | select(($proven.verdict // "") != "close-done" or (.proves | not))
           | {kind: "pull-request", number, repo, title, closing_keyword} ]
         + (if $stamp != null and $stamp.at >= $touched
            then [{kind: "readiness-stamp", verdict: $stamp.verdict.verdict, risk: ($stamp.verdict.risk // null),
