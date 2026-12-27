@@ -452,6 +452,7 @@ flat() { section | tr -s '[:space:]' ' '; }
   contains "$s" '**An id is unique in the file, and never reused or renumbered.**'
   contains "$s" '**An active rule'"'"'s text is never changed in place.**'
   contains "$s" 'A rule whose wording must change, a typo fix included, is retired, and the new sentence is a new rule with a new id and its own `approved_at`.'
+  contains "$s" 'Regenerating a stale block never carries a changed sentence onto an existing id: where the prose words an active rule differently from the block'"'"'s `text`, that rule is retired under its old text and the new sentence becomes a new rule, in the prose and the block alike.'
   contains "$s" 'A field the contract does not name, on the block or on a rule, is refused.'
   contains "$s" '| `rules` | the rules, below; may be empty |'
   contains "$s" 'has four fields, all required: `id` (`GR-<n>`, `n` a positive integer with no leading zero)'

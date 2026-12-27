@@ -10897,7 +10897,8 @@ the block or on a rule, is refused.
   rule with a new id and its own `approved_at`. Regenerating a stale block
   never carries a changed sentence onto an existing id: where the prose words
   an active rule differently from the block's `text`, that rule is retired
-  under its old text and the new sentence becomes a new rule.
+  under its old text and the new sentence becomes a new rule, in the prose
+  and the block alike.
 
 ### The validator (`validate-grooming-rules.zsh`)
 
