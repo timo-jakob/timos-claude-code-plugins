@@ -229,7 +229,8 @@ fi
 If an artifact with API-compatibility findings is present, parse it and
 apply the policy's *API stability* rules per detected type. Critically:
 **the gate's bypass is not the same as the policy's per-type rule.**
-A `refactor:` PR that the gate let through with `!` still gets a
+A `refactor:` PR, or a PR of any type the policy judges as a
+`refactor:` PR, that the gate let through with `!` still gets a
 finding here, because `refactor:` is non-negotiably no-break.
 
 If no such artifact/workflow exists (the common case today), record the
@@ -240,8 +241,9 @@ wired for this repo yet; binary/source compatibility was not machine-
 verified. The per-type no-break rule still applies (a refactor: PR must
 not change the public API).", "severity": "low"}` and continue. **Never
 block the verdict on this** — the gate's absence is informational, but
-the principle (a `refactor:` PR must be no-break) still holds and you
-evaluate it from the diff at Step 8.
+the principle (a `refactor:` PR, or a PR of any type the policy judges
+as a `refactor:` PR, must be no-break) still holds and you evaluate it
+from the diff at Step 8.
 
 ### Step 5 — Cheap local checks
 
@@ -276,10 +278,13 @@ Record findings for each unexpected result. Note: these are
 **defence-in-depth checks**. CI has already passed; you're catching
 the rare drift where local state differs from CI's.
 
-### Step 6 — Linked issue (for `feat:` only)
+### Step 6 — Linked issue (for `feat:` and `perf:`)
 
 For `feat:` and `feat!:` types, the policy requires a linked GitHub
-issue. Extract it from the PR body:
+issue. For `perf:` and `perf!:` types, fetch the linked issue when the PR
+body does not state the measured gain: the policy's `perf:` section lets
+the linked issue state it, and that section's must-haves decide what an
+unmet one costs. Extract the issue from the PR body:
 
 ```bash
 body=$(jq -r .body /tmp/pr.json)
@@ -289,17 +294,22 @@ if [ -n "$issue" ]; then
 fi
 ```
 
-If no linked issue, emit finding
+If a `feat:` PR has no linked issue, emit finding
 `{"category": "feat_no_linked_issue", "title": "feat: PR has no
 linked issue", "detail": "Per .claude/approver-policy.md, feat: PRs
 need a linked issue (any GitHub closing keyword in the body —
 'Closes'/'Fixes'/'Resolves #N' and their variants) so the
 Approver can verify the implementation matches the user story."}`.
 
-When the issue is present: read its body and judge whether the
-implementation in the diff visibly addresses the user story. This is
-qualitative — your one moment of model-driven judgement on intent
-matching.
+On a `feat:` PR, when the issue is present: read its body and judge
+whether the implementation in the diff visibly addresses the user story.
+This is qualitative — your one moment of model-driven judgement on
+intent matching.
+
+On a `perf:` PR this step emits no `feat_no_linked_issue` finding.
+Judge the policy's measured-gain must-have from the PR body and, when it
+is present, the linked issue's body together: a gain stated in the issue
+meets it, so an unmet one is found only after this fetch.
 
 ### Step 7 — Test-quality detection
 
@@ -329,7 +339,8 @@ risk factor: if matched, the calibration step downgrades confidence.
 Reference the policy section by name in the finding's `detail` field so
 the reader can trace verdicts back to policy clauses (e.g. *"Per the
 `refactor:` must-haves in .claude/approver-policy.md: 'No public API
-change'..."*). For `refactor:` specifically, confirm from the diff
+change'..."*). For `refactor:` specifically, and for any type the
+policy judges as a `refactor:` PR, confirm from the diff
 (and LSP find-references on touched public symbols) that no public
 method signature, return type, or checked-exception list changed —
 this is the no-break principle that stands in for the not-yet-built
@@ -536,7 +547,7 @@ anymore.
   "started_at": 1791108000,
   "verdict": "APPROVE | REQUEST_CHANGES | COMMENT",
   "confidence": "HIGH | MEDIUM | LOW",
-  "type_detected": "feat | fix | refactor | chore_deps | chore_deps_major | chore_runtime | security | docs | test | ci | chore | revert | hotfix | ambiguous",
+  "type_detected": "feat | fix | refactor | perf | chore_deps | chore_deps_major | chore_runtime | security | docs | test | ci | chore | revert | hotfix | ambiguous",
   "findings": [
     {
       "category": "test_quality | api_stability | coverage | baseline | type_ambiguity | feat_no_linked_issue | risk | type_policy | approver_permission | ...",
@@ -576,9 +587,10 @@ cell the lens carries there rather than treating this list as closed.
   finding describing the failure, not `APPROVE` with reduced
   confidence.
 - Do not post duplicate reviews. If a previous Approver review on this
-  PR's current head SHA already exists (check with `gh pr view
-  "$PR_NUMBER" --json reviews`), exit 0 silently — the gate workflow
-  already re-fires per event; we don't need redundant reviews.
+  PR's current head SHA already carries the same verdict you derived
+  (check with `gh pr view "$PR_NUMBER" --json reviews`), exit 0
+  silently. Otherwise post your review: it supersedes a prior
+  COMMENT/REQUEST_CHANGES whose blocking condition has been addressed.
 - Do not modify the PR branch. You are review-only. Even if you spot
   a one-line fix, your output is a finding, not a commit.
 - Do not approve `hotfix:` PRs under any circumstance. Always
