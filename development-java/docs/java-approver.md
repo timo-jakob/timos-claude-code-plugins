@@ -91,8 +91,19 @@ operator's summary.
    verification. Gradle-based: `./gradlew spotlessCheck` for formatting
    on the changed sources, `./gradlew compileTestJava` to confirm the
    test sources still compile, and `./gradlew test --dry-run` to
-   confirm tests still resolve into the task graph. LSP cross-reference
-   lookups for any public symbol the diff touches.
+   confirm tests still resolve into the task graph. They run against
+   the PR head, never against the invoking cwd. In a CI invocation the
+   cwd is the PR head, so they run there. In a local invocation the
+   agent derives the head SHA from the PR in the same command, fetches
+   the PR head (`refs/pull/<N>/head`) without touching the cwd
+   checkout, so a bot's PR not pushed from this clone is checked too,
+   and runs the checks in a self-removing scratch worktree at that SHA,
+   outside `.claude/worktrees/`. An empty or underived SHA never
+   reaches `git worktree add`. A tooling failure, any failure a
+   file in the PR's diff does not cause, is noted in the review's
+   summary and the checks are skipped: never a finding, never a
+   `REQUEST_CHANGES`. LSP
+   cross-reference lookups for any public symbol the diff touches.
 
 6. **Linked issue (for `feat:` and `perf:`).** Extracts any GitHub
    closing keyword (`Closes`/`Fixes`/`Resolves #N` and case/tense
@@ -330,10 +341,12 @@ verdicts would be wrong — the operator needs to fix their setup
 
 ## Refusal patterns (will NOT do)
 
-- **Never approve a PR not actually evaluated.** If a tool failed
-  mid-run (gh, jq, git, gradle), the verdict is `REQUEST_CHANGES` with
-  a finding describing the failure, never `APPROVE` with reduced
-  confidence.
+- **Never approve a PR not actually evaluated.** If a tool the
+  evaluation depends on failed mid-run (gh, jq, git), the verdict is
+  `REQUEST_CHANGES` with a finding describing the failure, never
+  `APPROVE` with reduced confidence. (A failed *cheap check* is not
+  this: a step-5 tooling failure is noted and skipped, because CI
+  already verified the tree.)
 - **Never post a duplicate review on the same head SHA.** If a previous
   Approver review with the same verdict on the current head SHA already
   exists, the agent exits 0 silently — re-running the skill on an

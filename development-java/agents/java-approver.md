@@ -247,34 +247,118 @@ from the diff at Step 8.
 
 ### Step 5 — Cheap local checks
 
-The PR HEAD is already checked out and the project's quality CI has
-already gone green; you don't re-run the full test suite. You do run
-**targeted, fast** checks on the diff. Use `./gradlew` if present,
+Defence-in-depth, not the primary verification: the project's quality
+CI has already gone green, so you don't re-run the full test suite. You
+do run **targeted, fast** Gradle checks. **They run against the PR
+head, never against your invoking cwd.** Which invocation this is,
+*Inputs* already told you:
+
+- **CI invocation** — the cwd is the PR head. Run block A in the cwd,
+  then call `cheap_checks`.
+- **Local invocation** — the cwd is the orchestrator's shared session
+  worktree, a different branch: a failure there is noise about
+  unrelated work, and a pass proves nothing about the PR. Never run the
+  checks in the cwd. Run block A and block B together, as **one** Bash
+  call: shell variables do not survive across calls, so block B
+  derives the head SHA itself and never relies on a `head_sha` set in
+  Step 4. When `PR_NUMBER` is a prompt value, start the call with
+  `PR_NUMBER=<n>`: block B stops with an error without it. Give the
+  call the longest timeout the Bash tool allows, because Gradle starts
+  cold in a new worktree.
+
+Block A — the checks, as a function. Use `./gradlew` if present,
 otherwise `gradle`:
 
 ```bash
-# Changed Java files only
-changed_java=$(grep -E '\.java$' /tmp/pr.files || true)
+cheap_checks() {
+  # Changed Java files only
+  changed_java=$(grep -E '\.java$' /tmp/pr.files || true)
 
-gradle_cmd="gradle"
-[ -x ./gradlew ] && gradle_cmd="./gradlew"
+  gradle_cmd="gradle"
+  [ -x ./gradlew ] && gradle_cmd="./gradlew"
+  if [ "$gradle_cmd" = gradle ] && ! command -v gradle >/dev/null 2>&1; then
+    echo "no ./gradlew and no gradle on PATH" > /tmp/approver-cheap-skipped.txt
+    return 0
+  fi
 
-# Fast Spotless check on the diff (formatting drift CI would catch on disk)
-if [ -n "$changed_java" ]; then
-  "$gradle_cmd" spotlessCheck --quiet 2>&1 | tee /tmp/approver-spotless.txt || true
-fi
+  # Fast Spotless check on the diff (formatting drift CI would catch on disk)
+  if [ -n "$changed_java" ]; then
+    "$gradle_cmd" spotlessCheck --quiet 2>&1 | tee /tmp/approver-spotless.txt || true
+  fi
 
-# Compile / test-collection sanity — the test sources must at least compile
-"$gradle_cmd" compileTestJava -q 2>&1 | tail -20 > /tmp/approver-compile.txt || true
-# (fall back to a dry-run task graph if compileTestJava isn't applicable)
-"$gradle_cmd" test --dry-run 2>&1 | tail -10 >> /tmp/approver-compile.txt || true
+  # Compile / test-collection sanity — the test sources must at least compile
+  "$gradle_cmd" compileTestJava -q 2>&1 | tail -20 > /tmp/approver-compile.txt || true
+  # (fall back to a dry-run task graph if compileTestJava isn't applicable)
+  "$gradle_cmd" test --dry-run 2>&1 | tail -10 >> /tmp/approver-compile.txt || true
+}
 ```
+
+Block B — the local wrapper: fetch the PR head without touching the
+cwd checkout, and run the checks in a self-removing scratch worktree at
+that SHA:
+
+```bash
+rm -f /tmp/approver-cheap-skipped.txt
+: "${PR_NUMBER:?start this call with PR_NUMBER=<n>}"
+# The head SHA, derived in this same command from Step 2's /tmp/pr.json
+head_sha=$(jq -r '.headRefOid // empty' /tmp/pr.json 2>/dev/null || true)
+skip=""
+if ! printf '%s\n' "$head_sha" | grep -Eqx '[0-9a-f]{40}'; then
+  skip="the PR head SHA could not be derived"
+# refs/pull/<N>/head exists for every PR, a bot's or a fork's included;
+# --no-write-fetch-head fetches objects only, so the cwd checkout is untouched
+elif ! git fetch --quiet --no-write-fetch-head origin "refs/pull/$PR_NUMBER/head" 2>/dev/null \
+  || ! git cat-file -e "$head_sha^{commit}" 2>/dev/null; then
+  skip="the PR head could not be fetched"
+elif ! scratch=$(mktemp -d 2>/dev/null) || [ -z "$scratch" ]; then
+  skip="no scratch directory could be made"
+else
+  # self-removing: whichever branch ran, the scratch worktree goes before the
+  # call ends, and the traps remove it when the call is interrupted or times out
+  cleanup() { git worktree remove --force "$scratch/pr" 2>/dev/null || true; rm -rf "$scratch"; }
+  trap cleanup EXIT
+  trap 'cleanup; exit 1' INT TERM HUP
+  if git worktree add --quiet --detach "$scratch/pr" "$head_sha" 2>/dev/null; then
+    (cd "$scratch/pr" && cheap_checks)
+  else
+    skip="the scratch worktree could not be created"
+  fi
+  cleanup
+  trap - EXIT INT TERM HUP
+fi
+[ -n "$skip" ] && echo "$skip" > /tmp/approver-cheap-skipped.txt
+true
+```
+
+The SHA test runs before anything else, so an empty or underived SHA
+never reaches `git worktree add`: called with no commit, that command
+would create a branch at the cwd's HEAD. `--detach` creates no branch
+in any case. `mktemp -d` puts the scratch worktree under the temp
+directory, never under `.claude/worktrees/`, and the call removes it
+before it ends, whichever branch it took. The traps remove it as well
+when the call is interrupted or times out. After a call that ended
+that way, check `git worktree list`, and remove a scratch worktree it
+still shows with `git worktree remove --force <dir>` before you return.
+
+**A tooling failure is noted and skipped, never a finding.** A tooling
+failure is any of these: `/tmp/approver-cheap-skipped.txt` exists; the
+call timed out or was killed; or a check's output shows a failure you
+cannot attribute to a file in the PR's diff, such as Gradle failing to
+start (the wrapper's distribution download, the daemon or the JVM
+failing), a dependency that does not resolve, a task the build does
+not have, or a file or toolchain the scratch worktree lacks. Then skip
+the checks: say in one line of the review body's *Summary* that the
+cheap local checks were skipped and what failed, and go on. It is
+never a finding, never a confidence adjustment and never a
+`REQUEST_CHANGES`, because CI already verified the tree. Only a genuine
+check failure, one a file in the PR's diff causes — formatting drift, a
+compile error, a task graph the PR's changes break — is a finding.
 
 LSP is your tool for cross-references: when a public symbol is touched
 in the diff, use `lsp_find_references` to enumerate call sites, then
 decide whether the change is internal or public.
 
-Record findings for each unexpected result. Note: these are
+Record a finding for each genuine check failure. Note: these are
 **defence-in-depth checks**. CI has already passed; you're catching
 the rare drift where local state differs from CI's.
 
@@ -585,7 +669,9 @@ cell the lens carries there rather than treating this list as closed.
 - Do not approve a PR you have not actually evaluated. If a tool you
   needed (`gh`, `jq`, `git`) failed mid-run, `REQUEST_CHANGES` with a
   finding describing the failure, not `APPROVE` with reduced
-  confidence.
+  confidence. (A failed *cheap check* is not this: a Step 5 tooling
+  failure is noted and skipped, per Step 5, because CI already verified
+  the tree.)
 - Do not post duplicate reviews. If a previous Approver review on this
   PR's current head SHA already carries the same verdict you derived
   (check with `gh pr view "$PR_NUMBER" --json reviews`), exit 0
