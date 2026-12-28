@@ -181,6 +181,44 @@ git_t() {
   contains "$stderr" 'component web-app has 2 contributions'
 }
 
+@test "a newline, carriage return or tab in a quoted document string keeps each violation on one line (#3941)" {
+  local c
+  for c in '\n' '\r' '\t' '\r\n'; do
+    cp "$FIX/assessments/valid.md" "$A"
+    derive ".schema += \"${c}X\""
+    validate
+    only_rule schema
+    [ "$stderr" = 'protection-needs: schema: schema is protection-needs/v1 X, expected "protection-needs/v1"' ]
+  done
+  cp "$FIX/assessments/valid.md" "$A"
+  derive '.changes[0].id = "PC-2026-11-2\n"'
+  validate
+  only_rule bad-id-shape
+  [ "$stderr" = 'protection-needs: bad-id-shape: PC-2026-11-2  does not match PC-<yyyy>-<mm>-<n>' ]
+  cp "$FIX/assessments/valid.md" "$A"
+  derive '.components += [{"id": "kiosk\n", "name": "Kiosk", "status": "retired"}] | .changes[0].affects += ["kiosk\n"]'
+  validate
+  only_rule bad-id-shape
+  [ "$stderr" = 'protection-needs: bad-id-shape: component kiosk  is not a lower-case slug' ]
+  cp "$FIX/assessments/valid.md" "$A"
+  derive '.kinds[3].id = "K-4\n" | .changes[].affects |= map(if . == "K-4" then "K-4\n" else . end)'
+  validate
+  only_rule bad-id-shape
+  [ "$stderr" = 'protection-needs: bad-id-shape: kind K-4  does not match K-<n>' ]
+  cp "$FIX/assessments/valid.md" "$A"
+  derive '.provenance.prose_sha256 += "\n"'
+  validate
+  only_rule schema
+  [ "$stderr" = 'protection-needs: schema: provenance.prose_sha256 is not 64 lowercase hex digits' ]
+}
+
+@test "bad-date: a date ending in a newline is not a calendar date, and the validator still exits 1 (#3941)" {
+  derive '.changes[0].date += "\n"'
+  validate
+  only_rule bad-date
+  contains "$stderr" 'is not a calendar date YYYY-MM-DD'
+}
+
 @test "bad-date: a change dated on a day the month does not have" {
   derive '.changes[0].date = "2026-11-31"'
   validate

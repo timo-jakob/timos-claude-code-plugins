@@ -180,13 +180,16 @@ if (( block_ok )); then
     def leap($y): ($y % 4 == 0 and $y % 100 != 0) or ($y % 400 == 0);
     def days($y; $m): if $m == 2 then (if leap($y) then 29 else 28 end)
                       elif ($m | IN(4, 6, 9, 11)) then 30 else 31 end;
-    def isodate: type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+    def isodate: type == "string" and test("\\A[0-9]{4}-[0-9]{2}-[0-9]{2}\\z")
       and (split("-") | map(tonumber) as [$y, $m, $d]
            | $m >= 1 and $m <= 12 and $d >= 1 and $d <= days($y; $m));
     # the <n> of a well-formed DC-<yyyy>-<mm>-<n>, or null
-    def dcseq: if test("^DC-[0-9]{4}-(0[1-9]|1[0-2])-[1-9][0-9]*$") then split("-")[3] | tonumber
+    def dcseq: if test("\\ADC-[0-9]{4}-(0[1-9]|1[0-2])-[1-9][0-9]*\\z") then split("-")[3] | tonumber
                else null end;
-    def v($rule; $detail): "\($rule)\t\($detail)";
+    # one violation per output line: a newline, carriage return or tab in a
+    # string the detail quotes from the document is flattened here, before the
+    # loop below splits the output into lines (#3941)
+    def v($rule; $detail): "\($rule)\t\($detail | gsub("[\\r\\n\\t]+"; " "))";
     . as $c
     | (
       # schema: the top-level shape
@@ -196,7 +199,7 @@ if (( block_ok )); then
        else (["generated_by", "generated_at"][] as $k
              | select((.provenance[$k] | str) | not)
              | v("schema"; "provenance.\($k) is missing or empty")),
-            (select((.provenance.prose_sha256 | type == "string" and test("^[0-9a-f]{64}$")) | not)
+            (select((.provenance.prose_sha256 | type == "string" and test("\\A[0-9a-f]{64}\\z")) | not)
              | v("schema"; "provenance.prose_sha256 is not 64 lowercase hex digits"))
        end),
       (["title", "purpose", "background"][] as $k
@@ -214,7 +217,7 @@ if (( block_ok )); then
        | (if ($e.status | IN("active", "retired")) | not
           then v("schema"; "\($name): status is \($e.status | show), expected active or retired") else empty end),
          (if ($e.id | type) != "string" then v("bad-id-shape"; "a \($k) entry has no string id")
-          elif ($e.id | test("^\($p)-[1-9][0-9]*$") | not)
+          elif ($e.id | test("\\A\($p)-[1-9][0-9]*\\z") | not)
           then v("bad-id-shape"; "\($e.id) in \($k) does not match \($p)-<n>") else empty end),
          (if ($e | has("statement")) and ($e | has("ref"))
           then v("statement-and-ref"; "\($name) has both a statement and a ref") else empty end),
@@ -232,7 +235,7 @@ if (( block_ok )); then
       (objs("direction_changes")[] as $d
        | ($d.id | if type == "string" then . else "direction_changes[?]" end) as $name
        | (if ($d.id | type) != "string" then v("bad-id-shape"; "a direction change has no string id")
-          elif ($d.id | test("^DC-[0-9]{4}-(0[1-9]|1[0-2])-[1-9][0-9]*$") | not)
+          elif ($d.id | test("\\ADC-[0-9]{4}-(0[1-9]|1[0-2])-[1-9][0-9]*\\z") | not)
           then v("bad-id-shape"; "\($d.id) does not match DC-<yyyy>-<mm>-<n>") else empty end),
          (if ($d.date | isodate) | not
           then v("bad-date"; "\($name): date \($d.date | show) is not a calendar date YYYY-MM-DD")
@@ -311,9 +314,10 @@ if (( block_ok )); then
   local entry_id p
   # refs: every entry's ref.path
   for line in "${(@f)$(print -r -- "$block" | jq -r '
+      def flat: gsub("[\\r\\n\\t]+"; " ");
       ["values", "scope", "non_goals"][] as $k | (.[$k] // []) | if type == "array" then .[] else empty end
       | select(type == "object" and (.ref | type == "object") and (.ref.path | type == "string" and . != ""))
-      | "\(.id // "?")\t\(.ref.path)"')}"; do
+      | "\(.id // "?" | tostring | flat)\t\(.ref.path | flat)"')}"; do
     [[ -n "$line" ]] || continue
     entry_id="${line%%$'\t'*}"; p="${line#*$'\t'}"
     own_path "$p" || flag ref-missing "$entry_id: ref path $p: $why"
@@ -321,7 +325,8 @@ if (( block_ok )); then
 
   # appendices
   for p in "${(@f)$(print -r -- "$block" | jq -r '
-      (.appendices // []) | if type == "array" then .[] else empty end | select(type == "string" and . != "")')}"; do
+      (.appendices // []) | if type == "array" then .[] else empty end
+      | select(type == "string" and . != "") | gsub("[\\r\\n\\t]+"; " ")')}"; do
     [[ -n "$p" ]] || continue
     own_path "$p" || flag appendix-missing "$p: $why"
   done
@@ -329,7 +334,8 @@ if (( block_ok )); then
   # serves: every persona id is in the persona registry
   local -a serves=()
   serves=( "${(@f)$(print -r -- "$block" | jq -r '
-      (.serves // []) | if type == "array" then .[] else empty end | select(type == "string")')}" )
+      (.serves // []) | if type == "array" then .[] else empty end | select(type == "string")
+      | gsub("[\\r\\n\\t]+"; " ")')}" )
   serves=( ${serves:#} )
   if (( ${#serves} > 0 )); then
     local reg_out reg_path reg_why=""
@@ -345,7 +351,7 @@ if (( block_ok )); then
              inside && /^[[:space:]]*```[[:space:]]*$/ { exit }
              inside { print }')"
          if known=( "${(@f)$(print -r -- "$reg_block" \
-                 | jq -r '.personas[] | .id | select(type == "string")' 2>/dev/null)}" ) \
+                 | jq -r '.personas[] | .id | select(type == "string") | gsub("[\\r\\n\\t]+"; " ")' 2>/dev/null)}" ) \
             && (( ${#${known:#}} > 0 )); then
            known=( ${known:#} )
          else
