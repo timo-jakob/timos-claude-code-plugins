@@ -54,6 +54,12 @@ _has() {
     'what the merge-base is'
   _has "$SEAL" "Whether this section applies, the script that decides and the manifest entries compared are all read on the merge-base, never on the base branch's tip and never on the PR's head." \
     'that every read is on the merge-base'
+  _has "$SEAL" 'The Approver fetches both sides first (`git fetch origin <base branch> refs/pull/<N>/head`), so the merge-base is never computed from a stale local ref.' \
+    'that the base branch and the head are fetched before the merge-base is computed'
+  _has "$SEAL" 'When that fetch fails, or `git merge-base` exits non-zero or prints no commit, the Approver does not approve and posts `COMMENT` for a human, naming what failed.' \
+    'COMMENT on a merge-base that could not be computed'
+  _has "$SEAL" 'A merge-base that could not be computed is never read as a merge-base without a manifest.' \
+    'that an uncomputable merge-base is never read as no manifest'
 }
 
 @test "#3852 whether the line applies is judged on the merge-base alone" {
@@ -79,12 +85,14 @@ _has() {
 @test "#3852 the merge-base's copy of the script is the judge, never the head's" {
   _has "$SEAL" "The script that decides is the copy of \`scripts/check-acceptance-seal.zsh\` on the merge-base, never the PR head's copy, so a PR that changes or removes the script does not change its own verdict." \
     "that the merge-base's script copy decides"
-  _has "$SEAL" 'git show <merge-base>:scripts/check-acceptance-seal.zsh > <scratch>/check-acceptance-seal.zsh' \
+  _has "$SEAL" "git show <merge-base>:scripts/check-acceptance-seal.zsh > <scratch>/check-acceptance-seal.zsh && zsh <scratch>/check-acceptance-seal.zsh check --repo <checkout of the PR's head> && zsh <scratch>/check-acceptance-seal.zsh approval" \
     "how the merge-base's copy is taken"
   _has "$SEAL" "zsh <scratch>/check-acceptance-seal.zsh approval --repo <checkout of the PR's head>" \
     "that the merge-base's copy is the one run"
   _has "$SEAL" '--base <merge-base> --body-file <pr body>' \
     'the --base and --body-file of the approval check'
+  _has "$SEAL" 'The three commands are one chain, read by its exit status: a command that fails stops it, so a script that could not be taken from the merge-base is never run as an empty file.' \
+    'that a failed command stops the chain'
 }
 
 @test "#3852 the check's --repo is a checkout of the PR's head, a scratch worktree removed afterwards" {
@@ -97,7 +105,7 @@ _has() {
 }
 
 @test "#3852 exit 1 posts COMMENT for a human, exit 0 changes no verdict" {
-  _has "$SEAL" '- **Exit 1:** the PR changes or removes a manifest entry that exists on the merge-base without quality evidence in the PR body. The Approver does not approve and posts `COMMENT` for a human' \
+  _has "$SEAL" '- **Exit 1:** the head'"'"'s sealed files do not match its manifest (the `check` line), or the PR changes or removes a manifest entry that exists on the merge-base without quality evidence in the PR body (the `approval` line). The Approver does not approve and posts `COMMENT` for a human' \
     'COMMENT on exit 1'
   _has "$SEAL" '- **Exit 0:** no sealed entry needs a human; this section changes no verdict.' \
     'that exit 0 changes no verdict'

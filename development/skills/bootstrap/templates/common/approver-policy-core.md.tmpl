@@ -490,7 +490,12 @@ merge-base of the PR's head and its base branch
 (`git merge-base <head SHA> origin/<base branch>`). Whether this section
 applies, the script that decides and the manifest entries compared are all
 read on the merge-base, never on the base branch's tip and never on the PR's
-head.
+head. The Approver fetches both sides first
+(`git fetch origin <base branch> refs/pull/<N>/head`), so the merge-base is
+never computed from a stale local ref. When that fetch fails, or
+`git merge-base` exits non-zero or prints no commit, the Approver does not
+approve and posts `COMMENT` for a human, naming what failed. A merge-base that
+could not be computed is never read as a merge-base without a manifest.
 
 **Whether this section applies is judged on the merge-base alone, whatever
 the PR's head carries:** it applies when
@@ -515,24 +520,27 @@ Where the merge-base carries the manifest:
    own verdict. The Approver writes the PR's live body to a file and runs:
 
    ```bash
-   git show <merge-base>:scripts/check-acceptance-seal.zsh > <scratch>/check-acceptance-seal.zsh
-   zsh <scratch>/check-acceptance-seal.zsh approval --repo <checkout of the PR's head> \
-     --base <merge-base> --body-file <pr body>
+   git show <merge-base>:scripts/check-acceptance-seal.zsh > <scratch>/check-acceptance-seal.zsh &&
+     zsh <scratch>/check-acceptance-seal.zsh check --repo <checkout of the PR's head> &&
+     zsh <scratch>/check-acceptance-seal.zsh approval --repo <checkout of the PR's head> \
+       --base <merge-base> --body-file <pr body>
    ```
 
-   The check's `--repo` is a checkout of the PR's head SHA, never the
-   Approver's invoking directory when that is another tree. On a local run it
-   is a scratch worktree at the head SHA
-   (`git worktree add --detach <scratch>/head <head SHA>`), the one the
-   language Approver already uses for its whole-tree checks, removed
-   afterwards (`git worktree remove --force <scratch>/head`).
+   The three commands are one chain, read by its exit status: a command that
+   fails stops it, so a script that could not be taken from the merge-base is
+   never run as an empty file. The check's `--repo` is a checkout of the PR's
+   head SHA, never the Approver's invoking directory when that is another
+   tree. On a local run it is a scratch worktree at the head SHA
+   (`git worktree add --detach <scratch>/head <head SHA>`), removed afterwards
+   (`git worktree remove --force <scratch>/head`).
 
    - **Exit 0:** no sealed entry needs a human; this section changes no
      verdict.
-   - **Exit 1:** the PR changes or removes a manifest entry that exists on the
-     merge-base without quality evidence in the PR body. The Approver does not
-     approve and posts `COMMENT` for a human, naming each path of the script's
-     `acceptance-seal: human-approval: <path>` lines.
+   - **Exit 1:** the head's sealed files do not match its manifest (the
+     `check` line), or the PR changes or removes a manifest entry that exists
+     on the merge-base without quality evidence in the PR body (the `approval`
+     line). The Approver does not approve and posts `COMMENT` for a human,
+     naming each path of the script's `acceptance-seal: <rule>: <path>` lines.
 4. **A check that does not run to a verdict goes to a human.** When the
    approval check cannot be run, a merge-base without
    `scripts/check-acceptance-seal.zsh` included, or ends in any exit other
