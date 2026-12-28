@@ -183,6 +183,16 @@ semgrep_notes() { jq -r '.notes[] | select(test("semgrep"; "i"))' <<<"$output"; 
   done
 }
 
+@test "gathers: a configured semgrep with no binary on PATH reports [] and says so in a note" {
+  # No stub is installed, so the isolated PATH holds no semgrep at all.
+  for lang in go java python; do
+    gather "$lang"
+    [ "$status" -eq 0 ]
+    [ "$(jq -c '.findings_by_tool.semgrep' <<<"$output")" = "[]" ]
+    [ "$(semgrep_notes)" = "semgrep is configured but the 'semgrep' binary is not on PATH; install with 'brew install semgrep' or 'pip install semgrep'." ]
+  done
+}
+
 @test "gathers: no gather script runs semgrep itself" {
   # The one invocation lives in the helper, where the metrics rule is kept.
   run grep -lE '^[^#]*semgrep +--config' "$SCRIPTS"/gather-*
