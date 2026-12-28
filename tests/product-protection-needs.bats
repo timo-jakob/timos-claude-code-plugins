@@ -205,6 +205,11 @@ git_t() {
   validate
   only_rule bad-id-shape
   [ "$stderr" = 'protection-needs: bad-id-shape: kind K-4  does not match K-<n>' ]
+  cp "$FIX/assessments/valid.md" "$A"
+  derive '.provenance.prose_sha256 += "\n"'
+  validate
+  only_rule schema
+  [ "$stderr" = 'protection-needs: schema: provenance.prose_sha256 is not 64 lowercase hex digits' ]
 }
 
 @test "bad-date: a date ending in a newline is not a calendar date, and the validator still exits 1 (#3941)" {

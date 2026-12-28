@@ -379,6 +379,17 @@ only_rule() {
   run --separate-stderr zsh "$S" "$C"
   only_rule bad-id-shape
   [ "$stderr" = 'charter: bad-id-shape: DC-2026-11-1  does not match DC-<yyyy>-<mm>-<n>' ]
+  # a trailing newline alone: only an end-of-string anchor refuses it
+  cp "$FIX/charter.md" "$C"
+  edit_block '.scope[1].id = "S-2\n"'
+  run --separate-stderr zsh "$S" "$C"
+  only_rule bad-id-shape
+  [ "$stderr" = 'charter: bad-id-shape: S-2  in scope does not match S-<n>' ]
+  cp "$FIX/charter.md" "$C"
+  edit_block '.provenance.prose_sha256 += "\n"'
+  run --separate-stderr zsh "$S" "$C"
+  only_rule schema
+  [ "$stderr" = 'charter: schema: provenance.prose_sha256 is not 64 lowercase hex digits' ]
 }
 
 @test "a newline in a ref path, an appendix or a serves id stays one entry, never two that resolve (#3941)" {
