@@ -11196,7 +11196,10 @@ integrity check on every pull request; its
 manifest (#3850). Bootstrap's `branch-protection.sh` makes `acceptance-seal` a
 required context exactly when the workflow and the script are both on disk, off
 the IaC path, so a repo that carries the seal cannot merge a pull request that
-breaks it (#3851).
+breaks it (#3851). Every formatter and linter hook or config bootstrap seeds
+excludes `tests/acceptance/`, so none rewrites a sealed file or fails on its
+style; the secret, vulnerability and static-analysis scanners it seeds exclude
+nothing there and still scan the tree (#3853).
 
 **Exit 4 describes the checkout, never adoption.** `seal` and `check` exit 4
 and change nothing when the checkout at `--repo` has no manifest. A caller

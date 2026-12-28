@@ -250,3 +250,109 @@ sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
   flat="$(tr '\n' ' ' < "$SKILL" | tr -s ' ')"
   contains "$flat" "(Rendering either blind trips \`render.zsh\`'s leftover check by design, so this never fails silently.) The smoke test is never listed in a repo that carries \`tests/acceptance/SEALED.json\`, and the acceptance seal's three files are never listed at all: a re-run's gap-fill neither adopts a repo nor renders into an adopted \`tests/acceptance/\`, and a first bootstrap that lands here seeds the seal after this gap-fill"
 }
+
+# --- #3853: seeded formatters and linters leave tests/acceptance/ alone -------
+
+# render_precommit — render the pre-commit config with every language block,
+# the plugin block and the Trivy block kept, so every seeded hook is present.
+render_precommit() {
+  zsh "$RENDER" --templates "$B/templates" --out "$STAGE" \
+    --languages "python javascript go swift java" --claude-plugin true --vulnerabilities trivy \
+    common/.pre-commit-config.yaml.tmpl >/dev/null
+  PC="$STAGE/common/.pre-commit-config.yaml"
+}
+
+# The hooks that rewrite a file or fail on its style, the scanners, and every
+# other hook. Every rendered hook is in exactly one list, so a new hook has to
+# be classified before this suite passes.
+STYLE_HOOKS="trailing-whitespace end-of-file-fixer yamllint shellcheck shfmt markdownlint eslint prettier ruff ruff-format golangci-lint swiftlint swift-format"
+SCAN_HOOKS="detect-private-key gitleaks semgrep trivy-fs"
+OTHER_HOOKS="check-yaml check-json check-added-large-files check-merge-conflict coverage-floor coverage-floor-swift coverage-floor-java spotless"
+
+hook_exclude() { yq -o=json '.repos' "$PC" | jq -r --arg id "$1" '[.[].hooks[] | select(.id == $id)] | if length == 1 then (.[0].exclude // "none") else "count:\(length)" end'; }
+
+@test "#3853 every rendered pre-commit hook is classified as a formatter or linter, a scanner, or neither" {
+  render_precommit
+  local rendered classified
+  rendered="$(yq -o=json '.repos' "$PC" | jq -r '.[].hooks[].id' | LC_ALL=C sort)"
+  classified="$(printf '%s\n' $STYLE_HOOKS $SCAN_HOOKS $OTHER_HOOKS | LC_ALL=C sort)"
+  [ "$rendered" = "$classified" ]
+}
+
+@test "#3853 every seeded formatter and linter hook excludes tests/acceptance/" {
+  render_precommit
+  local id
+  for id in $STYLE_HOOKS; do
+    [ "$(hook_exclude "$id")" = '^tests/acceptance/' ] || { echo "hook $id: $(hook_exclude "$id")"; false; }
+  done
+}
+
+@test "#3853 no seeded scanner hook excludes anything, and the config sets no top-level exclude" {
+  render_precommit
+  local id
+  for id in $SCAN_HOOKS; do
+    [ "$(hook_exclude "$id")" = 'none' ] || { echo "hook $id: $(hook_exclude "$id")"; false; }
+  done
+  for id in $OTHER_HOOKS; do
+    lacks "$(hook_exclude "$id")" 'acceptance'
+  done
+  [ "$(yq -r '.exclude // "none"' "$PC")" = "none" ]
+  [ "$(yq -r '.files // "none"' "$PC")" = "none" ]
+}
+
+@test "#3853 the seeded tool configs exclude tests/acceptance/" {
+  local T="$B/templates" f
+  grep -qE '^extend-exclude = \[.*"tests/acceptance"\]$' "$T/languages/python/ruff.toml.tmpl"
+  [ "$(yq -r '.linters.exclusions.paths[]' "$T/languages/go/.golangci.yml")" = '^tests/acceptance/' ]
+  [ "$(yq -r '.formatters.exclusions.paths[]' "$T/languages/go/.golangci.yml")" = '^tests/acceptance/' ]
+  for f in eslint.config.js contract-consumer/eslint.config.js react/eslint.config.js react/contract-consumer/eslint.config.js; do
+    grep -qxF '  { ignores: ["tests/acceptance/"] },' "$T/languages/javascript/$f" || { echo "no ignore in $f"; false; }
+  done
+  grep -qxF 'tests/acceptance/' "$T/languages/javascript/prettierignore"
+  for f in swiftlint.yml.tmpl .swiftlint.yml; do
+    [ "$(yq -r '.excluded[] | select(. == "tests/acceptance")' "$T/languages/swift/$f")" = 'tests/acceptance' ] \
+      || { echo "no exclude in $f"; false; }
+  done
+}
+
+@test "#3853 no seeded secret or vulnerability scanner config mentions tests/acceptance/" {
+  local T="$B/templates"
+  run -1 grep -l 'tests/acceptance' "$T/common/.gitleaks.toml" "$T/common/trivy.yaml.tmpl" "$T/public/.snyk.tmpl"
+  [ -z "$(find "$T" -name '.semgrepignore' -o -name '.trivyignore*' -o -name '.gitleaksignore')" ]
+}
+
+@test "#3853 yamllint keeps a sealed file's bytes and passes it, and still fails the same file elsewhere" {
+  cp "$B/templates/common/.yamllint" "$WORK/.yamllint"
+  mkdir -p "$WORK/tests/acceptance/cli" "$WORK/config"
+  printf 'key:   value   \n' > "$WORK/tests/acceptance/cli/case.yml"
+  cp "$WORK/tests/acceptance/cli/case.yml" "$WORK/config/case.yml"
+  local before
+  before="$(sha "$WORK/tests/acceptance/cli/case.yml")"
+  cd "$WORK"
+  run -0 yamllint --strict tests/acceptance/cli/case.yml
+  run -1 yamllint --strict -f parsable .
+  contains "$output" 'config/case.yml'
+  lacks "$output" 'tests/acceptance'
+  [ "$(sha "$WORK/tests/acceptance/cli/case.yml")" = "$before" ]
+}
+
+@test "#3853 a secret planted under tests/acceptance/ is still reported by the seeded gitleaks config" {
+  command -v gitleaks >/dev/null 2>&1 || skip "gitleaks is not installed; the structural cases above cover the config"
+  cp "$B/templates/common/.gitleaks.toml" "$WORK/.gitleaks.toml"
+  mkdir -p "$WORK/tests/acceptance/cli"
+  # A fake GitHub token, assembled here so this file holds no token-shaped string.
+  local body
+  body="$(printf 'a1B2c3D4e5F6g7H8i9J0%.0s' 1 2 | cut -c1-36)"
+  printf 'TOKEN = "%s%s"\n' 'gh''p_' "$body" > "$WORK/tests/acceptance/cli/test_token.py"
+  run -1 gitleaks dir --no-banner --config "$WORK/.gitleaks.toml" "$WORK"
+}
+
+# bats test_tags=pin
+@test "#3853 SKILL.md and ARCHITECTURE.md state that formatters and linters leave tests/acceptance/ alone" {
+  local flat arch
+  flat="$(tr '\n' ' ' < "$SKILL" | tr -s ' ')"
+  contains "$flat" '**Formatters and linters leave `tests/acceptance/` alone (#3853).** A sealed test must keep the bytes it was sealed with, so every formatter and linter hook or config bootstrap seeds excludes `tests/acceptance/`'
+  contains "$flat" 'The secret, vulnerability and static-analysis scanners (`detect-private-key`, gitleaks, semgrep, Trivy) exclude nothing and still scan the tree.'
+  arch="$(tr '\n' ' ' < "$ARCH" | tr -s ' ')"
+  contains "$arch" 'Every formatter and linter hook or config bootstrap seeds excludes `tests/acceptance/`, so none rewrites a sealed file or fails on its style; the secret, vulnerability and static-analysis scanners it seeds exclude nothing there and still scan the tree (#3853).'
+}

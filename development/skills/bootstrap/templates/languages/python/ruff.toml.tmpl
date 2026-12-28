@@ -3,7 +3,9 @@
 
 line-length = 120
 target-version = "py{{PYTHON_VERSION_COMPACT}}"
-extend-exclude = ["build", "dist", ".venv", "venv"]
+# tests/acceptance: sealed acceptance tests keep the bytes they were sealed
+# with, so neither `ruff check` nor `ruff format` walks them (#3853).
+extend-exclude = ["build", "dist", ".venv", "venv", "tests/acceptance"]
 
 [lint]
 select = [
