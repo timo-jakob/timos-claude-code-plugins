@@ -181,7 +181,7 @@ stub_zsh() {
   [ "$status" -eq 0 ]
   [ "$(jq -r .tooling_configured.govulncheck <<<"$output")" = "true" ]
   [ "$(jq -r '.findings_by_tool.govulncheck | type' <<<"$output")" = "array" ]
-  echo "$output" | jq -e '[.notes[] | select(test("govulncheck is the Go vulnerability source of truth but its binary is not on PATH"))] | length == 1' >/dev/null
+  echo "$output" | jq -e '[.notes[] | select(test("neither runnable as a go.mod tool nor on PATH; vulnerabilities NOT measured"))] | length == 1' >/dev/null
 }
 
 @test "gather-go #876: govulncheck -json stream is parsed into the finding-shape contract" {
@@ -236,6 +236,117 @@ stub_zsh() {
   [ "$status" -eq 0 ]
   [ "$(jq -r '.findings_by_tool.govulncheck | length' <<<"$output")" = "0" ]
   echo "$output" | jq -e '[.notes[] | select(test("govulncheck: exited 1"))] | length == 1' >/dev/null
+}
+
+# Install a fake `go` whose `go tool govulncheck` emits $1 and exits $2, and
+# which records its arguments and GOTOOLCHAIN. Every other subcommand fails.
+stub_go_tool() {
+  printf '%s\n' "$1" > "$STUB/go-stream.json"
+  printf '#!/usr/bin/env bash\necho "GOTOOLCHAIN=${GOTOOLCHAIN:-} go $*" >> %q\n[ "$1 $2" = "tool govulncheck" ] || exit 9\ncat %q\nexit %d\n' \
+    "$STUB/go-calls" "$STUB/go-stream.json" "$2" > "$STUB/go"
+  chmod +x "$STUB/go"
+}
+
+# One called vuln $1, scanned with Go version $2 (e.g. go1.24.3).
+gv_stream() {
+  printf '{"config":{"go_version":"%s"}}\n{"finding":{"osv":"%s","fixed_version":"v0.23.0","trace":[{"module":"golang.org/x/net","version":"v0.17.0","function":"F"}]}}\n' "$2" "$1"
+}
+
+gv_rules() { jq -c '[.findings_by_tool.govulncheck[].rule]' <<<"$output"; }
+# Assert exactly $2 notes contain the literal $1.
+gv_notes() { [ "$(jq --arg t "$1" '[.notes[] | select(contains($t))] | length' <<<"$output")" = "$2" ]; }
+
+@test "gather-go #3963: govulncheck pinned as a go.mod tool, no binary on PATH -> its findings are reported" {
+  stub_go_tool "$(gv_stream GO-TOOL go1.24.3)" 0
+  for directive in 'tool golang.org/x/vuln/cmd/govulncheck' \
+    $'tool (\n\tgithub.com/x/y\n\tgolang.org/x/vuln/cmd/govulncheck // pinned\n)'; do
+    printf 'module x\n\ngo 1.24.3\n\n%s\n' "$directive" > "$WORK/go.mod"
+    with_stub "$WORK"
+    [ "$status" -eq 0 ]
+    [ "$(gv_rules)" = '["GO-TOOL"]' ]
+    gv_notes "NOT measured" 0
+    grep -qx 'GOTOOLCHAIN=go1.24.3+auto go tool govulncheck -json ./...' "$STUB/go-calls"
+    rm "$STUB/go-calls"
+  done
+}
+
+@test "gather-go #3963: the pinned tool wins over a PATH govulncheck" {
+  printf 'module x\n\ngo 1.24.3\n\ntool golang.org/x/vuln/cmd/govulncheck\n' > "$WORK/go.mod"
+  stub_go_tool "$(gv_stream GO-TOOL go1.24.3)" 0
+  stub_govulncheck "$(gv_stream GO-PATH go1.24.3)" 0
+  with_stub "$WORK"
+  [ "$status" -eq 0 ]
+  [ "$(gv_rules)" = '["GO-TOOL"]' ]
+}
+
+@test "gather-go #3963: without a tool directive, or without go, the PATH govulncheck runs" {
+  # A mere requirement of the module, or a commented-out directive, pins no tool.
+  printf 'module x\n\ngo 1.24.3\n\n// tool golang.org/x/vuln/cmd/govulncheck\nrequire golang.org/x/vuln v1.1.4\n' > "$WORK/go.mod"
+  stub_go_tool "$(gv_stream GO-TOOL go1.24.3)" 0
+  stub_govulncheck "$(gv_stream GO-PATH go1.24.3)" 0
+  with_stub "$WORK"
+  [ "$status" -eq 0 ]
+  [ "$(gv_rules)" = '["GO-PATH"]' ]
+  printf 'module x\n\ngo 1.24.3\n\ntool golang.org/x/vuln/cmd/govulncheck\n' > "$WORK/go.mod"
+  rm "$STUB/go"
+  with_stub "$WORK"
+  [ "$status" -eq 0 ]
+  [ "$(gv_rules)" = '["GO-PATH"]' ]
+}
+
+@test "gather-go #3963: a failing pinned tool is withheld, never replaced by the PATH binary" {
+  printf 'module x\n\ngo 1.24.3\n\ntool golang.org/x/vuln/cmd/govulncheck\n' > "$WORK/go.mod"
+  stub_go_tool "" 1
+  stub_govulncheck "$(gv_stream GO-PATH go1.24.3)" 0
+  with_stub "$WORK"
+  [ "$status" -eq 0 ]
+  [ "$(gv_rules)" = '[]' ]
+  gv_notes "govulncheck: exited 1; vulnerabilities NOT measured" 1
+  gv_notes "Command: env GOTOOLCHAIN=go1.24.3+auto go tool govulncheck -json ./..." 1
+}
+
+@test "gather-go #3963: the toolchain line outranks the go line, and a PATH binary is pinned to it too" {
+  printf 'module x\n\ngo 1.24.0\n\ntoolchain go1.24.7\n' > "$WORK/go.mod"
+  gv_stream GO-PATH go1.24.7 > "$STUB/gv-stream.json"
+  printf '#!/usr/bin/env bash\necho "${GOTOOLCHAIN:-}" > %q\ncat %q\n' "$STUB/gv-env" "$STUB/gv-stream.json" > "$STUB/govulncheck"
+  chmod +x "$STUB/govulncheck"
+  with_stub "$WORK"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$STUB/gv-env")" = "go1.24.7+auto" ]
+  gv_notes "govulncheck: scanned with" 0
+}
+
+@test "gather-go #3963: a scan whose Go differs from go.mod's says so, with the findings kept" {
+  # A two-part go line names no release: nothing is pinned, and any of its
+  # patch releases matches. 1.2 must not match go1.24.1.
+  unset GOTOOLCHAIN
+  while read -r want got notes; do
+    printf 'module x\n\ngo %s\n\ntool golang.org/x/vuln/cmd/govulncheck\n' "$want" > "$WORK/go.mod"
+    stub_go_tool "$(gv_stream GO-TOOL "$got")" 0
+    with_stub "$WORK"
+    [ "$status" -eq 0 ]
+    [ "$(gv_rules)" = '["GO-TOOL"]' ]
+    gv_notes "govulncheck: scanned with $got, but go.mod selects go$want;" "$notes"
+  done <<'CASES'
+1.24 go1.24.9 0
+1.24 go1.27.5 1
+1.2 go1.24.1 1
+1.24.3 go1.24.3 0
+1.24.3 go1.27.5 1
+CASES
+  [ "$(grep -c '^GOTOOLCHAIN= go tool' "$STUB/go-calls")" = "3" ]
+}
+
+@test "gather-go #3963: a scan that reports no Go version is disclosed, and a go.mod with no version adds no note" {
+  printf 'module x\n\ngo 1.24.3\n' > "$WORK/go.mod"
+  stub_govulncheck "" 0
+  with_stub "$WORK"
+  [ "$status" -eq 0 ]
+  gv_notes "govulncheck: scanned with an unreported Go version, but go.mod selects go1.24.3;" 1
+  printf 'module x\n' > "$WORK/go.mod"
+  with_stub "$WORK"
+  [ "$status" -eq 0 ]
+  gv_notes "govulncheck: scanned with" 0
 }
 
 @test "gather-go #876: no go.mod -> govulncheck not configured, findings key absent" {

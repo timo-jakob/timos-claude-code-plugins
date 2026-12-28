@@ -37,18 +37,28 @@
 # does not change it.
 #
 # For each item whose verdict is keep or refine and which carries facts, by
-# number: when the issue is open and its fingerprint unchanged, its facts are
-# written with groom-facts.zsh write, `type` null and `rests_on` [] unless
-# types_approved: facts_written; otherwise skipped_changed.
+# number: when the issue is closed or its fingerprint changed, skipped_changed.
+# Otherwise, with types_approved, its facts are written with groom-facts.zsh
+# write: facts_written. Without types_approved, a decline at Approval 5 never
+# erases facts approved earlier (#3828), so apply first runs groom-facts.zsh
+# read on the issue, and only then:
+#   - read exits 0, the issue holds readable facts: nothing is written, and it
+#     keeps the type and rests_on it had: facts_kept;
+#   - read exits 1, the issue has no facts comment: its facts are written with
+#     `type` null and `rests_on` []: facts_written;
+#   - read exits 3, or any other code, the facts could not be read: apply stops
+#     with exit 3 and names the issue, writing no facts for it.
+# With types_approved, apply never runs groom-facts.zsh read.
 #
 # The fingerprint is groom-evidence.zsh's: the sha256 of the compact JSON
 # {body, labels, state, title}, the labels sorted.
 #
 # stdout: one JSON object {closed[], facts_written[], skipped_changed[],
-# already_done[]}, each a list of issue numbers.
+# already_done[], facts_kept[]}, each a list of issue numbers. An issue in
+# facts_kept is in neither facts_written nor skipped_changed.
 #
 # Exit codes:
-#   0 applied, skipped_changed empty
+#   0 applied, skipped_changed empty; facts_kept may be non-empty
 #   2 usage, or an input refused as above; nothing applied
 #   3 a gh failure or a missing tool: it stops, prints no result and names on
 #     stderr what failed. Running it again repeats no close and no close
@@ -56,7 +66,10 @@
 #     away by themselves and need a human before the next run: an issue of the
 #     report that no longer resolves, and a facts write groom-facts.zsh refuses
 #     (its exit 3 for two facts comments on the issue, or for a writer the trust
-#     rule does not cover).
+#     rule does not cover), and, without types_approved, a facts read
+#     groom-facts.zsh cannot answer (its exit 3 for two facts comments on the
+#     issue or an unreadable facts block; a gh failure inside it goes away by
+#     itself).
 #   5 applied, with skipped_changed non-empty
 # 0 for -h or --help.
 
@@ -180,7 +193,9 @@ def trusted($owner):
   or ((.user.type // "") == "Bot"
       and ((.user.login // "") | ascii_downcase | sub("\\[bot\\]$"; ""))
           == "claude-maintenance-" + ($owner | ascii_downcase));'
-local -a closed facts_written skipped already
+local -a closed facts_written skipped already kept
+local -i types rc
+[[ "$(jq -r .types_approved "$approved")" == true ]] && types=1 || types=0
 local state fp
 
 # reread <n> — sets state and fp from the issue as it is now
@@ -280,6 +295,19 @@ for n in "${keep[@]}"; do
     skipped+=("$n")
     continue
   fi
+  if (( types == 0 )); then
+    # A decline never erases facts approved earlier (#3828).
+    rc=0
+    "$here/groom-facts.zsh" read --repo "$repo" --issue "$n" >/dev/null 2>"$work/read.err" || rc=$?
+    if (( rc == 0 )); then
+      kept+=("$n")
+      continue
+    fi
+    if (( rc != 1 )); then
+      cat -- "$work/read.err" >&2
+      fail "groom-facts.zsh could not read the facts of #$n of $repo, so none were written for it"
+    fi
+  fi
   if (( dry == 0 )); then
     "$here/groom-facts.zsh" write --repo "$repo" --issue "$n" --file "$work/facts/$n.json" >/dev/null \
       || fail "groom-facts.zsh could not write the facts of #$n of $repo"
@@ -291,6 +319,7 @@ done
 list() { print -r -- "[${(j:,:)@}]"; }
 jq -nc --argjson c "$(list "${closed[@]}")" --argjson f "$(list "${facts_written[@]}")" \
   --argjson s "$(list "${skipped[@]}")" --argjson a "$(list "${already[@]}")" \
-  '{closed: $c, facts_written: $f, skipped_changed: $s, already_done: $a}'
+  --argjson k "$(list "${kept[@]}")" \
+  '{closed: $c, facts_written: $f, skipped_changed: $s, already_done: $a, facts_kept: $k}'
 (( ${#skipped} == 0 )) || exit 5
 exit 0

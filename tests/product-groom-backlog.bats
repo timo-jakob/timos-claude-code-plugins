@@ -162,7 +162,27 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
   s="$(section '## Step 5 — approvals 2 to 5, each asked on its own')"
   contains "$s" 'The maintainer strikes out the exceptions; the rest join `close`.'
   contains "$s" 'Show the issue, its evidence, and the charter entry it contradicts, by id and with its statement from `<charter>`'
-  contains "$s" 'A yes sets `types_approved` to `true`; anything else to `false`, and the facts are then written with `type` `null`.'
+  contains "$s" 'A yes sets `types_approved` to `true`; anything else to `false`.'
+}
+
+@test "a decline at Approval 5 leaves already-groomed issues' facts unwritten, in Approval 5 and Changed alike (#3828)" {
+  local s c
+  s="$(section '## Step 5 — approvals 2 to 5, each asked on its own')"
+  contains "$s" 'A decline never erases facts approved earlier: it leaves already-groomed issues'"'"' facts unwritten, so a later `--changed` run over the same ids judges them again.'
+  contains "$s" 'Only an issue with no facts comment yet gets its facts written, with `type` `null` and `rests_on` `[]`.'
+  lacks "$s" 'and the facts are then written with `type` `null`'
+  c="$(section '## Changed — judging again after a direction change')"
+  contains "$c" 'When the maintainer approves the types at Approval 5, Step 7'"'"'s apply writes the new facts of each issue kept or sent to refinement over the facts it had; it closes only what the maintainer approved.'
+  contains "$c" 'A decline at Approval 5 leaves already-groomed issues'"'"' facts unwritten, and apply lists them in `facts_kept`, so a later `--changed` run over the same ids judges them again.'
+  lacks "$c" 'type` `null'
+}
+
+@test "Step 7 reports facts_kept and Step 8 never syncs a number for being in it (#3828)" {
+  local s
+  s="$(section '## Step 7 — apply it')"
+  contains "$s" 'except that on a decline at Approval 5 it leaves the facts of an issue that already holds readable facts as they were.'
+  contains "$s" 'Report its stdout'"'"'s lists, and name each number in `facts_kept`: its facts were left as they were, since the types were declined and the issue was already groomed.'
+  contains "$(section '## Step 8 — sync the board')" 'Never sync a number for being in `facts_kept`: its facts did not change.'
 }
 
 @test "the report is written to dist/product and rendered beside it, and dist/product is git-ignored" {
@@ -183,7 +203,7 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
   local s
   s="$(section '## Step 7 — apply it')"
   contains "$s" '**Exit 5** → applied, with some issues skipped because they changed since the report. Name each number in `skipped_changed` and say: **The next run judges them again.**'
-  contains "$s" '**Exit 3** → it stopped and printed no result. Relay the stderr. When it names two facts comments on an issue, a writer the trust rule does not cover, or an issue that cannot be found any more, say that it needs a human before the next run, and recommend no re-run: a re-run stops the same way until a human has fixed what the stderr names. For any other failure, a `gh` failure inside a facts write included, say that running the same command again, once the cause is gone, finishes the rest and repeats no close and no close comment.'
+  contains "$s" '**Exit 3** → it stopped and printed no result. Relay the stderr. When it names two facts comments on an issue, an unreadable facts block, a writer the trust rule does not cover, or an issue that cannot be found any more, say that it needs a human before the next run, and recommend no re-run: a re-run stops the same way until a human has fixed what the stderr names. For any other failure, a `gh` failure inside a facts read or write included, say that running the same command again, once the cause is gone, finishes the rest and repeats no close and no close comment.'
   contains "$(section '## Step 8 — sync the board')" 'For each number in `closed` and in `already_done`, and after a Step 7 exit 3 for each number in `approved.json`'"'"'s `close`, run'
   contains "$(section '## Step 8 — sync the board')" 'sync the whole approved list: the script derives each card from the issue'"'"'s state, so a number left open keeps its open column.'
 }
@@ -580,7 +600,7 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
   contains "$c" 'with `<ids>` the list as given. Its exits are Step 1'"'"'s.'
   contains "$c" 'It keeps exactly the open issues whose readable facts name one of the ids in `rests_on`, so an issue whose facts comment needs a human is never among them.'
   contains "$c" '**The rest is the sweep'"'"'s.** The judge sees what Step 1 says it sees, and Steps 2 to 9 run unchanged.'
-  contains "$c" 'Step 7'"'"'s apply writes the new facts of each issue kept or sent to refinement over the facts it had, and closes only what the maintainer approved.'
+  contains "$c" 'Step 7'"'"'s apply writes the new facts of each issue kept or sent to refinement over the facts it had; it closes only what the maintainer approved.'
   contains "$c" 'An issue this run neither closes nor writes new facts for keeps the facts it had, so the next run that Steps 5 and 7 say judges it again is a `--changed` run over the same ids.'
 }
 

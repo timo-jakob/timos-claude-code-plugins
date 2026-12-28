@@ -207,7 +207,7 @@ five() {
   run_apply
   [ "$status" -eq 0 ]
   [ "$(printf '%s' "$output" | jq -c .)" = \
-    '{"closed":[11,12,13],"facts_written":[14,15],"skipped_changed":[],"already_done":[]}' ]
+    '{"closed":[11,12,13],"facts_written":[14,15],"skipped_changed":[],"already_done":[],"facts_kept":[]}' ]
   [ "$(state_of 11)" = "CLOSED not_planned" ]
   [ "$(state_of 13)" = "CLOSED completed" ]
   [ "$(state_of 14)" = "OPEN -" ]
@@ -216,12 +216,12 @@ five() {
   [ "$(comments_of 14 | jq -r '.[0].body' | head -n 1)" = '<!-- groom/v1 -->' ]
 }
 
-@test "stdout is one JSON object with exactly the four lists (#3785)" {
+@test "stdout is one JSON object with exactly the five lists (#3785, #3828)" {
   five
   run_apply
   [ "$status" -eq 0 ]
   [ "$(printf '%s\n' "$output" | jq -s 'length')" -eq 1 ]
-  [ "$(printf '%s' "$output" | jq -c 'keys')" = '["already_done","closed","facts_written","skipped_changed"]' ]
+  [ "$(printf '%s' "$output" | jq -c 'keys')" = '["already_done","closed","facts_kept","facts_written","skipped_changed"]' ]
 }
 
 @test "an approved close the report proposes but the maintainer left out stays open (#3785)" {
@@ -240,7 +240,7 @@ five() {
   run_apply --dry-run
   [ "$status" -eq 0 ]
   [ "$(printf '%s' "$output" | jq -c .)" = \
-    '{"closed":[11,12,13],"facts_written":[14,15],"skipped_changed":[],"already_done":[]}' ]
+    '{"closed":[11,12,13],"facts_written":[14,15],"skipped_changed":[],"already_done":[],"facts_kept":[]}' ]
   [ -z "$(writes)" ]
   [ "$(state_of 11)" = "OPEN -" ]
   [ "$(jq '[.[][]] | length' "$GH_DIR/comments.json")" -eq 0 ]
@@ -254,7 +254,7 @@ five() {
   run_apply
   [ "$status" -eq 5 ]
   [ "$(printf '%s' "$output" | jq -c .)" = \
-    '{"closed":[11,13],"facts_written":[14,15],"skipped_changed":[12],"already_done":[]}' ]
+    '{"closed":[11,13],"facts_written":[14,15],"skipped_changed":[12],"already_done":[],"facts_kept":[]}' ]
   [ "$(state_of 12)" = "OPEN -" ]
   [ "$(markers_on 12)" -eq 0 ]
 }
@@ -315,7 +315,7 @@ five() {
   run_apply
   [ "$status" -eq 0 ]
   [ "$(printf '%s' "$output" | jq -c .)" = \
-    '{"closed":[34,35],"facts_written":[],"skipped_changed":[],"already_done":[31,32,33]}' ]
+    '{"closed":[34,35],"facts_written":[],"skipped_changed":[],"already_done":[31,32,33],"facts_kept":[]}' ]
   for n in 31 32 33 34 35; do
     [ "$(markers_on "$n")" -eq 1 ]
     [ "$(state_of "$n")" = "CLOSED not_planned" ]
@@ -647,6 +647,175 @@ five() {
     'groom-facts.zsh: the comment 100 created on acme/widgets#14 is not a facts comment: its author octo-writer is not trusted'
   contains "$stderr" 'groom-facts.zsh could not write the facts of #14 of acme/widgets'
   [ "$(comments_of 14)" = '[]' ]
+}
+
+# --- a decline at Approval 5 keeps the facts approved earlier (#3828) -----------
+
+# groomed <number> — the issue already holds readable facts: the fixture's, type
+# feature and rests_on ["S-3"], written by groom-facts.zsh through the stub
+groomed() {
+  jq '. + {verdict: "keep"}' "$BLOCK" > "$BATS_TEST_TMPDIR/facts-$1.json"
+  "$REPO_ROOT/product/scripts/groom-facts.zsh" write --repo acme/widgets --issue "$1" \
+    --file "$BATS_TEST_TMPDIR/facts-$1.json" >/dev/null
+  rm -f "$GH_DIR/log"
+}
+facts_of() {
+  comments_of "$1" | jq -r '.[0].body' | awk '/^```json$/{f=1;next} /^```$/{f=0} f' | jq -c '[.type, .rests_on]'
+}
+
+# with_facts_log — run apply from a copy whose groom-facts.zsh logs each subcommand
+# to $GH_DIR/facts-log, then runs the real one
+with_facts_log() {
+  local d="$BATS_TEST_TMPDIR/scripts"
+  mkdir -p "$d"
+  cp "$REPO_ROOT/product/scripts/apply-groom-report.zsh" "$d/"
+  printf '#!/bin/sh\necho "$1" >> "$GH_DIR/facts-log"\nexec "%s" "$@"\n' \
+    "$REPO_ROOT/product/scripts/groom-facts.zsh" > "$d/groom-facts.zsh"
+  chmod +x "$d/groom-facts.zsh" "$d/apply-groom-report.zsh"
+  SCRIPT="$d/apply-groom-report.zsh"
+}
+
+@test "types_approved false keeps an issue's readable facts: no write, facts_kept, exit 0 (#3828)" {
+  issue 14; issue 15
+  item 14 keep; item 15 refine
+  groomed 14; groomed 15
+  write_report
+  approve '[]' false
+  run_apply
+  [ "$status" -eq 0 ]
+  [ "$output" = '{"closed":[],"facts_written":[],"skipped_changed":[],"already_done":[],"facts_kept":[14,15]}' ]
+  [ "$(facts_of 14)" = '["feature",["S-3"]]' ]
+  [ "$(facts_of 15)" = '["feature",["S-3"]]' ]
+  [ "$(comments_of 14 | jq 'length')" -eq 1 ]
+  [ -z "$(writes)" ]
+}
+
+@test "types_approved false: a groomed issue keeps its facts, one with no facts comment gets type null (#3828)" {
+  issue 14; issue 15; issue 16
+  item 14 keep; item 15 keep; item 16 refine
+  groomed 14; groomed 15
+  write_report
+  approve '[]' false
+  run_apply
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | jq -c '[.facts_kept, .facts_written, .skipped_changed]')" = '[[14,15],[16],[]]' ]
+  [ "$(facts_of 14)" = '["feature",["S-3"]]' ]
+  [ "$(facts_of 16)" = '[null,[]]' ]
+  [ "$(writes | grep -c 'issues/16/comments')" -eq 1 ]
+  [ "$(writes | grep -c 'issues/1[45]/')" -eq 0 ]
+}
+
+@test "types_approved false: a groomed issue after one with no facts comment still keeps its facts (#3828)" {
+  issue 14; issue 15
+  item 14 keep; item 15 keep
+  groomed 15
+  write_report
+  approve '[]' false
+  run_apply
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | jq -c '[.facts_kept, .facts_written]')" = '[[15],[14]]' ]
+  [ "$(facts_of 15)" = '["feature",["S-3"]]' ]
+  [ "$(writes | grep -c 'issues/15/')" -eq 0 ]
+}
+
+@test "types_approved false: a facts read that exits 3 stops apply, exit 3, the issue named, no facts written (#3828)" {
+  issue 14
+  item 14 keep
+  write_report
+  approve '[]' false
+  comment 14 "$(printf '<!-- groom/v1 -->\nOwned by the groomer.')"
+  comment 14 "$(printf '<!-- groom/v1 -->\nOwned by the groomer.')"
+  run_apply
+  [ "$status" -eq 3 ]
+  [ -z "$output" ]
+  contains "$stderr" 'groom-facts.zsh could not read the facts of #14 of acme/widgets, so none were written for it'
+  [ "$(comments_of 14 | jq 'length')" -eq 2 ]
+  [ -z "$(writes)" ]
+}
+
+@test "types_approved false: a gh failure inside the facts read stops apply, exit 3, nothing written (#3828)" {
+  issue 14
+  item 14 keep
+  write_report
+  approve '[]' false
+  GH_FAIL=comments run_apply
+  [ "$status" -eq 3 ]
+  [ -z "$output" ]
+  contains "$stderr" 'groom-facts.zsh: gh failed reading the comments of acme/widgets#14'
+  contains "$stderr" 'groom-facts.zsh could not read the facts of #14 of acme/widgets'
+  [ "$(comments_of 14)" = '[]' ]
+}
+
+@test "types_approved false: a facts read that exits 2 stops apply too, exit 3, the facts left as they were (#3828)" {
+  issue 14
+  item 14 keep
+  groomed 14
+  write_report
+  approve '[]' false
+  with_facts_log
+  printf '#!/bin/sh\n[ "$1" != read ] || exit 2\nexec "%s" "$@"\n' \
+    "$REPO_ROOT/product/scripts/groom-facts.zsh" > "$BATS_TEST_TMPDIR/scripts/groom-facts.zsh"
+  run_apply
+  [ "$status" -eq 3 ]
+  [ -z "$output" ]
+  contains "$stderr" 'groom-facts.zsh could not read the facts of #14 of acme/widgets, so none were written for it'
+  [ -z "$(writes)" ]
+  [ "$(facts_of 14)" = '["feature",["S-3"]]' ]
+}
+
+@test "types_approved false: --dry-run reads the facts and names what it would keep and write (#3828)" {
+  issue 14; issue 15
+  item 14 keep; item 15 keep
+  groomed 14
+  write_report
+  approve '[]' false
+  run_apply --dry-run
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | jq -c '[.facts_kept, .facts_written]')" = '[[14],[15]]' ]
+  [ -z "$(writes)" ]
+  [ "$(comments_of 15)" = '[]' ]
+}
+
+@test "types_approved false runs groom-facts.zsh read once per unchanged keep or refine item (#3828)" {
+  issue 14; issue 15
+  item 14 keep; item 15 keep
+  groomed 14
+  write_report
+  approve '[]' false
+  with_facts_log
+  run_apply
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^read$' "$GH_DIR/facts-log")" -eq 2 ]
+}
+
+@test "types_approved false: a changed or closed groomed issue is skipped_changed, and its facts are not read (#3828)" {
+  issue 14; issue 15
+  item 14 keep; item 15 keep
+  groomed 14; groomed 15
+  write_report
+  approve '[]' false
+  edit 14 '.body = "Reworded since."'
+  edit 15 '.state = "CLOSED"'
+  with_facts_log
+  run_apply
+  [ "$status" -eq 5 ]
+  [ "$output" = '{"closed":[],"facts_written":[],"skipped_changed":[14,15],"already_done":[],"facts_kept":[]}' ]
+  [ "$(grep -c '^read$' "$GH_DIR/facts-log" || true)" -eq 0 ]
+}
+
+@test "types_approved true runs no groom-facts.zsh read and overwrites the facts as before (#3828)" {
+  issue 14; issue 15
+  item 14 keep; item 15 keep
+  groomed 14
+  write_report
+  approve '[]' true
+  with_facts_log
+  run_apply
+  [ "$status" -eq 0 ]
+  [ "$output" = '{"closed":[],"facts_written":[14,15],"skipped_changed":[],"already_done":[],"facts_kept":[]}' ]
+  [ "$(grep -c '^read$' "$GH_DIR/facts-log" || true)" -eq 0 ]
+  [ "$(grep -c '^write$' "$GH_DIR/facts-log")" -eq 2 ]
+  [ "$(comments_of 14 | jq 'length')" -eq 1 ]
 }
 
 # --- the contract ---------------------------------------------------------------
