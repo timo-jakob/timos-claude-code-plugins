@@ -182,7 +182,7 @@ Code Scanning key is `code_scanning_alerts`, not `code_scanning`.
 > (golangci-lint v2 — one pinned binary for both `fmt` and `run --fix`)
 > and the **static-analysis triple** (Slice D, #873): **`sonarcloud`**
 > (Sonar's Go analyzer), **`code_scanning`** (CodeQL `go` + Scorecard),
-> and **`semgrep`** (`--config=auto`, which covers Go). All three scanners
+> and **`semgrep`** (the `p/default` and `p/golang` rulesets). All three scanners
 > ship — Go's support in each is deep, unlike Swift, whose semgrep was
 > deferred for an empty rule registry (#443). Non-autofixable golangci-lint
 > diagnostics are **not** `format_lint`; the triple's agents own the
@@ -650,7 +650,7 @@ per-group work agents the orchestrator spawns in Phase 8.
   analyzer (dozens of rules across bugs / smells / vulns / hotspots),
   CodeQL `go` (first-class core language, own Go-written extractor,
   module-aware, full dataflow), and semgrep Go (GA maturity, cross-file
-  dataflow, community Go rules that `--config=auto` finds). **None was
+  dataflow, community Go rules in `p/default` and `p/golang`). **None was
   deferred** — the Swift lesson (#443) was semgrep's *empty* Swift
   registry; Go's is deep, so `go-semgrep-triage` ships like Java's. All
   three reuse the language-agnostic gather helpers (`gather-sonarcloud.zsh`,

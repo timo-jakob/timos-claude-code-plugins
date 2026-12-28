@@ -198,3 +198,18 @@ semgrep_notes() { jq -r '.notes[] | select(test("semgrep"; "i"))' <<<"$output"; 
   run grep -lE '^[^#]*semgrep +--config' "$SCRIPTS"/gather-*
   [ "$output" = "$HELPER" ]
 }
+
+# --- the development-go wording (#3971) ---------------------------------------
+
+@test "development-go: the prose names the gather's rulesets, and --config=auto only for the rendered CI job" {
+  agent="$REPO_ROOT/development-go/agents/go-semgrep-triage.md"
+  skill="$REPO_ROOT/development-go/skills/maintenance/SKILL.md"
+  grep -qF 'routes semgrep findings (from the `p/default` and `p/golang` rulesets;' "$agent"
+  grep -qF '**`semgrep`** (the `p/default` and `p/golang` rulesets).' "$skill"
+  grep -qF 'community Go rules in `p/default` and `p/golang`).' "$skill"
+  run grep -cF -e '--config=auto' "$skill"
+  [ "$output" = "0" ]
+  run grep -F -e '--config=auto' "$agent"
+  [ "${#lines[@]}" -eq 1 ]
+  contains "$output" '"how_to_add": "Run /development:bootstrap'
+}
