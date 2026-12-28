@@ -362,6 +362,10 @@ hook_exclude() { yq -o=json '.repos' "$PC" | jq -r --arg id "$1" '[.[].hooks[] |
   flat="$(tr '\n' ' ' < "$SKILL" | tr -s ' ')"
   contains "$flat" '**Formatters and linters leave `tests/acceptance/` alone (#3853).** A sealed test must keep the bytes it was sealed with, so every formatter and linter hook or config bootstrap seeds excludes `tests/acceptance/`'
   contains "$flat" 'The secret, vulnerability and static-analysis scanners (`detect-private-key`, gitleaks, semgrep, Trivy) exclude nothing and still scan the tree.'
+  contains "$flat" 'This guarantee covers only the hooks and configs bootstrap seeds: a pre-commit config the user kept, or a refresh declined on a re-run, is outside it, and Step 4a.5 reverts any fixer change such a config makes to a sealed file (#3961).'
+  local s4a5
+  s4a5="$(awk '/^### 4a\.5\. /{f=1; print; next} f && /^### /{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  contains "$s4a5" '3. A fixer change to a sealed file under `tests/acceptance/` is never kept or committed: it is reverted, and the kept-config case is tracked in #3961. Leave every other fixup in the working tree: Step 4d includes them in the bootstrap commit.'
   arch="$(tr '\n' ' ' < "$ARCH" | tr -s ' ')"
   contains "$arch" 'Every formatter and linter hook or config bootstrap seeds excludes `tests/acceptance/`, so none rewrites a sealed file or fails on its style; the secret, vulnerability and static-analysis scanners it seeds exclude nothing there and still scan the tree (#3853).'
 }

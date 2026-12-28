@@ -2757,7 +2757,10 @@ ruff, golangci-lint, SwiftLint and swift-format hooks, and the `.yamllint`,
 scanners (`detect-private-key`, gitleaks, semgrep, Trivy) exclude nothing and
 still scan the tree. Spotless needs no exclude, since it formats only the
 Gradle source sets. The templates carry the excludes in every repo, whether or
-not it is adopted.
+not it is adopted. This guarantee covers only the hooks and configs bootstrap
+seeds: a pre-commit config the user kept, or a refresh declined on a re-run, is
+outside it, and Step 4a.5 reverts any fixer change such a config makes to a
+sealed file (#3961).
 
 ### 3h. End-user docs machinery (every repo, IaC included — #766, epic #745)
 
@@ -7052,7 +7055,9 @@ committed or pushed:
 2. If any hook failed by *modifying* files (the fixer hooks:
    `end-of-file-fixer`, `trailing-whitespace`, formatters), those fixes are
    already in the working tree — re-run until the pass is fully clean.
-3. Leave the fixups in the working tree: Step 4d includes them in the
+3. A fixer change to a sealed file under `tests/acceptance/` is never kept or
+   committed: it is reverted, and the kept-config case is tracked in #3961.
+   Leave every other fixup in the working tree: Step 4d includes them in the
    bootstrap commit. If the bootstrap commit has already been made on a
    re-run, commit them separately as
    `chore: normalize pre-existing files for pre-commit`.
