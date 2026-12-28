@@ -5,6 +5,8 @@
 excluded:
   - .build
   - DerivedData
+  # Sealed acceptance tests keep the bytes they were sealed with (#3853).
+  - tests/acceptance
 
 # Org-wide line-length policy is 120 columns for every formatter/linter
 # (see the plugin family's ARCHITECTURE.md "Line-length policy").

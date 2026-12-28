@@ -4,6 +4,14 @@
 #
 # Language-specific blocks below are gated by the bootstrap skill — only the
 # blocks matching {{LANGUAGES}} are kept; the rest are stripped.
+#
+# Sealed acceptance tests (#3853): every formatter and linter hook — one that
+# rewrites a file or fails on its style — carries `exclude: ^tests/acceptance/`,
+# since a sealed file must keep the bytes it was sealed with. The secret,
+# vulnerability and static-analysis hooks (detect-private-key, gitleaks,
+# semgrep, and the Trivy scan where it is kept) carry no such exclude and
+# still scan the whole tree, and no top-level `exclude:` is set, because it
+# would apply to them too.
 
 repos:
   # --- universal hooks -------------------------------------------------------
@@ -11,7 +19,9 @@ repos:
     rev: v6.0.0
     hooks:
       - id: trailing-whitespace
+        exclude: ^tests/acceptance/
       - id: end-of-file-fixer
+        exclude: ^tests/acceptance/
       - id: check-yaml
         # mkdocs.yml uses MkDocs' custom YAML tags (e.g.
         # `!!python/name:pymdownx.superfences.fence_code_format` for Mermaid),
@@ -37,6 +47,7 @@ repos:
     rev: v1.38.0
     hooks:
       - id: yamllint
+        exclude: ^tests/acceptance/
         # --strict: warnings fail the hook — zero-warnings policy (#781). The
         # .yamllint comments rule accepts Renovate's one-space pin style, so
         # strict mode stays green across dependency-bot updates.
@@ -64,15 +75,18 @@ repos:
     rev: v0.10.0
     hooks:
       - id: shellcheck
+        exclude: ^tests/acceptance/
   - repo: https://github.com/scop/pre-commit-shfmt
     rev: v3.10.0-1
     hooks:
       - id: shfmt
+        exclude: ^tests/acceptance/
         args: ["-d"]
   - repo: https://github.com/igorshubovych/markdownlint-cli
     rev: v0.44.0
     hooks:
       - id: markdownlint
+        exclude: ^tests/acceptance/
   # --- CLAUDE-PLUGIN-END -----------------------------------------------------
 
   # --- JAVASCRIPT-START ------------------------------------------------------
@@ -80,6 +94,7 @@ repos:
     rev: v10.4.0
     hooks:
       - id: eslint
+        exclude: ^tests/acceptance/
         args: ["--max-warnings=0"]
         files: \.(js|jsx|ts|tsx)$
         additional_dependencies:
@@ -92,6 +107,7 @@ repos:
   - repo: local
     hooks:
       - id: prettier
+        exclude: ^tests/acceptance/
         name: prettier (write)
         entry: npx --no-install prettier --write
         language: system
@@ -103,8 +119,10 @@ repos:
     rev: v0.15.14
     hooks:
       - id: ruff
+        exclude: ^tests/acceptance/
         args: ["--fix", "--exit-non-zero-on-fix"]
       - id: ruff-format
+        exclude: ^tests/acceptance/
 
   # Coverage floor — local mirror of the CI `coverage-floor` step. Same
   # `diff-cover` invocation, same 90%-on-new-code threshold; catches the
@@ -169,6 +187,7 @@ repos:
     rev: v2.14.0
     hooks:
       - id: golangci-lint
+        exclude: ^tests/acceptance/
 
   # No Go coverage-floor hook here (#2122): the floor is the test stage of the
   # repo's gate (scripts/go-gate.zsh), which the version-controlled
@@ -183,11 +202,13 @@ repos:
   - repo: local
     hooks:
       - id: swiftlint
+        exclude: ^tests/acceptance/
         name: SwiftLint
         entry: swiftlint lint --strict --quiet
         language: system
         files: \.swift$
       - id: swift-format
+        exclude: ^tests/acceptance/
         name: swift-format (lint)
         entry: swift-format lint --strict
         language: system
