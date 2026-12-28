@@ -47,8 +47,9 @@ The skill asks each of these on its own, in this order:
 ## What happens after you approve
 
 Every approved close gets a comment with the reason, its evidence and "Reopen it if you want it after all"; a done
-issue closes as completed, every other close as not planned. Every issue kept or sent to refinement gets one
-grooming-facts comment holding its verdict, type and rough estimate. Neither its body nor its labels change.
+issue closes as completed, a duplicate as duplicate, every other close as not planned. Every issue kept or sent to
+refinement gets one grooming-facts comment holding its verdict, type and rough estimate. Neither its body nor its labels
+change.
 
 An issue edited after the report was written is skipped: it is not closed and gets no facts. The skill names each one
 and says that the next run judges them again. An issue you did not approve stays open and is judged again too.

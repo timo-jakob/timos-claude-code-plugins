@@ -25,8 +25,9 @@
 #      It gets no comment and no fingerprint comparison.
 #   2. its fingerprint differs from the report's: skipped_changed, not closed.
 #   3. otherwise: the close comment is posted unless the issue already carries
-#      this report's, then the issue is closed, `close-done` as completed and
-#      every other close as not planned: closed.
+#      this report's, then the issue is closed, `close-done` as completed,
+#      `close-duplicate` as duplicate and every other close as not planned:
+#      closed.
 # The close comment's first line is `<!-- groom-close/v1 -->` and its second
 # `<!-- report_sha256: <the report's sha256> -->`. It counts only from a trusted
 # author, by readiness-stamp.zsh's rule as groom-facts.zsh reads it, and only
@@ -258,7 +259,7 @@ def esc:
     "Reopen it if you want it after all." ]
 | join("\n")'
 
-local verdict body payload
+local verdict body payload reason
 for n in $(jq -r '.close[]' "$approved"); do
   reread "$n"
   if [[ "$state" != OPEN ]]; then
@@ -279,8 +280,12 @@ for n in $(jq -r '.close[]' "$approved"); do
         || fail "gh failed posting the close comment on #$n of $repo${closed:+ (closed so far: #${(j:, #:)closed})}"
     fi
     verdict="$(jq -r --argjson n "$n" '.items[] | select(.number == $n) | .verdict' "$work/block.json")"
-    gh api -X PATCH "repos/$repo/issues/$n" -f state=closed \
-      -f "state_reason=$([[ "$verdict" == close-done ]] && print completed || print not_planned)" \
+    case "$verdict" in
+      close-done) reason=completed ;;
+      close-duplicate) reason=duplicate ;;
+      *) reason=not_planned ;;
+    esac
+    gh api -X PATCH "repos/$repo/issues/$n" -f state=closed -f "state_reason=$reason" \
       >/dev/null 2>&1 \
       || fail "gh failed closing #$n of $repo${closed:+ (closed so far: #${(j:, #:)closed})}"
   fi
