@@ -271,9 +271,10 @@ if [[ "$cmd" == read-all ]]; then
     more="$(gh api graphql --paginate -f query="$MORE_QUERY" -F owner="${repo%%/*}" -F name="${repo#*/}" \
       -F number="$n" -f endCursor="$cursor" 2>/dev/null)" \
       || { print -r -- "$me: gh failed reading the comments of $repo#$n" >&2; exit 3; }
-    all[i]="$(print -r -- "$more" | jq -cs --argjson issue "${all[i]}" "$AS_REST"'
-      if length == 0 or any(.[]; (.data.repository.issue.comments.nodes | type) != "array")
-      then error("no comments") else . end
+    all[i]="$({ print -r -- "${all[i]}"; print -r -- "$more" } | jq -cs "$AS_REST"'
+      .[0] as $issue | .[1:]
+      | if length == 0 or any(.[]; (.data.repository.issue.comments.nodes | type) != "array")
+        then error("no comments") else . end
       | . as $pages | $issue | .comments += [$pages[].data.repository.issue.comments.nodes[] | rest]' 2>/dev/null)" \
       || { print -r -- "$me: gh gave an unreadable comment list for $repo#$n" >&2; exit 3; }
   done

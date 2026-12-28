@@ -68,7 +68,7 @@ case "$1 $2 $3" in
     jq --argjson id "$id" 'map(select(.id != $id))' "$c" > "$c.new" && mv "$c.new" "$c" ;;
   "api graphql --paginate")
     gql='def gql: {databaseId: .id, body, authorAssociation: (.author_association // "NONE"),
-      author: (if .user then {__typename: (if .user.type == "Bot" then "Bot" else "User" end), login: .user.login}
+      author: (if .user then {__typename: (if .user.type == "Bot" then "Bot" else "User" end), login: (.user.login | sub("\\[bot\\]$"; ""))}
                else {__typename: "User", login: "octo"} end)};'
     case "$*" in
       *"issue(number:"*)

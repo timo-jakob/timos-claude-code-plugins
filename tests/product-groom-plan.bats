@@ -35,15 +35,16 @@ setup() {
 #   api graphql --paginate … issue(number: …) … -F number=<n>   $GH_DIR/comments2-<n>.json
 #   api --paginate repos/<r>/issues/<n>/comments?per_page=100   that issue's comments (groom-facts read)
 # The comment files hold REST comments; the graphql answers carry them as
-# graphql nodes. Anything else exits 1. GH_FAIL=graphql|comments fails the issue
-# list or every comment read; $GH_DIR/readall-skip names issues read-all does
+# graphql nodes, the App bot's login without `[bot]`. Anything else exits 1.
+# GH_FAIL=graphql|comments|rest fails the issue list, every comment read, or
+# only groom-facts read's; $GH_DIR/readall-skip names issues read-all does
 # not list, and $GH_DIR/readall-extra.json issues only read-all lists.
 stub_gh() {
   cat > "$BIN/gh" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$*" | tr '\n' ' ' | sed 's/ $//' >> "$GH_DIR/log"; echo >> "$GH_DIR/log"
 gql='def gql: {databaseId: .id, body, authorAssociation: (.author_association // "NONE"),
-  author: (if .user then {__typename: (if .user.type == "Bot" then "Bot" else "User" end), login: .user.login}
+  author: (if .user then {__typename: (if .user.type == "Bot" then "Bot" else "User" end), login: (.user.login | sub("\\[bot\\]$"; ""))}
            else {__typename: "User", login: "octo"} end)};'
 files() { ls "$GH_DIR" | sed -n "s/^$1-\([0-9]*\)\.json\$/\1/p"; }
 map() {
@@ -81,7 +82,7 @@ case "$1 $2" in
         done ;;
     esac ;;
   "api --paginate")
-    [ "${GH_FAIL:-}" != comments ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
+    case "${GH_FAIL:-}" in comments|rest) echo "HTTP 502: Bad Gateway" >&2; exit 1 ;; esac
     n="${3%/comments*}"; n="${n##*/}"
     if [ -f "$GH_DIR/comments-$n.json" ]; then cat "$GH_DIR/comments-$n.json"; else echo '[]'; fi ;;
   *) echo "stub gh: unexpected call: $*" >&2; exit 1 ;;
@@ -323,13 +324,38 @@ many() {
   facts 1 orders; facts 2 billing
   echo 2 > "$GH_DIR/readall-skip"
   jq -n '[{number: 9}]' > "$GH_DIR/readall-extra.json"
-  facts 9 orders
   plan
   [ "$status" -eq 0 ]
+  [ "$output" = 'groom-plan: 2 lanes, 2 placed, 0 unplaced' ]
   [ "$(q '.lanes')" = '[{"lane":"billing","now":2,"queue":[]},{"lane":"orders","now":1,"queue":[]}]' ]
   [ "$(q '.unplaced')" = '[]' ]
   [ "$(grep -c '^api --paginate repos/acme/widgets/issues/2/comments?per_page=100$' "$GH_DIR/log")" -eq 1 ]
   [ "$(grep -c 'issues/[0-9]*/comments' "$GH_DIR/log")" -eq 1 ]
+}
+
+@test "an issue opened between the two reads with no facts, or with two facts comments, is unplaced with read's reason (#3825)" {
+  issue 1; issue 2
+  facts 1 orders
+  echo 2 > "$GH_DIR/readall-skip"
+  plan
+  [ "$status" -eq 0 ]
+  [ "$output" = 'groom-plan: 1 lanes, 1 placed, 1 unplaced' ]
+  [ "$(q '.unplaced')" = '[{"number":2,"reason":"no grooming facts"}]' ]
+  jq -n '[{id: 1, body: "<!-- groom/v1 -->\nx", author_association: "OWNER"},
+    {id: 2, body: "<!-- groom/v1 -->\ny", author_association: "OWNER"}]' > "$GH_DIR/comments-2.json"
+  plan
+  [ "$status" -eq 0 ]
+  [ "$(q '.unplaced')" = '[{"number":2,"reason":"facts unreadable: acme/widgets#2 has 2 facts comments: 1, 2"}]' ]
+}
+
+@test "a gh failure reading an issue opened between the two reads is exit 3 naming it, and writes no plan (#3825)" {
+  issue 1; issue 2
+  facts 1 orders; facts 2 billing
+  echo 2 > "$GH_DIR/readall-skip"
+  GH_FAIL=rest plan
+  [ "$status" -eq 3 ]
+  [ "$stderr" = 'groom-plan.zsh: gh failed reading the facts of acme/widgets#2' ]
+  [ ! -e "$PLAN" ]
 }
 
 # --- --inputs ----------------------------------------------------------------------
