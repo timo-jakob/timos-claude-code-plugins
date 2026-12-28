@@ -733,6 +733,23 @@ with_facts_log() {
   [ "$(comments_of 14)" = '[]' ]
 }
 
+@test "types_approved false: a facts read that exits 2 stops apply too, exit 3, the facts left as they were (#3828)" {
+  issue 14
+  item 14 keep
+  groomed 14
+  write_report
+  approve '[]' false
+  with_facts_log
+  printf '#!/bin/sh\n[ "$1" != read ] || exit 2\nexec "%s" "$@"\n' \
+    "$REPO_ROOT/product/scripts/groom-facts.zsh" > "$BATS_TEST_TMPDIR/scripts/groom-facts.zsh"
+  run_apply
+  [ "$status" -eq 3 ]
+  [ -z "$output" ]
+  contains "$stderr" 'groom-facts.zsh could not read the facts of #14 of acme/widgets, so none were written for it'
+  [ -z "$(writes)" ]
+  [ "$(facts_of 14)" = '["feature",["S-3"]]' ]
+}
+
 @test "types_approved false: --dry-run reads the facts and names what it would keep and write (#3828)" {
   issue 14; issue 15
   item 14 keep; item 15 keep
@@ -756,6 +773,21 @@ with_facts_log() {
   run_apply
   [ "$status" -eq 0 ]
   [ "$(grep -c '^read$' "$GH_DIR/facts-log")" -eq 2 ]
+}
+
+@test "types_approved false: a changed or closed groomed issue is skipped_changed, and its facts are not read (#3828)" {
+  issue 14; issue 15
+  item 14 keep; item 15 keep
+  groomed 14; groomed 15
+  write_report
+  approve '[]' false
+  edit 14 '.body = "Reworded since."'
+  edit 15 '.state = "CLOSED"'
+  with_facts_log
+  run_apply
+  [ "$status" -eq 5 ]
+  [ "$output" = '{"closed":[],"facts_written":[],"skipped_changed":[14,15],"already_done":[],"facts_kept":[]}' ]
+  [ "$(grep -c '^read$' "$GH_DIR/facts-log" || true)" -eq 0 ]
 }
 
 @test "types_approved true runs no groom-facts.zsh read and overwrites the facts as before (#3828)" {
