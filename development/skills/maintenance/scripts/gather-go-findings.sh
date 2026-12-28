@@ -307,13 +307,12 @@ if [[ "$has_code_scanning_config" == "true" ]]; then
 	fi
 fi
 
-# --- semgrep (Go rules via --config=auto) — Slice D (#873) -------------------
+# --- semgrep (p/default + p/golang) — Slice D (#873) -------------------------
 # Configured when a semgrep hook (pre-commit) or CI job is wired. Unlike Swift
 # (empty registry → deferred, #443), semgrep's Go support is GA with cross-file
-# dataflow and the community rules cover Go, so `--config=auto` finds real
-# findings and go-semgrep-triage ships — exactly as Java's does. `--error`
-# makes semgrep exit non-zero on findings, which we tolerate; normalize to the
-# results array.
+# dataflow and the community rules cover Go, so go-semgrep-triage ships —
+# exactly as Java's does. The scan itself is gather-semgrep.zsh (#3962): a
+# failed one is noted in notes[] with semgrep's own error.
 has_semgrep_config="false"
 if grep -qE 'returntocorp/semgrep|semgrep/semgrep' .pre-commit-config.yaml 2>/dev/null ||
 	grep -qE 'semgrep ci|returntocorp/semgrep|semgrep/semgrep' .github/workflows/*.yml 2>/dev/null; then
@@ -322,23 +321,13 @@ fi
 semgrep_json="null"
 if [[ "$has_semgrep_config" == "true" ]]; then
 	if command -v semgrep >/dev/null 2>&1; then
-		semgrep_raw="$(mktemp)"
-		# `--error` exit codes: 0 = clean, 1 = findings, >1 = a real failure
-		# (bad rule fetch, no network to the registry, internal error). Only 0/1
-		# produce a parseable results document — never report a >1 failure as a
-		# clean repo (the header's graceful-degradation contract).
-		semgrep_rc=0
-		semgrep --config=auto --json --quiet --error --metrics=off . >"$semgrep_raw" 2>/dev/null || semgrep_rc=$?
-		if ((semgrep_rc > 1)); then
+		semgrep_helper="$SCRIPT_DIR/gather-semgrep.zsh"
+		semgrep_stderr="$(mktemp)"
+		semgrep_json="$("$semgrep_helper" . p/golang 2>"$semgrep_stderr")" || {
 			semgrep_json="[]"
-			notes+=("semgrep: 'semgrep --config=auto' failed (exit $semgrep_rc); findings can't be collected — check network access to the semgrep registry.")
-		else
-			# jq -s so a truncated/interleaved document can't emit a partial
-			# array followed by the `|| echo` fallback (two concatenated JSON
-			# values would make the final --argjson reject the whole payload).
-			semgrep_json="$(jq -s '(.[0].results) // []' "$semgrep_raw" 2>/dev/null || echo '[]')"
-		fi
-		rm -f "$semgrep_raw"
+			notes+=("Semgrep gather (failed): $(tr '\n' ' ' <"$semgrep_stderr" | sed 's/[[:space:]]*$//')")
+		}
+		rm -f "$semgrep_stderr"
 	else
 		semgrep_json="[]"
 		notes+=("semgrep is configured but the 'semgrep' binary is not on PATH; install with 'brew install semgrep' or 'pip install semgrep'.")

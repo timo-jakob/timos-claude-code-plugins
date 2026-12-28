@@ -154,16 +154,16 @@ if [[ "$has_ruff_config" == "true" ]]; then
 	fi
 fi
 
-# semgrep — local run can be slow; we run with --error so it exits non-zero
-# on findings, and capture JSON via --json.
+# semgrep — local run with p/default + p/python. The scan is gather-semgrep.zsh
+# (#3962): a failed one is noted in notes[] with semgrep's own error.
 if [[ "$has_semgrep_config" == "true" ]]; then
 	if command -v semgrep >/dev/null 2>&1; then
-		semgrep --config=auto --json --quiet --error --metrics=off . \
-			>"$findings_dir/semgrep.json" 2>/dev/null || true
-		[[ -s "$findings_dir/semgrep.json" ]] || echo '{"results":[]}' >"$findings_dir/semgrep.json"
-		# Normalize to just the results array.
-		jq '.results // []' "$findings_dir/semgrep.json" >"$findings_dir/semgrep.normalized.json"
-		mv "$findings_dir/semgrep.normalized.json" "$findings_dir/semgrep.json"
+		semgrep_helper="$SCRIPT_DIR/gather-semgrep.zsh"
+		if ! "$semgrep_helper" . p/python \
+			>"$findings_dir/semgrep.json" 2>"$findings_dir/semgrep.stderr"; then
+			echo "[]" >"$findings_dir/semgrep.json"
+			notes+=("Semgrep gather (failed): $(tr '\n' ' ' <"$findings_dir/semgrep.stderr" | sed 's/[[:space:]]*$//')")
+		fi
 	else
 		echo "[]" >"$findings_dir/semgrep.json"
 		notes+=("semgrep is configured but the 'semgrep' binary is not on PATH; install with 'brew install semgrep' or 'pip install semgrep'.")

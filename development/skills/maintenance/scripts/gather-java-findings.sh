@@ -12,7 +12,7 @@
 #       "format_lint":   true|false,  # Spotless (google-java-format) via Gradle
 #       "sonarcloud":    true|false,  # SonarCloud / self-hosted SonarQube
 #       "code_scanning": true|false,  # GitHub Code Scanning (CodeQL + Scorecard)
-#       "semgrep":       true|false,  # semgrep (--config=auto)
+#       "semgrep":       true|false,  # semgrep (p/default + p/java)
 #       "dependabot":    true|false,  # open Dependabot PRs
 #       "snyk_prs":      true|false,   # open Snyk auto-Fix/Upgrade PRs
 #       "renovate":      true|false,   # open Renovate PRs (third vendor source)
@@ -286,14 +286,16 @@ if [[ "$has_code_scanning_config" == "true" ]]; then
 	fi
 fi
 
-# semgrep — local run (--config=auto covers Java). `--error` makes it exit
-# non-zero on findings, which we tolerate; normalize to just the results array.
+# semgrep — local run with p/default + p/java. The scan is gather-semgrep.zsh
+# (#3962): a failed one is noted in notes[] with semgrep's own error.
 if [[ "$has_semgrep_config" == "true" ]]; then
 	if command -v semgrep >/dev/null 2>&1; then
-		semgrep --config=auto --json --quiet --error --metrics=off . \
-			>"$findings_dir/semgrep_raw.json" 2>/dev/null || true
-		[[ -s "$findings_dir/semgrep_raw.json" ]] || echo '{"results":[]}' >"$findings_dir/semgrep_raw.json"
-		jq '.results // []' "$findings_dir/semgrep_raw.json" >"$findings_dir/semgrep.json"
+		semgrep_helper="$SCRIPT_DIR/gather-semgrep.zsh"
+		if ! "$semgrep_helper" . p/java \
+			>"$findings_dir/semgrep.json" 2>"$findings_dir/semgrep.stderr"; then
+			echo "[]" >"$findings_dir/semgrep.json"
+			notes+=("Semgrep gather (failed): $(tr '\n' ' ' <"$findings_dir/semgrep.stderr" | sed 's/[[:space:]]*$//')")
+		fi
 	else
 		echo "[]" >"$findings_dir/semgrep.json"
 		notes+=("semgrep is configured but the 'semgrep' binary is not on PATH; install with 'brew install semgrep' or 'pip install semgrep'.")
