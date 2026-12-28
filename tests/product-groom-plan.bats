@@ -499,6 +499,31 @@ many() {
   [ ! -e "$PLAN" ]
 }
 
+@test "read-all output that cannot be read exits 3 and writes no plan (#3958)" {
+  issue 1
+  mkdir "$BATS_TEST_TMPDIR/stubbed"
+  cp "$SCRIPT" "$BATS_TEST_TMPDIR/stubbed/groom-plan.zsh"
+  printf '#!/bin/sh\necho "not a facts line"\n' > "$BATS_TEST_TMPDIR/stubbed/groom-facts.zsh"
+  chmod +x "$BATS_TEST_TMPDIR/stubbed/groom-facts.zsh"
+  run --separate-stderr "$BATS_TEST_TMPDIR/stubbed/groom-plan.zsh" --repo acme/widgets --out "$PLAN"
+  [ "$status" -eq 3 ]
+  [ "$(printf '%s\n' "$stderr" | tail -n 1)" = 'groom-plan.zsh: groom-facts.zsh read-all gave unreadable lines for acme/widgets' ]
+  [ ! -e "$PLAN" ]
+}
+
+@test "a read of one issue that fails for a reason other than gh exits 3 and writes no plan (#3958)" {
+  issue 1
+  mkdir "$BATS_TEST_TMPDIR/stubbed"
+  cp "$SCRIPT" "$BATS_TEST_TMPDIR/stubbed/groom-plan.zsh"
+  printf '#!/bin/sh\ncase "$1" in read-all) exit 0 ;; esac\necho "groom-facts.zsh: boom" >&2\nexit 2\n' \
+    > "$BATS_TEST_TMPDIR/stubbed/groom-facts.zsh"
+  chmod +x "$BATS_TEST_TMPDIR/stubbed/groom-facts.zsh"
+  run --separate-stderr "$BATS_TEST_TMPDIR/stubbed/groom-plan.zsh" --repo acme/widgets --out "$PLAN"
+  [ "$status" -eq 3 ]
+  [ "$stderr" = 'groom-plan.zsh: groom-facts.zsh read failed for acme/widgets#1 (exit 2): groom-facts.zsh: boom' ]
+  [ ! -e "$PLAN" ]
+}
+
 # --- the contract ------------------------------------------------------------------
 
 contract() {
@@ -529,7 +554,7 @@ contract() {
   [ "$(jq -c '[.lanes[] | keys]' <<< "$example")" = '[["lane","now","queue"],["lane","now","queue"]]' ]
   [ "$(jq -c '[.lanes[].now]' <<< "$example")" = '[12,12]' ]
   contains "$(contract)" 'The example'"'"'s issue #12 names two plugins, so it runs now in both lanes, and #14 queues behind it in `orders`.'
-  contains "$(contract)" 'It exits 0 when the plan is written; 2 on a usage error, an `--inputs` file it cannot read or one that is not `{ "marks": [], "dates": [] }` with empty arrays, or an `--out` it cannot write or whose directory does not exist; 3 on a `gh` failure, on a missing `jq` or `groom-facts.zsh`, or on a plan build that fails; and 4 on a dependency cycle among the open issues, which it names on stderr as `dependency cycle: #2 is blocked by #3 is blocked by #2`. On 2, 3 and 4 it writes no plan.'
+  contains "$(contract)" 'It exits 0 when the plan is written; 2 on a usage error, an `--inputs` file it cannot read or one that is not `{ "marks": [], "dates": [] }` with empty arrays, or an `--out` it cannot write or whose directory does not exist; 3 on a `gh` failure, on a missing `jq` or `groom-facts.zsh`, on a `groom-facts.zsh` `read-all` or `read` that fails for a reason other than `gh`, on `read-all` output it cannot read, or on a plan build that fails; and 4 on a dependency cycle among the open issues, which it names on stderr as `dependency cycle: #2 is blocked by #3 is blocked by #2`. On 2, 3 and 4 it writes no plan.'
   contains "$(contract)" 'writes the plan to `--out` and prints one line, `groom-plan: <n> lanes, <n> placed, <n> unplaced`.'
 }
 
@@ -537,7 +562,7 @@ contract() {
   local h
   h="$(sed -n '/^# Exit codes:$/,/^$/p' "$SCRIPT" | sed 's/^# *//' | tr -s '[:space:]' ' ')"
   contains "$h" '2 usage, an --inputs file that cannot be read or breaks its shape, or an --out it cannot write or whose directory does not exist'
-  contains "$h" '3 a gh failure, jq or groom-facts.zsh missing, or a failed plan build'
+  contains "$h" '3 a gh failure, jq or groom-facts.zsh missing, a groom-facts.zsh read-all or read that fails for a reason other than gh, read-all output it cannot read, or a failed plan build'
   contains "$h" '4 a dependency cycle among the open issues, named on stderr'
   contains "$h" 'no plan is written on 2, 3 or 4'
 }
