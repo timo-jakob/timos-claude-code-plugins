@@ -155,8 +155,7 @@ if [[ "$has_ruff_config" == "true" ]]; then
 fi
 
 # semgrep — local run with p/default + p/python. The scan is gather-semgrep.zsh
-# (#3962): a failed one is noted with semgrep's own error, never left to look
-# like a clean repo.
+# (#3962): a failed one is noted in notes[] with semgrep's own error.
 if [[ "$has_semgrep_config" == "true" ]]; then
 	if command -v semgrep >/dev/null 2>&1; then
 		semgrep_helper="$SCRIPT_DIR/gather-semgrep.zsh"

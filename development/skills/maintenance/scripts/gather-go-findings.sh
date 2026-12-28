@@ -312,7 +312,7 @@ fi
 # (empty registry → deferred, #443), semgrep's Go support is GA with cross-file
 # dataflow and the community rules cover Go, so go-semgrep-triage ships —
 # exactly as Java's does. The scan itself is gather-semgrep.zsh (#3962): a
-# failed one is noted with semgrep's own error, never reported as a clean repo.
+# failed one is noted in notes[] with semgrep's own error.
 has_semgrep_config="false"
 if grep -qE 'returntocorp/semgrep|semgrep/semgrep' .pre-commit-config.yaml 2>/dev/null ||
 	grep -qE 'semgrep ci|returntocorp/semgrep|semgrep/semgrep' .github/workflows/*.yml 2>/dev/null; then
