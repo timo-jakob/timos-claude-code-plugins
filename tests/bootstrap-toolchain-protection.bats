@@ -364,6 +364,121 @@ protect_with_tmpdir() {
   done
 }
 
+# --- #3851: the acceptance seal's context, on the evidence of its two halves ----------
+
+SEAL_WF=.github/workflows/acceptance-seal.yml
+SEAL_SCRIPT=scripts/check-acceptance-seal.zsh
+
+stage_seal() {
+  mkdir -p "$W/scripts"
+  touch "$W/$SEAL_WF" "$W/$SEAL_SCRIPT"
+}
+
+@test "#3851: with both seal halves on disk, every D4 row adds exactly acceptance-seal" {
+  protection_stubs
+  touch "$W/.github/workflows/codeql.yml"
+  stage_seal
+  local row n sa v cs want
+  for row in "${D4_ROWS[@]}"; do
+    read -r n sa v cs <<< "$row"
+    : > "$CURL_DATA"
+    run protect_row "$sa" "$v" "$cs"
+    [ "$status" -eq 0 ] || { echo "row $n exited $status: $output"; return 1; }
+    lacks "$output" 'NOT requiring the `acceptance-seal`'
+    want="$({ d4_contexts "$n"; echo acceptance-seal; } | LC_ALL=C sort)"
+    [ "$(put_contexts)" = "$want" ] || { echo "row $n: got [$(put_contexts | paste -sd, -)]"; return 1; }
+  done
+}
+
+@test "#3851: with one seal half missing, the context is not required and the warning names the missing file" {
+  protection_stubs
+  local present missing
+  for present in "$SEAL_WF" "$SEAL_SCRIPT"; do
+    rm -f "$W/$SEAL_WF" "$W/$SEAL_SCRIPT"
+    mkdir -p "$W/scripts"
+    touch "$W/$present"
+    missing="$SEAL_SCRIPT"
+    [ "$present" = "$SEAL_SCRIPT" ] && missing="$SEAL_WF"
+    : > "$CURL_DATA"
+    run protect_row sonarcloud snyk none
+    [ "$status" -eq 0 ] || { echo "$present exited $status: $output"; return 1; }
+    contains "$output" "\`$missing\` is absent — NOT requiring the \`acceptance-seal\`"
+    lacks "$output" "\`$present\` is absent"
+    run ! grep -qx acceptance-seal <<< "$(put_contexts)"
+    # positive control: the rule was PUT with the rest of the set
+    [ "$(put_contexts)" = "$(d4_contexts 2)" ]
+  done
+}
+
+@test "#3851: with neither seal half on disk, the context is not required and nothing warns about it" {
+  protection_stubs
+  run protect_row sonarcloud snyk none
+  [ "$status" -eq 0 ]
+  lacks "$output" 'acceptance-seal'
+  [ "$(put_contexts)" = "$(d4_contexts 2)" ]
+}
+
+@test "#3851: a narrowed sole-Go repo keeps acceptance-seal, with both halves on disk" {
+  protection_stubs
+  stage_go_ci
+  stage_go_gate
+  stage_seal
+  run protect_in_fixture --static-analysis sonarcloud --vulnerabilities trivy --has-dockerfile false \
+    --has-ko false --has-codeql false --sole-go true --default-branch main
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(put_contexts)" = "$(printf '%s\n' acceptance-seal gate sonarcloud | LC_ALL=C sort)" ] ||
+    { echo "got [$(put_contexts | paste -sd, -)]"; return 1; }
+  # and the sole-Go set without the seal: the narrowing itself adds nothing
+  rm -f "$W/$SEAL_WF" "$W/$SEAL_SCRIPT"
+  : > "$CURL_DATA"
+  run protect_in_fixture --static-analysis sonarcloud --vulnerabilities trivy --has-dockerfile false \
+    --has-ko false --has-codeql false --sole-go true --default-branch main
+  [ "$status" -eq 0 ]
+  [ "$(put_contexts)" = "$(printf '%s\n' gate sonarcloud | LC_ALL=C sort)" ]
+}
+
+@test "#3851: the IaC path never requires acceptance-seal, whatever is on disk" {
+  protection_stubs
+  cp "$REPO_ROOT/development/skills/bootstrap/templates/iac/.github/workflows/kubernetes-ci.yml.tmpl" \
+    "$W/.github/workflows/kubernetes-ci.yml"
+  cp "$REPO_ROOT/development/skills/bootstrap/templates/opentofu/.github/workflows/opentofu-ci.yml.tmpl" \
+    "$W/.github/workflows/opentofu-ci.yml"
+  local topic state
+  for topic in kubernetes opentofu; do
+    for state in both workflow script; do
+      rm -f "$W/$SEAL_WF" "$W/$SEAL_SCRIPT"
+      mkdir -p "$W/scripts"
+      case "$state" in
+        both) touch "$W/$SEAL_WF" "$W/$SEAL_SCRIPT" ;;
+        workflow) touch "$W/$SEAL_WF" ;;
+        script) touch "$W/$SEAL_SCRIPT" ;;
+      esac
+      : > "$CURL_DATA"
+      run protect_in_fixture --has-dockerfile false --has-codeql false --iac-only "$topic" --default-branch main
+      [ "$status" -eq 0 ] || { echo "$topic/$state exited $status: $output"; return 1; }
+      [ "$(put_contexts)" = gate ] || { echo "$topic/$state: got [$(put_contexts | paste -sd, -)]"; return 1; }
+      lacks "$output" 'acceptance-seal'
+    done
+  done
+}
+
+# bats test_tags=pin
+@test "#3851: SKILL.md Step 4b states when acceptance-seal is required, and its one-half fallback" {
+  local joined
+  joined="$(tr '\n' ' ' < "$SKILL" | tr -s ' ')"
+  contains "$joined" 'and `acceptance-seal` when both `.github/workflows/acceptance-seal.yml` and `scripts/check-acceptance-seal.zsh` are on disk (#3851), on a sole-Go repo too, since its gate runs no seal check, and never on the IaC path.'
+  contains "$joined" '**The acceptance seal'"'"'s fallback (#3851).** The script also exits 0 after `WARN`ing that one of the seal'"'"'s two halves'
+  contains "$joined" 'When `tests/acceptance/SEALED.json` is in the repo, restore the missing half as §3g step 3 renders it and re-run the script, or list it as an outstanding Step 5 item. When it is not, the half on disk is what a failed seed left: delete it and report the seal as not seeded, never restore the other.'
+  contains "$joined" 'Never report `acceptance-seal` as required after that warning. A repo with neither half and no `SEALED.json` was never sealed, and the script says nothing; a `SEALED.json` with neither half is an outstanding Step 5 item.'
+  contains "$joined" '4. Once all three are in the repo, render `SETUP.md` with `render.zsh --acceptance-seal true`'
+  contains "$joined" 'Every render of `SETUP.md` takes the flag from disk, on a re-run too, and the toolchain refresh passes it among its value flags: `--acceptance-seal true` exactly when'
+  contains "$joined" 'the condition Step 4b'"'"'s script requires the context on, and `--acceptance-seal false` otherwise.'
+  contains "$joined" '| `ACCEPTANCE_SEAL` | `--acceptance-seal true` — §3g step 4'"'"'s rule (#3851)'
+  local arch
+  arch="$(tr '\n' ' ' < "$REPO_ROOT/ARCHITECTURE.md" | tr -s ' ')"
+  contains "$arch" 'Bootstrap'"'"'s `branch-protection.sh` makes `acceptance-seal` a required context exactly when the workflow and the script are both on disk, off the IaC path'
+}
+
 @test "#1671 AC2: no Dockerfile drops image and nothing else (the per-stack half of D1)" {
   protection_stubs
   cd "$W"
@@ -821,7 +936,7 @@ full_go_set() {
   block="$(awk -v s="scripts/branch-protection.sh\" \\\\" 'index($0, s) { on = 1 } on { print } on && !/\\$/ { exit }' "$SKILL")"
   contains "$block" "--sole-go \"<is-sole-go.zsh --primary <primary> --languages '<languages>': exit 0 → true, exit 1 → false, exit 2 → stop and relay its usage error — OMIT on the §3l IaC path>\""
   joined="$(tr -s '[:space:]' ' ' < "$SKILL")"
-  contains "$joined" 'A **sole-Go** repo (`--sole-go true`, #2616) with `go-ci.yml` on disk, a `scripts/go-gate.zsh` that carries #2614'"'"'s secrets stage (its `gitleaks git` line), a recorded `gate:` in `.maintenance.yml` that is absent or the default `make check` (read as `{{GATE_COMMAND}}`'"'"'s row reads it) and a `.pre-commit-config.yaml` on disk carrying the semgrep hook (`id: semgrep`) requires exactly `gate`, the `static_analysis` job unless it is `none`, `image` as above and the `analyze (<lang>)` legs as above'
+  contains "$joined" 'A **sole-Go** repo (`--sole-go true`, #2616) with `go-ci.yml` on disk, a `scripts/go-gate.zsh` that carries #2614'"'"'s secrets stage (its `gitleaks git` line), a recorded `gate:` in `.maintenance.yml` that is absent or the default `make check` (read as `{{GATE_COMMAND}}`'"'"'s row reads it) and a `.pre-commit-config.yaml` on disk carrying the semgrep hook (`id: semgrep`) requires exactly `gate`, the `static_analysis` job unless it is `none`, `image` as above, the `analyze (<lang>)` legs as above and `acceptance-seal` as above'
   contains "$joined" 'existing rule the same way. Otherwise the script keeps the full set.'
   contains "$joined" 'else the required `semgrep` check — on a **sole-Go** render (#2616) the semgrep stage of the required `gate` check instead |'
   contains "$joined" 'With `go-ci.yml` on disk but `scripts/go-gate.zsh` absent or predating #2614 (no `gitleaks git` secrets stage), the gate does not yet run the folded checks: the script exits 0 after `WARN`ing so, having applied the **full** language-app set — re-run `/development:bootstrap` to refresh `scripts/go-gate.zsh`, or list it as an outstanding Step 5 item quoting the warning.'
@@ -830,7 +945,7 @@ full_go_set() {
   contains "$joined" 'refuses** — exit 1, `NOT applying branch protection`, no rule written — as the IaC path does: list the unapplied rule and merge settings as an outstanding Step 5 item quoting the message.'
   contains "$joined" '`--sole-go` (off the §3l path), `--default-branch` and'
   contains "$joined" 'For a sole-Go repo that `branch-protection.sh` narrows the comparison set is the **sole-Go set** (Step 4b states when, #2616)'
-  contains "$joined" 'For a **sole-Go** render (render.zsh'"'"'s own sole-Go derivation, #2615) the list is the sole-Go set instead (#2616): `gate`, the analyser'"'"'s job, the `analyze (<lang>)` legs and `image` on the same conditions, plus `test-and-coverage` when `--languages` includes `swift` (its Swift job reports under that name and the gate runs no Swift) |'
+  contains "$joined" 'For a **sole-Go** render (render.zsh'"'"'s own sole-Go derivation, #2615) the list is the sole-Go set instead (#2616): `gate`, the analyser'"'"'s job, the `analyze (<lang>)` legs and `image` on the same conditions, plus `test-and-coverage` when `--languages` includes `swift` (its Swift job reports under that name and the gate runs no Swift). Either list adds `acceptance-seal` when `--acceptance-seal true` is passed, by §3g step 4'"'"'s rule (#3851) |'
   contains "$joined" 'A narrowed Go+Swift repo still requires `test-and-coverage` when a `quality-*.yml` on disk carries the `test-and-coverage-swift` job: that job runs the Swift tests and coverage floor, reports as `test-and-coverage`, and the gate runs no Swift.'
   contains "$(tr -s '[:space:]' ' ' < "$REPO_ROOT/development/skills/bootstrap/templates/common/SETUP.md.tmpl")" \
     'A Go repository with Swift keeps `test-and-coverage`: its Swift job reports under that name, and the gate runs no Swift.'

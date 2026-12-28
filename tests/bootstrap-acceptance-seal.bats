@@ -234,13 +234,13 @@ sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
   contains "$sec" '1. Copy every file this run renders under `tests/acceptance/` into the repo first'
   contains "$sec" '2. Write the first manifest, after that last render into `tests/acceptance/`:'
   contains "$sec" '"<skill-base-dir>/scripts/seed-acceptance-seal.zsh" --repo "<repo-path>"'
-  contains "$sec" 'If either of the two cannot be rendered and copied, delete the `SEALED.json` step 2 wrote'
+  contains "$sec" 'If either of the two cannot be rendered and copied, delete the `SEALED.json` step 2 wrote and whichever of the two was copied, and name it in the final report, so none of the three stays.'
   contains "$sec" 'A manifest `HEAD` does not hold is not an adoption but what an earlier attempt of this first bootstrap left: delete it and run step 2 again.'
   contains "$sec" '3. Only on its exit 0, render the other two'
   contains "$sec" 'On exit 1 — the repo already carries a manifest, or holds a file under `tests/acceptance/` no `--rendered` names — render neither'
   contains "$sec" '`detect-stack.sh` never lists one of the three in `missing_artifacts`, so a re-run'\''s gap-fill adds none of them.'
   contains "$sec" 'It lists each rendered file with the SHA-256 of the file and `story` 0, and writes `"files": {}` when none was rendered.'
-  contains "$sec" 'It reports on every pull request but is not yet a required context.'
+  contains "$sec" 'It reports on every pull request, and Step 4b makes it a required context (#3851).'
   contains "$sec" '**A re-run never seeds, and never renders into an adopted tree.**'
 }
 

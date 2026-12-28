@@ -176,6 +176,11 @@
 #                                 true exactly when .gitmodules declares the
 #                                 styleguide submodule once its step has run;
 #                                 any other value is a usage error (exit 2)
+#   --acceptance-seal true|false  ACCEPTANCE_SEAL block (default: false), and
+#                                 `acceptance-seal` in {{REQUIRED_CONTEXTS}} —
+#                                 the skill passes true by SKILL.md §3g step 4's
+#                                 rule (#3851); any other value is a usage
+#                                 error (exit 2)
 #   --swift-build-system swiftpm|xcode
 #                                 SWIFT_SWIFTPM / SWIFT_XCODE blocks
 #                                 (default: swiftpm)
@@ -201,6 +206,7 @@ visibility="public"
 docker="false"
 claude_plugin="false"
 styleguide="false"
+acceptance_seal="false"
 swift_build_system="swiftpm"
 security_email=""
 security_email_set=0
@@ -269,6 +275,12 @@ while (($# > 0)); do
 		[[ "${2-}" == true || "${2-}" == false ]] ||
 			{ print -u2 -- "render.zsh: --styleguide must be true or false, got: ${2-}" && usage; }
 		styleguide="$2" && shift 2
+		;;
+	--acceptance-seal)
+		# a typo must not silently drop a required context from SETUP.md (#3851)
+		[[ "${2-}" == true || "${2-}" == false ]] ||
+			{ print -u2 -- "render.zsh: --acceptance-seal must be true or false, got: ${2-}" && usage; }
+		acceptance_seal="$2" && shift 2
 		;;
 	--swift-build-system) swift_build_system="$2" && shift 2 ;;
 	--help | -h) usage ;;
@@ -426,7 +438,8 @@ fi
 # sole-Go set instead — `gate`, the analyser's job, the analyze legs and image —
 # since its gate runs every other check (#2614), matching branch-protection.sh —
 # plus test-and-coverage on a Go+Swift render, whose Swift job reports under that
-# name and runs the Swift tests the gate does not.
+# name and runs the Swift tests the gate does not. Either set ends with
+# acceptance-seal iff --acceptance-seal true (#3851).
 contexts_block=""
 if (( ${+vals[STATIC_ANALYSIS]} && ${+vals[VULNERABILITIES]} && ${+vals[CODE_SCANNING]} )); then
 	typeset -a ctx=()
@@ -448,6 +461,8 @@ if (( ${+vals[STATIC_ANALYSIS]} && ${+vals[VULNERABILITIES]} && ${+vals[CODE_SCA
 		done
 	fi
 	[[ "$docker" == "true" ]] && ctx+=(image)
+	# the seal's own workflow (#3851): on the sole-Go set too, since its gate runs no seal check
+	[[ "$acceptance_seal" == "true" ]] && ctx+=(acceptance-seal)
 	typeset -a _items=()
 	typeset _c
 	for _c in "${ctx[@]}"; do _items+=("  - \`$_c\`"); done
@@ -534,6 +549,8 @@ keep_block() {
 	CLAUDE_PLUGIN) [[ "$claude_plugin" == "true" ]] ;;
 	# the styleguide/ submodule's Dependabot entry and CLAUDE.md section (#3016)
 	STYLEGUIDE) [[ "$styleguide" == "true" ]] ;;
+	# SETUP.md §4's note on the acceptance-seal context (#3851)
+	ACCEPTANCE_SEAL) [[ "$acceptance_seal" == "true" ]] ;;
 	SURFACE_CLI) has_surface cli ;;
 	SURFACE_REST) has_surface rest ;;
 	SURFACE_WEB_UI) has_surface web_ui ;;

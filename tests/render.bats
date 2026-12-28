@@ -409,6 +409,66 @@ EOF
   done
 }
 
+@test "render: #3851 --acceptance-seal true adds acceptance-seal to REQUIRED_CONTEXTS, on the sole-Go set too" {
+  printf '{{REQUIRED_CONTEXTS}}\n' > "$T/c.tmpl"
+  local -a tc=(--static-analysis sonarcloud --vulnerabilities trivy --code-scanning none)
+  run zsh "$SCRIPT" --templates "$T" --out "$OUT/on" --languages python "${tc[@]}" --acceptance-seal true c.tmpl
+  [ "$status" -eq 0 ]
+  local want
+  want="$(printf '  - `%s`\n' test-and-coverage sonarcloud trivy-fs semgrep license-fs pre-commit \
+    no-cluster-deploy acceptance-seal)"
+  [ "$(cat "$OUT/on/c")" = "$want" ]
+  # a sole-Go render keeps it: its gate runs no seal check
+  run zsh "$SCRIPT" --templates "$T" --out "$OUT/go" --languages go --primary go "${tc[@]}" \
+    --acceptance-seal true c.tmpl
+  [ "$status" -eq 0 ]
+  [ "$(cat "$OUT/go/c")" = "$(printf '  - `%s`\n' gate sonarcloud acceptance-seal)" ]
+  # --acceptance-seal false and no flag at all name it nowhere
+  local v
+  for v in false default; do
+    if [ "$v" = default ]; then
+      run zsh "$SCRIPT" --templates "$T" --out "$OUT/$v" --languages python "${tc[@]}" c.tmpl
+    else
+      run zsh "$SCRIPT" --templates "$T" --out "$OUT/$v" --languages python "${tc[@]}" --acceptance-seal "$v" c.tmpl
+    fi
+    [ "$status" -eq 0 ]
+    run ! grep -q 'acceptance-seal' "$OUT/$v/c"
+    grep -qx '  - `no-cluster-deploy`' "$OUT/$v/c"
+  done
+}
+
+@test "render: #3851 --acceptance-seal refuses a value that is not true or false, writing nothing" {
+  printf '{{REQUIRED_CONTEXTS}}\n' > "$T/c.tmpl"
+  local bad
+  for bad in yes True ''; do
+    run zsh "$SCRIPT" --templates "$T" --out "$OUT" --languages python --static-analysis none \
+      --vulnerabilities none --code-scanning none --acceptance-seal "$bad" c.tmpl
+    [ "$status" -eq 2 ]
+    contains "$output" "--acceptance-seal must be true or false"
+    [ ! -e "$OUT/c" ]
+  done
+}
+
+@test "render: #3851 the real SETUP.md names acceptance-seal in its required checks exactly when the seal is seeded" {
+  local -a common=(--languages python --project-name demo --project-slug acme/demo --project-key acme_demo
+    --org-key acme --static-analysis sonarcloud --vulnerabilities trivy --code-scanning none)
+  run zsh "$SCRIPT" --templates "$REAL_TEMPLATES" --out "$OUT/on" "${common[@]}" --acceptance-seal true \
+    common/SETUP.md.tmpl
+  [ "$status" -eq 0 ]
+  grep -qx '  - `acceptance-seal`' "$OUT/on/common/SETUP.md"
+  grep -qF '  - **`acceptance-seal` (#3851)**, listed above,' "$OUT/on/common/SETUP.md"
+  run zsh "$SCRIPT" --templates "$REAL_TEMPLATES" --out "$OUT/off" "${common[@]}" common/SETUP.md.tmpl
+  [ "$status" -eq 0 ]
+  run ! grep -q 'acceptance-seal' "$OUT/off/common/SETUP.md"
+  # positive control: the list itself was rendered
+  grep -qx '  - `no-cluster-deploy`' "$OUT/off/common/SETUP.md"
+  # the IaC path renders no list at all, so it never names it
+  run zsh "$SCRIPT" --templates "$REAL_TEMPLATES" --out "$OUT/iac" --primary kubernetes --languages "" \
+    --project-name demo --project-slug acme/demo --project-key acme_demo --org-key acme common/SETUP.md.tmpl
+  [ "$status" -eq 0 ]
+  run ! grep -q 'acceptance-seal' "$OUT/iac/common/SETUP.md"
+}
+
 @test "render: DOCKER block follows --docker" {
   printf '# --- DOCKER-START ---\ndocker: yes\n# --- DOCKER-END ---\n' > "$T/d.tmpl"
   run zsh "$SCRIPT" --templates "$T" --out "$OUT" --docker false d.tmpl

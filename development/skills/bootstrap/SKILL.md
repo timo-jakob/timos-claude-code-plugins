@@ -1525,7 +1525,7 @@ fails loudly rather than guessing:
 | --- | --- |
 | `{{RUNNER}}` / `{{SWIFT_RUNNER}}` | the quality workflows' runner rule, from `--static-analysis`: `self-hosted` / `[self-hosted, macos]` iff `sonarqube`, else `ubuntu-latest` / `macos-latest`. `codeql.yml` keeps its hard-coded `ubuntu-latest` — it renders only on public repos |
 | `{{SAST_GATE}}` | the SAST gate Snyk Code defers to, from `--code-scanning`: CodeQL's `analyze (<lang>)` checks iff `codeql`, else the required `semgrep` check — on a **sole-Go** render (#2616) the semgrep stage of the required `gate` check instead |
-| `{{REQUIRED_CONTEXTS}}` | `SETUP.md` §4's required-check list, one bullet per context, from all three toolchain flags plus `--languages` and `--docker`: `test-and-coverage`, the analyser's job, `trivy-fs` iff `trivy` (Snyk has no CI job), `semgrep`, `license-fs`, `pre-commit`, `no-cluster-deploy`, one `analyze (<lang>)` per CodeQL language iff `codeql`, and `image` iff a Dockerfile (D1 in #1670; a ko repo's `image` comes from `ko-image.yml`, which `SETUP.md` §4's `image` note covers). For a **sole-Go** render (render.zsh's own sole-Go derivation, #2615) the list is the sole-Go set instead (#2616): `gate`, the analyser's job, the `analyze (<lang>)` legs and `image` on the same conditions, plus `test-and-coverage` when `--languages` includes `swift` (its Swift job reports under that name and the gate runs no Swift) |
+| `{{REQUIRED_CONTEXTS}}` | `SETUP.md` §4's required-check list, one bullet per context, from all three toolchain flags plus `--languages` and `--docker`: `test-and-coverage`, the analyser's job, `trivy-fs` iff `trivy` (Snyk has no CI job), `semgrep`, `license-fs`, `pre-commit`, `no-cluster-deploy`, one `analyze (<lang>)` per CodeQL language iff `codeql`, and `image` iff a Dockerfile (D1 in #1670; a ko repo's `image` comes from `ko-image.yml`, which `SETUP.md` §4's `image` note covers). For a **sole-Go** render (render.zsh's own sole-Go derivation, #2615) the list is the sole-Go set instead (#2616): `gate`, the analyser's job, the `analyze (<lang>)` legs and `image` on the same conditions, plus `test-and-coverage` when `--languages` includes `swift` (its Swift job reports under that name and the gate runs no Swift). Either list adds `acceptance-seal` when `--acceptance-seal true` is passed, by §3g step 4's rule (#3851) |
 
 Output is byte-identical across sessions for the same inputs.
 
@@ -1800,6 +1800,7 @@ in the same PR:
 | `DEFERRED_TOOLS` | any category is `none` — `SETUP.md`'s `DEFERRED-TOOLS-START`/`END` block, omitted when nothing is deferred |
 | `CLAUDE_PLUGIN` | `--claude-plugin true` |
 | `STYLEGUIDE` | `--styleguide true` — `.gitmodules` declares the `styleguide` submodule once §3k.5a has run (#3016): the `gitsubmodule` entry in `.github/dependabot.yml` and the `## Read the styleguide before UI changes` section of `CLAUDE.md` |
+| `ACCEPTANCE_SEAL` | `--acceptance-seal true` — §3g step 4's rule (#3851): `SETUP.md` §4's note on the `acceptance-seal` context |
 | `SURFACE_CLI` | `cli` in `--acceptance-interfaces` |
 | `SURFACE_REST` | `rest` in `--acceptance-interfaces` |
 | `SURFACE_WEB_UI` | `web-ui` in `--acceptance-interfaces` |
@@ -2713,9 +2714,19 @@ In this order:
    (`--default-branch`). Its job, `acceptance-seal`, runs
    `scripts/check-acceptance-seal.zsh check --repo .` on every pull request with
    no path filter and fails when the check does not exit 0. It reports on every
-   pull request but is not yet a required context. If either of the two cannot
-   be rendered and copied, delete the `SEALED.json` step 2 wrote and name it in
-   the final report, so none of the three stays.
+   pull request, and Step 4b makes it a required context (#3851). If either of
+   the two cannot be rendered and copied, delete the `SEALED.json` step 2 wrote
+   and whichever of the two was copied, and name it in the final report, so
+   none of the three stays.
+4. Once all three are in the repo, render `SETUP.md` with
+   `render.zsh --acceptance-seal true`, replacing the copy this run or an
+   earlier attempt of it wrote, so its §4 list of required checks names
+   `acceptance-seal`. Every render of `SETUP.md` takes the flag from disk, on a
+   re-run too, and the toolchain refresh passes it among its value flags:
+   `--acceptance-seal true` exactly when `.github/workflows/acceptance-seal.yml`
+   and `scripts/check-acceptance-seal.zsh` are both in the repo off the §3l
+   path, the condition Step 4b's script requires the context on, and
+   `--acceptance-seal false` otherwise.
 
 On exit 1 — the repo already carries a manifest, or holds a file under
 `tests/acceptance/` no `--rendered` names — render neither, and name it in the
@@ -7095,15 +7106,18 @@ The script applies a single protection rule that:
   `ko-image.yml` is on disk), `analyze (<lang>)` per language when
   `--has-codeql` is true **and** `codeql.yml` is on disk, and
   `no-cluster-deploy` when both of its halves are on disk (#1670 D1), and a Go
-  repo's `gate` in addition when `go-ci.yml` is on disk (#2122). A **sole-Go**
+  repo's `gate` in addition when `go-ci.yml` is on disk (#2122), and
+  `acceptance-seal` when both `.github/workflows/acceptance-seal.yml` and
+  `scripts/check-acceptance-seal.zsh` are on disk (#3851), on a sole-Go repo too,
+  since its gate runs no seal check, and never on the IaC path. A **sole-Go**
   repo (`--sole-go true`, #2616) with `go-ci.yml` on disk, a
   `scripts/go-gate.zsh` that carries #2614's secrets stage (its `gitleaks git`
   line), a recorded `gate:` in `.maintenance.yml` that is absent or the default
   `make check` (read as `{{GATE_COMMAND}}`'s row reads it) and a
   `.pre-commit-config.yaml` on disk carrying the semgrep hook (`id: semgrep`)
   requires exactly
-  `gate`, the `static_analysis` job unless it is `none`, `image` as above and
-  the `analyze (<lang>)` legs as above: its gate runs the folded checks
+  `gate`, the `static_analysis` job unless it is `none`, `image` as above,
+  the `analyze (<lang>)` legs as above and `acceptance-seal` as above: its gate runs the folded checks
   (`test-and-coverage`, `semgrep`, `pre-commit`, `license-fs`, `trivy-fs`,
   `no-cluster-deploy`), so none of them is required, and a re-run narrows an
   existing rule the same way. Otherwise the script keeps the full set. A narrowed
@@ -7151,9 +7165,21 @@ never wedged at `expected`. Watch for that warning on a non-IaC path: it means
 the direct-to-cluster gate is **not enforced**. Render the pair (§3a) and re-run
 the script; if you cannot, list it as an outstanding Step 5 item rather than
 reporting the context as required. Never infer from exit 0 alone that every
-context in §3a's list was applied — four of them (`image` on the ko lane,
-`no-cluster-deploy`, `analyze (<lang>)` and Go's `gate`) are computed from on-disk probes,
-not from the flags alone.
+context in §3a's list was applied — five of them (`image` on the ko lane,
+`no-cluster-deploy`, `analyze (<lang>)`, Go's `gate` and `acceptance-seal`) are computed from
+on-disk probes, not from the flags alone.
+
+**The acceptance seal's fallback (#3851).** The script also exits 0 after
+`WARN`ing that one of the seal's two halves, `.github/workflows/acceptance-seal.yml`
+or `scripts/check-acceptance-seal.zsh`, is absent while the other is on disk,
+having applied the rule **without** `acceptance-seal`. It means the seal is
+**not enforced**. When `tests/acceptance/SEALED.json` is in the repo, restore
+the missing half as §3g step 3 renders it and re-run the script, or list it as
+an outstanding Step 5 item. When it is not, the half on disk is what a failed
+seed left: delete it and report the seal as not seeded, never restore the other.
+Never report `acceptance-seal` as required after that warning. A repo with
+neither half and no `SEALED.json` was never sealed, and the script says nothing;
+a `SEALED.json` with neither half is an outstanding Step 5 item.
 
 **A third, for CodeQL (#1671).** With `--has-codeql true` the script also exits
 0 after `WARN`ing that `.github/workflows/codeql.yml` is absent, having applied
