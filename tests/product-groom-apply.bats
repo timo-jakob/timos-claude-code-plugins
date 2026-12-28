@@ -705,6 +705,19 @@ with_facts_log() {
   [ "$(writes | grep -c 'issues/1[45]/')" -eq 0 ]
 }
 
+@test "types_approved false: a groomed issue after one with no facts comment still keeps its facts (#3828)" {
+  issue 14; issue 15
+  item 14 keep; item 15 keep
+  groomed 15
+  write_report
+  approve '[]' false
+  run_apply
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | jq -c '[.facts_kept, .facts_written]')" = '[[15],[14]]' ]
+  [ "$(facts_of 15)" = '["feature",["S-3"]]' ]
+  [ "$(writes | grep -c 'issues/15/')" -eq 0 ]
+}
+
 @test "types_approved false: a facts read that exits 3 stops apply, exit 3, the issue named, no facts written (#3828)" {
   issue 14
   item 14 keep
