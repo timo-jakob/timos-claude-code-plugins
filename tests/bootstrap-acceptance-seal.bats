@@ -289,9 +289,15 @@ hook_exclude() { yq -o=json '.repos' "$PC" | jq -r --arg id "$1" '[.[].hooks[] |
 
 @test "#3853 no seeded scanner hook excludes anything, and the config sets no top-level exclude" {
   render_precommit
-  local id
+  local id run_line
   for id in $SCAN_HOOKS; do
     [ "$(hook_exclude "$id")" = 'none' ] || { echo "hook $id: $(hook_exclude "$id")"; false; }
+    # No other key narrows a scanner either: no files filter, and no path-skipping token in its args or entry.
+    run_line="$(yq -o=json '.repos' "$PC" | jq -r --arg id "$id" '[.[].hooks[] | select(.id == $id) | (if has("files") then "files-filter" else empty end), .args[]?, (.entry // empty)] | join(" ")')"
+    lacks "$run_line" 'files-filter'
+    lacks "$run_line" 'acceptance'
+    lacks "$run_line" '--skip'
+    lacks "$run_line" '--exclude'
   done
   for id in $OTHER_HOOKS; do
     lacks "$(hook_exclude "$id")" 'acceptance'
@@ -319,6 +325,9 @@ hook_exclude() { yq -o=json '.repos' "$PC" | jq -r --arg id "$1" '[.[].hooks[] |
   local T="$B/templates"
   run -1 grep -l 'tests/acceptance' "$T/common/.gitleaks.toml" "$T/common/trivy.yaml.tmpl" "$T/public/.snyk.tmpl"
   [ -z "$(find "$T" -name '.semgrepignore' -o -name '.trivyignore*' -o -name '.gitleaksignore')" ]
+  # A wider skip names no such path, so the path-skipping keys themselves are absent.
+  [ "$(yq -r '.scan."skip-dirs" // .scan."skip-files" // "none"' "$T/common/trivy.yaml.tmpl")" = "none" ]
+  run -1 grep -E '^[[:space:]]*paths[[:space:]]*=' "$T/common/.gitleaks.toml"
 }
 
 @test "#3853 yamllint keeps a sealed file's bytes and passes it, and still fails the same file elsewhere" {
