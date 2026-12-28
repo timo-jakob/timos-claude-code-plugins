@@ -150,10 +150,11 @@ one runtime `to_version` names.
 
 `WebFetch`, in order of preference:
 
-- The official release notes for `<to_version>`
-  (`https://go.dev/doc/go<to_version>` — e.g. `https://go.dev/doc/go1.24`)
-- The release history / milestones for removed/deprecated APIs
-  (`https://go.dev/doc/devel/release`)
+- The official release notes for the major.minor of `<to_version>`
+  (`https://go.dev/doc/go<major.minor>` — e.g. `https://go.dev/doc/go1.24`
+  for `1.24` and for `1.24.5`; Go publishes no page per patch release)
+- The release history, which lists every patch release, and the milestones
+  for removed/deprecated APIs (`https://go.dev/doc/devel/release`)
 
 Extract the documented breaking/behavioral changes relevant to this repo
 (removed stdlib symbols, changed defaults, new vet checks). This list is
@@ -198,8 +199,9 @@ the `go` directive, in both `auto` and `skip` modes:
 5. **No qualifying release yet.** Change no pin at all, Go pins included,
    commit nothing, and escalate (see *Escalation*).
 
-Then apply the version swap to every touch point found in step 1, and the
-golangci-lint release this check picked, if any. Record each file changed
+Then apply the version swap to every touch point found in step 1 whose pin
+is below `to_version`, never lowering a pin, and the golangci-lint release
+this check picked, if any. Record each file changed
 under **Runtime** in your notes.
 
 ### 4. Verify locally (when `local_verification_mode == "auto"`)
