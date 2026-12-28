@@ -10787,6 +10787,15 @@ export of the order list. It is a Feature resting on the charter's scope entry
   0; 1 when the issue has no facts comment; 2 on a usage error; 3 on a `gh`
   failure, an unreadable block (no single JSON object, or one that fails
   validation) or two facts comments.
+- `read-all --repo <owner/name>` prints one compact JSON line per open issue
+  of the repository, in issue-number order: `{"number": N, "facts": <block>}`
+  where `read` would print the block, and
+  `{"number": N, "reason": "no grooming facts"}` or
+  `{"number": N, "reason": "facts unreadable: <why>"}` where `read` would exit
+  1 or refuse the facts comment. It applies `read`'s trust rule, validation and
+  two-comments refusal. Its `gh` calls are bounded by the pages of open issues
+  and their comments, never one call per issue. It exits 0, 2 on a usage error
+  and 3 on a `gh` failure. `groom-plan.zsh` reads the facts through it.
 - `write --repo <owner/name> --issue <N> --file <block.json>` validates the
   block, then creates the facts comment or edits the one there is; a second
   write creates no second comment, and a write of the body the comment already

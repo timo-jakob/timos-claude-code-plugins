@@ -5,7 +5,7 @@
 #
 # The contract is ARCHITECTURE.md, *Grooming plan (`groom-plan/v1`)*. It reads
 # every open issue of the repository: its groom/v1 facts, through the sibling
-# groom-facts.zsh `read`, its native blockedBy edges and its `priority:`
+# groom-facts.zsh `read-all`, its native blockedBy edges and its `priority:`
 # labels. It writes one groom-plan/v1 document to --out and prints one summary
 # line on stdout. It writes nothing to GitHub.
 #
@@ -103,11 +103,30 @@ issues="$(print -r -- "$raw" | jq -cs --arg repo "$repo" '
             | select(.state == "OPEN" and .repository.nameWithOwner == $repo) | .number]}]}' 2>/dev/null)" \
   || { print -r -- "$me: gh gave an unreadable issue list for $repo" >&2; exit 3; }
 
-# Each issue's facts, or the reason it has none the plan can place.
+# Each issue's facts, or the reason it has none the plan can place, read in
+# one pass through the sibling groom-facts.zsh `read-all` (#3825), whose gh calls
+# are bounded by the pages of open issues and their comments.
 local facts="" n block err rc
 local errfile="$(mktemp)"
 trap 'rm -f "$errfile"' EXIT
-for n in $(print -r -- "$issues" | jq -r '.issues[].number'); do
+rc=0
+facts="$("$here/groom-facts.zsh" read-all --repo "$repo" 2>"$errfile")" || rc=$?
+if (( rc != 0 )); then
+  err="$(sed -n 1p "$errfile")"
+  if (( rc == 3 )) && [[ "$err" == *": gh "* ]]; then
+    print -r -- "$me: gh failed reading the facts of $repo" >&2; exit 3
+  fi
+  print -r -- "$me: groom-facts.zsh read-all failed for $repo (exit $rc): $err" >&2; exit 3
+fi
+[[ -z "$facts" ]] || facts+=$'\n'
+
+# An issue opened between the two listings has no read-all line: it is read on
+# its own, so every open issue the plan lists has its facts or its reason.
+local missing
+missing="$(jq -rn --argjson g "$issues" --slurpfile f <(print -rn -- "$facts") \
+  '($f | map(.number)) as $seen | $g.issues[].number | select(IN($seen[]) | not)')" \
+  || { print -r -- "$me: groom-facts.zsh read-all gave unreadable lines for $repo" >&2; exit 3; }
+for n in ${(f)missing}; do
   rc=0
   block="$("$here/groom-facts.zsh" read --repo "$repo" --issue "$n" 2>"$errfile")" || rc=$?
   err="$(sed -n 1p "$errfile")"
@@ -125,8 +144,9 @@ done
 local plan
 plan="$(jq -n --argjson g "$issues" --argjson inputs "$inputs_json" --arg repo "$repo" \
   --arg taken_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --slurpfile facts <(print -rn -- "$facts") '
-  ($facts | map({key: (.number | tostring), value: .}) | from_entries) as $f
-  | ($g.issues | map(.number)) as $open
+  ($g.issues | map(.number)) as $open
+  | ($facts | map(select(.number | IN($open[])))) as $facts
+  | ($facts | map({key: (.number | tostring), value: .}) | from_entries) as $f
   | [$g.issues[] | .blocked_by |= (map(select(IN($open[]))) | unique)] as $nodes
   # Declared dependencies first, then priority, then filing order. #3200 adds
   # its marks and dates to this key; with $inputs empty they weigh nothing.
