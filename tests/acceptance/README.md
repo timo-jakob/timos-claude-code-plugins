@@ -109,6 +109,10 @@ bats tests/acceptance/cli/composition-renovate.bats
 # and primary recipes, the gather against a stubbed `gh`, and the planner
 bats tests/acceptance/cli/composition-maintenance.bats
 
+# the semgrep gather of the Go, Java and Python gathers (#3962) — 7 story
+# cases; four run the real semgrep, which downloads its rules from the registry
+bats tests/acceptance/cli/maintenance-semgrep-gather.bats
+
 # the org API styleguide ruleset (#689 + #944) — 40 cases:
 #   9 + 13 story, 15 clause-isolating, 2 #1330 premise, 1 seed-lint
 bats tests/acceptance/cli/api-styleguide.bats

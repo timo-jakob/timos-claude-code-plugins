@@ -81,9 +81,10 @@ The script takes `<repo_path>` and prints one JSON object:
   configured tools (zero findings → `[]`).
 - **Reuse the language-agnostic helpers** rather than re-implementing them:
   `gather-sonarcloud.zsh` (Sonar findings + Quality Gate), `gather-github-security.zsh`
-  (CodeQL + Scorecard alerts), `gather-container-scan.zsh` (Snyk container CVEs).
-  Java and Swift both call these unchanged — only the CodeQL/Sonar *rule IDs*
-  differ per language.
+  (CodeQL + Scorecard alerts), `gather-container-scan.zsh` (Snyk container CVEs),
+  `gather-semgrep.zsh` (semgrep findings, given the language's own rule pack).
+  The language gathers call these unchanged — only the CodeQL/Sonar *rule IDs*
+  and the semgrep pack differ per language.
 - **Coverage is trustworthy-or-withheld (#258).** Emit `null` with
   `reliable: false` and a `reason` when you can't trust the figure; never
   fabricate. Coverage uses the **region-scoped** model — see the per-language
