@@ -453,7 +453,8 @@ notes+=("coverage measurement: source=$coverage_source, reliable=$coverage_relia
 # GitHub-Actions scanning are unchanged (Go's blessed image path is ko, which
 # has no Dockerfile to scan). govulncheck needs no config file, so it is
 # "configured" whenever the repo is a Go module (go.mod present). Findings route
-# to go-major-upgrade (the advised fixed version clears the vuln). Graceful:
+# to go-major-upgrade (the advised fixed version clears the vuln); a standard
+# library finding (module `stdlib`) needs a newer Go, not routed yet (#3972). Graceful:
 # no govulncheck, or a binary/network failure → [] + a "NOT measured" note.
 #
 # WHICH govulncheck (#3963): the one go.mod pins as a `tool`, run with
