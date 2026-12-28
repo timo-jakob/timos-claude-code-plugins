@@ -353,7 +353,10 @@ hook_exclude() { yq -o=json '.repos' "$PC" | jq -r --arg id "$1" '[.[].hooks[] |
   local body
   body="$(printf 'a1B2c3D4e5F6g7H8i9J0%.0s' 1 2 | cut -c1-36)"
   printf 'TOKEN = "%s%s"\n' 'gh''p_' "$body" > "$WORK/tests/acceptance/cli/test_token.py"
-  run -1 gitleaks dir --no-banner --config "$WORK/.gitleaks.toml" "$WORK"
+  run -1 gitleaks dir --no-banner --config "$WORK/.gitleaks.toml" \
+    --report-format json --report-path "$BATS_TEST_TMPDIR/gitleaks.json" "$WORK"
+  # Exit 1 is also a config that failed to load, so the finding itself is read.
+  [ "$(jq -r '.[] | select(.File | endswith("/tests/acceptance/cli/test_token.py")) | .RuleID' "$BATS_TEST_TMPDIR/gitleaks.json")" = 'github-pat' ]
 }
 
 # bats test_tags=pin
