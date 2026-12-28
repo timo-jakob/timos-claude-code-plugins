@@ -285,7 +285,10 @@ as its own question, and never merge two of them into one question. Start the
    open.
 4. **Approval 5: the proposed types, as one batch.** Show every item with facts
    and the type the judge proposed. A yes sets `types_approved` to `true`;
-   anything else to `false`, and the facts are then written with `type` `null`.
+   anything else to `false`. A decline never erases facts approved earlier: it
+   leaves already-groomed issues' facts unwritten, so a later `--changed` run
+   over the same ids judges them again. Only an issue with no facts comment yet
+   gets its facts written, with `type` `null` and `rests_on` `[]`.
 
 An issue the maintainer did not approve is not closed, and gets no facts either:
 the next run judges it again.
@@ -309,7 +312,10 @@ Hash the report as it now stands (`shasum -a 256`, or `sha256sum`) and write
 It closes each approved issue whose fingerprint still matches the report, each
 with a comment that gives the reason, its evidence and "Reopen it if you want it
 after all", and writes the facts of every kept or refined issue that is
-unchanged. Report its stdout's lists.
+unchanged, except that on a decline at Approval 5 it leaves the facts of an
+issue that already holds readable facts as they were. Report its stdout's
+lists, and name each number in `facts_kept`: its facts were left as they were,
+since the types were declined and the issue was already groomed.
 
 - **Exit 0** → everything approved was applied.
 - **Exit 5** → applied, with some issues skipped because they changed since the
@@ -318,13 +324,13 @@ unchanged. Report its stdout's lists.
 - **Exit 2** → nothing was applied. Relay the stderr; a refusal of
   `approved.json` is your own write's, fixed and run once more.
 - **Exit 3** → it stopped and printed no result. Relay the stderr. When it
-  names two facts comments on an issue, a writer the trust rule does not cover,
-  or an issue that cannot be found any more, say that it needs a human before
-  the next run, and recommend no re-run: a re-run stops the same way until a
-  human has fixed what the stderr names. For any other failure, a `gh` failure
-  inside a facts write included, say that running the same command again, once
-  the cause is gone, finishes the rest and repeats no close and no close
-  comment.
+  names two facts comments on an issue, an unreadable facts block, a writer the
+  trust rule does not cover, or an issue that cannot be found any more, say
+  that it needs a human before the next run, and recommend no re-run: a re-run
+  stops the same way until a human has fixed what the stderr names. For any
+  other failure, a `gh` failure inside a facts read or write included, say that
+  running the same command again, once the cause is gone, finishes the rest and
+  repeats no close and no close comment.
 
 ## Step 8 — sync the board
 
@@ -332,7 +338,8 @@ For each number in `closed` and in `already_done`, and after a Step 7 exit 3
 for each number in `approved.json`'s `close`, run
 `"<scripts>/sync-board.zsh" --repo <repo> --issue <N>`. Run it also for each
 number in apply's `facts_written`, since the script derives each card's Work
-type, Size and Lane from the facts just written. Each number is synced once,
+type, Size and Lane from the facts just written. Never sync a number for being
+in `facts_kept`: its facts did not change. Each number is synced once,
 even when it is in more than one of these lists. An exit 3 prints no
 result, and not every one of its messages names the issues closed so far, so
 sync the whole approved list: the script derives each card from the issue's
@@ -590,8 +597,11 @@ the same apply, with Step 1 selecting by the ids instead of by missing facts:
    `evidence.json`, which stops before any report, is the no-argument sweep's
    alone.
 3. **The rest is the sweep's.** The judge sees what Step 1 says it sees, and
-   Steps 2 to 9 run unchanged. Step 7's apply writes the new facts of each
-   issue kept or sent to refinement over the facts it had, and closes only what
-   the maintainer approved. An issue this run neither closes nor writes new
-   facts for keeps the facts it had, so the next run that Steps 5 and 7 say
-   judges it again is a `--changed` run over the same ids.
+   Steps 2 to 9 run unchanged. When the maintainer approves the types at
+   Approval 5, Step 7's apply writes the new facts of each issue kept or sent
+   to refinement over the facts it had; it closes only what the maintainer
+   approved. A decline at Approval 5 leaves already-groomed issues' facts
+   unwritten, and apply lists them in `facts_kept`, so a later `--changed` run
+   over the same ids judges them again. An issue this run neither closes nor
+   writes new facts for keeps the facts it had, so the next run that Steps 5
+   and 7 say judges it again is a `--changed` run over the same ids.
