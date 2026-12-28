@@ -23,9 +23,11 @@
 # and none of its lanes is taken yet; otherwise it queues in each of its lanes.
 #
 # Exit codes:
-#   0 the plan is written · 2 usage, or an --inputs file that cannot be read or
-#   breaks its shape · 3 a gh failure, or jq or groom-facts.zsh missing ·
-#   4 a dependency cycle among the open issues, named on stderr (no plan written)
+#   0 the plan is written · 2 usage, an --inputs file that cannot be read or
+#   breaks its shape, or an --out it cannot write or whose directory does not
+#   exist · 3 a gh failure, jq or groom-facts.zsh missing, or a failed plan
+#   build · 4 a dependency cycle among the open issues, named on stderr ·
+#   no plan is written on 2, 3 or 4
 #   0 for -h or --help (the usage on stdout)
 
 emulate -L zsh

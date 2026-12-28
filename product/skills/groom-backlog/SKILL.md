@@ -543,7 +543,10 @@ telemetry record.
 `/product:groom-backlog --plan` prints the order of work over the repository's
 open issues and the lanes it runs in, from `groom-plan.zsh` (#3788). **`--plan`
 writes nothing**: it makes no judge call, no GitHub write and no telemetry
-record, and its one file goes to `<scratch>/plan.json`.
+record, and its one file goes to `<scratch>/plan.json`. **`--plan` runs no
+Step 0 and reads no charter**, since it judges nothing. `<repo>` is the session's
+repository, `gh repo view --json nameWithOwner -q .nameWithOwner`, the same
+command Step 0 uses; when that command fails, relay its stderr and stop.
 
 1. **Take the plan:**
    `"<scripts>/groom-plan.zsh" --repo <repo> --out <scratch>/plan.json`.

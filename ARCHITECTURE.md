@@ -11161,8 +11161,10 @@ and #14 queues behind it in `orders`.
 writes the plan to `--out` and prints one line,
 `groom-plan: <n> lanes, <n> placed, <n> unplaced`. It exits 0 when the plan is
 written; 2 on a usage error, an `--inputs` file it cannot read or one that is
-not `{ "marks": [], "dates": [] }` with empty arrays; 3 on a `gh` failure; and
-4 on a dependency cycle among the open issues, which it names on stderr as
+not `{ "marks": [], "dates": [] }` with empty arrays, or an `--out` it cannot
+write or whose directory does not exist; 3 on a `gh` failure, on a missing `jq`
+or `groom-facts.zsh`, or on a plan build that fails; and 4 on a dependency
+cycle among the open issues, which it names on stderr as
 `dependency cycle: #2 is blocked by #3 is blocked by #2`. On 2, 3 and 4 it
 writes no plan.
 

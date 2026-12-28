@@ -433,6 +433,53 @@ many() {
   [ "$output" = 0 ]
 }
 
+@test "an --out it cannot write exits 2 and leaves no plan or temporary file (#3826)" {
+  issue 1
+  facts 1 orders
+  mkdir "$BATS_TEST_TMPDIR/ro"
+  chmod 555 "$BATS_TEST_TMPDIR/ro"
+  if [ -w "$BATS_TEST_TMPDIR/ro" ]; then
+    chmod 755 "$BATS_TEST_TMPDIR/ro"
+    skip "a mode-555 directory is still writable here (running as root)"
+  fi
+  run --separate-stderr "$SCRIPT" --repo acme/widgets --out "$BATS_TEST_TMPDIR/ro/plan.json"
+  chmod 755 "$BATS_TEST_TMPDIR/ro"
+  [ "$status" -eq 2 ]
+  contains "$stderr" 'groom-plan.zsh: cannot write --out: '"$BATS_TEST_TMPDIR/ro/plan.json"
+  [ -z "$(ls -A "$BATS_TEST_TMPDIR/ro")" ]
+  run --separate-stderr "$SCRIPT" --repo acme/widgets --out "$BATS_TEST_TMPDIR/no/such/plan.json"
+  [ "$status" -eq 2 ]
+  contains "$stderr" '--out names a file in a directory that does not exist'
+}
+
+@test "a missing jq or groom-facts.zsh exits 3 before any gh call (#3826)" {
+  mkdir "$BATS_TEST_TMPDIR/nojq"
+  ln -s "$BIN/gh" "$BATS_TEST_TMPDIR/nojq/gh"
+  run --separate-stderr /usr/bin/env PATH="$BATS_TEST_TMPDIR/nojq" /bin/zsh "$SCRIPT" --repo acme/widgets --out "$PLAN"
+  [ "$status" -eq 3 ]
+  [ "$stderr" = 'groom-plan.zsh: jq is not on PATH' ]
+  mkdir "$BATS_TEST_TMPDIR/alone"
+  cp "$SCRIPT" "$BATS_TEST_TMPDIR/alone/groom-plan.zsh"
+  run --separate-stderr "$BATS_TEST_TMPDIR/alone/groom-plan.zsh" --repo acme/widgets --out "$PLAN"
+  [ "$status" -eq 3 ]
+  [ "$stderr" = 'groom-plan.zsh: groom-facts.zsh is missing beside groom-plan.zsh' ]
+  [ ! -e "$GH_DIR/log" ]
+  [ ! -e "$PLAN" ]
+}
+
+@test "a plan build that fails exits 3 and writes no plan (#3826)" {
+  issue 1
+  facts 1 orders
+  local real
+  real="$(command -v jq)"
+  printf '#!/bin/sh\ncase "$*" in *groom-plan/v1*) echo "jq: error: boom" >&2; exit 5 ;; esac\nexec "%s" "$@"\n' "$real" > "$BIN/jq"
+  chmod +x "$BIN/jq"
+  plan
+  [ "$status" -eq 3 ]
+  contains "$stderr" 'groom-plan.zsh: building the plan failed: jq: error: boom'
+  [ ! -e "$PLAN" ]
+}
+
 # --- the contract ------------------------------------------------------------------
 
 contract() {
@@ -463,8 +510,17 @@ contract() {
   [ "$(jq -c '[.lanes[] | keys]' <<< "$example")" = '[["lane","now","queue"],["lane","now","queue"]]' ]
   [ "$(jq -c '[.lanes[].now]' <<< "$example")" = '[12,12]' ]
   contains "$(contract)" 'The example'"'"'s issue #12 names two plugins, so it runs now in both lanes, and #14 queues behind it in `orders`.'
-  contains "$(contract)" 'It exits 0 when the plan is written; 2 on a usage error, an `--inputs` file it cannot read or one that is not `{ "marks": [], "dates": [] }` with empty arrays; 3 on a `gh` failure; and 4 on a dependency cycle among the open issues, which it names on stderr as `dependency cycle: #2 is blocked by #3 is blocked by #2`. On 2, 3 and 4 it writes no plan.'
+  contains "$(contract)" 'It exits 0 when the plan is written; 2 on a usage error, an `--inputs` file it cannot read or one that is not `{ "marks": [], "dates": [] }` with empty arrays, or an `--out` it cannot write or whose directory does not exist; 3 on a `gh` failure, on a missing `jq` or `groom-facts.zsh`, or on a plan build that fails; and 4 on a dependency cycle among the open issues, which it names on stderr as `dependency cycle: #2 is blocked by #3 is blocked by #2`. On 2, 3 and 4 it writes no plan.'
   contains "$(contract)" 'writes the plan to `--out` and prints one line, `groom-plan: <n> lanes, <n> placed, <n> unplaced`.'
+}
+
+@test "the script's header lists the exits the contract names (#3826)" {
+  local h
+  h="$(sed -n '/^# Exit codes:$/,/^$/p' "$SCRIPT" | sed 's/^# *//' | tr -s '[:space:]' ' ')"
+  contains "$h" '2 usage, an --inputs file that cannot be read or breaks its shape, or an --out it cannot write or whose directory does not exist'
+  contains "$h" '3 a gh failure, jq or groom-facts.zsh missing, or a failed plan build'
+  contains "$h" '4 a dependency cycle among the open issues, named on stderr'
+  contains "$h" 'no plan is written on 2, 3 or 4'
 }
 
 contract_raw() {
