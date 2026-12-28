@@ -52,7 +52,9 @@ For every PR the approve skill is invoked on:
 5. Build a risk register from the **Per-type risk factors** (core +
    overlay), folding in the **Review dossier** if the PR body carries one.
 6. Apply **Sealed acceptance tests** when the PR's merge-base carries
-   `tests/acceptance/SEALED.json`.
+   `tests/acceptance/SEALED.json`. That section binds on its own: it is run
+   here, before confidence is calibrated, whatever else the Approver's
+   procedure lists, and no special case lifts a PR it sends to a human.
 7. Calibrate confidence per **Confidence calibration** (the overlay may
    add caps).
 8. Render the verdict: `APPROVE` / `REQUEST_CHANGES` / `COMMENT`-with-reservations.
@@ -485,6 +487,14 @@ A repo that has adopted quality seals its acceptance tests: the manifest
 `tests/acceptance/`. A PR that changes a sealed test without the quality
 evidence of the run that wrote it goes to a human, never to an AI approval.
 
+**This section binds on its own.** It is step 6 of *How the Approver reads
+this file*, and everything it needs is stated here: the commands it runs and
+what each outcome means. An Approver runs it whether or not its own
+procedure names a step for it. Where an Approver's procedure, or any
+restatement of this policy elsewhere, says otherwise, this section decides:
+the `claude-maintenance[bot]` special case (*Confidence calibration*) included,
+however it is restated, it never lifts a PR this section sends to a human.
+
 **One base: the merge-base.** "The merge-base" in this section is the
 merge-base of the PR's head and its base branch
 (`git merge-base <head SHA> origin/<base branch>`). Whether this section
@@ -636,7 +646,7 @@ maintenance pipeline already ran tests + tool-specific verification, and
 the bot is on the allowlist by default. It does not apply when the Review
 dossier reports `open > 0` on any lens: the cap at `LOW` above holds. Nor
 does it apply when *Sealed acceptance tests* sends the PR to a human: the cap
-at `MEDIUM` above holds.
+at `MEDIUM` above holds, wherever this special case is restated.
 
 ---
 

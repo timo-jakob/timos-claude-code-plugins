@@ -124,14 +124,23 @@ _has() {
   flat="$(tr '\n' ' ' < "$CORE" | tr -s ' ')"
   _has "$flat" '- *Sealed acceptance tests* sending the PR to a human: cap at `MEDIUM`, whatever else holds.' \
     'the cap in Confidence calibration'
-  _has "$flat" 'Nor does it apply when *Sealed acceptance tests* sends the PR to a human: the cap at `MEDIUM` above holds.' \
-    'that the maintenance-bot special case does not lift the cap'
+  _has "$flat" 'Nor does it apply when *Sealed acceptance tests* sends the PR to a human: the cap at `MEDIUM` above holds, wherever this special case is restated.' \
+    'that the maintenance-bot special case does not lift the cap, wherever it is restated'
+}
+
+@test "#3852 the section binds on its own and overrides every restated special case" {
+  _has "$SEAL" "**This section binds on its own.** It is step 6 of *How the Approver reads this file*, and everything it needs is stated here: the commands it runs and what each outcome means." \
+    'that the section is self-contained'
+  _has "$SEAL" 'An Approver runs it whether or not its own procedure names a step for it.' \
+    "that it runs whatever the Approver's own procedure lists"
+  _has "$SEAL" "Where an Approver's procedure, or any restatement of this policy elsewhere, says otherwise, this section decides: the \`claude-maintenance[bot]\` special case (*Confidence calibration*) included, however it is restated, it never lifts a PR this section sends to a human." \
+    'that it overrides the maintenance-bot special case wherever it is restated'
 }
 
 @test "#3852 the reading order applies the section before confidence is calibrated" {
   flat="$(tr '\n' ' ' < "$CORE" | tr -s ' ')"
-  _has "$flat" '6. Apply **Sealed acceptance tests** when the PR'"'"'s merge-base carries `tests/acceptance/SEALED.json`. 7. Calibrate confidence per **Confidence calibration**' \
-    'when the section is applied'
+  _has "$flat" '6. Apply **Sealed acceptance tests** when the PR'"'"'s merge-base carries `tests/acceptance/SEALED.json`. That section binds on its own: it is run here, before confidence is calibrated, whatever else the Approver'"'"'s procedure lists, and no special case lifts a PR it sends to a human. 7. Calibrate confidence per **Confidence calibration**' \
+    'when the section is applied, and that it binds on its own'
 }
 
 @test "#3852 the section survives a render with every language overlay" {
