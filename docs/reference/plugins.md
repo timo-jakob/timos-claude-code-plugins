@@ -1048,7 +1048,7 @@ alternative.
 
 | Agent | Model | Focus |
 | --- | --- | --- |
-| `go-maintenance-planner` | opus | Ranks + groups findings and routes each to its agent — one tool's findings stay together, except the vendor-PR sources (split per ecosystem + bump level) and govulncheck (one group per vulnerable module) |
+| `go-maintenance-planner` | opus | Ranks + groups findings and routes each to its agent — one tool's findings stay together, except the vendor-PR sources (split per ecosystem + bump level) and govulncheck (one group per vulnerable module, the standard library's going to `go-runtime-upgrade`) |
 | `go-format-lint-fixer` | haiku | golangci-lint v2 — the single pinned binary doing both `fmt` (gofumpt + import ordering) and `run --fix`; behaviour-preserving |
 | `go-ci-fixer` | opus | Fixes a failing CI run on a maintenance PR (build/test, lint, coverage), verifying locally before it pushes |
 
@@ -1082,8 +1082,8 @@ alternative.
 | Agent | Model | Focus |
 | --- | --- | --- |
 | `go-dependabot-snyk-triage` | opus | Vendor PRs (Dependabot / Snyk / Renovate): auto-merges green gomod + github-actions patch/minor and same-tag digest-only base-image / `.ko.yaml` refreshes it re-verifies (never self-approves — arms native auto-merge otherwise); the rest pass through to human-review |
-| `go-major-upgrade` | fable | Module majors — semantic import versioning means a `/vN` bump rewrites import sites tree-wide, not just `go.mod`; reads release notes, migrates call sites, iterates on `go build` + `go test`. Also the govulncheck fix path (a patch/minor fix skips the rewrite) |
-| `go-runtime-upgrade` | fable | Go toolchain bumps — `go.mod`'s `go`/`toolchain` directives + the CI `setup-go` matrix. **No Dockerfile leg**: ko builds with the CI toolchain, so there is no `FROM golang:X` to swap. Cascades toolchain-sensitive deps, then applies release-note-licensed code adaptations |
+| `go-major-upgrade` | fable | Module majors — semantic import versioning means a `/vN` bump rewrites import sites tree-wide, not just `go.mod`; reads release notes, migrates call sites, iterates on `go build` + `go test`. Also the govulncheck fix path for every module but the standard library (a patch/minor fix skips the rewrite) |
+| `go-runtime-upgrade` | fable | Go toolchain bumps, from a vendor PR or from govulncheck's standard-library (`stdlib`) advisories — `go.mod`'s `go`/`toolchain` directives + the CI `setup-go` matrix. **No Dockerfile leg**: ko builds with the CI toolchain, so there is no `FROM golang:X` to swap. Cascades toolchain-sensitive deps, then applies release-note-licensed code adaptations |
 
 **Agent (approver, Slice H):**
 
