@@ -3666,7 +3666,10 @@ skipping it.
 
 **Go vulnerability + dependency layer (#876, slice G of #868).**
 `govulncheck` is the **single source of truth for Go code vulnerabilities**:
-the gather runs it (`govulncheck -json ./...`), and its findings — the
+the gather runs it (`govulncheck -json ./...`, as `go tool govulncheck` when
+`go.mod` pins it as a tool, else from PATH), under the Go version `go.mod`
+selects, since standard library advisories follow the Go that scans; when the
+scanned version still differs, a note says so (#3963). Its findings — the
 vulnerable module and the version that fixes each, distinguished by whether
 the vulnerable symbol is actually *called* vs merely *imported* — route to
 `go-major-upgrade` to apply the fix. Correspondingly, **Snyk Open Source is

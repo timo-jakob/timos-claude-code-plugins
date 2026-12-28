@@ -451,17 +451,44 @@ notes+=("coverage measurement: source=$coverage_source, reliable=$coverage_relia
 # vulnerabilities; Snyk OSS is DISABLED for gomod (no double-triage) — so this
 # gather emits NO Snyk-OSS vuln source, only govulncheck. Container-image +
 # GitHub-Actions scanning are unchanged (Go's blessed image path is ko, which
-# has no Dockerfile to scan). govulncheck ships WITH the Go toolchain and needs
-# no config file, so it is "configured" whenever the repo is a Go module
-# (go.mod present). Findings route to go-major-upgrade (the advised fixed
-# version clears the vuln). Graceful: binary/network failure → [] + a note.
+# has no Dockerfile to scan). govulncheck needs no config file, so it is
+# "configured" whenever the repo is a Go module (go.mod present). Findings route
+# to go-major-upgrade (the advised fixed version clears the vuln). Graceful:
+# no govulncheck, or a binary/network failure → [] + a "NOT measured" note.
+#
+# WHICH govulncheck (#3963): the one go.mod pins as a `tool`, run with
+# `go tool govulncheck` as the bootstrap Go gate does; else the PATH binary.
+#
+# WHICH Go (#3963): standard library advisories are those of the Go version that
+# runs the scan, so a local Go newer than go.mod's hides the ones the CI gate
+# fails on. The scan therefore runs under GOTOOLCHAIN=<go.mod's version>+auto
+# (`+auto` still lets a go.work or a dependency that needs a newer Go raise it).
+# A two-part `go 1.24` names no release to pin, so that scan keeps the local Go.
+# Either way the version govulncheck reports having scanned is compared with
+# go.mod's, and a difference becomes a note.
 has_govulncheck_config="false"
 if [[ -f "go.mod" ]]; then
 	has_govulncheck_config="true"
 fi
 govulncheck_json="null"
 if [[ "$has_govulncheck_config" == "true" ]]; then
-	if command -v govulncheck >/dev/null 2>&1; then
+	gv_cmd=()
+	# A tool path stands alone on its line, in a `tool ( … )` block or after
+	# `tool`; a `require` line names the module golang.org/x/vuln instead.
+	if grep -qE '^[[:space:]]*(tool[[:space:]]+)?"?golang\.org/x/vuln/cmd/govulncheck"?[[:space:]]*(//.*)?$' go.mod &&
+		command -v go >/dev/null 2>&1; then
+		gv_cmd=(go tool govulncheck)
+	elif command -v govulncheck >/dev/null 2>&1; then
+		gv_cmd=(govulncheck)
+	fi
+	if ((${#gv_cmd[@]} > 0)); then
+		# The version Go itself selects: the `toolchain` line, else the `go` line.
+		gv_want="$(sed -nE 's/^[[:space:]]*toolchain[[:space:]]+go([0-9][^[:space:]]*).*$/\1/p' go.mod | head -1)"
+		[[ -n "$gv_want" ]] ||
+			gv_want="$(sed -nE 's/^[[:space:]]*go[[:space:]]+([0-9][^[:space:]]*).*$/\1/p' go.mod | head -1)"
+		if [[ "$gv_want" =~ ^[0-9]+\.[0-9]+(\.[0-9]+|rc[0-9]+|beta[0-9]+) ]]; then
+			gv_cmd=(env "GOTOOLCHAIN=go${gv_want}+auto" "${gv_cmd[@]}")
+		fi
 		gv_raw="$(mktemp)"
 		gv_err="$(mktemp)"
 		# govulncheck -json emits a STREAM of {config|progress|osv|finding}
@@ -479,12 +506,12 @@ if [[ "$has_govulncheck_config" == "true" ]]; then
 		# a failure, and surface the captured stderr so the cause is diagnosable
 		# rather than a hardcoded guess (#258 trustworthy-or-withheld).
 		gv_rc=0
-		govulncheck -json ./... >"$gv_raw" 2>"$gv_err" || gv_rc=$?
+		"${gv_cmd[@]}" -json ./... >"$gv_raw" 2>"$gv_err" || gv_rc=$?
 		if ((gv_rc != 0 && gv_rc != 3)); then
 			govulncheck_json="[]"
 			gv_detail="$(tail -1 "$gv_err" 2>/dev/null || true)"
 			[[ -z "$gv_detail" ]] && gv_detail="no error detail captured"
-			notes+=("govulncheck: exited $gv_rc; vulnerabilities NOT measured (withheld, not reported clean) — $gv_detail.")
+			notes+=("govulncheck: exited $gv_rc; vulnerabilities NOT measured (withheld, not reported clean) — $gv_detail. Command: ${gv_cmd[*]} -json ./...")
 		else
 			govulncheck_json="$(jq -s '
 				(map(select(.osv) | {(.osv.id): (.osv.summary // .osv.details // "")}) | add // {}) as $sum
@@ -517,11 +544,17 @@ if [[ "$has_govulncheck_config" == "true" ]]; then
 					cve_reference: .osv
 				})
 			' "$gv_raw" 2>/dev/null || echo '[]')"
+			# A two-part version matches any of its patch releases.
+			gv_go="$(jq -rs 'map(.config.go_version // empty) | first // ""' "$gv_raw" 2>/dev/null || true)"
+			if [[ -n "$gv_want" && "$gv_go" != "go$gv_want" ]] &&
+				! [[ "$gv_want" =~ ^[0-9]+\.[0-9]+$ && "$gv_go" == "go$gv_want".* ]]; then
+				notes+=("govulncheck: scanned with ${gv_go:-an unreported Go version}, but go.mod selects go$gv_want; standard library advisories follow the scanning Go, so ones that affect go$gv_want may be missing.")
+			fi
 		fi
 		rm -f "$gv_raw" "$gv_err"
 	else
 		govulncheck_json="[]"
-		notes+=("govulncheck is the Go vulnerability source of truth but its binary is not on PATH; install with 'go install golang.org/x/vuln/cmd/govulncheck@latest'.")
+		notes+=("govulncheck is the Go vulnerability source of truth but is neither runnable as a go.mod tool nor on PATH; vulnerabilities NOT measured (withheld, not reported clean) — with 'go' on PATH, pin it with 'go get -tool golang.org/x/vuln/cmd/govulncheck@latest'.")
 	fi
 fi
 
