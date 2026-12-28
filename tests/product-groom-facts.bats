@@ -37,7 +37,7 @@ setup() {
 # the REST comments of $GH_DIR/comments-<n>.json as graphql nodes, and a next
 # comment page, read by its own query, when $GH_DIR/comments2-<n>.json exists.
 # GH_FAIL=all|more fails the issue pages or that query; GH_RAW_ALL answers the
-# issue pages with that text instead.
+# issue pages with that text instead, and GH_RAW_MORE that query.
 stub_gh() {
   cat > "$BIN/gh" <<'EOF'
 #!/bin/sh
@@ -73,6 +73,7 @@ case "$1 $2 $3" in
     case "$*" in
       *"issue(number:"*)
         [ "${GH_FAIL:-}" != more ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
+        if [ -n "${GH_RAW_MORE:-}" ]; then printf '%s\n' "$GH_RAW_MORE"; exit 0; fi
         n="$(printf '%s\n' "$@" | sed -n 's/^number=//p')"
         jq -c "$gql"'{data: {repository: {issue: {comments: {pageInfo: {hasNextPage: false, endCursor: null},
           nodes: map(gql)}}}}}' "$GH_DIR/comments2-$n.json" ;;
@@ -430,6 +431,8 @@ shapes() {
   [ "$(calls | grep -c '^api ')" -eq 1 ]
   [ "$(calls | grep -c '^api graphql --paginate ')" -eq 1 ]
   lacks "$(calls)" '/comments'
+  contains "$(calls | tr -s '[:space:]' ' ')" \
+    'issues(states: OPEN, first: 100, after: $endCursor) { pageInfo { hasNextPage endCursor } nodes { number comments(first: 100) { pageInfo { hasNextPage endCursor } nodes {'
 }
 
 @test "read-all: an issue with more than 100 comments adds one query for that issue, from its cursor (#3825)" {
@@ -444,6 +447,7 @@ shapes() {
   [ "$(calls | grep -c '^api ')" -eq 3 ]
   contains "$(calls | grep 'number=5')" '-F number=5 -f endCursor=cursor-5'
   contains "$(calls | grep 'number=3')" '-F number=3 -f endCursor=cursor-3'
+  [ "$(calls | grep -cF '      comments(first: 100, after: $endCursor) { pageInfo { hasNextPage endCursor } nodes {')" -eq 2 ]
 }
 
 @test "read-all: a gh failure or an issue list gh cannot give as JSON is exit 3 and prints nothing (#3825)" {
@@ -464,6 +468,10 @@ shapes() {
   [ "$status" -eq 3 ]
   [ -z "$output" ]
   [ "$stderr" = "groom-facts.zsh: gh failed reading the comments of acme/widgets#12" ]
+  GH_RAW_MORE='<html>' run --separate-stderr "$SCRIPT" read-all --repo acme/widgets
+  [ "$status" -eq 3 ]
+  [ -z "$output" ]
+  [ "$stderr" = "groom-facts.zsh: gh gave an unreadable comment list for acme/widgets#12" ]
 }
 
 @test "read-all with no open issue prints nothing and exits 0; it takes only --repo (#3825)" {

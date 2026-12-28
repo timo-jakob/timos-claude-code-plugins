@@ -300,6 +300,8 @@ many() {
   [ "$status" -eq 0 ]
   [ "$output" = 'groom-plan: 2 lanes, 2 placed, 148 unplaced' ]
   [ "$(wc -l < "$GH_DIR/log" | tr -d ' ')" -eq "$few" ]
+  contains "$(tr -s ' ' < "$GH_DIR/log")" \
+    'issues(states: OPEN, first: 100, after: $endCursor) { pageInfo { hasNextPage endCursor } nodes { number labels(first: 100)'
   run grep -c 'issues/[0-9]*/comments' "$GH_DIR/log"
   [ "$output" = 0 ]
 }
