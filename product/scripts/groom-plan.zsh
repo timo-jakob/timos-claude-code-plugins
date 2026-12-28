@@ -26,9 +26,10 @@
 #   0 the plan is written · 2 usage, an --inputs file that cannot be read or
 #   breaks its shape, or an --out it cannot write or whose directory does not
 #   exist · 3 a gh failure, jq or groom-facts.zsh missing, a groom-facts.zsh
-#   read-all or read that fails for a reason other than gh, read-all output
-#   it cannot read, or a failed plan build · 4 a dependency cycle among the
-#   open issues, named on stderr ·
+#   read-all that fails for a reason other than gh, a groom-facts.zsh read
+#   that exits with a code other than 0, 1 or 3, read-all output it cannot
+#   read, or a failed plan build · 4 a dependency cycle among the open
+#   issues, named on stderr ·
 #   no plan is written on 2, 3 or 4
 #   0 for -h or --help (the usage on stdout)
 

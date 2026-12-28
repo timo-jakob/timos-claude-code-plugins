@@ -406,6 +406,9 @@ many() {
   [ "$status" -eq 2 ]
   run --separate-stderr "$SCRIPT" --repo acme/widgets --out "$PLAN" --bogus
   [ "$status" -eq 2 ]
+  run --separate-stderr "$SCRIPT" --repo acme/widgets --out
+  [ "$status" -eq 2 ]
+  contains "$stderr" '--out needs a value'
   [ ! -e "$GH_DIR/log" ]
   run --separate-stderr "$SCRIPT" --help
   [ "$status" -eq 0 ]
@@ -554,7 +557,7 @@ contract() {
   [ "$(jq -c '[.lanes[] | keys]' <<< "$example")" = '[["lane","now","queue"],["lane","now","queue"]]' ]
   [ "$(jq -c '[.lanes[].now]' <<< "$example")" = '[12,12]' ]
   contains "$(contract)" 'The example'"'"'s issue #12 names two plugins, so it runs now in both lanes, and #14 queues behind it in `orders`.'
-  contains "$(contract)" 'It exits 0 when the plan is written; 2 on a usage error, an `--inputs` file it cannot read or one that is not `{ "marks": [], "dates": [] }` with empty arrays, or an `--out` it cannot write or whose directory does not exist; 3 on a `gh` failure, on a missing `jq` or `groom-facts.zsh`, on a `groom-facts.zsh` `read-all` or `read` that fails for a reason other than `gh`, on `read-all` output it cannot read, or on a plan build that fails; and 4 on a dependency cycle among the open issues, which it names on stderr as `dependency cycle: #2 is blocked by #3 is blocked by #2`. On 2, 3 and 4 it writes no plan.'
+  contains "$(contract)" 'It exits 0 when the plan is written; 2 on a usage error, an `--inputs` file it cannot read or one that is not `{ "marks": [], "dates": [] }` with empty arrays, or an `--out` it cannot write or whose directory does not exist; 3 on a `gh` failure, on a missing `jq` or `groom-facts.zsh`, on a `groom-facts.zsh` `read-all` that fails for a reason other than `gh`, on a `groom-facts.zsh` `read` that exits with a code other than 0, 1 or 3, on `read-all` output it cannot read, or on a plan build that fails; and 4 on a dependency cycle among the open issues, which it names on stderr as `dependency cycle: #2 is blocked by #3 is blocked by #2`. On 2, 3 and 4 it writes no plan.'
   contains "$(contract)" 'writes the plan to `--out` and prints one line, `groom-plan: <n> lanes, <n> placed, <n> unplaced`.'
 }
 
@@ -562,7 +565,7 @@ contract() {
   local h
   h="$(sed -n '/^# Exit codes:$/,/^$/p' "$SCRIPT" | sed 's/^# *//' | tr -s '[:space:]' ' ')"
   contains "$h" '2 usage, an --inputs file that cannot be read or breaks its shape, or an --out it cannot write or whose directory does not exist'
-  contains "$h" '3 a gh failure, jq or groom-facts.zsh missing, a groom-facts.zsh read-all or read that fails for a reason other than gh, read-all output it cannot read, or a failed plan build'
+  contains "$h" '3 a gh failure, jq or groom-facts.zsh missing, a groom-facts.zsh read-all that fails for a reason other than gh, a groom-facts.zsh read that exits with a code other than 0, 1 or 3, read-all output it cannot read, or a failed plan build'
   contains "$h" '4 a dependency cycle among the open issues, named on stderr'
   contains "$h" 'no plan is written on 2, 3 or 4'
 }
