@@ -89,7 +89,23 @@ operator's summary.
 
 5. **Cheap local checks** — defence-in-depth, not the primary
    verification. `ruff check` on changed `.py` files, `pytest
-   --collect-only` to confirm tests still collect, LSP cross-reference
+   --collect-only` to confirm tests still collect. They run against
+   the PR head, never against the invoking cwd. In a CI invocation the
+   cwd is the PR head, so they run there. In a local invocation the
+   agent derives the head SHA from the PR in the same command, fetches
+   the PR head (`refs/pull/<N>/head`) without touching the cwd
+   checkout, so a bot's PR not pushed from this clone is checked too,
+   and runs the checks in a self-removing scratch worktree at that SHA,
+   outside `.claude/worktrees/`. An empty or underived SHA never
+   reaches `git worktree add`. The step installs nothing: it runs
+   `ruff` and `pytest` as found on PATH. A tooling failure, any failure
+   a file in the PR's diff does not cause, is noted in the review's
+   summary and that check is skipped: never a finding, never a
+   `REQUEST_CHANGES`. When only one of ruff and pytest is on PATH, only
+   the missing one's check is skipped and named, and the other still
+   runs at the PR head. A collection error that a file in the diff
+   causes, a dependency the diff adds or changes that fails to resolve,
+   install or import included, is a finding. LSP cross-reference
    lookups for any public symbol the diff touches.
 
 6. **Linked issue (for `feat:` and `perf:`).** Extracts any GitHub
@@ -320,10 +336,13 @@ verdicts would be wrong — the operator needs to fix their setup
 
 ## Refusal patterns (will NOT do)
 
-- **Never approve a PR not actually evaluated.** If a tool failed
-  mid-run (gh, jq, git), the verdict is `REQUEST_CHANGES` with a
-  finding describing the failure, never `APPROVE` with reduced
-  confidence.
+- **Never approve a PR not actually evaluated.** If a tool the
+  evaluation depends on failed mid-run (gh, jq, git), the verdict is
+  `REQUEST_CHANGES` with a finding describing the failure, never
+  `APPROVE` with reduced confidence. (A failed *cheap check* is not
+  this: a step-5 tooling failure is noted and skipped, per step 5,
+  because CI already verified the tree. It is not the
+  `REQUEST_CHANGES` case.)
 - **Never post a duplicate review on the same head SHA.** If a previous
   Approver review with the same verdict on the current head SHA already
   exists, the agent exits 0 silently — re-running the skill on an
