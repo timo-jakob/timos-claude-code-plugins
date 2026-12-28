@@ -208,7 +208,7 @@ five() {
   [ "$status" -eq 0 ]
   [ "$(printf '%s' "$output" | jq -c .)" = \
     '{"closed":[11,12,13],"facts_written":[14,15],"skipped_changed":[],"already_done":[],"facts_kept":[]}' ]
-  [ "$(state_of 11)" = "CLOSED not_planned" ]
+  [ "$(state_of 11)" = "CLOSED duplicate" ]
   [ "$(state_of 13)" = "CLOSED completed" ]
   [ "$(state_of 14)" = "OPEN -" ]
   [ "$(markers_on 11)" -eq 1 ]
@@ -283,7 +283,7 @@ five() {
   comment 11 'Any news on this one?'
   run_apply
   [ "$status" -eq 0 ]
-  [ "$(state_of 11)" = "CLOSED not_planned" ]
+  [ "$(state_of 11)" = "CLOSED duplicate" ]
 }
 
 @test "the fingerprint apply compares is the one groom-evidence.zsh writes (#3785)" {
@@ -511,7 +511,7 @@ five() {
 
 # --- the close ------------------------------------------------------------------------
 
-@test "close-done closes as completed and every other close as not planned (#3785)" {
+@test "close-done closes as completed, close-duplicate as duplicate, every other close as not planned (#3785, #3877)" {
   local n=50 v
   for v in close-done close-superseded close-duplicate close-not-worth-building close-no-longer-wanted; do
     n=$((n + 1)); issue "$n"; item "$n" "$v"
@@ -526,7 +526,13 @@ five() {
   run_apply
   [ "$status" -eq 0 ]
   [ "$(state_of 51)" = "CLOSED completed" ]
-  for n in 52 53 54 55; do [ "$(state_of "$n")" = "CLOSED not_planned" ]; done
+  [ "$(state_of 53)" = "CLOSED duplicate" ]
+  for n in 52 54 55; do [ "$(state_of "$n")" = "CLOSED not_planned" ]; done
+  [ "$(calls | grep -c -- '-X PATCH repos/acme/widgets/issues/51 -f state=closed -f state_reason=completed$')" -eq 1 ]
+  [ "$(calls | grep -c -- '-X PATCH repos/acme/widgets/issues/53 -f state=closed -f state_reason=duplicate$')" -eq 1 ]
+  for n in 52 54 55; do
+    [ "$(calls | grep -c -- "-X PATCH repos/acme/widgets/issues/$n -f state=closed -f state_reason=not_planned\$")" -eq 1 ]
+  done
 }
 
 @test "the close comment opens with the marker and carries the reason, the evidence and the reopen sentence (#3785)" {
