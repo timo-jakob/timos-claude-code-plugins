@@ -480,6 +480,25 @@ many() {
   [ ! -e "$PLAN" ]
 }
 
+@test "an issue list with no repository object exits 3 and writes no plan (#3826)" {
+  printf '#!/bin/sh\necho '"'"'{"data":{"repository":null}}'"'"'\n' > "$BIN/gh"
+  plan
+  [ "$status" -eq 3 ]
+  [ "$stderr" = 'groom-plan.zsh: gh gave an unreadable issue list for acme/widgets' ]
+  [ ! -e "$PLAN" ]
+}
+
+@test "a read-all that fails for a reason other than gh exits 3 and writes no plan (#3826)" {
+  mkdir "$BATS_TEST_TMPDIR/stubbed"
+  cp "$SCRIPT" "$BATS_TEST_TMPDIR/stubbed/groom-plan.zsh"
+  printf '#!/bin/sh\necho "groom-facts.zsh: boom" >&2\nexit 2\n' > "$BATS_TEST_TMPDIR/stubbed/groom-facts.zsh"
+  chmod +x "$BATS_TEST_TMPDIR/stubbed/groom-facts.zsh"
+  run --separate-stderr "$BATS_TEST_TMPDIR/stubbed/groom-plan.zsh" --repo acme/widgets --out "$PLAN"
+  [ "$status" -eq 3 ]
+  [ "$stderr" = 'groom-plan.zsh: groom-facts.zsh read-all failed for acme/widgets (exit 2): groom-facts.zsh: boom' ]
+  [ ! -e "$PLAN" ]
+}
+
 # --- the contract ------------------------------------------------------------------
 
 contract() {

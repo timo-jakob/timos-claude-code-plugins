@@ -548,6 +548,7 @@ line_of() { grep -nF -m 1 -e "$1" "$SKILL" | cut -d: -f1; }
   s="$(section '## Plan — the order and the lanes')"
   contains "$s" '**`--plan` runs no Step 0 and reads no charter**, since it judges nothing.'
   contains "$s" '`<repo>` is the session'"'"'s repository, `gh repo view --json nameWithOwner -q .nameWithOwner`, the same command Step 0 uses; when that command fails, relay its stderr and stop.'
+  contains "$(section '## Step 0 — note the start and find the charter')" '(`gh repo view --json nameWithOwner -q .nameWithOwner`) as `<repo>`'
 }
 
 @test "--plan prints the lanes as a table, then who waits on a person and what is not placed (#3788)" {
