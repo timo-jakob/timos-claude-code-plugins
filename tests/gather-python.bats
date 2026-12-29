@@ -75,3 +75,25 @@ JSON
   [ "$(jq -r '.coverage | has("regions")' <<<"$output")" = "true" ]
   [ "$(jq -r '.coverage.regions | type' <<<"$output")" = "array" ]
 }
+
+# ruff_gather <stub body>: gather a ruff-configured repo with that fake ruff.
+ruff_gather() {
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  printf '#!/bin/sh\n%s\n' "$1" > "$BATS_TEST_TMPDIR/bin/ruff"
+  chmod +x "$BATS_TEST_TMPDIR/bin/ruff"
+  printf '[tool.ruff]\n' > "$WORK/pyproject.toml"
+  PATH="$BATS_TEST_TMPDIR/bin:$PATH" bash "$GATHER" "$WORK" > "$BATS_TEST_TMPDIR/out.json"
+}
+
+@test "gather-python: a failed ruff scan is [] plus a note with ruff's own error (#3976)" {
+  ruff_gather 'echo "ruff failed" >&2; echo "  Cause: Unknown rule selector" >&2; exit 2'
+  [ "$(jq -c '.findings_by_tool.ruff' "$BATS_TEST_TMPDIR/out.json")" = "[]" ]
+  [ "$(jq '[.notes[] | select(. == "ruff gather (failed): ruff failed   Cause: Unknown rule selector")] | length' "$BATS_TEST_TMPDIR/out.json")" = "1" ]
+}
+
+@test "gather-python: ruff violations are findings, not a failed scan (#3976)" {
+  # Like ruff: violations exit 1 unless --exit-zero is passed.
+  ruff_gather 'echo "[{\"code\":\"F401\"}]"; case " $* " in *" --exit-zero "*) exit 0 ;; esac; exit 1'
+  [ "$(jq -r '.findings_by_tool.ruff[0].code' "$BATS_TEST_TMPDIR/out.json")" = "F401" ]
+  [ "$(jq '[.notes[] | select(startswith("ruff"))] | length' "$BATS_TEST_TMPDIR/out.json")" = "0" ]
+}

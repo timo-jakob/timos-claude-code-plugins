@@ -140,12 +140,12 @@ fi
 findings_dir="$(mktemp -d)"
 trap 'rm -rf "$findings_dir"' EXIT
 
-# ruff — `ruff check --output-format=json`. Capture exit code separately
-# because ruff exits non-zero when it finds violations (which is the whole
-# point), and we don't want that to abort the script.
+# ruff — `ruff check --output-format=json`. With --exit-zero, violations exit 0,
+# so any other exit is a failed scan, noted in notes[] with ruff's own error.
 if [[ "$has_ruff_config" == "true" ]]; then
 	if command -v ruff >/dev/null 2>&1; then
-		ruff check --output-format=json . >"$findings_dir/ruff.json" 2>/dev/null || true
+		ruff check --exit-zero --output-format=json . >"$findings_dir/ruff.json" 2>"$findings_dir/ruff.stderr" ||
+			notes+=("ruff gather (failed): $(tr '\n' ' ' <"$findings_dir/ruff.stderr" | sed 's/[[:space:]]*$//')")
 		# If ruff produced nothing (failure or no issues), default to []
 		[[ -s "$findings_dir/ruff.json" ]] || echo "[]" >"$findings_dir/ruff.json"
 	else

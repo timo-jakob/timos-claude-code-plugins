@@ -180,13 +180,48 @@ closes() {
 }
 
 @test "#3976 a tool the findings file has no entry for keeps its debt issue open" {
-  # One file per language: the Go gather never lists ruff, so its file says
-  # nothing about the issue the Python file opened.
+  # A gather leaves out a tool that is not configured: nothing was scanned.
   findings '{"findings_by_tool":{"semgrep":[]},"notes":[]}'
   track GH_OPEN_TOOL=ruff
   [ "$status" -eq 0 ]
   [ ! -s "$CLOSE_LOG" ]
-  contains "$output" "skipped:   #7 (ruff gather failed or did not run, issue left open) — the findings file has no ruff entry"
+  contains "$output" "skipped:   #7 (ruff gather failed or did not run, issue left open) — no findings file has a ruff entry"
+}
+
+# two <python file> <go file>: one run over both languages' files, issue #7 open.
+two() {
+  findings "$1"
+  printf '%s' "$2" > "$BATS_TEST_TMPDIR/go.json"
+  run env PATH="$STUB:$PATH" GH_OPEN_TOOL=semgrep zsh "$TRACK" --findings "$BATS_TEST_TMPDIR/f.json" \
+    --findings "$BATS_TEST_TMPDIR/go.json" --repo "$BATS_TEST_TMPDIR"
+  [ "$status" -eq 0 ] || return 1
+}
+
+@test "#3976 a tool two languages scan is judged on both files together" {
+  local a='{"check_id":"a","path":"a.py"}' b='{"check_id":"b","path":"b.go"}'
+  # The other language's clean scan does not close it.
+  two "{\"findings_by_tool\":{\"semgrep\":[$a]}}" '{"findings_by_tool":{"semgrep":[]}}'
+  [ ! -s "$CLOSE_LOG" ]
+  contains "$output" "updated:   #7 (semgrep → 1 findings)"
+  # Both languages' findings count, and one that both report counts once.
+  two "{\"findings_by_tool\":{\"semgrep\":[$a]}}" "{\"findings_by_tool\":{\"semgrep\":[$b,$a]}}"
+  contains "$output" "updated:   #7 (semgrep → 2 findings)"
+  # One language's failed scan keeps it open beside the other's clean one.
+  two '{"findings_by_tool":{"semgrep":[]},"notes":["Semgrep gather (failed): x"]}' '{"findings_by_tool":{"semgrep":[]}}'
+  [ ! -s "$CLOSE_LOG" ]
+  contains "$output" "skipped:   #7 (semgrep gather failed"
+  # Two clean scans close it.
+  two '{"findings_by_tool":{"semgrep":[]}}' '{"findings_by_tool":{"semgrep":[]}}'
+  [ "$(cat "$CLOSE_LOG")" = "7" ]
+}
+
+@test "#3976 ruff and semgrep findings render an issue body" {
+  # Their filters held an escape jq rejects, which ended the run.
+  findings '{"findings_by_tool":{"ruff":[{"code":"F401"}],"semgrep":[{"check_id":"a"}]}}'
+  track
+  [ "$status" -eq 0 ]
+  grep -qx "\[maintenance\] ruff debt (1 finding)" "$TITLE_LOG"
+  grep -qx "\[maintenance\] semgrep debt (1 finding)" "$TITLE_LOG"
 }
 
 @test "#3976 a failed gather with no open issue is a no-op that claims no zero" {
@@ -195,6 +230,10 @@ closes() {
   [ "$status" -eq 0 ]
   contains "$output" "no-op:     semgrep gather failed or did not run, no existing issue"
   lacks "$output" "semgrep has zero findings"
+  # A clean scan does claim it.
+  findings '{"findings_by_tool":{"semgrep":[]}}'
+  track
+  contains "$output" "no-op:     semgrep has zero findings, no existing issue"
 }
 
 @test "#3976 findings beside a failure note still update the issue" {
@@ -236,7 +275,7 @@ closes() {
 @test "#3976 the Phase 10a table names both skips and the close" {
   grep -qxF '| 0, a note says the tool'"'"'s gather failed or did not run | yes | Leave open, print a `skipped:` line |' \
     "$REPO_ROOT/development/skills/maintenance/SKILL.md"
-  grep -qxF '| 0, the file has no entry for the tool | yes | Leave open, print a `skipped:` line |' \
+  grep -qxF '| 0, no file has an entry for the tool | yes | Leave open, print a `skipped:` line |' \
     "$REPO_ROOT/development/skills/maintenance/SKILL.md"
   grep -qxF '| 0, the tool was scanned | yes | Close with "All `<tool>` findings resolved" comment |' \
     "$REPO_ROOT/development/skills/maintenance/SKILL.md"
