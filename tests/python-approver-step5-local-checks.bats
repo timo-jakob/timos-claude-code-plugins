@@ -205,11 +205,11 @@ _scratch_made() {
   [ "$(wc -l < "$APPROVER_TEST_LOG" | tr -d ' ')" -eq 2 ]
   run ! grep -v " $PR7_SHA " "$APPROVER_TEST_LOG"
   contains "$(cat "$APPROVER_TEST_LOG")" "ruff "
-  contains "$(cat "$APPROVER_TEST_LOG")" " check src/orders.py"
+  contains "$(cat "$APPROVER_TEST_LOG")" " check -- src/orders.py"
   contains "$(cat "$APPROVER_TEST_LOG")" "pytest "
   contains "$(cat "$APPROVER_TEST_LOG")" " --collect-only -q"
   # each check's output lands outside the scratch worktree, where it survives
-  contains "$(cat "$T/out/approver-ruff.txt")" "ran ruff check src/orders.py"
+  contains "$(cat "$T/out/approver-ruff.txt")" "ran ruff check -- src/orders.py"
   contains "$(cat "$T/out/approver-pytest.txt")" "ran pytest --collect-only -q"
   # every check ran in one scratch worktree, never the cwd nor .claude/worktrees/,
   # and that worktree is gone once the call ends
@@ -337,7 +337,7 @@ _scratch_made() {
   [ "$status" -eq 0 ]
   [ "$(cat "$T/out/approver-cheap-skipped.txt")" = "not on PATH, check skipped: pytest" ]
   [ "$(wc -l < "$APPROVER_TEST_LOG" | tr -d ' ')" -eq 1 ]
-  contains "$(cat "$APPROVER_TEST_LOG")" " $PR7_SHA check src/orders.py"
+  contains "$(cat "$APPROVER_TEST_LOG")" " $PR7_SHA check -- src/orders.py"
   starts_with "$(cat "$APPROVER_TEST_LOG")" "ruff "
   [ ! -e "$T/out/approver-pytest.txt" ]
   [ "$(_scratch_made)" -eq 1 ]
@@ -367,6 +367,29 @@ _scratch_made() {
   [ "$(cat "$T/out/approver-cheap-skipped.txt")" = "not on PATH, check skipped: ruff pytest" ]
   [ ! -e "$APPROVER_TEST_LOG" ]
   [ "$(_scratch_made)" -eq 1 ]
+  _cwd_untouched
+}
+
+@test "#3947 ruff gets each changed Python file at the PR head as its own argument, under zsh and bash" {
+  _fixture
+  _tools ruff pytest
+  printf 'LINES = []\n' > "$T/seed/src/lines.py"
+  git -C "$T/seed" add src/lines.py
+  git -C "$T/seed" commit -q -m 'pr 7: lines'
+  git -C "$T/seed" push -q origin HEAD:refs/pull/7/head
+  PR7_SHA="$(git -C "$T/seed" rev-parse HEAD)"
+  _pr_json "$PR7_SHA"
+  # two changed files, and one the PR deletes, which is not at the PR head
+  printf 'src/orders.py\nsrc/gone.py\nsrc/lines.py\n' > "$T/out/pr.files"
+  mkdir -p "$T/home"
+  for sh in "$(command -v zsh)" "$(command -v bash)"; do
+    rm -f "$APPROVER_TEST_LOG"
+    run env HOME="$T/home" PR_NUMBER=7 PATH="$T/wrap:$T/on:$T/bin" "$sh" -c 'cd "$1" && "$3" "$2"' _ "$T/cwd" "$T/run.sh" "$sh"
+    [ "$status" -eq 0 ]
+    [ ! -e "$T/out/approver-cheap-skipped.txt" ]
+    # zsh does not split an unquoted list: one newline-joined argument fails this
+    contains "$(cat "$APPROVER_TEST_LOG")" " $PR7_SHA check -- src/orders.py src/lines.py"
+  done
   _cwd_untouched
 }
 
@@ -410,7 +433,8 @@ _scratch_made() {
   s="$(_step5)"
   contains "$s" "**A tooling failure is noted and skipped, never a finding.**"
   contains "$s" 'A tooling failure is any of these: `/tmp/approver-cheap-skipped.txt` exists; the call timed out or was killed;'
-  contains "$s" "or a check's output shows a failure you cannot attribute to a file in the PR's diff, such as a pytest collection error in a module the PR's diff does not add or change, or a dependency the PR's diff did not change that is not installed."
+  contains "$s" "or a check's output shows a failure you cannot attribute to a file in the PR's diff, such as a pytest collection error in a module the PR's diff does not add or change, or a dependency that is not installed or does not import."
+  contains "$s" "**Every missing dependency is a tooling failure, one the PR's diff adds or bumps included**: Step 5 installs nothing, so a dependency the PR adds or bumps is never installed here, and CI installed it."
   contains "$s" "Then skip that check: say in one line of the review body's *Summary* which cheap local checks were skipped and what failed, and go on."
   contains "$s" "It is never a finding, never a confidence adjustment and never a \`REQUEST_CHANGES\`, because CI already verified the tree."
   contains "$s" "Record a finding for each genuine check failure."
@@ -421,22 +445,24 @@ _scratch_made() {
   contains "$s" "**A missing tool skips only its own check.** When only one of ruff and pytest is on PATH, \`/tmp/approver-cheap-skipped.txt\` names the missing one, the Summary line names it as skipped, and the other check still runs at the PR head: read its output as usual."
 }
 
-@test "#3947 Step 5 states its exception: a collection error the diff causes is a finding" {
+@test "#3947 Step 5 states its exception: an error a changed file's own code raises is a finding" {
   s="$(_step5)"
-  contains "$s" "**Exception:** a collection error that a file in the diff causes is a real finding, not a tooling failure. That includes a dependency the diff adds or changes that then fails to resolve, install or import."
-  contains "$s" "Only a genuine check failure, one a file in the PR's diff causes — a ruff violation in a changed file, a collection error the PR's changes cause — is a finding."
+  contains "$s" "**Exception:** an error that a changed file's own code raises is a real finding, not a tooling failure, such as a \`SyntaxError\` in a changed module or a name the changed module itself does not define."
+  contains "$s" "A collection error whose cause is a missing dependency is never this exception."
+  contains "$s" "Only a genuine check failure, one a file in the PR's diff causes — a ruff violation in a changed file, a collection error a changed file's own code raises — is a finding."
+  lacks "$s" "resolve, install or import"
 }
 
 @test "#3947 the refusal pattern for a failed tool excepts a Step 5 tooling failure" {
   r="$(_refusal)"
   contains "$r" "If a tool you needed (\`gh\`, \`jq\`, \`git\`) failed mid-run, \`REQUEST_CHANGES\`"
-  contains "$r" "(A failed *cheap check* is not this: a Step 5 tooling failure is noted and skipped, per Step 5, because CI already verified the tree. It is not the \`REQUEST_CHANGES\` case.)"
+  contains "$r" "(A failed *cheap check* is not this: a Step 5 tooling failure is noted and skipped, per Step 5, because CI already verified the tree. It is not the \`REQUEST_CHANGES\` case. A missing dependency is such a tooling failure, one the PR adds or bumps included.)"
 }
 
 @test "#3947 the docs companion's refusal pattern excepts a step-5 tooling failure" {
   r="$(_docs_refusal)"
   contains "$r" "If a tool the evaluation depends on failed mid-run (gh, jq, git), the verdict is \`REQUEST_CHANGES\`"
-  contains "$r" "(A failed *cheap check* is not this: a step-5 tooling failure is noted and skipped, per step 5, because CI already verified the tree. It is not the \`REQUEST_CHANGES\` case.)"
+  contains "$r" "(A failed *cheap check* is not this: a step-5 tooling failure is noted and skipped, per step 5, because CI already verified the tree. It is not the \`REQUEST_CHANGES\` case. A missing dependency is such a tooling failure, one the PR adds or bumps included.)"
 }
 
 @test "#3947 the docs companion describes the same Step 5" {
@@ -448,5 +474,7 @@ _scratch_made() {
   contains "$d" "The step installs nothing: it runs \`ruff\` and \`pytest\` as found on PATH."
   contains "$d" "A tooling failure, any failure a file in the PR's diff does not cause, is noted in the review's summary and that check is skipped: never a finding, never a \`REQUEST_CHANGES\`."
   contains "$d" "When only one of ruff and pytest is on PATH, only the missing one's check is skipped and named, and the other still runs at the PR head."
-  contains "$d" "A collection error that a file in the diff causes, a dependency the diff adds or changes that fails to resolve, install or import included, is a finding."
+  contains "$d" "An error a changed file's own code raises, such as a collection error from a \`SyntaxError\` in a changed module, is a finding."
+  contains "$d" "Every missing dependency, one the diff adds or bumps included, is a tooling failure, because the step installs nothing."
+  lacks "$d" "resolve, install or import"
 }

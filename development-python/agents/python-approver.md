@@ -272,15 +272,19 @@ on its own:
 ```bash
 cheap_checks() {
   rm -f /tmp/approver-cheap-skipped.txt
-  # Changed Python files only
-  changed_py=$(grep -E '\.py$' /tmp/pr.files || true)
+  # Changed Python files that exist at the PR head, one argument each:
+  # no word-splitting, which zsh does not do, and no deleted path
+  set --
+  while IFS= read -r f || [ -n "$f" ]; do
+    case "$f" in *.py) [ -f "$f" ] && set -- "$@" "$f" ;; esac
+  done < /tmp/pr.files
   missing=""
 
   # ruff on changed files (catches anything ruff would have caught on disk)
   if ! command -v ruff >/dev/null 2>&1; then
     missing="$missing ruff"
-  elif [ -n "$changed_py" ]; then
-    ruff check $changed_py 2>&1 | tee /tmp/approver-ruff.txt || true
+  elif [ "$#" -gt 0 ]; then
+    ruff check -- "$@" 2>&1 | tee /tmp/approver-ruff.txt || true
   fi
 
   # Test collection sanity — tests must at least collect
@@ -349,7 +353,10 @@ failure is any of these: `/tmp/approver-cheap-skipped.txt` exists; the
 call timed out or was killed; or a check's output shows a failure you
 cannot attribute to a file in the PR's diff, such as a pytest
 collection error in a module the PR's diff does not add or change, or
-a dependency the PR's diff did not change that is not installed. Then
+a dependency that is not installed or does not import. **Every missing
+dependency is a tooling failure, one the PR's diff adds or bumps
+included**: Step 5 installs nothing, so a dependency the PR adds or
+bumps is never installed here, and CI installed it. Then
 skip that check: say in one line of the review body's *Summary* which
 cheap local checks were skipped and what failed, and go on. It is
 never a finding, never a confidence adjustment and never a
@@ -360,12 +367,13 @@ pytest is on PATH, `/tmp/approver-cheap-skipped.txt` names the missing
 one, the Summary line names it as skipped, and the other check still
 runs at the PR head: read its output as usual.
 
-**Exception:** a collection error that a file in the diff causes is a
-real finding, not a tooling failure. That includes a dependency the
-diff adds or changes that then fails to resolve, install or import.
-Only a genuine check failure, one a file in the PR's diff causes — a
-ruff violation in a changed file, a collection error the PR's changes
-cause — is a finding.
+**Exception:** an error that a changed file's own code raises is a
+real finding, not a tooling failure, such as a `SyntaxError` in a
+changed module or a name the changed module itself does not define.
+A collection error whose cause is a missing dependency is never this
+exception. Only a genuine check failure, one a file in the PR's diff
+causes — a ruff violation in a changed file, a collection error a
+changed file's own code raises — is a finding.
 
 LSP is your tool for cross-references: when a public symbol is touched
 in the diff, use `lsp_find_references` to enumerate call sites, then
@@ -677,7 +685,8 @@ cell the lens carries there rather than treating this list as closed.
   finding describing the failure, not `APPROVE` with reduced
   confidence. (A failed *cheap check* is not this: a Step 5 tooling
   failure is noted and skipped, per Step 5, because CI already verified
-  the tree. It is not the `REQUEST_CHANGES` case.)
+  the tree. It is not the `REQUEST_CHANGES` case. A missing dependency
+  is such a tooling failure, one the PR adds or bumps included.)
 - Do not post duplicate reviews. If a previous Approver review on this
   PR's current head SHA already exists (check with `gh pr view
   "$PR_NUMBER" --json reviews`), exit 0 silently — the gate workflow

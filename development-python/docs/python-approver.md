@@ -103,10 +103,11 @@ operator's summary.
    summary and that check is skipped: never a finding, never a
    `REQUEST_CHANGES`. When only one of ruff and pytest is on PATH, only
    the missing one's check is skipped and named, and the other still
-   runs at the PR head. A collection error that a file in the diff
-   causes, a dependency the diff adds or changes that fails to resolve,
-   install or import included, is a finding. LSP cross-reference
-   lookups for any public symbol the diff touches.
+   runs at the PR head. An error a changed file's own code raises, such
+   as a collection error from a `SyntaxError` in a changed module, is a
+   finding. Every missing dependency, one the diff adds or bumps
+   included, is a tooling failure, because the step installs nothing. LSP
+   cross-reference lookups for any public symbol the diff touches.
 
 6. **Linked issue (for `feat:` and `perf:`).** Extracts any GitHub
    closing keyword (`Closes`/`Fixes`/`Resolves #N` and case/tense
@@ -342,7 +343,8 @@ verdicts would be wrong — the operator needs to fix their setup
   `APPROVE` with reduced confidence. (A failed *cheap check* is not
   this: a step-5 tooling failure is noted and skipped, per step 5,
   because CI already verified the tree. It is not the
-  `REQUEST_CHANGES` case.)
+  `REQUEST_CHANGES` case. A missing dependency is such a tooling
+  failure, one the PR adds or bumps included.)
 - **Never post a duplicate review on the same head SHA.** If a previous
   Approver review with the same verdict on the current head SHA already
   exists, the agent exits 0 silently — re-running the skill on an
