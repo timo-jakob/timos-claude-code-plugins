@@ -123,7 +123,10 @@ analysis, which writes only to an issue, safe to run every night.
 
 1. **Run the work agent** in its own worktree: a mechanical fixer (formatting, lint), a triage agent (Sonar, Semgrep,
    code scanning, container CVEs), an upgrade agent (a major dependency, a runtime, Spring Boot) or an advisor. Vendor
-   PR triage is the exception: it acts on the existing Dependabot, Renovate or Snyk PRs directly.
+   PR triage is the exception: it acts on the existing Dependabot, Renovate or Snyk PRs directly. An agent that found
+   nothing to change ends its group here: nothing is pushed, no PR is opened, and the summary says so. One that made
+   no commit for any other reason is escalated without a PR. A coverage improver that made no commit is always
+   escalated, and its language is not planned in this run.
 2. **Open the PR as the Maintenance App,** with the repo's PR template filled in.
 3. **Wait for CI.** CI is green when, once every check has settled, none is failing; a cancelled check is neutral,
    never a failure. A red run goes to the language's CI fixer, at most three times; after that the PR is escalated for
@@ -136,8 +139,8 @@ analysis, which writes only to an issue, safe to run every night.
 
 ## After the queue {#maintenance-after-the-queue}
 
-- **Phase 9 — summary.** What merged, what is awaiting approval, what was escalated or deferred, and one telemetry
-  record for the run.
+- **Phase 9 — summary.** What merged, what is awaiting approval, what needed no change, what was escalated or
+  deferred, and one telemetry record for the run.
 - **Phase 10 — issues.** One debt-tracking issue per scanner tool, kept up to date across runs, and one follow-up issue
   per PR that was deferred, escalated or merged with suppressions.
 

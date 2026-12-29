@@ -1824,7 +1824,7 @@ The orchestrator only needs to handle the three response shapes:
      branch, open a PR, monitor CI, merge, sync local main). Then
      **re-invoke the plugin with the same payload** to get the plan. The
      second invocation sees post-merge coverage and naturally lands on
-     Phase B.
+     Phase B. A Stage 0 that ended `escalated` is never re-invoked (#3978).
 - **Response has `plan` and no `improver_result`** → improver wasn't
   needed. Skip Stage 0. Record the plan; once every language and topic
   has been dispatched, build the Phase 8 queue.
@@ -2008,13 +2008,20 @@ transition:
 { "stage1": { "group": "<planner group id / tool>", "branch": "<worktree branch>",
               "pr": 214, "ci_fix_count": 1, "status": "pr_opened" },
   "stage2": { "group": "<advisory group id / tool>", "pr": null, "status": "advisory",
-              "advisory_entries": ["<each actions_requiring_review entry, verbatim>"] } }
+              "advisory_entries": ["<each actions_requiring_review entry, verbatim>"] },
+  "stage3": { "group": "<planner group id / tool>", "pr": null, "status": "no_action" },
+  "stage4": { "group": "<planner group id / tool>", "pr": null, "status": "escalated",
+              "reason": "<why, when the agent returned no entry>",
+              "returned_entries": { "actions_taken": [], "actions_requiring_review": [],
+                                    "unable_to_fix": ["<each entry, verbatim>"] } } }
 ```
 
 `status` moves `agent_spawned` → `pr_opened` → `merged` |
 `awaiting_approval` | `escalated` | `deferred`; an advisory group
 (`plan[i].advisory: true`) moves `agent_spawned` → `advisory` directly,
-with `pr: null` and the agent's returned entries in `advisory_entries`. Update points: after
+with `pr: null` and the agent's returned entries in `advisory_entries`. A worktree agent
+that returned without a commit moves `agent_spawned` → `no_action` or `escalated`
+directly, with `pr: null` (§ *An agent that returned no commit*). Update points: after
 spawning the group's agent, after the PR opens (record branch + PR
 number), after each CI-fixer invocation (increment `ci_fix_count`), and
 at the stage's terminal state (the post-merge sync for `merged`; the
@@ -2034,6 +2041,14 @@ says what *is*:
 - `status: advisory` → skip the stage; render its recorded
   `advisory_entries` in Phase 9. Nothing is re-spawned, and the restored
   stage is passed to the telemetry builder with `inherited: true`.
+- `status: no_action` → skip the stage and spawn no agent for it; Phase 9
+  names its group again, and the restored stage is passed to the telemetry
+  builder with `inherited: true`.
+- `status: escalated` that § *An agent that returned no commit* recorded, so
+  with `pr: null` → skip the stage and spawn no agent for it; Phase 9 reports
+  its recorded entries or reason again, and it too is passed with
+  `inherited: true`. When it is `stage0`, its language stays halted: the
+  dispatcher is not re-invoked and none of that language's groups run.
 - a `pr` is recorded → `gh pr view <pr> --json state`: **MERGED** → mark
   `merged`, sync local main, skip; **OPEN** → re-enter the CI cycle on
   it at the recorded `ci_fix_count` (the 3-per-PR fixer budget spans the
@@ -2047,7 +2062,8 @@ says what *is*:
 - **Never** re-open an existing PR, re-dispatch a group whose PR merged,
   or spawn a second agent for a stage that has an open PR.
 - Mark every restored stage that already **merged**, already records a
-  `pr`, or already ended `advisory` with `"inherited": true` — an earlier invocation did that work, so this
+  `pr`, or already ended `advisory`, `no_action`, or `escalated` without a
+  commit, with `"inherited": true` — an earlier invocation did that work, so this
   run's telemetry counts neither the group as worked nor the PR as opened. A
   re-spawned `agent_spawned` stage is this run's work and is not marked.
 
@@ -2156,6 +2172,10 @@ Phase B**. The improver's worktree branch + path are in the response;
 both are returned by the Claude Code runtime because the improver
 spawned with `isolation="worktree"`.
 
+**Before anything else, the budget check included, check whether the improver
+committed** (§ *An agent that returned no commit*). Without a commit, that
+section's Stage 0 rule ends the stage and nothing below runs.
+
 Under `--scheduled`, check the budget first, as `reference/scheduled.md` § 3
 checks a group, with the group
 `{"tool": "coverage", "concern": "codequality", "opens_pr": true}`. When it
@@ -2236,7 +2256,8 @@ improver's branch is kept for Phase 9's manual-review list.
    or coverage somehow not at Required after merge), surface the
    escalation and halt the run for this language. Do NOT re-invoke
    the dispatcher; the project's coverage isn't where Stages 1..N
-   need it to be.
+   need it to be. An improver that returned without a commit halts its
+   language the same way, with no PR (§ *An agent that returned no commit*).
 
 ### Stages 1..N — one PR per planner group, in concern order
 
@@ -2605,6 +2626,10 @@ above sets:
    do NOT bridge it by creating a `maint/...` branch from the dirty
    workspace. See `reference/pr-cycle.md` § Worktree-branch contract
    violations.
+
+   **Then check whether the agent committed**, as § *An agent that returned
+   no commit* below says. Without a commit, that section ends the stage:
+   steps 4–7 do not run for this group, and you go on to step 8.
 4. **Push** the worktree branch to origin, **open the PR** against the
    effective base branch (titled per the plan entry's
    `suggested_pr_title`, with a body per **§ PR body** above — template-
@@ -2649,6 +2674,63 @@ above sets:
 6. **Run the CI cycle** (same as Stage 0).
 7. **After merge, sync local main**.
 8. Continue to the next group.
+
+### An agent that returned no commit (#3978)
+
+Two agents are checked here before anything is pushed: a planner group's
+worktree agent (step 3 above) and the coverage improver (Stage 0). A
+vendor-PR group and an advisory group have no worktree and never take this
+section. Look at the branch and the worktree yourself; never rely on the
+agent's report alone:
+
+```bash
+# commits beyond the base — 0 means the agent made no commit
+git -C "<repo.path>" rev-list --count "<branch>" --not "<base_branch>" "origin/<base_branch>"
+# uncommitted changes — any line means there are some
+git -C "<worktree_path>" status --porcelain
+```
+
+**At least one commit beyond the base → this section does not apply**: go on
+exactly as the stage's own steps say. When the runtime has already removed the
+worktree and its branch because the agent changed nothing, skip both commands:
+that counts as no commit and no uncommitted change. A command that fails on a
+branch or worktree that still exists proves nothing: push nothing, and take
+the `escalated` ending below with its stderr as the `reason`.
+
+**It is no action only when all of these hold:**
+
+- the agent is a planner group's, never the coverage improver;
+- its result is readable: `actions_taken` and `unable_to_fix` are both there
+  and both arrays. A missing or malformed one makes the result unreadable;
+- `actions_taken`, `actions_requiring_review` and `unable_to_fix` are all
+  empty. An absent `actions_requiring_review` counts as empty; one that is
+  there but is no array makes the result unreadable;
+- its branch has no commit beyond the base, and its worktree has no
+  uncommitted change;
+- it is not the contract violation of step 3: a missing worktree branch beside
+  a dirty main workspace is still surfaced as a quality bug, and is never no
+  action.
+
+Then take the one ending that fits. In all three, push nothing, open no PR,
+close no superseded PR, and run no CI cycle and no approval gate:
+
+- **No action** → record the stage as `no_action` with `pr: null`, remove its
+  worktree if it is still there (`git worktree remove`, as in the CI cycle),
+  and continue with the next group.
+- **A planner group's agent, but not no action** — it returned entries, failed
+  or timed out, returned an unreadable result, left uncommitted changes, or
+  broke step 3's contract → record the stage as `escalated` with `pr: null`.
+  Keep what it returned verbatim in `returned_entries`, and give a `reason`
+  when it returned no entry or an unreadable result. Phase 9 reports it as
+  needing attention. Leave a worktree with uncommitted changes in place, name
+  its path in the `reason`, and commit nothing for the agent. Continue with
+  the next group.
+- **The coverage improver** — any return without a commit, even with every
+  array empty → record `stage0` as `escalated` with `pr: null`, its
+  `returned_entries` and `reason` kept in the same way, and never as
+  `no_action`. Phase 9 reports it as needing attention. It halts that language
+  as an escalated Stage 0 does: do not re-invoke its dispatcher, so none of
+  its planner groups run. The other languages and topics go on.
 
 ### CI cycle (used by all stages)
 
@@ -3178,7 +3260,8 @@ The agent's final procedure step runs
 already-committed branch — no ad-hoc "commit pending changes" logic in
 this phase. **If a worktree branch comes back uncommitted, that's a
 legacy-agent quality bug** — surface it in the summary; do not silently
-bridge it.
+bridge it. § *An agent that returned no commit* records its stage as
+`escalated`.
 
 This pairs with the isolation contract in step 2: the agent only ever
 commits to its own worktree branch, and the orchestrator only ever
@@ -3346,7 +3429,7 @@ pushed fixes for — detected, never dispatched:>
   Clean — the topic's tools ran and found nothing.
     <cite any gather `note` that CONTRADICTS that reading — e.g. kubernetes'
      "presence-detected only", which means the tools did not run in the gather>
-  <Else if groups were planned — an advisory stage counts as processed:>
+  <Else if groups were planned — an advisory or no_action stage counts as processed:>
   <N> group(s) planned, <M> processed.
   <Otherwise: state the observed state plainly.>
 
@@ -3390,11 +3473,17 @@ pushed fixes for — detected, never dispatched:>
   - PR #<pr>: <reason>
     <If the stage failed CI:> Last failing checks: <names>
     Suggested action: <what the user should do>
+  <For a stage escalated because its agent returned no commit (#3978):>
+  - [<tool>] no commit, so no PR was opened: <each returned entry verbatim, or the reason>
 
 <If any topic stage ended advisory with at least one entry — its agent opens no PR by design, so
  neither section above can hold it (#1815). <N> counts entries, not stages:>
 ⚖ Advisory — needs a human decision (<N>):
   - [<tool>] <entry verbatim>
+
+<If any topic stage ended no_action — one line per group (#3978):>
+✓ Nothing needed changing (<N>):
+  - [<tool>] <description> — the agent found nothing to change; no PR was opened
 --- end <topic> ---
 
 <For each language in supported, a block:>
@@ -3469,6 +3558,11 @@ run start; the 🚀 PRs section below shows what was tackled.>
   - [<tool>] <entry verbatim>
   - ...
 
+<If any stage ended no_action — one line per group (#3978):>
+✓ Nothing needed changing (N):
+  - [<tool>] <description> — the agent found nothing to change; no PR was opened
+  - ...
+
 <If any vendor PR/stage merged during the approval-poll window:>
 ✅ Vendor PRs merged (N):
   - PR #<pr> ("<title>") — approved and merged during the run
@@ -3496,6 +3590,11 @@ run start; the 🚀 PRs section below shows what was tackled.>
   - PR #<pr> ("<title>") — escalated after 3 CI-fix attempts failed.
     Last failing checks: <list>
     Suggested action: <from ci-fixer's escalation_recommendation>
+  <For a stage escalated because its agent returned no commit (#3978):>
+  - [<tool>] no commit, so no PR was opened: <each returned entry verbatim, or the reason>
+  <For a Stage 0 escalated that way:>
+  - [stage 0: coverage] no commit, so no PR was opened: <each returned entry verbatim, or the reason>.
+    <lang> is halted: its planner did not run, so none of its groups ran.
   ...
 
 <If any stage observed pre-existing failures on <base_branch>:>
@@ -3577,6 +3676,8 @@ Worktree branches available for manual review:
 **An improver-only language under `--no-merge`, or whose Stage 0 the
 budget deferred, is never reported clean.** Its planner never ran, so nothing was planned for it; the line above, with the
 improver's branch in the manual-review list, is what it reports instead.
+Neither is a language halted because its improver returned no commit (#3978):
+its Stage 0 line under *Stages requiring your review* is what it reports.
 
 Keep the tone factual. If everything was clean, say so: "No issues
 found by the configured tools; project is in good shape."

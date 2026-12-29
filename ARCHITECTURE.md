@@ -7537,9 +7537,12 @@ Every PR list is sorted ascending. Stage 0's PR is opened by the run, so it is i
 `prs.opened` and in `coverage_preflight.pr`, never in `groups`. A vendor-PR
 stage opens no PR, so it adds a worked group and no `prs` entry, and so does an
 advisory stage (`plan[].advisory`, #1815), which also never counts toward
-`escalations.human_action_required`. On a `--resume`
+`escalations.human_action_required`. A stage whose worktree agent returned no
+commit (#3978), `no_action` or `escalated` with `pr: null`, adds a worked group
+and no `prs` entry too. On a `--resume`
 every count is scoped to **this** invocation: a stage restored as already merged,
-with a PR an earlier invocation opened, or already ended `advisory`
+with a PR an earlier invocation opened, or already ended `advisory`,
+`no_action`, or `escalated` without a commit
 (`inherited: true` in `phase8-stages`), is counted neither as worked nor as
 opened.
 
@@ -7553,6 +7556,7 @@ contribution of both, per convention 8 above.
 | `awaiting_approval` | `success` — on a human-approves repo the pipeline did its whole job and waits on a person |
 | `deferred` (the `--batch=N` cap) | `success` — a cap the operator asked for is a plan honoured |
 | `advisory` | `success` — a read-only reviewer reported its findings and opens no PR by design |
+| `no_action` | `success` — a planner group's agent found nothing to change, so nothing was pushed and no PR opened (#3978) |
 | `escalated` | `escalated` |
 
 | B. The run | Contributes |
@@ -7567,7 +7571,9 @@ contribution of both, per convention 8 above.
 whose facts contradict each other: a non-terminal stage status (an aborted
 cycle passes its unfinished stage as `escalated`); a
 `ci_fix_count` above 3; a deferred stage with a PR; an advisory stage with a
-PR; an advisory `stage0`; one PR recorded by two
+PR; an advisory `stage0`; a `no_action` stage with a PR; a `no_action`
+`stage0`, since a coverage improver that returned no commit is always
+`escalated` (#3978); one PR recorded by two
 stages; `groups_planned` non-`null` under `--dry-run`, or `null` without it;
 stages recorded on a `--dry-run` or `--no-merge` run; a resumed `--dry-run`;
 a `human_action_required` halt under `--dry-run`; `resumed_from_run_id` or an
