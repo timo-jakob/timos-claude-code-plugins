@@ -623,8 +623,12 @@ rstep() {
       lacks "$body" '### [CRITICAL|WARNING|SUGGESTION]'
       contains "$fm" 'Used by development-kubernetes:maintenance.'
       # both escalate rather than silently absorbing what they cannot do
-      contains "$body" '## Escalations'
-      contains "$body" '## Unverified'
+      # — in the array the orchestrator reads, never under a report heading it
+      # does not (#4014)
+      contains "$flat" 'Put every escalation in `actions_requiring_review`'
+      contains "$flat" 'as unverified in `actions_requiring_review`, naming the missing tool'
+      lacks "$body" '## Escalations'
+      lacks "$body" '## Unverified'
       ;;
     esac
 
@@ -672,6 +676,7 @@ rstep() {
       # leaving a failed edit in place while reporting the finding fixed closes
       # the group's PR over a still-red check
       contains "$body" 'revert your edit'
+      contains "$flat" 'Do not iterate on it — a second and third attempt is how a mechanical fixer wanders into a redesign — and above all do not leave the edit in place while reporting the finding as fixed'
       # and the ESCALATE boundary — the clause that decides whether this agent is
       # safe. It holds Edit+Bash and its output lands in an auto-merge-armed
       # group PR, so a widened Fix section means an agent silently changing
@@ -688,6 +693,10 @@ rstep() {
       # deleting the fixture half leaves a failing kyverno test in the tree
       # while the agent escalates, the same PR-closes-over-red regression
       contains "$flat" 'revert whatever you edited for it'
+      contains "$flat" 'Do not iterate toward a redesign, and never leave the failing edit in place while reporting the finding fixed'
+      # one policy_tests finding spans the whole policy set, so a dead policy
+      # must not take the fixtures that verified for other policies with it
+      contains "$flat" "the unit is the policy, not the finding: revert only that policy's fixture, keep the fixtures that verified for other policies, and go on to the remaining policies."
       # and the verify-with-the-PRODUCING-check rule: kyverno test after a
       # manifest fix re-evaluates the fixtures, never the edit, so a wrong fix
       # would ship reported-as-verified
@@ -701,6 +710,42 @@ rstep() {
       ;;
     esac
   done
+}
+
+@test "the two work agents return the three-array result the orchestrator reads (#4014)" {
+  # the orchestrator reads a commitless return as no_action only when the arrays
+  # are there; a report in prose is escalated as an unreadable result
+  local base f section json flat
+  for base in kubernetes-manifest-fixer kubernetes-policy-triage; do
+    f="$PLUGIN_DIR/agents/$base.md"
+    [ -f "$f" ]
+    section="$(awk '/^## / {inside = ($0 == "## Result")} inside' "$f")"
+    [ -n "$section" ]
+    flat="$(printf '%s' "$section" | tr -s '[:space:]' ' ')"
+    # exactly the three arrays, in the one JSON example the section carries
+    json="$(printf '%s\n' "$section" | awk '/^```json$/ {inside=1; next} /^```$/ {inside=0} inside')"
+    run jq -r 'to_entries[] | "\(.key) \(.value | type)"' <<<"$json"
+    [ "$status" -eq 0 ]
+    [ "$output" = $'actions_taken array\nactions_requiring_review array\nunable_to_fix array' ]
+    contains "$flat" 'End with one JSON object and nothing after it.'
+    contains "$flat" 'It always carries all three arrays, an empty one included'
+    # what goes where
+    contains "$flat" '**`actions_taken`** — one entry per finding you fixed and verified.'
+    contains "$flat" '**`actions_requiring_review`** — one entry per escalation, per fix you could not verify, and per fix you reverted after a failed re-verify'
+    contains "$flat" '**`unable_to_fix`** — one entry per finding you could not work on for any other reason.'
+    # an empty result is a claim that nothing needed a change
+    contains "$flat" 'All three arrays are empty only when no finding needed a change. A finding you leave unfixed always has an entry: three empty arrays over an unfixed finding tell the orchestrator there was nothing to do, and nobody looks again.'
+  done
+  # the triage agent's one policy_tests finding spans the whole policy set
+  contains "$flat" 'Give each policy its own entry, in the array that fits that policy.'
+}
+
+@test "a reverted fix is reported in actions_requiring_review (#4014)" {
+  local flat
+  flat="$(tr -s '[:space:]' ' ' <"$PLUGIN_DIR/agents/kubernetes-manifest-fixer.md")"
+  contains "$flat" '**revert your edit** and report the finding in `actions_requiring_review`, naming the check that stayed red'
+  flat="$(tr -s '[:space:]' ' ' <"$PLUGIN_DIR/agents/kubernetes-policy-triage.md")"
+  contains "$flat" 'and report it in `actions_requiring_review`, naming the policy that stayed red'
 }
 
 @test "both the skills and the agents now reach the generated reference (#1153)" {
