@@ -27,8 +27,9 @@
 #   breaks its shape, or an --out it cannot write or whose directory does not
 #   exist · 3 a gh failure, jq or groom-facts.zsh missing, a groom-facts.zsh
 #   read-all that fails for a reason other than gh, a groom-facts.zsh read
-#   that exits with a code other than 0, 1 or 3, read-all output it cannot
-#   read, or a failed plan build · 4 a dependency cycle among the open
+#   that exits with a code other than 0, 1 or 3, a groom-facts.zsh read that
+#   exits 0 with output that is not JSON, read-all output it cannot read, or
+#   a failed plan build · 4 a dependency cycle among the open
 #   issues, named on stderr ·
 #   no plan is written on 2, 3 or 4
 #   0 for -h or --help (the usage on stdout)
@@ -111,7 +112,7 @@ issues="$(print -r -- "$raw" | jq -cs --arg repo "$repo" '
 # Each issue's facts, or the reason it has none the plan can place, read in
 # one pass through the sibling groom-facts.zsh `read-all` (#3825), whose gh calls
 # are bounded by the pages of open issues and their comments.
-local facts="" n block err rc
+local facts="" n block err rc line
 local errfile="$(mktemp)"
 trap 'rm -f "$errfile"' EXIT
 rc=0
@@ -136,7 +137,9 @@ for n in ${(f)missing}; do
   block="$("$here/groom-facts.zsh" read --repo "$repo" --issue "$n" 2>"$errfile")" || rc=$?
   err="$(sed -n 1p "$errfile")"
   case $rc in
-    0) facts+="$(jq -nc --argjson n "$n" --argjson f "$block" '{number: $n, facts: $f}')"$'\n' ;;
+    0) line="$(jq -nc --argjson n "$n" --argjson f "$block" '{number: $n, facts: $f}' 2>/dev/null)" \
+         || { print -r -- "$me: groom-facts.zsh read gave unreadable facts for $repo#$n" >&2; exit 3; }
+       facts+="$line"$'\n' ;;
     1) facts+="$(jq -nc --argjson n "$n" '{number: $n, reason: "no grooming facts"}')"$'\n' ;;
     3) if [[ "$err" == *": gh "* ]]; then
          print -r -- "$me: gh failed reading the facts of $repo#$n" >&2; exit 3
