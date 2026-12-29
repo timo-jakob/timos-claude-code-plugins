@@ -18,7 +18,9 @@ setup() {
   STUB="$BATS_TEST_TMPDIR/bin"
   TITLE_LOG="$BATS_TEST_TMPDIR/titles"
   mkdir -p "$STUB"
+  CLOSE_LOG="$BATS_TEST_TMPDIR/closed"
   : > "$TITLE_LOG"
+  : > "$CLOSE_LOG"
   # Fake gh: env toggles simulate label state; issue create/edit log --title
   # so tests can assert the singular/plural rendering.
   cat > "$STUB/gh" <<EOF
@@ -32,11 +34,14 @@ case "\$1 \$2" in
     if [ "\${GH_LABEL_FAIL:-}" = "1" ]; then echo "HTTP 502: server error" >&2; exit 1; fi
     exit 0 ;;
   "label list") echo ""; exit 0 ;;
-  "issue list") echo "\${GH_ISSUE_LIST:-[]}"; exit 0 ;;
+  "issue list")
+    # GH_OPEN_TOOL: only that tool has an open debt issue, #7.
+    case " \$* " in *" tool:\${GH_OPEN_TOOL:-none} "*) echo '[{"number":7,"title":"t"}]'; exit 0 ;; esac
+    echo "\${GH_ISSUE_LIST:-[]}"; exit 0 ;;
   "issue create"|"issue edit")
     while [ \$# -gt 0 ]; do [ "\$1" = "--title" ] && echo "\$2" >> "$TITLE_LOG"; shift; done
     echo "https://github.com/x/y/issues/99"; exit 0 ;;
-  "issue close") exit 0 ;;
+  "issue close") echo "\$3" >> "$CLOSE_LOG"; exit 0 ;;
   *) exit 0 ;;
 esac
 EOF
@@ -111,4 +116,108 @@ ONE_HOTSPOT='{"findings_by_tool":{"sonarcloud":[{"type":"SECURITY_HOTSPOT","rule
   track GH_LABEL_FAIL=1
   [ "$status" -ne 0 ]
   contains "$output" "HTTP 502"
+}
+
+# --- #3976: a failed gather is not a clean scan -------------------------------
+
+# unscanned <tool> <note>: that tool reports [] plus the note, issue #7 is open.
+unscanned() {
+  jq -n --arg t "$1" --arg n "$2" '{findings_by_tool: {($t): []}, notes: [$n]}' > "$BATS_TEST_TMPDIR/f.json"
+  : > "$CLOSE_LOG"
+  track GH_OPEN_TOOL="$1"
+  [ "$status" -eq 0 ] || return 1
+}
+
+# stays_open <tool> <note>: the issue is not closed and the skip is reported.
+stays_open() {
+  unscanned "$1" "$2" || return 1
+  [ ! -s "$CLOSE_LOG" ] || { echo "closed on: $2"; return 1; }
+  contains "$output" "skipped:   #7 ($1 gather failed or did not run, issue left open) — $2"
+}
+
+# closes <tool> <note>: the note does not stop the close.
+closes() {
+  unscanned "$1" "$2" || return 1
+  [ "$(cat "$CLOSE_LOG")" = "7" ] || { echo "not closed on: $2"; return 1; }
+  contains "$output" "closed:    #7 ($1 → 0 findings)"
+  lacks "$output" "skipped:"
+}
+
+@test "#3976 a failed semgrep scan leaves the semgrep debt issue open" {
+  stays_open semgrep "Semgrep gather (failed): registry unreachable"
+}
+
+@test "#3976 a missing semgrep binary leaves the semgrep debt issue open" {
+  stays_open semgrep "semgrep is configured but the 'semgrep' binary is not on PATH; install with 'brew install semgrep' or 'pip install semgrep'."
+}
+
+@test "#3976 a scanned tool with zero findings is still closed as resolved" {
+  findings '{"findings_by_tool":{"semgrep":[]}}'
+  track GH_OPEN_TOOL=semgrep
+  [ "$status" -eq 0 ]
+  [ "$(cat "$CLOSE_LOG")" = "7" ]
+  lacks "$output" "skipped:"
+}
+
+@test "#3976 the note of a successful gather does not stop the close" {
+  closes sonarcloud "SonarCloud: gathered 0 findings (0 issues + 0 hotspots). Quality Gate (main): OK."
+  closes code_scanning_alerts "Code Scanning gather (ok): Code Scanning fetched 0 open alerts from x/y"
+  closes container_scan "Container scan gather (ok): container scan: 0 CVEs as of the latest main push run — NOT a live scan."
+}
+
+@test "#3976 one tool's failure note does not stop another tool's close" {
+  closes ruff "Semgrep gather (failed): registry unreachable"
+  closes semgrep "ruff is configured (config file present) but the 'ruff' binary is not on PATH"
+}
+
+@test "#3976 a container scan with no artifact to read is not a clean scan" {
+  stays_open container_scan "Container scan gather (ok): container scan: NO snyk-container-scan artifact on x/y@main (no push run yet, or the artifact expired) — the count is UNKNOWN, not zero."
+}
+
+@test "#3976 a failed gather with no open issue is a no-op that claims no zero" {
+  findings '{"findings_by_tool":{"semgrep":[]},"notes":["Semgrep gather (failed): x"]}'
+  track
+  [ "$status" -eq 0 ]
+  contains "$output" "no-op:     semgrep gather failed or did not run, no existing issue"
+  lacks "$output" "semgrep has zero findings"
+}
+
+@test "#3976 findings beside a failure note still update the issue" {
+  findings '{"findings_by_tool":{"sonarcloud":[{"type":"BUG","rule":"r1","component":"a","line":1,"message":"m"}]},"notes":["SonarCloud gather: x"]}'
+  track GH_OPEN_TOOL=sonarcloud
+  [ "$status" -eq 0 ]
+  contains "$output" "updated:   #7 (sonarcloud → 1 findings)"
+}
+
+@test "#3976 every failure note the gathers write for a tracked tool is recognised" {
+  # Read from the gather scripts themselves, so a reworded note fails here
+  # rather than closing an issue again. A label variable stands for "failed".
+  local dir="$REPO_ROOT/development/skills/maintenance/scripts" note tool n=0
+  sed -nE 's/^.*notes\+=\("((ruff|[Ss]emgrep|sonarcloud|Code Scanning|Container scan)[^A-Za-z].*)"\).*$/\1/p' \
+    "$dir"/gather-*-findings.* > "$BATS_TEST_TMPDIR/notes"
+  sed -nE 's/^.*final_note "(SonarCloud.*)"$/\1/p' "$dir/gather-sonarcloud.zsh" | grep -v '^SonarCloud: gathered ' \
+    >> "$BATS_TEST_TMPDIR/notes"
+  while IFS= read -r note; do
+    case "$note" in
+      ruff*) tool=ruff ;;
+      [Ss]emgrep*) tool=semgrep ;;
+      [Ss]onar*) tool=sonarcloud ;;
+      Code*) tool=code_scanning_alerts ;;
+      Container*) tool=container_scan ;;
+    esac
+    note="$(printf '%s' "$note" | sed -E 's/\(\$[a-z_]*label\)/(failed)/')"
+    stays_open "$tool" "$note"
+    echo "$tool" >> "$BATS_TEST_TMPDIR/seen"
+    n=$((n + 1))
+  done < "$BATS_TEST_TMPDIR/notes"
+  # The extraction itself must not go empty: all five tools were seen.
+  [ "$(sort -u "$BATS_TEST_TMPDIR/seen" | wc -l | tr -d ' ')" -eq 5 ]
+  [ "$n" -ge 20 ]
+}
+
+@test "#3976 the Phase 10a prose and table name the skip" {
+  grep -qxF 'on the current finding count and, at 0, on the file'"'"'s `notes`:' \
+    "$REPO_ROOT/development/skills/maintenance/SKILL.md"
+  grep -qxF '| 0, a note says the tool'"'"'s gather failed or did not run | yes | Leave open, print a `skipped:` line |' \
+    "$REPO_ROOT/development/skills/maintenance/SKILL.md"
 }

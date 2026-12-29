@@ -3686,13 +3686,14 @@ For each language's `findings-<lang>.json`, invoke the tracker:
 The script handles the GitHub side end-to-end: ensures the labels
 exist (`maintenance`, `tool:<name>`), finds existing tracking issues
 by label combo, stamps the `--run-ref` into the body, and acts based
-on the current finding count:
+on the current finding count and, at 0, on the file's `notes`:
 
 | Finding count | Existing issue? | Action |
 | --- | --- | --- |
 | > 0 | yes | Edit body (title + checklist refresh) |
 | > 0 | no | Create new issue |
-| 0 | yes | Close with "All `<tool>` findings resolved" comment |
+| 0, tool scanned | yes | Close with "All `<tool>` findings resolved" comment |
+| 0, a note says the tool's gather failed or did not run | yes | Leave open, print a `skipped:` line |
 | 0 | no | No-op |
 
 One tracking issue per scanner tool (`ruff`, `semgrep`,

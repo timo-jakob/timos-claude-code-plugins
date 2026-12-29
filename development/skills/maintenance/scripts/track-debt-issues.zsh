@@ -4,7 +4,9 @@
 # Idempotent per (repo, tool):
 #   - Tool with findings AND no open tracking issue  → create
 #   - Tool with findings AND existing open issue     → edit body
-#   - Tool with zero findings AND existing open issue → close with comment
+#   - Tool with zero findings AND existing open issue → close with comment,
+#     unless a note in `notes[]` says the tool's gather failed or did not run:
+#     then nothing was scanned, and the issue stays open (#3976)
 #   - Tool with zero findings AND no existing issue   → no-op
 #
 # One issue per scanner tool. Within each body, findings are grouped by
@@ -22,7 +24,8 @@
 # Usage:
 #   track-debt-issues.zsh --findings <path> [--repo <repo-path>] [--run-ref <s>]
 #
-#   --findings: path to a JSON file with `findings_by_tool` at top level
+#   --findings: path to a JSON file with `findings_by_tool`, and the gather's
+#               `notes` when it has any, at top level
 #               (the maintenance Phase 4 payload, or the per-language
 #                findings-<lang>.json before payload construction)
 #   --repo:     target repo path (defaults to $(pwd))
@@ -239,6 +242,28 @@ render_body() {
   print -- "_This issue is auto-managed by \`/development:maintenance\` (#58, #384). It will be updated on every run and auto-closed when ${tool} reaches zero findings._"
 }
 
+# Print the first note saying that $tool's gather failed or did not run, or
+# nothing when no note does (#3976). A gather reports such a tool as `[]` plus a
+# note, the same `[]` as a clean scan, so only the note tells them apart. The
+# patterns match the notes the gather-*-findings scripts write;
+# tests/track-debt-issues.bats feeds it each of those notes, so a reworded or
+# new one that no pattern matches fails there.
+unscanned_note() {
+  jq -r --arg t "$1" '
+    {
+      ruff:                 "^ruff is configured .*not on PATH",
+      semgrep:              "^semgrep gather \\(failed\\):|^semgrep is configured but ",
+      code_scanning_alerts: "^code scanning gather( \\(failed\\))?:",
+      # An artifact that does not exist exits 0 with an unknown count.
+      container_scan:       "^container scan gather( \\(failed\\))?:|^container scan gather .*count is UNKNOWN, not zero",
+      # Every sonarcloud note but the summary of a successful fetch.
+      sonarcloud:           "^sonarcloud(?!: gathered )"
+    }[$t] as $pattern
+    | [ .notes[]? | strings | select(test($pattern; "i")) ]
+    | first // empty
+  ' < "$findings_path"
+}
+
 # For each tracked tool, search for an existing open issue, then act
 # based on finding count.
 for tool in "${tracked_tools[@]}"; do
@@ -254,7 +279,12 @@ for tool in "${tracked_tools[@]}"; do
   existing_n=$(print -- "$existing_json" | jq -r '.[0].number // empty')
 
   if (( count == 0 )); then
-    if [[ -n "$existing_n" ]]; then
+    unscanned=$(unscanned_note "$tool")
+    if [[ -n "$unscanned" && -n "$existing_n" ]]; then
+      print -r -- "skipped:   #${existing_n} (${tool} gather failed or did not run, issue left open) — ${unscanned}"
+    elif [[ -n "$unscanned" ]]; then
+      print -- "no-op:     ${tool} gather failed or did not run, no existing issue"
+    elif [[ -n "$existing_n" ]]; then
       gh issue close "$existing_n" --comment "All \`${tool}\` findings resolved as of ${today} — maintenance run from \`${branch}\`. Re-opens automatically on the next run that finds anything." >/dev/null
       print -- "closed:    #${existing_n} (${tool} → 0 findings)"
     else
