@@ -73,7 +73,8 @@ Your prompt gives you **one JSON object**:
   `sub_issues` is how many native sub-issues it has; above 0 it is an epic
   (*Epics and test cases*).
   `blocked_by` is the numbers of the issues of this repository declared as its
-  native blockers, open or closed, or `[]` when it declares none.
+  native blockers, open or closed. A blocker in another repository is left out,
+  so `[]` says only that it declares none in this repository.
 
 `hints` is what the scripts found and could not turn into a proof:
 

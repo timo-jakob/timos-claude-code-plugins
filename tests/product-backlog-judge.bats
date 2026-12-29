@@ -56,7 +56,7 @@ json_block() { awk -v n="$1" '/^```json$/ { c++; f = (c == n); next } /^```$/ { 
   contains "$s" '`hints` is what the scripts found and could not turn into a proof:'
   contains "$s" 'a **merged** pull request that names the issue'
   contains "$s" '`sub_issues` is how many native sub-issues it has; above 0 it is an epic (*Epics and test cases*).'
-  contains "$s" '`blocked_by` is the numbers of the issues of this repository declared as its native blockers, open or closed, or `[]` when it declares none.'
+  contains "$s" '`blocked_by` is the numbers of the issues of this repository declared as its native blockers, open or closed. A blocker in another repository is left out, so `[]` says only that it declares none in this repository.'
   contains "$s" 'You see one that declared it closed only on an epic, which no pull request proves done, or on an issue reopened after that pull request merged.'
   contains "$s" 'That reopen says the work is not done, so that pull request is never the evidence for `close-done`.'
   contains "$s" '`groom-facts`: what an earlier grooming run recorded. It is that run'"'"'s opinion, not evidence; judge the issue afresh.'
