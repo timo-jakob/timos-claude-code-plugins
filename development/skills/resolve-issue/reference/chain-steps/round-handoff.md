@@ -23,7 +23,8 @@ time.
    gate settles. In strictly-sequential mode the gate runs in the foreground,
    so the launch input carries `gate: null` and the `held_gate_attest`
    `reference/sequential.md` gives. It writes the round's panel handoff, then the workflow's launch
-   input, the `args` object `review-round.js` documents, to
+   input, the `args` object `review-round.js` documents, its `loop_argv`
+   holding `--resume` and no `--t0` after round 1 (#3843), to
    `<work_dir>/round-<R>-launch.json` in the run's durable work-dir. Before it
    writes the launch input, it deletes any `<work_dir>/round-<R>-result.json`
    an earlier launch of round R left, so a round asked for again is launched

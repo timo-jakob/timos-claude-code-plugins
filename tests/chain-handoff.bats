@@ -48,7 +48,8 @@ launch() {  # <R> [jq object to merge] -> $WD/round-<R>-launch.json
       status_file: "/home/dev/.claude/resolve-issue/3545/status.json", worktree_root: "/home/dev/src/plugins",
       tree_id: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", panel_handoff: ($w + "/handoff-\($r)-panel.json"),
       gate: {dir: ($w + "/gate-\($r)"), kind: "run-gate"}, held_gate_attest: null,
-      loop_argv: ["resolve-story-loop.zsh", "--work-dir", $w], resume_from: null} + $over' > "$WD/round-$1-launch.json"
+      loop_argv: (["resolve-story-loop.zsh", "--work-dir", $w]
+        + if $r == 1 then ["--t0", "1797006200"] else ["--resume"] end), resume_from: null} + $over' > "$WD/round-$1-launch.json"
 }
 result_doc() {  # <R> [jq object to merge] -> a round result on stdout
   jq -cn --argjson r "$1" --argjson over "${2:-$NONE}" \
@@ -108,6 +109,16 @@ case_result_exists() {
   BEFORE="$(snapshot)"
   run --separate-stderr zsh "$1" launch-args --launch "$WD/round-2-launch.json"
 }
+case_t0_after_round_1() {
+  launch 2; jq '.loop_argv += ["--t0", "1797006200"]' "$WD/round-2-launch.json" > "$D/l.json" && mv "$D/l.json" "$WD/round-2-launch.json"
+  BEFORE="$(snapshot)"
+  run --separate-stderr zsh "$1" launch-args --launch "$WD/round-2-launch.json"
+}
+case_resume_after_round_1() {
+  launch 2; jq '.loop_argv -= ["--resume"]' "$WD/round-2-launch.json" > "$D/l.json" && mv "$D/l.json" "$WD/round-2-launch.json"
+  BEFORE="$(snapshot)"
+  run --separate-stderr zsh "$1" launch-args --launch "$WD/round-2-launch.json"
+}
 case_round_mismatch_step() {
   handoff; launch 2; rr_verdict 2; result_doc 1 > "$WD/round-2-result.json"
   BEFORE="$(snapshot)"
@@ -162,6 +173,8 @@ case_not_merged() {
 GUARDS=(
   "round-mismatch-result|case_round_mismatch_result|round mismatch"
   "result-exists|case_result_exists|already ran"
+  "t0-after-round-1|case_t0_after_round_1|carries --t0"
+  "resume-after-round-1|case_resume_after_round_1|lacks --resume"
   "round-mismatch-step|case_round_mismatch_step|round mismatch"
   "stale-verdict|case_stale_verdict|stale verdict"
   "no-kind|case_no_kind|has no kind"
@@ -274,6 +287,31 @@ refused() {  # <reason>: the last run refused with exit 3, that reason, nothing 
   BEFORE="$(snapshot)"
   run --separate-stderr zsh "$SCRIPT" launch-args --launch "$WD/round-2-launch.json"
   refused "loop_argv is not a non-empty array of strings"
+}
+
+@test "launch-args refuses a round after round 1 whose loop_argv carries --t0, naming the flag (#3843)" {
+  case_t0_after_round_1 "$SCRIPT"
+  refused "round 2's loop_argv carries --t0, which is round 1's fresh start only: drop it"
+}
+
+@test "launch-args refuses a round after round 1 whose loop_argv lacks --resume, naming the flag (#3843)" {
+  case_resume_after_round_1 "$SCRIPT"
+  refused "round 2's loop_argv lacks --resume: every round after round 1 resumes the loop"
+  launch 3 '{"loop_argv":["resolve-story-loop.zsh","--t0","1797006200"]}'
+  BEFORE="$(snapshot)"
+  run --separate-stderr zsh "$SCRIPT" launch-args --launch "$WD/round-3-launch.json"
+  refused "round 3's loop_argv carries --t0"
+}
+
+@test "launch-args accepts round 1 with --t0 and no --resume, and a later round with --resume and no --t0 (#3843)" {
+  launch 1
+  [ "$(jq -c '.loop_argv[3:]' "$WD/round-1-launch.json")" = '["--t0","1797006200"]' ]
+  run -0 --separate-stderr zsh "$SCRIPT" launch-args --launch "$WD/round-1-launch.json"
+  [ "$(jq -cS . <<< "$output")" = "$(jq -cS . "$WD/round-1-launch.json")" ]
+  launch 3
+  [ "$(jq -c '.loop_argv[3:]' "$WD/round-3-launch.json")" = '["--resume"]' ]
+  run -0 --separate-stderr zsh "$SCRIPT" launch-args --launch "$WD/round-3-launch.json"
+  [ "$(jq -cS . <<< "$output")" = "$(jq -cS . "$WD/round-3-launch.json")" ]
 }
 
 # --- prepare-step ------------------------------------------------------------------
@@ -489,6 +527,13 @@ hand_rewrites() {  # <file>... -> the offending lines; status 0 when there are n
   local hits
   hits="$(grep -nE 'jq.*handoff|handoff.*jq|(^|[[:space:]])>>?[[:space:]]*[^ ]*step-<N>-handoff\.json' "$@" || true)"
   [ -z "$hits" ] || { echo "$hits"; return 1; }
+}
+
+@test "#3843 resolve-step.md and round-handoff.md give a later round's loop_argv --resume and no --t0" {
+  contains "$(flat "$REPO_ROOT/development/agents/resolve-step.md")" \
+    "Write every round's loop_argv afresh, never copied from round 1's: after round 1 it carries --resume and no --t0, since --t0 is round 1's fresh start only, and chain-handoff.zsh launch-args refuses any other (#3843)."
+  contains "$(flat "$REPO_ROOT/$REF/chain-steps/round-handoff.md")" \
+    'its `loop_argv` holding `--resume` and no `--t0` after round 1 (#3843)'
 }
 
 @test "no hand-written jq rewrite of a handoff is left in the root docs" {
