@@ -28,7 +28,9 @@
 #   --findings: path to one language's findings-<lang>.json, with
 #               `findings_by_tool` and `notes` at top level. Repeat it for each
 #               language of the run: a tool has one issue for the whole repo,
-#               so it is judged on all of them together
+#               so it is judged on all of them together. An unusable file, one
+#               that is empty or whose `findings_by_tool` is not an object, ends
+#               the run with exit 1 before any gh call (#3987)
 #   --repo:     target repo path (defaults to $(pwd))
 #   --run-ref:  human-readable reference to the originating run, stamped into
 #               each issue body for traceability (#384). Defaults to the run
@@ -61,6 +63,13 @@ for f in "${findings_files[@]}"; do
     print -u2 "track-debt-issues.zsh: findings file not found: $f"
     exit 1
   fi
+  # A file without the object says nothing about which tools were scanned, so
+  # another language's clean scan would close this one's debt issues (#3987).
+  if ! jq -es 'length == 1 and (.[0] | type == "object" and (.findings_by_tool | type == "object"))' \
+      < "$f" > /dev/null; then
+    print -ru2 -- "track-debt-issues.zsh: unusable findings file (empty, or its findings_by_tool is not an object): $f"
+    exit 1
+  fi
 done
 
 # One view of the run: each tool's findings from every file, a finding two
@@ -69,7 +78,7 @@ findings_path=$(mktemp "${TMPDIR:-/tmp}/debt-findings.XXXXXXXX")
 trap 'rm -f "$findings_path"' EXIT
 jq -s '{
   findings_by_tool: (
-    reduce (.[] | .findings_by_tool // {} | to_entries[]) as $e ({}; .[$e.key] += $e.value)
+    reduce (.[].findings_by_tool | to_entries[]) as $e ({}; .[$e.key] += $e.value)
     | map_values([range(length) as $i | {i: $i, v: .[$i]}] | unique_by(.v) | sort_by(.i) | map(.v))
   ),
   notes: map(.notes[]?)

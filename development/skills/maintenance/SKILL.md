@@ -3809,6 +3809,11 @@ the tool was scanned:
 | 0, the tool was scanned | yes | Close with "All `<tool>` findings resolved" comment |
 | 0 | no | No-op |
 
+An unusable findings file, one that is empty or whose `findings_by_tool` is not
+an object, stops the tracker with exit 1 before any issue changes. Its stderr
+names the file: report that line and go on with 10b, without calling the
+tracker again.
+
 One tracking issue per scanner tool (`ruff`, `semgrep`,
 `code_scanning_alerts`, `sonarcloud`, `container_scan`). Within each issue's
 body, findings are grouped by the tool's natural sub-category: `tool` for

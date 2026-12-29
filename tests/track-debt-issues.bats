@@ -9,6 +9,7 @@
 # pipefail via SIGPIPE and the fallback `gh label create` died on
 # "already exists").
 
+bats_require_minimum_version 1.5.0
 load assertions
 
 setup() {
@@ -20,12 +21,15 @@ setup() {
   mkdir -p "$STUB"
   CLOSE_LOG="$BATS_TEST_TMPDIR/closed"
   BODY_LOG="$BATS_TEST_TMPDIR/bodies"
+  GH_LOG="$BATS_TEST_TMPDIR/gh-calls"
+  : > "$GH_LOG"
   : > "$TITLE_LOG"
   : > "$CLOSE_LOG"
   # Fake gh: env toggles simulate label state; issue create/edit log --title
   # so tests can assert the singular/plural rendering, and the body.
   cat > "$STUB/gh" <<EOF
 #!/usr/bin/env bash
+echo "\$*" >> "$GH_LOG"
 case "\$1 \$2" in
   "label create")
     if [ "\${GH_LABEL_EXISTS:-}" = "1" ]; then
@@ -293,4 +297,52 @@ two() {
     "$REPO_ROOT/development/skills/maintenance/SKILL.md"
   grep -qxF '| 0, the tool was scanned | yes | Close with "All `<tool>` findings resolved" comment |' \
     "$REPO_ROOT/development/skills/maintenance/SKILL.md"
+}
+
+# --- #3987: an unusable findings file stops the run ---------------------------
+
+# rejects <file>…: the run over these files stops on go.json before any gh call.
+rejects() {
+  local f args=()
+  for f in "$@"; do args+=(--findings "$BATS_TEST_TMPDIR/$f"); done
+  run --separate-stderr env PATH="$STUB:$PATH" GH_OPEN_TOOL=semgrep zsh "$TRACK" "${args[@]}" --repo "$BATS_TEST_TMPDIR"
+  [ "$status" -eq 1 ] || { echo "exit $status on: $(cat "$BATS_TEST_TMPDIR/go.json")"; return 1; }
+  [ ! -s "$GH_LOG" ] || { echo "gh called on: $(cat "$BATS_TEST_TMPDIR/go.json")"; return 1; }
+  contains "$stderr" "unusable findings file (empty, or its findings_by_tool is not an object): $BATS_TEST_TMPDIR/go.json"
+}
+
+@test "#3987 an unusable findings file stops the run before any gh call, alone or beside a valid one" {
+  local content
+  findings '{"findings_by_tool":{"ruff":[],"semgrep":[]},"notes":[]}'
+  # The last three: blank, not an object at the top, and two documents.
+  for content in '' '{}' 'null' '{"findings_by_tool":[]}' '{"findings_by_tool":null}' \
+    $'\n' '[{"findings_by_tool":{}}]' '{"findings_by_tool":{}} {"findings_by_tool":{}}'; do
+    printf '%s' "$content" > "$BATS_TEST_TMPDIR/go.json"
+    rejects go.json
+    rejects f.json go.json
+    rejects go.json f.json
+  done
+}
+
+@test "#3987 a findings file that is not valid JSON still stops the run before any gh call" {
+  findings '{"findings_by_tool":{"semgrep":[]}'
+  track GH_OPEN_TOOL=semgrep
+  [ "$status" -ne 0 ]
+  [ ! -s "$GH_LOG" ]
+}
+
+@test "#3987 an empty findings_by_tool object is usable and closes nothing" {
+  findings '{"findings_by_tool":{},"notes":[]}'
+  track GH_OPEN_TOOL=semgrep
+  [ "$status" -eq 0 ]
+  [ -s "$GH_LOG" ]
+  [ ! -s "$CLOSE_LOG" ]
+  contains "$output" "skipped:   #7 (semgrep gather failed or did not run, issue left open) — no findings file has a semgrep entry"
+}
+
+@test "#3987 Phase 10a says an unusable findings file stops the tracker" {
+  local skill
+  skill="$(tr '\n' ' ' < "$REPO_ROOT/development/skills/maintenance/SKILL.md")"
+  contains "$skill" 'An unusable findings file, one that is empty or whose `findings_by_tool` is not an object, stops the tracker with exit 1 before any issue changes.'
+  contains "$skill" 'Its stderr names the file: report that line and go on with 10b, without calling the tracker again.'
 }
