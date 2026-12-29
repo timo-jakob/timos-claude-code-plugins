@@ -9,7 +9,8 @@
 #
 #   { "schema": "groom-evidence/v1", "repo": "<owner/name>", "taken_at": "<UTC>",
 #     "issues": [ { "number", "title", "labels": [], "created_at", "updated_at",
-#                   "fingerprint", "parent", "sub_issues", "proven", "hints": [] } ] }
+#                   "fingerprint", "parent", "sub_issues", "blocked_by": [], "proven",
+#                   "hints": [] } ] }
 #
 # one entry per open issue, by number. Without --issue it reads every open
 # issue, page by page, with no cap at 1,000; with --issue it reads only those,
@@ -31,6 +32,11 @@
 #              repository but the test case itself has that number.
 # sub_issues   how many native sub-issues the issue has, open and closed: 0 for
 #              none. Above 0 the issue is an epic, with or without the `epic` label.
+# blocked_by   the numbers of the issue's native blockers that are issues of this
+#              repository, open or closed, sorted ascending with no repeats: [] for
+#              none. Always present. A blocker in another repository is left out,
+#              since a bare number cannot name it. It is read with the issue, in the
+#              same calls, and is not part of the fingerprint (#3878).
 # proven       null, or {verdict, evidence: [<string>]}, the first that holds of:
 #   follows-parent   a `test-case` issue with a parent, native or by its marker; the
 #                    evidence names the parent and its state. A parent proves
@@ -145,6 +151,7 @@ readonly ISSUE_FIELDS="number title body state createdAt updatedAt lastEditedAt
   labels(first: 100) { nodes { name } }
   parent { number state }
   subIssuesSummary { total }
+  blockedBy(first: 100) { nodes { number repository { nameWithOwner } } }
   comments(first: 100) { pageInfo { hasNextPage } nodes { $COMMENT_FIELDS } }
   timelineItems(first: 100, itemTypes: $EVENT_TYPES) { pageInfo { hasNextPage } nodes { $EVENT_FIELDS } }
   closedByPullRequestsReferences(first: 25, includeClosedPrs: true) { nodes { $PR_FIELDS } }"
@@ -300,6 +307,8 @@ def pr: {number, title: (.title // ""), body: (.body // ""), merged: (.merged ==
   | ($more[$k].timeline // $i.timelineItems.nodes // []) as $events
   | [$i.labels.nodes[]?.name] as $labels
   | ($i.subIssuesSummary.total // 0) as $sub_issues
+  | ([$i.blockedBy.nodes[]? | select(type == "object" and (.number | type) == "number"
+        and ((.repository.nameWithOwner // "") | lc) == ($repo | lc)) | .number] | unique) as $blocked_by
   | ($i | marker_story) as $story
   | (if $i.parent then {number: $i.parent.number, state: ($i.parent.state | lc)}
      elif $story != null and $story_states["\($story)"] != null then
@@ -342,7 +351,7 @@ def pr: {number, title: (.title // ""), body: (.body // ""), merged: (.merged ==
        {verdict: "idea-idle", evidence: ["a type:idea untouched for \($idle_for) days, since \($i.updatedAt[0:10])"]}
      else null end) as $proven
   | { number: $i.number, title: $i.title, labels: $labels, created_at: $i.createdAt, updated_at: $i.updatedAt,
-      fingerprint: $fp[$k], parent: $parent, sub_issues: $sub_issues, proven: $proven,
+      fingerprint: $fp[$k], parent: $parent, sub_issues: $sub_issues, blocked_by: $blocked_by, proven: $proven,
       hints: (
         [ $prs[] | select(($proven.verdict // "") != "close-done" or (.proves | not))
           | {kind: "pull-request", number, repo, title, closing_keyword} ]

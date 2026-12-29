@@ -31,20 +31,20 @@ Your prompt gives you **one JSON object**:
     {
       "number": 418, "title": "Export the order list as CSV", "labels": [],
       "created_at": "2026-10-02T08:00:00Z", "updated_at": "2026-10-02T08:00:00Z",
-      "fingerprint": "9d1f…", "parent": null, "sub_issues": 0, "proven": null,
+      "fingerprint": "9d1f…", "parent": null, "sub_issues": 0, "blocked_by": [], "proven": null,
       "hints": [{ "kind": "readiness-stamp", "verdict": "READY", "risk": "normal", "at": "2026-10-03T08:00:00Z" }],
       "body": "Clerks want the order list as a CSV file. Acceptance criteria: …"
     },
     {
       "number": 421, "title": "Say 'colour', not 'color', in a comment", "labels": [],
       "created_at": "2026-10-04T08:00:00Z", "updated_at": "2026-10-04T08:00:00Z",
-      "fingerprint": "03ab…", "parent": null, "sub_issues": 0, "proven": null, "hints": [],
+      "fingerprint": "03ab…", "parent": null, "sub_issues": 0, "blocked_by": [], "proven": null, "hints": [],
       "body": "The comment above the order parser mixes both spellings."
     },
     {
       "number": 430, "title": "Orders feel slow", "labels": [],
       "created_at": "2026-10-09T08:00:00Z", "updated_at": "2026-10-09T08:00:00Z",
-      "fingerprint": "77c0…", "parent": null, "sub_issues": 0, "proven": null, "hints": [],
+      "fingerprint": "77c0…", "parent": null, "sub_issues": 0, "blocked_by": [], "proven": null, "hints": [],
       "body": "Opening the order list takes ages. Can we make it faster?"
     }
   ]
@@ -72,6 +72,9 @@ Your prompt gives you **one JSON object**:
   `follows-parent` proof.
   `sub_issues` is how many native sub-issues it has; above 0 it is an epic
   (*Epics and test cases*).
+  `blocked_by` is the numbers of the issues of this repository declared as its
+  native blockers, open or closed. A blocker in another repository is left out,
+  so `[]` says only that it declares none in this repository.
 
 `hints` is what the scripts found and could not turn into a proof:
 
@@ -201,6 +204,9 @@ An Idea is no exception: what it is missing is the analysis that would make it
 a Feature or an Enabler.
 
 `missing` names each thing the issue lacks, in words its author can act on.
+**A blocker is never missing when `blocked_by` already holds one**: the issue
+has declared it natively, so never name a blocker, or a link to one, in
+`missing` for an issue whose `blocked_by` is not empty.
 A `refine` names at least one. When a `NEEDS_REFINEMENT` stamp decided it and
 you find no gap yourself, name the stamp and its date.
 
