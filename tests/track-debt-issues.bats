@@ -346,5 +346,6 @@ rejects() {
   contains "$skill" 'A findings file that is missing, or unusable (empty, or its `findings_by_tool` is not an object), stops the tracker with exit 1 before any issue changes.'
   contains "$skill" 'Skip it too when Phase 3 dropped a language from `supported`, and report that the debt issues were left untouched because that language was not scanned.'
   contains "$skill" 'Otherwise invoke the tracker once, with one `--findings` for each language whose Phase 3 gather succeeded, one dropped later for a failed dispatch included.'
+  contains "$skill" 'On a resumed run, Phase 3 dropped a language that is in `phase1-detect`'"'"'s `languages`, has a gather script and is missing from `phase3-gather`'"'"'s `supported`.'
   contains "$skill" 'Its stderr names the file: report that line and go on with 10b, without calling the tracker again.'
 }

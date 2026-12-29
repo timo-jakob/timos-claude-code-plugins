@@ -3787,8 +3787,10 @@ Skip 10a when no language's Phase 3 gather succeeded. Skip it too when Phase 3
 dropped a language from `supported`, and report that the debt issues were left
 untouched because that language was not scanned. Otherwise invoke the tracker
 once, with one `--findings` for each language whose Phase 3 gather succeeded,
-one dropped later for a failed dispatch included. On a resumed run, pass the
-copies in `checkpoint.zsh dir`, never the `/tmp` files:
+one dropped later for a failed dispatch included. On a resumed run, Phase 3
+dropped a language that is in `phase1-detect`'s `languages`, has a gather
+script and is missing from `phase3-gather`'s `supported`. On a resumed run,
+pass the copies in `checkpoint.zsh dir`, never the `/tmp` files:
 
 ```bash
 "<skill-base-dir>/scripts/track-debt-issues.zsh" \
