@@ -4,6 +4,12 @@
 ---
 extends: default
 
+# Sealed acceptance tests keep the bytes they were sealed with, so yamllint
+# never judges their style (#3853). This holds for `yamllint .` and for a path
+# given explicitly alike.
+ignore: |
+  tests/acceptance/
+
 rules:
   # 80 is too tight for workflows; 120 is the enforced limit (error).
   line-length:

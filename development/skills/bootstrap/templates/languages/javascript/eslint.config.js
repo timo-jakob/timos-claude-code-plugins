@@ -18,4 +18,6 @@ export default tseslint.config(
   { ignores: ["dist/", "build/", "coverage/", "node_modules/"] },
   // linked-docs/ is the linked docs repository submodule (#3355, #3417): its own repository lints it.
   { ignores: ["linked-docs/"] },
+  // tests/acceptance/ holds the sealed acceptance tests (#3853): they keep the bytes they were sealed with.
+  { ignores: ["tests/acceptance/"] },
 );

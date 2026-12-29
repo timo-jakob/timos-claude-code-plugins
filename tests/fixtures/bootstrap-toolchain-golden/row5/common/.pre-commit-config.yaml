@@ -11,7 +11,9 @@ repos:
     rev: v6.0.0
     hooks:
       - id: trailing-whitespace
+        exclude: ^tests/acceptance/
       - id: end-of-file-fixer
+        exclude: ^tests/acceptance/
       - id: check-yaml
         # mkdocs.yml uses MkDocs' custom YAML tags (e.g.
         # `!!python/name:pymdownx.superfences.fence_code_format` for Mermaid),
@@ -37,6 +39,7 @@ repos:
     rev: v1.38.0
     hooks:
       - id: yamllint
+        exclude: ^tests/acceptance/
         # --strict: warnings fail the hook — zero-warnings policy (#781). The
         # .yamllint comments rule accepts Renovate's one-space pin style, so
         # strict mode stays green across dependency-bot updates.
@@ -60,8 +63,10 @@ repos:
     rev: v0.15.14
     hooks:
       - id: ruff
+        exclude: ^tests/acceptance/
         args: ["--fix", "--exit-non-zero-on-fix"]
       - id: ruff-format
+        exclude: ^tests/acceptance/
 
   # Coverage floor — local mirror of the CI `coverage-floor` step. Same
   # `diff-cover` invocation, same 90%-on-new-code threshold; catches the

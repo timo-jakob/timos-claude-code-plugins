@@ -47,6 +47,10 @@ linters:
         - name: error-naming
 
   exclusions:
+    # Sealed acceptance tests keep the bytes they were sealed with, so no linter
+    # judges them (#3853); `formatters.exclusions` below does the same for `fmt`.
+    paths:
+      - ^tests/acceptance/
     rules:
       - path: _test\.go
         linters:
@@ -77,3 +81,6 @@ formatters:
     # would fight the codegen. `strict` follows the Go generated-file convention
     # (the `// Code generated … DO NOT EDIT.` header).
     generated: strict
+    # Sealed acceptance tests keep the bytes they were sealed with (#3853).
+    paths:
+      - ^tests/acceptance/

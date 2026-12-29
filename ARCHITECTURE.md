@@ -11170,7 +11170,11 @@ writes the plan to `--out` and prints one line,
 written; 2 on a usage error, an `--inputs` file it cannot read or one that is
 not `{ "marks": [], "dates": [] }` with empty arrays, or an `--out` it cannot
 write or whose directory does not exist; 3 on a `gh` failure, on a missing `jq`
-or `groom-facts.zsh`, or on a plan build that fails; and 4 on a dependency
+or `groom-facts.zsh`, on a `groom-facts.zsh` `read-all` that fails for a reason
+other than `gh`, on a `groom-facts.zsh` `read` that exits with a code other than
+0, 1 or 3, on a `groom-facts.zsh` `read` that exits 0 with output that is not
+JSON, on `read-all` output it cannot read, or on a plan build that fails;
+and 4 on a dependency
 cycle among the open issues, which it names on stderr as
 `dependency cycle: #2 is blocked by #3 is blocked by #2`. On 2, 3 and 4 it
 writes no plan.
@@ -11203,7 +11207,10 @@ integrity check on every pull request; its
 manifest (#3850). Bootstrap's `branch-protection.sh` makes `acceptance-seal` a
 required context exactly when the workflow and the script are both on disk, off
 the IaC path, so a repo that carries the seal cannot merge a pull request that
-breaks it (#3851).
+breaks it (#3851). Every formatter and linter hook or config bootstrap seeds
+excludes `tests/acceptance/`, so none rewrites a sealed file or fails on its
+style; the secret, vulnerability and static-analysis scanners it seeds exclude
+nothing there and still scan the tree (#3853).
 
 **Exit 4 describes the checkout, never adoption.** `seal` and `check` exit 4
 and change nothing when the checkout at `--repo` has no manifest. A caller

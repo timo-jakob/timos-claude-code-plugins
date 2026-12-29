@@ -4,6 +4,8 @@
 excluded:
   - .build
   - DerivedData
+  # Sealed acceptance tests keep the bytes they were sealed with (#3853).
+  - tests/acceptance
   - Pods
   - .swiftpm
 

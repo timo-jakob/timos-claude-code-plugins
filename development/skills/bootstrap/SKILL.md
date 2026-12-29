@@ -2484,8 +2484,9 @@ For each detected language, merge in the appropriate config from
   JavaScript repo, with or without the React overlay, with the same helper as
   the `.gitignore` merge (see *`.gitignore` merging*): a missing
   `.prettierignore` gets the fragment as-is, and an existing one keeps every
-  line it had and gains `linked-docs/` under §3d's header only when it lacks
-  it; when the helper prints nothing, append nothing.
+  line it had and gains `linked-docs/` and `tests/acceptance/` under §3d's
+  header, each only when it lacks it; when the helper prints nothing, append
+  nothing.
 
 ### 3e. Claude Approver artifacts (when `--claude-approver true`)
 
@@ -2745,6 +2746,21 @@ re-run's gap-fill adds none of them. Once a repo carries the manifest,
 test out of `missing_artifacts` whatever interfaces it detects, so a bootstrap
 re-run renders no file there and the seal stays intact. A repo without the
 manifest keeps the smoke test's gap-fill above.
+
+**Formatters and linters leave `tests/acceptance/` alone (#3853).** A sealed
+test must keep the bytes it was sealed with, so every formatter and linter hook
+or config bootstrap seeds excludes `tests/acceptance/`: the pre-commit
+whitespace fixers, yamllint, shellcheck, shfmt, markdownlint, ESLint, Prettier,
+ruff, golangci-lint, SwiftLint and swift-format hooks, and the `.yamllint`,
+`ruff.toml`, `.golangci.yml`, `eslint.config.js`, `.prettierignore` and
+`.swiftlint.yml` they read. The secret, vulnerability and static-analysis
+scanners (`detect-private-key`, gitleaks, semgrep, Trivy) exclude nothing and
+still scan the tree. Spotless needs no exclude, since it formats only the
+Gradle source sets. The templates carry the excludes in every repo, whether or
+not it is adopted. This guarantee covers only the hooks and configs bootstrap
+seeds: a pre-commit config the user kept, or a refresh declined on a re-run, is
+outside it, and Step 4a.5 reverts any fixer change such a config makes to a
+sealed file (#3961).
 
 ### 3h. End-user docs machinery (every repo, IaC included — #766, epic #745)
 
@@ -7039,7 +7055,9 @@ committed or pushed:
 2. If any hook failed by *modifying* files (the fixer hooks:
    `end-of-file-fixer`, `trailing-whitespace`, formatters), those fixes are
    already in the working tree — re-run until the pass is fully clean.
-3. Leave the fixups in the working tree: Step 4d includes them in the
+3. A fixer change to a sealed file under `tests/acceptance/` is never kept or
+   committed: it is reverted, and the kept-config case is tracked in #3961.
+   Leave every other fixup in the working tree: Step 4d includes them in the
    bootstrap commit. If the bootstrap commit has already been made on a
    re-run, commit them separately as
    `chore: normalize pre-existing files for pre-commit`.
