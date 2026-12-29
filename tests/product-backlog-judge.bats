@@ -171,10 +171,19 @@ json_block() { awk -v n="$1" '/^```json$/ { c++; f = (c == n); next } /^```$/ { 
   contains "$s" 'name the stamp and its date.'
 }
 
-@test "a blocker is never missing when blocked_by already holds one (#3878)" {
+@test "a blocker is never missing when blocked_by already holds it, and only the listed ones are settled (#3878, #4009)" {
   local s
   s="$(section '### `refine` or `keep`')"
-  contains "$s" '**A blocker is never missing when `blocked_by` already holds one**: the issue has declared it natively, so never name a blocker, or a link to one, in `missing` for an issue whose `blocked_by` is not empty.'
+  contains "$s" '**A blocker is never missing when `blocked_by` already holds it**: the issue has declared it natively, so never name a blocker `blocked_by` lists, or a link to one, in `missing`. Only the blockers it lists are settled.'
+  contains "$s" 'When the text names a dependency by the number of an issue of this repository that `blocked_by` does not hold, you can still name that one in `missing` as a blocker not declared natively, even beside blockers it does hold.'
+  contains "$s" 'A dependency in another repository is never named on the grounds that `blocked_by` lacks it, since `blocked_by` leaves those out by design.'
+  contains "$s" 'An undeclared blocker does not by itself make an issue `refine`: steps 1 and 2 decide that, and a `keep` names nothing in `missing`.'
+  contains "$s" 'For example, a `refine` whose `blocked_by` is `[412]` and whose text says it needs #412 and #415 first names in `missing` only that #415 is not declared as a native blocker, and never #412.'
+}
+
+@test "the #3878 wording that settled every blocker once any was declared is gone (#4009)" {
+  run ! grep -qF 'for an issue whose `blocked_by` is not empty' "$AGENT"
+  run ! grep -qF 'when `blocked_by` already holds one**' "$AGENT"
 }
 
 @test "the type is settled by its label, and rests_on holds a Feature's active scope ids only" {
