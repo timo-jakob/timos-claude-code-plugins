@@ -49,7 +49,7 @@ section() { between "$SKILL" "### An agent that returned no commit (#3978)" "###
   local s; s="$(section)"
   contains "$s" "**It is no action only when all of these hold:**"
   contains "$s" "the agent is a planner group's, never the coverage improver;"
-  contains "$s" "its result is readable: \`actions_taken\` and \`unable_to_fix\` are both there and both arrays. A missing or malformed one makes the result unreadable;"
+  contains "$s" "its result is readable: \`actions_taken\` and \`unable_to_fix\` are both there and both arrays. A missing or malformed one makes the result unreadable, a report in prose included, until #4010 decides how one is read;"
   contains "$s" "\`actions_taken\`, \`actions_requiring_review\` and \`unable_to_fix\` are all empty. An absent \`actions_requiring_review\` counts as empty; one that is there but is no array makes the result unreadable;"
   contains "$s" "its branch has no commit beyond the base, and its worktree has no uncommitted change;"
 }
@@ -101,7 +101,7 @@ section() { between "$SKILL" "### An agent that returned no commit (#3978)" "###
 @test "a commitless return that is not no action is escalated with its entries and needs attention" {
   local s; s="$(section)"
   contains "$s" "it returned entries, failed or timed out, returned an unreadable result, left uncommitted changes, or broke step 3's contract → record the stage as \`escalated\` with \`pr: null\`."
-  contains "$s" "Keep what it returned verbatim in \`returned_entries\`, and give a \`reason\` when it returned no entry or an unreadable result. Phase 9 reports it as needing attention."
+  contains "$s" "Keep what it returned verbatim in \`returned_entries\`, and give a \`reason\` when it returned no entry or an unreadable result. The \`reason\` of a report in prose is that report's text, verbatim. Phase 9 reports it as needing attention."
   contains "$s" "Leave a worktree with uncommitted changes in place, name its path in the \`reason\`, and commit nothing for the agent. Continue with the next group."
   # the uncommitted branch of *Agents commit before returning* takes the same ending
   contains "$(between "$SKILL" "### Agents commit before returning" "## Phase 9")" "do not silently bridge it. § *An agent that returned no commit* records its stage as \`escalated\`."

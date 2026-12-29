@@ -2707,7 +2707,8 @@ the `escalated` ending below with its stderr as the `reason`.
 
 - the agent is a planner group's, never the coverage improver;
 - its result is readable: `actions_taken` and `unable_to_fix` are both there
-  and both arrays. A missing or malformed one makes the result unreadable;
+  and both arrays. A missing or malformed one makes the result unreadable, a
+  report in prose included, until #4010 decides how one is read;
 - `actions_taken`, `actions_requiring_review` and `unable_to_fix` are all
   empty. An absent `actions_requiring_review` counts as empty; one that is
   there but is no array makes the result unreadable;
@@ -2727,8 +2728,9 @@ close no superseded PR, and run no CI cycle and no approval gate:
   or timed out, returned an unreadable result, left uncommitted changes, or
   broke step 3's contract → record the stage as `escalated` with `pr: null`.
   Keep what it returned verbatim in `returned_entries`, and give a `reason`
-  when it returned no entry or an unreadable result. Phase 9 reports it as
-  needing attention. Leave a worktree with uncommitted changes in place, name
+  when it returned no entry or an unreadable result. The `reason` of a report
+  in prose is that report's text, verbatim. Phase 9 reports it as needing
+  attention. Leave a worktree with uncommitted changes in place, name
   its path in the `reason`, and commit nothing for the agent. Continue with
   the next group.
 - **The coverage improver** — any return without a commit, even with every
