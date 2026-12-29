@@ -73,6 +73,31 @@ outcome() { build --print-outcome; }
   [ "$(jq -c '[.prs[] | length] | add' <<<"$output")" = "0" ]
 }
 
+@test "table A: a no_action stage contributes success and counts as a worked group" {
+  # the agent found nothing to change, so nothing was pushed (#3978)
+  stages '{"stage1":{"group":"govulncheck","pr":null,"status":"no_action"}}'
+  outcome
+  [ "$status" -eq 0 ]
+  [ "$output" = "success" ]
+  build
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '.groups' <<<"$output")" = '{"planned":5,"worked":1,"deferred":0}' ]
+  [ "$(jq -c '[.prs[] | length] | add' <<<"$output")" = "0" ]
+}
+
+@test "table A: a stage0 escalated without a PR is accepted, and is no group" {
+  # the coverage improver returned no commit (#3978)
+  state '.coverage_preflight = {"spawned":true,"languages":["python"]}'
+  stages '{"stage0":{"group":"coverage","pr":null,"status":"escalated","reason":"no commit"}}'
+  outcome
+  [ "$status" -eq 0 ]
+  [ "$output" = "escalated" ]
+  build
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '.groups.worked' <<<"$output")" = "0" ]
+  [ "$(jq -c '.coverage_preflight.pr' <<<"$output")" = "null" ]
+}
+
 @test "table A: an escalated stage contributes escalated" {
   stages '{"stage1":{"pr":217,"ci_fix_count":1,"status":"escalated"}}'
   outcome
@@ -253,6 +278,18 @@ outcome() { build --print-outcome; }
   [ "$(jq -c '.escalations.ci_fixer_exhausted' <<<"$output")" = "[]" ]
 }
 
+@test "resume: inherited stages without a commit are not counted as worked, stage0 included" {
+  # a restored commitless stage0 is accepted though this run spawned no improver (#3978)
+  state '.run_modifiers.resumed = true | .resumed_from_run_id = "maintenance-1791200000-ab12"'
+  stages '{"stage0":{"pr":null,"status":"escalated","inherited":true},
+           "stage1":{"group":"govulncheck","pr":null,"status":"no_action","inherited":true},
+           "stage2":{"group":"gosec","pr":215,"status":"merged"}}'
+  build
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '.groups.worked' <<<"$output")" = "1" ]
+  [ "$(jq -c '.prs.opened' <<<"$output")" = "[215]" ]
+}
+
 @test "omitting --stages reads as no stages" {
   run --separate-stderr zsh "$B" --state "$ST"
   [ "$status" -eq 0 ]
@@ -311,6 +348,12 @@ refused() {  # $1 = a substring the refusal must name
   refused "is advisory but records a PR"
 }
 
+@test "refuses a no_action stage that records a PR" {
+  stages '{"stage1":{"group":"govulncheck","pr":214,"status":"no_action"}}'
+  build
+  refused "stage stage1 is no_action but records a PR"
+}
+
 @test "refuses one PR recorded by two stages" {
   stages '{"stage1":{"pr":214,"status":"merged"},"stage2":{"pr":214,"status":"escalated"}}'
   build
@@ -350,6 +393,13 @@ refused() {  # $1 = a substring the refusal must name
   stages '{"stage0":{"status":"advisory"}}'
   build
   refused "stage0 (the coverage pre-flight) is never advisory"
+}
+
+@test "refuses a no_action stage0" {
+  state '.coverage_preflight.spawned = true'
+  stages '{"stage0":{"pr":null,"status":"no_action"}}'
+  build
+  refused "stage0 (the coverage pre-flight) is never no_action"
 }
 
 @test "refuses more groups worked or deferred than were planned" {

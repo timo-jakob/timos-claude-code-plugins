@@ -226,7 +226,7 @@ Normative: `ARCHITECTURE.md`, *Story size pre-flight (#1437)*.
 | `languages` | object | `detected` and `actionable`, each an array of strings |
 | `topics` | array of strings | the topic plugins that dispatched |
 | `findings_by_tool` | object | per tool, the findings dispatched, summed over targets |
-| `groups` | object | `planned` (`null` on a dry run), `worked`, `deferred` |
+| `groups` | object | `planned` (`null` on a dry run), `worked` (a group whose agent found nothing to change included), `deferred` |
 | `prs` | object | `opened`, `merged`, `awaiting_approval`, `escalated` — arrays of PR numbers this invocation opened |
 | `ci_fixer_rounds` | object | per opened PR, the ci-fixer rounds it took (0 to 3) |
 | `escalations` | object | `human_action_required` (a count) and `ci_fixer_exhausted` (PR numbers) |

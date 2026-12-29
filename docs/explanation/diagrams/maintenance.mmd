@@ -1,4 +1,4 @@
-%% drawn-against: sha256=632724035b47b1d2c06c96c47d156a5765ba55f37a79b7b51cbd0a60b71b5d8d docs/explanation/workflow-maintenance.md development/skills/maintenance/SKILL.md
+%% drawn-against: sha256=129db0ed039615c20eaa553b8523def23424801cd86938ade0ff6f7de862c3f7 docs/explanation/workflow-maintenance.md development/skills/maintenance/SKILL.md
 flowchart TD
     classDef human fill:#fde7c8,stroke:#b8741a,color:#222
     classDef conductor fill:#dbe8fb,stroke:#3567b5,color:#222
@@ -19,6 +19,7 @@ flowchart TD
         CI{"CI green?"}
         CIFIX["CI fixer,<br/>at most 3 runs"]:::agent
         APPR["Approver bot or a human,<br/>then merge and sync"]:::bot
+        NEXT{"More groups?"}
     end
 
     ESC(["Escalated for<br/>human review"]):::stop
@@ -26,9 +27,13 @@ flowchart TD
 
     START --> GATHER --> DISP
     DISP -- no --> IMPROVE --> DISP
+    IMPROVE -- "no commit" --> ESC
     DISP -- yes --> PLAN --> WORK --> PR --> CI
+    WORK -- "nothing<br/>to change" --> NEXT
+    WORK -- "no commit,<br/>other reason" --> ESC
     CI -- no --> CIFIX --> CI
     CIFIX -- "still red" --> ESC
     CI -- yes --> APPR
-    APPR -- "next group" --> WORK
-    APPR -- "queue empty" --> DONE
+    APPR --> NEXT
+    NEXT -- yes --> WORK
+    NEXT -- no --> DONE

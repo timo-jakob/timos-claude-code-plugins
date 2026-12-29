@@ -17,6 +17,14 @@
 #   tc-error-emitter-failure-never-fatal              #1277
 #   tc-corner-hand-authored-payload-validates         #1278
 #
+# and those of "a defined outcome for a work agent that changed nothing" (#3978):
+#
+#   tc-happy-no-action-stage-success                  #3994
+#   tc-corner-no-action-inherited-on-resume           #3995
+#   tc-corner-escalated-without-pr-beside-no-action   #3996
+#   tc-error-no-action-with-pr-refused                #3997
+#   tc-error-no-action-stage0-refused                 #3998
+#
 # The use case: timo-maintainer runs /development:maintenance on
 # timo-jakob/timos-claude-code-plugins and wants the tuning questions — which
 # scanners earn their runtime, which groups need three ci-fixer rounds, where
@@ -304,4 +312,78 @@ lines() { [ -f "$1" ] && wc -l < "$1" | tr -d ' ' || echo 0; }
   local built="$output"
   local paths='[paths | map(tostring) | join(".")] | sort'
   [ "$(jq -c "$paths" <<<"$hand")" = "$(jq -c "$paths" <<<"$built")" ]
+}
+
+# ---- #3978: a work agent that changed nothing. A vendor Go PR raises Go to
+# 1.24.5; the govulncheck standard-library group then finds every pin at 1.24.5.
+
+# The state of a run on a Go repository with $1 planned groups; $2 = a further jq edit.
+write_go_state() {
+  write_state ".languages = {detected:[\"go\"], actionable:[\"go\"]} | .topics = [] | .groups_planned = $1 | ${2:-.}"
+}
+
+@test "tc-happy-no-action-stage-success" {
+  run_maintenance
+  write_go_state 2
+  write_stages '{"stage1":{"group":"renovate","pr":214,"status":"merged"},
+                 "stage2":{"group":"govulncheck","pr":null,"status":"no_action"}}'
+  emit_record
+  [ "$status" -eq 0 ]
+  [ "$(lines "$SINK")" = "1" ]
+  run zsh "$VALIDATE" "$SINK"
+  [ "$status" -eq 0 ]
+  local r; r="$(record)"
+  [ "$(jq -r .outcome <<<"$r")" = "success" ]
+  [ "$(jq -c .payload.groups <<<"$r")" = '{"planned":2,"worked":2,"deferred":0}' ]
+  [ "$(jq -c .payload.prs.opened <<<"$r")" = "[214]" ]
+}
+
+@test "tc-corner-no-action-inherited-on-resume" {
+  run_maintenance
+  zsh "$DRIVER" start --run-file "$RUN" --telemetry-file "$SINK" --checkpoint-dir "$CK" \
+    --resume --ts 1791281000 >/dev/null
+  write_go_state 2 '.run_modifiers.resumed = true'
+  write_stages '{"stage1":{"group":"govulncheck","pr":null,"status":"no_action","inherited":true},
+                 "stage2":{"group":"gosec","pr":215,"status":"merged"}}'
+  emit_record
+  [ "$status" -eq 0 ]
+  [ "$(lines "$SINK")" = "1" ]
+  local r; r="$(record)"
+  [ "$(jq .payload.groups.worked <<<"$r")" = "1" ]
+  [ "$(jq -c .payload.prs.opened <<<"$r")" = "[215]" ]
+  [ "$(jq -r .outcome <<<"$r")" = "success" ]
+}
+
+@test "tc-corner-escalated-without-pr-beside-no-action" {
+  run_maintenance
+  write_go_state 2
+  write_stages '{"stage1":{"group":"govulncheck","pr":null,"status":"no_action"},
+                 "stage2":{"group":"grpc","pr":null,"status":"escalated",
+                   "returned_entries":{"actions_taken":[],"unable_to_fix":[],
+                     "actions_requiring_review":["api/orders.proto has no buf.gen.yaml"]}}}'
+  emit_record
+  [ "$status" -eq 0 ]
+  local r; r="$(record)"
+  [ "$(jq -r .outcome <<<"$r")" = "escalated" ]
+  [ "$(jq .payload.groups.worked <<<"$r")" = "2" ]
+  [ "$(jq -c .payload.prs.opened <<<"$r")" = "[]" ]
+  [ "$(jq -c .payload.prs.escalated <<<"$r")" = "[]" ]
+}
+
+@test "tc-error-no-action-with-pr-refused" {
+  write_go_state 1
+  write_stages '{"stage1":{"group":"govulncheck","pr":214,"status":"no_action"}}'
+  run --separate-stderr zsh "$BUILDER" --state "$STATE" --stages "$STAGES"
+  [ "$status" -eq 1 ]
+  [ -z "$output" ]
+  contains "$stderr" "state refused — stage stage1 is no_action but records a PR"
+}
+
+@test "tc-error-no-action-stage0-refused" {
+  write_go_state 0 '.coverage_preflight = {spawned:true, languages:["go"]}'
+  write_stages '{"stage0":{"pr":null,"status":"no_action"}}'
+  run --separate-stderr zsh "$BUILDER" --state "$STATE" --stages "$STAGES"
+  [ "$status" -eq 1 ]
+  [ -z "$output" ]
+  contains "$stderr" "state refused — stage0 (the coverage pre-flight) is never no_action"
 }

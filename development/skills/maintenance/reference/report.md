@@ -106,7 +106,9 @@ The lists:
   merged PR, failed analyses, and a target Phase 7 halted or a language Phase 3
   skipped (a topic's under `topic`, a language's under `codequality`);
   `deferred` — groups and bugs not started, `note` naming the `deferred_by` or
-  the reason;
+  the reason. **A `no_action` stage goes into none of these lists** (#3978): it
+  needs no human and was not put off, so it is neither parked nor deferred, and
+  only the Phase 9 summary names it;
 - `bugs`: `fixed` — a bug belongs here only when its fix was confirmed by its
   PR merging this run, never when the fix was merely attempted: an open fix PR
   goes under the `bugs` concern's `opened` or `waiting`, a
