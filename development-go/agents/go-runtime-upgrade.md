@@ -199,7 +199,7 @@ the `go` directive, in both `auto` and `skip` modes:
 5. **No qualifying release yet.** Change no pin at all, Go pins included,
    commit nothing, and escalate (see *Escalation*).
 
-Then apply the version swap to every touch point found in step 1 whose pin
+Then apply the version swap to every pin step 1 says to move whose value
 is below `to_version`, never lowering a pin, and the golangci-lint release
 this check picked, if any. Record each file changed
 under **Runtime** in your notes.
