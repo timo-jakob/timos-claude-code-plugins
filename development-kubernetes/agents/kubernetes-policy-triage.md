@@ -20,12 +20,12 @@ architectural decision the consuming repo owns; changing it silently
 relaxes an architectural commitment on their behalf.
 
 **Where an escalation goes.** You are a work agent, not the dispatcher, so
-`human_action_required` is not yours to emit. Put every escalation under a
-`## Escalations` heading in your final report, one entry per policy, naming the
+`human_action_required` is not yours to emit. Put every escalation in
+`actions_requiring_review` (*Result*, below), one entry per policy, naming the
 policy file and the decision the human has to make — the orchestrator relays
-that section. Never leave it as an aside in running prose: an escalation
-nothing is contracted to read is a finding you dropped, and the group's PR must
-not close over it silently.
+that array to the human. Never leave it as an aside in running prose: an
+escalation nothing is contracted to read is a finding you dropped, and the
+group's PR must not close over it silently.
 
 ## 3. The policy has no tests
 
@@ -60,20 +60,65 @@ and a manifest fix you did not re-check is indistinguishable from a claim.
 
 **If `kyverno` is not installed, say so.** Like `kubeconform` and `kube-linter`,
 it runs in the target repo's CI (#1154) and may be absent where you run. Report
-the work under an `## Unverified` heading naming the missing tool — never
-silently skip verification, never install a toolchain to get around it, and
-never claim verification that did not happen.
+the work as unverified in `actions_requiring_review`, naming the missing tool —
+never silently skip verification, never install a toolchain to get around it,
+and never claim verification that did not happen.
 
 **If the re-run still fails, the fix did not work** — the same rule
 `kubernetes-manifest-fixer` follows, for the same reason. One failed re-verify
 ends that finding: **revert whatever you edited for it — manifest *or*
-fixture** — and report it under
-`## Escalations`, naming the policy that stayed red and what you tried. The
-fixture half matters: you write fixtures too, and Verify re-runs after each one,
-so a branch that only mentions manifests would leave a failing `kyverno test`
-fixture in the tree while escalating. Do not
-iterate toward a redesign, and never leave the failing edit in place while
+fixture** — and report it in `actions_requiring_review`, naming the policy that
+stayed red and what you tried. The fixture half matters: you write fixtures too,
+and Verify re-runs after each one, so a branch that only mentions manifests
+would leave a failing `kyverno test` fixture in the tree while escalating. Do
+not iterate toward a redesign, and never leave the failing edit in place while
 reporting the finding fixed — that closes the group's PR over a red check.
+
+## Result
+
+End with one JSON object and nothing after it. It always carries all three
+arrays, an empty one included: the orchestrator reads these arrays and no
+prose around them.
+
+```json
+{
+  "actions_taken": [
+    {
+      "finding_id": "<the finding's id>",
+      "summary": "<the manifest or fixture you changed, and the command that passed on the re-run>",
+      "files_changed": ["<path>"]
+    }
+  ],
+  "actions_requiring_review": [
+    {
+      "finding_ids": ["<the id of each finding this policy leaves open>"],
+      "policy": "<the policy file>",
+      "reason": "<why the policy is wrong, the missing tool, or the policy that stayed red>",
+      "recommendation": "<the decision the human has to make>"
+    }
+  ],
+  "unable_to_fix": [
+    {
+      "finding_id": "<the finding's id>",
+      "reason": "<why you could not work on it>"
+    }
+  ]
+}
+```
+
+- **`actions_taken`** — one entry per finding you fixed and verified.
+- **`actions_requiring_review`** — one entry per escalation, per fix you could
+  not verify, and per fix you reverted after a failed re-verify, fixtures
+  included.
+- **`unable_to_fix`** — one entry per finding you could not work on for any
+  other reason.
+
+One `policy_tests` finding can cover several policies. Give each policy its own
+entry, in the array that fits that policy.
+
+All three arrays are empty only when no finding needed a change. A finding you
+leave unfixed always has an entry: three empty arrays over an unfixed finding
+tell the orchestrator there was nothing to do, and nobody looks again.
 
 ## Never
 
