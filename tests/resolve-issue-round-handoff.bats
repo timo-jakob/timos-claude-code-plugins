@@ -125,7 +125,7 @@ refuse() {  # <issue|refinement> <doc>: the check must answer false (1), never b
     'The root stops nothing itself: the fresh step reads that result and stops the run.' \
     'The root classifies each entry'"'"'s question itself as `intent`, `gap` or `implementation`, by that contract'"'"'s tie-break: an entry'"'"'s own `kind` field names the round step that raised it, never that classification.' \
     'The root prints the one-line notice for each `implementation` entry. **The root classifies each open decision once, and that classification is final.**' \
-    'It writes the round'"'"'s panel handoff, then the workflow'"'"'s launch input, the `args` object `review-round.js` documents, to `<work_dir>/round-<R>-launch.json` in the run'"'"'s durable work-dir.' \
+    'It writes the round'"'"'s panel handoff, then the workflow'"'"'s launch input, the `args` object `review-round.js` documents, its `loop_argv` holding `--resume` and no `--t0` after round 1 (#3843), to `<work_dir>/round-<R>-launch.json` in the run'"'"'s durable work-dir.' \
     'Before it writes the launch input, it deletes any `<work_dir>/round-<R>-result.json` an earlier launch of round R left, so a round asked for again is launched again.' \
     'It ends with verdict `round-requested`, carrying `round` (R) and `launch_input`, that file'"'"'s absolute path, and no `deferred`: the run'"'"'s deferred follow-ups go on the verdict that ends it. It emits no story record, since the run has not ended.' \
     'It first writes the record facts it noted so far, the state `reference/telemetry.md` step 4 describes with its `outcome` left `null`, to `<work_dir>/story-state.json`; a resumed step reads them back, so the record its run ends with keeps the first dispatch'"'"'s facts.' \
