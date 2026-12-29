@@ -243,9 +243,9 @@ render_body() {
 }
 
 # Print the first note saying that $tool's gather failed or did not run, or
-# nothing when no note does (#3976). A gather reports such a tool as `[]` plus a
-# note, the same `[]` as a clean scan, so only the note tells them apart. The
-# patterns match the notes the gather-*-findings scripts write;
+# nothing when no note does (#3976). Where a gather noted the failure, the tool
+# is `[]` plus that note, the same `[]` as a clean scan, so only the note tells
+# them apart. The patterns match the notes the gather-*-findings scripts write;
 # tests/track-debt-issues.bats feeds it each of those notes, so a reworded or
 # new one that no pattern matches fails there.
 unscanned_note() {

@@ -171,7 +171,12 @@ closes() {
 }
 
 @test "#3976 a container scan with no artifact to read is not a clean scan" {
-  stays_open container_scan "Container scan gather (ok): container scan: NO snyk-container-scan artifact on x/y@main (no push run yet, or the artifact expired) — the count is UNKNOWN, not zero."
+  # The helper's own line, read from it, so a reworded one fails here.
+  local line
+  line="$(sed -nE 's/^ *print -u2 -- "(container scan: NO .*)"$/\1/p' \
+    "$REPO_ROOT/development/skills/maintenance/scripts/gather-container-scan.zsh")"
+  [ -n "$line" ]
+  stays_open container_scan "Container scan gather (ok): $line"
 }
 
 @test "#3976 a failed gather with no open issue is a no-op that claims no zero" {
@@ -195,6 +200,9 @@ closes() {
   local dir="$REPO_ROOT/development/skills/maintenance/scripts" note tool n=0
   sed -nE 's/^.*notes\+=\("((ruff|[Ss]emgrep|sonarcloud|Code Scanning|Container scan)[^A-Za-z].*)"\).*$/\1/p' \
     "$dir"/gather-*-findings.* > "$BATS_TEST_TMPDIR/notes"
+  # The labels that variable can hold are these two, and no third.
+  [ "$(sed -nE 's/^[[:space:]]*(cs_label|cs_exit_label|csc_exit_label)="([^"]*)"$/\2/p' \
+    "$dir"/gather-*-findings.* | sort -u | tr '\n' ' ')" = "failed ok " ]
   sed -nE 's/^.*final_note "(SonarCloud.*)"$/\1/p' "$dir/gather-sonarcloud.zsh" | grep -v '^SonarCloud: gathered ' \
     >> "$BATS_TEST_TMPDIR/notes"
   while IFS= read -r note; do

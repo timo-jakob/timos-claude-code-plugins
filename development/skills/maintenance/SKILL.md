@@ -3674,7 +3674,8 @@ its own human action.**
 
 ### 10a — scanner debt issues (per tool)
 
-For each language's `findings-<lang>.json`, invoke the tracker:
+For each `lang` still in `supported`, never one dropped for a failed gather,
+invoke the tracker on its `findings-<lang>.json`:
 
 ```bash
 "<skill-base-dir>/scripts/track-debt-issues.zsh" \
@@ -3692,8 +3693,8 @@ on the current finding count and, at 0, on the file's `notes`:
 | --- | --- | --- |
 | > 0 | yes | Edit body (title + checklist refresh) |
 | > 0 | no | Create new issue |
-| 0, tool scanned | yes | Close with "All `<tool>` findings resolved" comment |
 | 0, a note says the tool's gather failed or did not run | yes | Leave open, print a `skipped:` line |
+| 0, no such note | yes | Close with "All `<tool>` findings resolved" comment |
 | 0 | no | No-op |
 
 One tracking issue per scanner tool (`ruff`, `semgrep`,
@@ -3792,7 +3793,7 @@ processed.
 ### Report
 
 Print the tracker's stdout (one line per tool — `created` / `updated` /
-`closed` / `no-op`) **and** a one-line-per-PR-follow-up summary into the run
+`closed` / `skipped` / `no-op`) **and** a one-line-per-PR-follow-up summary into the run
 summary, so the user sees exactly what changed on the issues side.
 
 ### Run complete — clear the checkpoint (#517)
