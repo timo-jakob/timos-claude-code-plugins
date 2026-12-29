@@ -3783,9 +3783,14 @@ its own human action.**
 
 ### 10a — scanner debt issues (per tool)
 
-Invoke the tracker once, with one `--findings` for each language whose Phase 3
-gather succeeded, one dropped later for a failed dispatch included; with no
-such language, skip 10a:
+Skip 10a when no language's Phase 3 gather succeeded. Skip it too when Phase 3
+dropped a language from `supported`, and report that the debt issues were left
+untouched because that language was not scanned. Otherwise invoke the tracker
+once, with one `--findings` for each language whose Phase 3 gather succeeded,
+one dropped later for a failed dispatch included. On a resumed run, Phase 3
+dropped a language that is in `phase1-detect`'s `languages`, has a gather
+script and is missing from `phase3-gather`'s `supported`. On a resumed run,
+pass the copies in `checkpoint.zsh dir`, never the `/tmp` files:
 
 ```bash
 "<skill-base-dir>/scripts/track-debt-issues.zsh" \
@@ -3808,6 +3813,11 @@ the tool was scanned:
 | 0, no file has an entry for the tool | yes | Leave open, print a `skipped:` line |
 | 0, the tool was scanned | yes | Close with "All `<tool>` findings resolved" comment |
 | 0 | no | No-op |
+
+A findings file that is missing, or unusable (empty, or its `findings_by_tool`
+is not an object), stops the tracker with exit 1 before any issue changes. Its
+stderr names the file: report that line and go on with 10b, without calling the
+tracker again.
 
 One tracking issue per scanner tool (`ruff`, `semgrep`,
 `code_scanning_alerts`, `sonarcloud`, `container_scan`). Within each issue's
