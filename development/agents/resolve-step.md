@@ -67,6 +67,9 @@ and launch_input and no deferred, then end. That verdict ends your dispatch, not
 the run: emit no story record, and write the record facts so far to
 <work_dir>/story-state.json first, and append each implementation decision you
 took in this dispatch, §2's included, to <work_dir>/decisions-taken.json.
+Write every round's loop_argv afresh, never copied from round 1's: after round
+1 it carries --resume and no --t0, since --t0 is round 1's fresh start only,
+and chain-handoff.zsh launch-args refuses any other (#3843).
 
 A step dispatched with a round's result resumes the same issue from the durable
 work-dir. Read the handoff, re-read <scratch_dir>/story-run-<N>.json and never

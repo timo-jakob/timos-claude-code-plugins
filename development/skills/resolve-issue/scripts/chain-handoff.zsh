@@ -36,8 +36,10 @@
 #   launch-args --launch <work_dir>/round-<R>-launch.json [--resume-from STEP]
 #     Print the launch input as the Workflow tool's `args`, after checking
 #     its fields and that it sits in its work_dir. --resume-from (panel, decide, risk or loop)
-#     sets its resume_from; loop needs gate null. Refused when the round's
-#     result already exists: that round ran. Writes nothing.
+#     sets its resume_from; loop needs gate null. On a round after round 1,
+#     loop_argv must carry --resume and no --t0 (#3843): --t0 is round 1's
+#     fresh start only, and a later round resumes the loop. Refused when the
+#     round's result already exists: that round ran. Writes nothing.
 #
 #   prepare-step --handoff <scratch_dir>/step-<N>-handoff.json
 #                --result <work_dir>/round-<R>-result.json [--answers <file>]
@@ -262,6 +264,12 @@ if [[ "$sub" == launch-args ]]; then
       then "resume_from is not null, panel, decide, risk or loop"
     else "" end')"
   [[ -z "$why" ]] || refuse "$why"
+  # A step that writes a later round's input from round 1's argv would start
+  # the loop afresh (#3843): refuse it here, before the root can launch it.
+  if (( R > 1 )); then
+    if [[ "$(reason "$L" 'any(.loop_argv[]; . == "--t0")')" != false ]]; then refuse "round $R's loop_argv carries --t0, which is round 1's fresh start only: drop it"; fi  # guard:t0-after-round-1
+    if [[ "$(reason "$L" 'any(.loop_argv[]; . == "--resume")')" != true ]]; then refuse "round $R's loop_argv lacks --resume: every round after round 1 resumes the loop"; fi  # guard:resume-after-round-1
+  fi
   if [[ -e "${launch:h}/round-$R-result.json" ]]; then refuse "round $R already ran: its result exists, so launch nothing"; fi  # guard:result-exists
   local rf="${opt[--resume-from]:-}"
   if [[ -n "$rf" ]]; then
