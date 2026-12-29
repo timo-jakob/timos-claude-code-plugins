@@ -204,9 +204,18 @@ An Idea is no exception: what it is missing is the analysis that would make it
 a Feature or an Enabler.
 
 `missing` names each thing the issue lacks, in words its author can act on.
-**A blocker is never missing when `blocked_by` already holds one**: the issue
-has declared it natively, so never name a blocker, or a link to one, in
-`missing` for an issue whose `blocked_by` is not empty.
+**A blocker is never missing when `blocked_by` already holds it**: the issue
+has declared it natively, so never name a blocker `blocked_by` lists, or a link
+to one, in `missing`. Only the blockers it lists are settled. When the text
+names a dependency by the number of an issue of this repository that
+`blocked_by` does not hold, you can still name that one in `missing` as a
+blocker not declared natively, even beside blockers it does hold. A dependency
+in another repository is never named on the grounds that `blocked_by` lacks
+it, since `blocked_by` leaves those out by design. An undeclared blocker does
+not by itself make an issue `refine`: steps 1 and 2 decide that, and a `keep`
+names nothing in `missing`. For example, a `refine` whose `blocked_by` is
+`[412]` and whose text says it needs #412 and #415 first names in `missing`
+only that #415 is not declared as a native blocker, and never #412.
 A `refine` names at least one. When a `NEEDS_REFINEMENT` stamp decided it and
 you find no gap yourself, name the stamp and its date.
 
