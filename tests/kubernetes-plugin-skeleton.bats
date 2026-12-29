@@ -676,6 +676,7 @@ rstep() {
       # leaving a failed edit in place while reporting the finding fixed closes
       # the group's PR over a still-red check
       contains "$body" 'revert your edit'
+      contains "$flat" 'Do not iterate on it — a second and third attempt is how a mechanical fixer wanders into a redesign — and above all do not leave the edit in place while reporting the finding as fixed'
       # and the ESCALATE boundary — the clause that decides whether this agent is
       # safe. It holds Edit+Bash and its output lands in an auto-merge-armed
       # group PR, so a widened Fix section means an agent silently changing
@@ -692,6 +693,7 @@ rstep() {
       # deleting the fixture half leaves a failing kyverno test in the tree
       # while the agent escalates, the same PR-closes-over-red regression
       contains "$flat" 'revert whatever you edited for it'
+      contains "$flat" 'Do not iterate toward a redesign, and never leave the failing edit in place while reporting the finding fixed'
       # one policy_tests finding spans the whole policy set, so a dead policy
       # must not take the fixtures that verified for other policies with it
       contains "$flat" "the unit is the policy, not the finding: revert only that policy's fixture, keep the fixtures that verified for other policies, and go on to the remaining policies."
