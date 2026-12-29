@@ -11170,7 +11170,8 @@ not `{ "marks": [], "dates": [] }` with empty arrays, or an `--out` it cannot
 write or whose directory does not exist; 3 on a `gh` failure, on a missing `jq`
 or `groom-facts.zsh`, on a `groom-facts.zsh` `read-all` that fails for a reason
 other than `gh`, on a `groom-facts.zsh` `read` that exits with a code other than
-0, 1 or 3, on `read-all` output it cannot read, or on a plan build that fails;
+0, 1 or 3, on a `groom-facts.zsh` `read` that exits 0 with output that is not
+JSON, on `read-all` output it cannot read, or on a plan build that fails;
 and 4 on a dependency
 cycle among the open issues, which it names on stderr as
 `dependency cycle: #2 is blocked by #3 is blocked by #2`. On 2, 3 and 4 it
