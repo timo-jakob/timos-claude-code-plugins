@@ -68,11 +68,14 @@ and never claim verification that did not happen.
 `kubernetes-manifest-fixer` follows, for the same reason. One failed re-verify
 ends that finding: **revert whatever you edited for it — manifest *or*
 fixture** — and report it in `actions_requiring_review`, naming the policy that
-stayed red and what you tried. The fixture half matters: you write fixtures too,
-and Verify re-runs after each one, so a branch that only mentions manifests
-would leave a failing `kyverno test` fixture in the tree while escalating. Do
-not iterate toward a redesign, and never leave the failing edit in place while
-reporting the finding fixed — that closes the group's PR over a red check.
+stayed red and what you tried. For a `policy_tests` finding the unit is the
+policy, not the finding: revert only that policy's fixture, keep the fixtures
+that verified for other policies, and go on to the remaining policies. The
+fixture half matters: you write fixtures too, and Verify re-runs after each
+one, so a branch that only mentions manifests would leave a failing
+`kyverno test` fixture in the tree while escalating. Do not iterate toward a
+redesign, and never leave the failing edit in place while reporting the
+finding fixed — that closes the group's PR over a red check.
 
 ## Result
 

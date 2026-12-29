@@ -692,6 +692,9 @@ rstep() {
       # deleting the fixture half leaves a failing kyverno test in the tree
       # while the agent escalates, the same PR-closes-over-red regression
       contains "$flat" 'revert whatever you edited for it'
+      # one policy_tests finding spans the whole policy set, so a dead policy
+      # must not take the fixtures that verified for other policies with it
+      contains "$flat" "the unit is the policy, not the finding: revert only that policy's fixture, keep the fixtures that verified for other policies, and go on to the remaining policies."
       # and the verify-with-the-PRODUCING-check rule: kyverno test after a
       # manifest fix re-evaluates the fixtures, never the edit, so a wrong fix
       # would ship reported-as-verified
