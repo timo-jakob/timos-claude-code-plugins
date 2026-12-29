@@ -3902,15 +3902,19 @@ The orchestrator processes the plan **sequentially, in the concern order**
 1. If `improver_result` is present, promote it to a PR first
    (Stage 0): push, open, monitor CI, optionally invoke the CI-fix
    agent (`ci_fixer_agent`) up to 3 times on failure, pass the approval
-   gate, merge, sync local main.
+   gate, merge, sync local main. An improver that returned no commit is
+   not pushed and opens no PR: `stage0` ends `escalated`, and that
+   language halts (#3978).
 2. For each entry of the ordered queue, in order: spawn `plan[i].agent` (with
    `isolation="worktree"` when `plan[i].isolation` is `true`/absent,
    without it when `false`) off the latest base; a worktree group
    returns a worktree branch; push, open a PR, run the same CI cycle,
    pass the approval gate, merge, sync. An advisory group
    (`plan[i].advisory: true`) returns no worktree branch and opens no PR:
-   its reported entries are recorded and the stage ends `advisory`. Only
-   then move to the next entry.
+   its reported entries are recorded and the stage ends `advisory`. A
+   worktree group whose agent made no commit pushes nothing and opens no
+   PR: its stage ends `no_action` or `escalated` (#3978). Only then move
+   to the next entry.
 
 **The approval gate (#224, Phase 2 of #476):** a maintenance merge requires an
 approving review from `claude-approver[bot]` or a human — the pipeline never
@@ -3932,7 +3936,8 @@ This serialization means each group's work runs against the latest
 post-merge state. There is no local merging, no topological ordering of
 worktree branches, and no rebasing. The pipeline ends when every
 group has either merged, armed auto-merge awaiting approval,
-escalated, or reported as advisory.
+escalated, reported as advisory, or ended with nothing to change
+(`no_action`).
 
 `missing_tooling` lists tools the project hasn't configured. The
 dispatcher builds it directly from `tooling_configured` (entries with

@@ -1820,6 +1820,12 @@ The orchestrator only needs to handle the three response shapes:
      Phase 9's manual-review list. This target planned no groups (#2151).
      The same holds under `--scheduled` once the budget defers Stage 0
      (Phase 8, *Stage 0*).
+     Under `--no-merge` too, check first whether the improver committed
+     (§ *An agent that returned no commit*, its two commands). Without a
+     commit there is no branch to keep: record no stage, since a
+     `--no-merge` run records none, and print Phase 9's no-commit Stage 0
+     line under *Stages requiring your review* in place of the
+     manual-review branch and its *planner did not run* line (#3978).
   2. **Otherwise**, run Stage 0 of Phase 8 first (push the improver's
      branch, open a PR, monitor CI, merge, sync local main). Then
      **re-invoke the plugin with the same payload** to get the plan. The
@@ -3834,7 +3840,10 @@ PR number:
   base-image policy deferral, etc.). The vendor PR stays the source of
   truth; the issue is a *follow-up pointer* so the human action isn't lost.
 - **Escalated stages** — a maintenance PR abandoned after 3 failed CI-fix
-  attempts, or rejected by the Approver / a human.
+  attempts, or rejected by the Approver / a human. A stage that opened no
+  PR because its agent returned no commit (#3978), `no_action` or
+  `escalated` with `pr: null`, files no issue here: the Phase 9 summary
+  is its trail.
 - **Applied suppressions** — findings an agent suppressed as false positives
   inside a merged PR (e.g. SonarCloud S-rules marked WONTFIX). The issue
   records *what* was suppressed and the *rationale*, so it stays auditable.
