@@ -90,7 +90,7 @@ ONE_HOTSPOT='{"findings_by_tool":{"sonarcloud":[{"type":"SECURITY_HOTSPOT","rule
   [ "$status" -eq 0 ]
   grep -qx "\[maintenance\] sonarcloud debt (1 finding)" "$TITLE_LOG"
   contains "$output" "created:"
-  contains "$output" "container_scan has zero findings"   # the loop CONTINUED past count==1
+  contains "$output" "no-op:     container_scan"   # the loop CONTINUED past count==1
 }
 
 @test "#530 plural stays plural (2 findings)" {
@@ -179,6 +179,16 @@ closes() {
   stays_open container_scan "Container scan gather (ok): $line"
 }
 
+@test "#3976 a tool the findings file has no entry for keeps its debt issue open" {
+  # One file per language: the Go gather never lists ruff, so its file says
+  # nothing about the issue the Python file opened.
+  findings '{"findings_by_tool":{"semgrep":[]},"notes":[]}'
+  track GH_OPEN_TOOL=ruff
+  [ "$status" -eq 0 ]
+  [ ! -s "$CLOSE_LOG" ]
+  contains "$output" "skipped:   #7 (ruff gather failed or did not run, issue left open) — the findings file has no ruff entry"
+}
+
 @test "#3976 a failed gather with no open issue is a no-op that claims no zero" {
   findings '{"findings_by_tool":{"semgrep":[]},"notes":["Semgrep gather (failed): x"]}'
   track
@@ -223,9 +233,11 @@ closes() {
   [ "$n" -ge 20 ]
 }
 
-@test "#3976 the Phase 10a prose and table name the skip" {
-  grep -qxF 'on the current finding count and, at 0, on the file'"'"'s `notes`:' \
-    "$REPO_ROOT/development/skills/maintenance/SKILL.md"
+@test "#3976 the Phase 10a table names both skips and the close" {
   grep -qxF '| 0, a note says the tool'"'"'s gather failed or did not run | yes | Leave open, print a `skipped:` line |' \
+    "$REPO_ROOT/development/skills/maintenance/SKILL.md"
+  grep -qxF '| 0, the file has no entry for the tool | yes | Leave open, print a `skipped:` line |' \
+    "$REPO_ROOT/development/skills/maintenance/SKILL.md"
+  grep -qxF '| 0, the tool was scanned | yes | Close with "All `<tool>` findings resolved" comment |' \
     "$REPO_ROOT/development/skills/maintenance/SKILL.md"
 }

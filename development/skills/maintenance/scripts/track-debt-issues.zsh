@@ -5,8 +5,9 @@
 #   - Tool with findings AND no open tracking issue  → create
 #   - Tool with findings AND existing open issue     → edit body
 #   - Tool with zero findings AND existing open issue → close with comment,
-#     unless a note in `notes[]` says the tool's gather failed or did not run:
-#     then nothing was scanned, and the issue stays open (#3976)
+#     unless a note in `notes[]` says the tool's gather failed or did not run,
+#     or the file has no entry for the tool: then this file's gather scanned
+#     nothing, and the issue stays open (#3976)
 #   - Tool with zero findings AND no existing issue   → no-op
 #
 # One issue per scanner tool. Within each body, findings are grouped by
@@ -242,8 +243,10 @@ render_body() {
   print -- "_This issue is auto-managed by \`/development:maintenance\` (#58, #384). It will be updated on every run and auto-closed when ${tool} reaches zero findings._"
 }
 
-# Print the first note saying that $tool's gather failed or did not run, or
-# nothing when no note does (#3976). Where a gather noted the failure, the tool
+# Print why this file's gather did not scan $tool: the first note saying that
+# its gather failed or did not run, else that the file has no entry for the
+# tool, which a gather leaves out when the tool is not configured. Print
+# nothing when the tool was scanned (#3976). Where a gather noted the failure, the tool
 # is `[]` plus that note, the same `[]` as a clean scan, so only the note tells
 # them apart. The patterns match the notes the gather-*-findings scripts write;
 # tests/track-debt-issues.bats feeds it each of those notes, so a reworded or
@@ -259,8 +262,10 @@ unscanned_note() {
       # Every sonarcloud note but the summary of a successful fetch.
       sonarcloud:           "^sonarcloud(?!: gathered )"
     }[$t] as $pattern
-    | [ .notes[]? | strings | select(test($pattern; "i")) ]
-    | first // empty
+    | first(
+        (.notes[]? | strings | select(test($pattern; "i"))),
+        (select((.findings_by_tool // {}) | has($t) | not) | "the findings file has no \($t) entry")
+      )
   ' < "$findings_path"
 }
 
