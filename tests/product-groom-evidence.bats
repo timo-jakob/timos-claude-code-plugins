@@ -156,9 +156,9 @@ run_evidence() { run --separate-stderr "$SCRIPT" --repo acme/widgets --out "$OUT
   [ "$(jq -r '.taken_at | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")' "$OUT")" = true ]
   [ "$(jq -c '[.issues[].number]' "$OUT")" = '[7]' ]
   [ "$(entry 7 | jq -c 'keys')" = \
-    '["created_at","fingerprint","hints","labels","number","parent","proven","sub_issues","title","updated_at"]' ]
-  [ "$(entry 7 | jq -c '[.title, .labels, .created_at, .parent, .sub_issues, .proven, .hints]')" = \
-    '["Widget export 7",["bug","area:export"],"2026-01-05T09:00:00Z",null,0,null,[]]' ]
+    '["blocked_by","created_at","fingerprint","hints","labels","number","parent","proven","sub_issues","title","updated_at"]' ]
+  [ "$(entry 7 | jq -c '[.title, .labels, .created_at, .parent, .sub_issues, .blocked_by, .proven, .hints]')" = \
+    '["Widget export 7",["bug","area:export"],"2026-01-05T09:00:00Z",null,0,[],null,[]]' ]
   [ "$(entry 7 | jq -r '.fingerprint | test("^[0-9a-f]{64}$")')" = true ]
   [ "$(calls)" = 'api graphql GroomOpen' ]
 }
@@ -370,9 +370,90 @@ run_evidence() { run --separate-stderr "$SCRIPT" --repo acme/widgets --out "$OUT
 @test "the contract in the script's header documents sub_issues (#3816)" {
   local head
   head="$(sed -n '/^emulate/q; s/^# *//p' "$SCRIPT" | tr -s '[:space:]' ' ')"
-  contains "$head" '"fingerprint", "parent", "sub_issues", "proven", "hints": []'
+  contains "$head" '"fingerprint", "parent", "sub_issues", "blocked_by": [], "proven", "hints": []'
   contains "$head" 'sub_issues how many native sub-issues the issue has, open and closed: 0 for none. Above 0 the issue is an epic, with or without the `epic` label.'
   contains "$head" 'An issue with the `epic` label or with `sub_issues` above 0 is never proven.'
+}
+
+# --- blocked_by -----------------------------------------------------------------------
+
+# blockers <number> <blocker>... — sets the native blockers of issue <number>, each <n> or <owner/name>#<n>
+blockers() {
+  local n="$1" b nodes='[]'
+  shift
+  for b in "$@"; do
+    if [[ "$b" == *'#'* ]]; then
+      nodes="$(jq -c --arg r "${b%%#*}" --argjson m "${b#*#}" '. + [{number: $m, repository: {nameWithOwner: $r}}]' <<< "$nodes")"
+    else
+      nodes="$(jq -c --argjson m "$b" '. + [{number: $m, repository: {nameWithOwner: "acme/widgets"}}]' <<< "$nodes")"
+    fi
+  done
+  jq --argjson n "$n" --argjson b "$nodes" 'map(if .number == $n then .blockedBy = {nodes: $b} else . end)' \
+    "$GH_DIR/issues.json" > "$GH_DIR/i.new"
+  mv "$GH_DIR/i.new" "$GH_DIR/issues.json"
+}
+
+@test "an issue natively blocked by #5 carries blocked_by [5], an unblocked one [], with no per-issue call (#3878)" {
+  issue 5
+  issue 6
+  blockers 6 5
+  run_evidence
+  [ "$status" -eq 0 ]
+  [ "$(entry 6 | jq -c '.blocked_by')" = '[5]' ]
+  [ "$(entry 5 | jq -c '.blocked_by')" = '[]' ]
+  [ "$(calls)" = 'api graphql GroomOpen' ]
+  contains "$(cat "$GH_DIR/query-GroomOpen")" 'blockedBy(first: 100) { nodes { number repository { nameWithOwner } } }'
+}
+
+@test "--issue reads blocked_by in the issue's own call, and no dependency call follows (#3878)" {
+  issue 5
+  issue 6
+  blockers 6 5
+  run_evidence --issue 6 --issue 5
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '[.issues[] | [.number, .blocked_by]]' "$OUT")" = '[[5,[]],[6,[5]]]' ]
+  [ "$(calls)" = "$(printf '%s\n' 'api graphql GroomIssue 6' 'api graphql GroomIssue 5')" ]
+  contains "$(cat "$GH_DIR/query-GroomIssue")" 'blockedBy(first: 100) { nodes { number repository { nameWithOwner } } }'
+}
+
+@test "blocked_by keeps every same-repository blocker, closed ones too, sorted with no repeats (#3878)" {
+  issue 9
+  issue 3 '.state = "CLOSED"'
+  issue 7
+  blockers 9 7 3 7 Acme/Widgets#4
+  run_evidence
+  [ "$status" -eq 0 ]
+  [ "$(entry 9 | jq -c '.blocked_by')" = '[3,4,7]' ]
+}
+
+@test "a blocker in another repository is left out of blocked_by (#3878)" {
+  issue 9
+  blockers 9 acme/gadgets#5 other/widgets#2 8
+  run_evidence
+  [ "$status" -eq 0 ]
+  [ "$(entry 9 | jq -c '.blocked_by')" = '[8]' ]
+  blockers 9 acme/gadgets#5
+  run_evidence
+  [ "$(entry 9 | jq -c '.blocked_by')" = '[]' ]
+}
+
+@test "blocked_by is not part of the fingerprint (#3878)" {
+  issue 70
+  run_evidence
+  local base
+  base="$(entry 70 | jq -r '.fingerprint')"
+  blockers 70 5
+  run_evidence
+  [ "$(entry 70 | jq -c '.blocked_by')" = '[5]' ]
+  [ "$(entry 70 | jq -r '.fingerprint')" = "$base" ]
+}
+
+@test "the contract in the script's header documents blocked_by (#3878)" {
+  local head
+  head="$(sed -n '/^emulate/q; s/^# *//p' "$SCRIPT" | tr -s '[:space:]' ' ')"
+  contains "$head" 'blocked_by the numbers of the issue'"'"'s native blockers that are issues of this repository, open or closed, sorted ascending with no repeats: [] for none. Always present.'
+  contains "$head" 'A blocker in another repository is left out, since a bare number cannot name it.'
+  contains "$head" 'is not part of the fingerprint (#3878).'
 }
 
 # --- follows-parent -------------------------------------------------------------------
