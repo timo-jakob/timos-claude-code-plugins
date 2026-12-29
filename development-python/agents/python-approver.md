@@ -372,11 +372,13 @@ runs at the PR head: read its output as usual.
 **Exception:** an error that a changed file's own code raises is a
 real finding, not a tooling failure, such as a `SyntaxError` or an
 `IndentationError` in a changed module, or a `NameError` in the
-changed module's own body: none of these depends on the environment
-that imports the file. A collection error whose cause is an import
-that fails is never this exception. Only a genuine check failure, one a file in the PR's diff
-causes — a ruff violation in a changed file, a collection error a
-changed file's own code raises — is a finding.
+changed module's own body, unless the interpreter `pytest` runs under
+is older than the Python the project declares, which is the
+environment and a tooling failure. A collection error whose cause is
+an import that fails is never this exception. Only a genuine check
+failure, one a file in the PR's diff causes — a ruff violation in a
+changed file, a collection error a changed file's own code raises —
+is a finding.
 
 LSP is your tool for cross-references: when a public symbol is touched
 in the diff, use `lsp_find_references` to enumerate call sites, then

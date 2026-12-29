@@ -451,7 +451,7 @@ _scratch_made() {
 
 @test "#3947 Step 5 states its exception: an error a changed file's own code raises is a finding" {
   s="$(_step5)"
-  contains "$s" "**Exception:** an error that a changed file's own code raises is a real finding, not a tooling failure, such as a \`SyntaxError\` or an \`IndentationError\` in a changed module, or a \`NameError\` in the changed module's own body: none of these depends on the environment that imports the file."
+  contains "$s" "**Exception:** an error that a changed file's own code raises is a real finding, not a tooling failure, such as a \`SyntaxError\` or an \`IndentationError\` in a changed module, or a \`NameError\` in the changed module's own body, unless the interpreter \`pytest\` runs under is older than the Python the project declares, which is the environment and a tooling failure."
   contains "$s" "A collection error whose cause is an import that fails is never this exception."
   contains "$s" "Only a genuine check failure, one a file in the PR's diff causes — a ruff violation in a changed file, a collection error a changed file's own code raises — is a finding."
   lacks "$s" "resolve, install or import"
@@ -478,7 +478,7 @@ _scratch_made() {
   contains "$d" "The step installs nothing: it runs \`ruff\` and \`pytest\` as found on PATH."
   contains "$d" "A tooling failure, any failure a file in the PR's diff does not cause, is noted in the review's summary and that check is skipped: never a finding, never a \`REQUEST_CHANGES\`."
   contains "$d" "When only one of ruff and pytest is on PATH, only the missing one's check is skipped and named, and the other still runs at the PR head."
-  contains "$d" "An error a changed file's own code raises, such as a collection error from a \`SyntaxError\` in a changed module, is a finding."
+  contains "$d" "An error a changed file's own code raises, such as a collection error from a \`SyntaxError\` in a changed module, is a finding, unless the interpreter is older than the Python the project declares, which is a tooling failure."
   contains "$d" "Every import that fails at collection, of a dependency the diff adds or bumps or of the project's own package alike, is a tooling failure, because the step installs nothing."
   lacks "$d" "resolve, install or import"
 }

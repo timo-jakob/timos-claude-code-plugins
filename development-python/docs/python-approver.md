@@ -105,10 +105,12 @@ operator's summary.
    the missing one's check is skipped and named, and the other still
    runs at the PR head. An error a changed file's own code raises, such
    as a collection error from a `SyntaxError` in a changed module, is a
-   finding. Every import that fails at collection, of a dependency the
-   diff adds or bumps or of the project's own package alike, is a
-   tooling failure, because the step installs nothing. LSP
-   cross-reference lookups for any public symbol the diff touches.
+   finding, unless the interpreter is older than the Python the project
+   declares, which is a tooling failure. Every import that fails at
+   collection, of a dependency the diff adds or bumps or of the
+   project's own package alike, is a tooling failure, because the step
+   installs nothing. LSP cross-reference lookups for any public symbol
+   the diff touches.
 
 6. **Linked issue (for `feat:` and `perf:`).** Extracts any GitHub
    closing keyword (`Closes`/`Fixes`/`Resolves #N` and case/tense
