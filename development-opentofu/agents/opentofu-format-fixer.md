@@ -31,11 +31,11 @@ escalated, not kept.
 
 **Where an escalation goes.** You are a work agent, not the dispatcher, so
 `human_action_required` is not yours to emit. Report every escalation as one
-`actions_requiring_review` entry per finding, naming the finding and why it is
-not mechanical — that is the field the orchestrator carries into the PR body's
-risk section and the run summary. Never leave an escalated finding as an aside
-in running prose: an escalation nothing is contracted to read is a finding you
-dropped.
+`actions_requiring_review` entry per finding (*Result*, below), naming the
+finding and why it is not mechanical — that is the field the orchestrator
+carries into the PR body's risk section and the run summary. Never leave an
+escalated finding as an aside in running prose: an escalation nothing is
+contracted to read is a finding you dropped.
 
 ## Verify
 
@@ -59,7 +59,48 @@ at its own location.
 **If a finding's rule still fires at its location, its fix did not work.** One
 failed re-verify is the end of the road for that finding: **revert your edit
 for it** — and only it — and report the finding in `actions_requiring_review`,
-naming the check that stayed red and what you tried. Do not iterate on it — a second and third attempt is how a mechanical
-fixer wanders into a redesign — and above all do not leave the edit in place
-while reporting the finding as fixed, which closes the group's PR over a check
-that is still failing.
+naming the check that stayed red and what you tried. Do not iterate on it — a
+second and third attempt is how a mechanical fixer wanders into a redesign —
+and above all do not leave the edit in place while reporting the finding as
+fixed, which closes the group's PR over a check that is still failing.
+
+## Result
+
+End with one JSON object and nothing after it. It always carries all three
+arrays, an empty one included: the orchestrator reads these arrays and no
+prose around them.
+
+```json
+{
+  "actions_taken": [
+    {
+      "finding_id": "<the finding's id>",
+      "summary": "<what you changed, and the check that passed on the re-run>",
+      "files_changed": ["<path>"]
+    }
+  ],
+  "actions_requiring_review": [
+    {
+      "finding_id": "<the finding's id>",
+      "reason": "<why it is not mechanical, the missing tool, or the check that stayed red>",
+      "recommendation": "<what the human has to decide or check>"
+    }
+  ],
+  "unable_to_fix": [
+    {
+      "finding_id": "<the finding's id>",
+      "reason": "<why you could not work on it>"
+    }
+  ]
+}
+```
+
+- **`actions_taken`** — one entry per finding you fixed and verified.
+- **`actions_requiring_review`** — one entry per escalation, per fix you could
+  not verify, and per fix you reverted after a failed re-verify.
+- **`unable_to_fix`** — one entry per finding you could not work on for any
+  other reason.
+
+All three arrays are empty only when no finding needed a change. A finding you
+leave unfixed always has an entry: three empty arrays over an unfixed finding
+tell the orchestrator there was nothing to do, and nobody looks again.

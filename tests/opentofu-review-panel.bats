@@ -298,11 +298,18 @@ agent_section() {
   contains "$s" 'any removed declaration is **reverted** and escalated'
   contains "$s" 'a CIDR, a provider or module version, a backend, or a module'"'"'s interface'
   contains "$s" 'Report every escalation as one `actions_requiring_review` entry per finding'
+  contains "$s" 'Never leave an escalated finding as an aside in running prose: an escalation nothing is contracted to read is a finding you dropped.'
   local v
   v="$(agent_section opentofu-format-fixer 'Verify')"
   contains "$v" '`tofu fmt -check -recursive` for a format finding'
   contains "$v" 'Judge the re-run per finding, not by its exit code'
   contains "$v" '**revert your edit for it**'
+  contains "$v" 'and report the finding in `actions_requiring_review`, naming the check that stayed red'
+  # a failed edit left in the tree closes the group's PR over a red check (#4015)
+  contains "$v" 'Do not iterate on it — a second and third attempt is how a mechanical fixer wanders into a redesign — and above all do not leave the edit in place while reporting the finding as fixed'
+  # and a missing checker is neither worked around nor hidden (#4015)
+  contains "$v" 'report the fix as unverified in `actions_requiring_review`, naming the missing tool'
+  contains "$v" 'Never install a toolchain to get around this, and never claim a fix was verified when it was not.'
 }
 
 @test "the policy triage agent escalates rather than edits a wrong policy (#1161)" {
@@ -312,6 +319,7 @@ agent_section() {
   contains "$s" '**Escalate — do not edit the policy.**'
   contains "$s" 'A policy encodes an architectural decision the consuming repo owns'
   contains "$s" 'Report every escalation as one `actions_requiring_review` entry per policy'
+  contains "$s" "Never leave it as an aside in running prose: an escalation nothing is contracted to read is a finding you dropped, and the group's PR must not close over it silently."
   local t3
   t3="$(agent_section opentofu-policy-triage '3. The policy set has no tests')"
   contains "$t3" 'Do this **before** any case-1 fix in the same group'
@@ -326,6 +334,46 @@ agent_section() {
   contains "$v" 'or a case-3 test whose `test_` rule fails `conftest verify`'
   contains "$v" 'Judge the re-run per finding, not by its exit code'
   contains "$v" '**revert whatever you edited for it — HCL *or* test**'
+  contains "$v" 'and report it in `actions_requiring_review`, naming the policy that stayed red'
+  # one policy_tests finding spans the whole policy set, so a dead policy must
+  # not take the tests that verified for other policies with it (#4015)
+  contains "$v" "the unit is the policy, not the finding: revert only that policy's test, keep the tests that verified for other policies, and go on to the remaining policies."
+  contains "$v" 'Do not iterate toward a redesign, and never leave the failing edit in place while reporting the finding fixed'
+  contains "$v" 'Report the work as unverified in `actions_requiring_review`, naming the missing tool — never silently skip verification, never install a toolchain to get around it, and never claim verification that did not happen.'
+}
+
+@test "the two work agents return the three-array result the orchestrator reads (#4015)" {
+  # the orchestrator reads a commitless return as no_action only when the arrays
+  # are there; anything else is escalated as an unreadable result
+  local a s json review
+  for a in opentofu-format-fixer opentofu-policy-triage; do
+    s="$(agent_section "$a" 'Result')"
+    [ -n "$s" ]
+    # exactly the three arrays, in the one JSON example the section carries, and
+    # the fields of the entry inside each
+    json="$(sed -n '/^## Result$/,/^## /p' "$AGENTS/$a.md" | awk '/^```json$/ {inside=1; next} /^```$/ {inside=0} inside')"
+    case "$a" in
+    opentofu-format-fixer) review='finding_id:string,reason:string,recommendation:string' ;;
+    opentofu-policy-triage) review='finding_ids:array,policy:string,reason:string,recommendation:string' ;;
+    esac
+    run jq -r 'to_entries[] | "\(.key) \(.value | type) \(.value | length) \(.value[0] | to_entries | map("\(.key):\(.value | type)") | join(","))"' <<<"$json"
+    [ "$status" -eq 0 ]
+    [ "$output" = "actions_taken array 1 finding_id:string,summary:string,files_changed:array
+actions_requiring_review array 1 $review
+unable_to_fix array 1 finding_id:string,reason:string" ]
+    contains "$s" 'End with one JSON object and nothing after it. It always carries all three arrays, an empty one included'
+    # what goes where
+    contains "$s" '**`actions_taken`** — one entry per finding you fixed and verified.'
+    contains "$s" '**`actions_requiring_review`** — one entry per escalation, per fix you could not verify, and per fix you reverted after a failed re-verify'
+    contains "$s" '**`unable_to_fix`** — one entry per finding you could not work on for any other reason.'
+    # an empty result is a claim that nothing needed a change
+    contains "$s" 'All three arrays are empty only when no finding needed a change. A finding you leave unfixed always has an entry: three empty arrays over an unfixed finding tell the orchestrator there was nothing to do, and nobody looks again.'
+  done
+  # the triage agent: tests are reverted and reported too, a set-level
+  # finding (a missing conftest) has no policy file to name, and one policy_tests finding spans several policies
+  contains "$s" 'reverted after a failed re-verify, tests included.'
+  contains "$s" '"policy": "<the policy file, or null when the finding names no single policy>"'
+  contains "$s" 'One `policy_tests` finding can cover several policies. Give each policy its own entry, in the array that fits that policy.'
 }
 
 @test "#3164 both reviewers drop plain SUGGESTION and keep only the evidence-capped lane" {
