@@ -231,6 +231,8 @@ _scratch_made() {
   git -C "$T/cwd" checkout -q --detach "$PR7_SHA"
   _block 1 | sed "s#/tmp/#$T/out/#g" > "$T/block-a.sh"
   printf 'cheap_checks\n' >> "$T/block-a.sh"
+  # a skip marker left over from an earlier run is cleared by block A itself
+  printf 'stale\n' > "$T/out/approver-cheap-skipped.txt"
   run env PATH="$T/on:$T/bin" "$(command -v bash)" -c 'cd "$1" && . "$2"' _ "$T/cwd" "$T/block-a.sh"
   [ "$status" -eq 0 ]
   [ ! -e "$T/out/approver-cheap-skipped.txt" ]
@@ -244,6 +246,8 @@ _scratch_made() {
   _fixture
   _tools ruff pytest
   _pr_json "$PR7_SHA"
+  # a skip marker left over from an earlier run is cleared before block B stops
+  printf 'stale\n' > "$T/out/approver-cheap-skipped.txt"
   _run_local ""
   [ "$status" -ne 0 ]
   contains "$output" "start this call with PR_NUMBER=<n>"
