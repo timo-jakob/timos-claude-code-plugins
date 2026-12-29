@@ -3674,8 +3674,9 @@ its own human action.**
 
 ### 10a — scanner debt issues (per tool)
 
-Unless `supported` is empty, invoke the tracker once, with one `--findings`
-for each `lang` still in it, never for one dropped for a failed gather:
+Invoke the tracker once, with one `--findings` for each language whose Phase 3
+gather succeeded, one dropped later for a failed dispatch included; with no
+such language, skip 10a:
 
 ```bash
 "<skill-base-dir>/scripts/track-debt-issues.zsh" \

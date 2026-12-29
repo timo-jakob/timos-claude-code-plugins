@@ -19,10 +19,11 @@ setup() {
   TITLE_LOG="$BATS_TEST_TMPDIR/titles"
   mkdir -p "$STUB"
   CLOSE_LOG="$BATS_TEST_TMPDIR/closed"
+  BODY_LOG="$BATS_TEST_TMPDIR/bodies"
   : > "$TITLE_LOG"
   : > "$CLOSE_LOG"
   # Fake gh: env toggles simulate label state; issue create/edit log --title
-  # so tests can assert the singular/plural rendering.
+  # so tests can assert the singular/plural rendering, and the body.
   cat > "$STUB/gh" <<EOF
 #!/usr/bin/env bash
 case "\$1 \$2" in
@@ -39,7 +40,11 @@ case "\$1 \$2" in
     case " \$* " in *" tool:\${GH_OPEN_TOOL:-none} "*) echo '[{"number":7,"title":"t"}]'; exit 0 ;; esac
     echo "\${GH_ISSUE_LIST:-[]}"; exit 0 ;;
   "issue create"|"issue edit")
-    while [ \$# -gt 0 ]; do [ "\$1" = "--title" ] && echo "\$2" >> "$TITLE_LOG"; shift; done
+    while [ \$# -gt 0 ]; do
+      [ "\$1" = "--title" ] && echo "\$2" >> "$TITLE_LOG"
+      [ "\$1" = "--body-file" ] && cat "\$2" >> "$BODY_LOG"
+      shift
+    done
     echo "https://github.com/x/y/issues/99"; exit 0 ;;
   "issue close") echo "\$3" >> "$CLOSE_LOG"; exit 0 ;;
   *) exit 0 ;;
@@ -222,6 +227,15 @@ two() {
   [ "$status" -eq 0 ]
   grep -qx "\[maintenance\] ruff debt (1 finding)" "$TITLE_LOG"
   grep -qx "\[maintenance\] semgrep debt (1 finding)" "$TITLE_LOG"
+  grep -qF -- '- [ ] **F401**' "$BODY_LOG"
+  grep -qF -- '- [ ] **a**' "$BODY_LOG"
+  # Past the cap of 50, each body ends its list with the count left out.
+  jq -n '[range(51) | {code: "F\(.)", check_id: "c\(.)"}] | {findings_by_tool: {ruff: ., semgrep: .}}' \
+    > "$BATS_TEST_TMPDIR/f.json"
+  track
+  [ "$status" -eq 0 ]
+  grep -qF -- '+ 1 more — re-run' "$BODY_LOG"
+  grep -qF -- '+ 1 more in this category — re-run' "$BODY_LOG"
 }
 
 @test "#3976 a failed gather with no open issue is a no-op that claims no zero" {
