@@ -343,6 +343,7 @@ rejects() {
 @test "#3987 Phase 10a says an unusable findings file stops the tracker" {
   local skill
   skill="$(tr '\n' ' ' < "$REPO_ROOT/development/skills/maintenance/SKILL.md")"
-  contains "$skill" 'An unusable findings file, one that is empty or whose `findings_by_tool` is not an object, stops the tracker with exit 1 before any issue changes.'
+  contains "$skill" 'A findings file that is missing, or unusable (empty, or its `findings_by_tool` is not an object), stops the tracker with exit 1 before any issue changes.'
+  contains "$skill" 'Skip it too when Phase 3 dropped a language from `supported`, and report that the debt issues were left untouched because that language was not scanned.'
   contains "$skill" 'Its stderr names the file: report that line and go on with 10b, without calling the tracker again.'
 }
