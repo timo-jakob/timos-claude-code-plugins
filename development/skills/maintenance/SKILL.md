@@ -3674,11 +3674,13 @@ its own human action.**
 
 ### 10a — scanner debt issues (per tool)
 
-For each language's `findings-<lang>.json`, invoke the tracker:
+Invoke the tracker once, with one `--findings` for each language whose Phase 3
+gather succeeded, one dropped later for a failed dispatch included; with no
+such language, skip 10a:
 
 ```bash
 "<skill-base-dir>/scripts/track-debt-issues.zsh" \
-  --findings "/tmp/findings-<lang>.json" \
+  --findings "/tmp/findings-<lang>.json" [--findings "/tmp/findings-<next lang>.json" …] \
   --repo "<repo-path>" \
   --run-ref "<today's date> — <N> PR(s) opened this run"
 ```
@@ -3686,13 +3688,16 @@ For each language's `findings-<lang>.json`, invoke the tracker:
 The script handles the GitHub side end-to-end: ensures the labels
 exist (`maintenance`, `tool:<name>`), finds existing tracking issues
 by label combo, stamps the `--run-ref` into the body, and acts based
-on the current finding count:
+on the tool's finding count over all the files and, at 0, on whether
+the tool was scanned:
 
 | Finding count | Existing issue? | Action |
 | --- | --- | --- |
 | > 0 | yes | Edit body (title + checklist refresh) |
 | > 0 | no | Create new issue |
-| 0 | yes | Close with "All `<tool>` findings resolved" comment |
+| 0, a note says the tool's gather failed or did not run | yes | Leave open, print a `skipped:` line |
+| 0, no file has an entry for the tool | yes | Leave open, print a `skipped:` line |
+| 0, the tool was scanned | yes | Close with "All `<tool>` findings resolved" comment |
 | 0 | no | No-op |
 
 One tracking issue per scanner tool (`ruff`, `semgrep`,
@@ -3791,7 +3796,7 @@ processed.
 ### Report
 
 Print the tracker's stdout (one line per tool — `created` / `updated` /
-`closed` / `no-op`) **and** a one-line-per-PR-follow-up summary into the run
+`closed` / `skipped` / `no-op`) **and** a one-line-per-PR-follow-up summary into the run
 summary, so the user sees exactly what changed on the issues side.
 
 ### Run complete — clear the checkpoint (#517)

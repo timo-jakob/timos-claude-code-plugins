@@ -18,9 +18,12 @@ setup() {
   STUB="$BATS_TEST_TMPDIR/bin"
   TITLE_LOG="$BATS_TEST_TMPDIR/titles"
   mkdir -p "$STUB"
+  CLOSE_LOG="$BATS_TEST_TMPDIR/closed"
+  BODY_LOG="$BATS_TEST_TMPDIR/bodies"
   : > "$TITLE_LOG"
+  : > "$CLOSE_LOG"
   # Fake gh: env toggles simulate label state; issue create/edit log --title
-  # so tests can assert the singular/plural rendering.
+  # so tests can assert the singular/plural rendering, and the body.
   cat > "$STUB/gh" <<EOF
 #!/usr/bin/env bash
 case "\$1 \$2" in
@@ -32,11 +35,18 @@ case "\$1 \$2" in
     if [ "\${GH_LABEL_FAIL:-}" = "1" ]; then echo "HTTP 502: server error" >&2; exit 1; fi
     exit 0 ;;
   "label list") echo ""; exit 0 ;;
-  "issue list") echo "\${GH_ISSUE_LIST:-[]}"; exit 0 ;;
+  "issue list")
+    # GH_OPEN_TOOL: only that tool has an open debt issue, #7.
+    case " \$* " in *" tool:\${GH_OPEN_TOOL:-none} "*) echo '[{"number":7,"title":"t"}]'; exit 0 ;; esac
+    echo "\${GH_ISSUE_LIST:-[]}"; exit 0 ;;
   "issue create"|"issue edit")
-    while [ \$# -gt 0 ]; do [ "\$1" = "--title" ] && echo "\$2" >> "$TITLE_LOG"; shift; done
+    while [ \$# -gt 0 ]; do
+      [ "\$1" = "--title" ] && echo "\$2" >> "$TITLE_LOG"
+      [ "\$1" = "--body-file" ] && cat "\$2" >> "$BODY_LOG"
+      shift
+    done
     echo "https://github.com/x/y/issues/99"; exit 0 ;;
-  "issue close") exit 0 ;;
+  "issue close") echo "\$3" >> "$CLOSE_LOG"; exit 0 ;;
   *) exit 0 ;;
 esac
 EOF
@@ -85,7 +95,7 @@ ONE_HOTSPOT='{"findings_by_tool":{"sonarcloud":[{"type":"SECURITY_HOTSPOT","rule
   [ "$status" -eq 0 ]
   grep -qx "\[maintenance\] sonarcloud debt (1 finding)" "$TITLE_LOG"
   contains "$output" "created:"
-  contains "$output" "container_scan has zero findings"   # the loop CONTINUED past count==1
+  contains "$output" "no-op:     container_scan"   # the loop CONTINUED past count==1
 }
 
 @test "#530 plural stays plural (2 findings)" {
@@ -111,4 +121,176 @@ ONE_HOTSPOT='{"findings_by_tool":{"sonarcloud":[{"type":"SECURITY_HOTSPOT","rule
   track GH_LABEL_FAIL=1
   [ "$status" -ne 0 ]
   contains "$output" "HTTP 502"
+}
+
+# --- #3976: a failed gather is not a clean scan -------------------------------
+
+# unscanned <tool> <note>: that tool reports [] plus the note, issue #7 is open.
+unscanned() {
+  jq -n --arg t "$1" --arg n "$2" '{findings_by_tool: {($t): []}, notes: [$n]}' > "$BATS_TEST_TMPDIR/f.json"
+  : > "$CLOSE_LOG"
+  track GH_OPEN_TOOL="$1"
+  [ "$status" -eq 0 ] || return 1
+}
+
+# stays_open <tool> <note>: the issue is not closed and the skip is reported.
+stays_open() {
+  unscanned "$1" "$2" || return 1
+  [ ! -s "$CLOSE_LOG" ] || { echo "closed on: $2"; return 1; }
+  contains "$output" "skipped:   #7 ($1 gather failed or did not run, issue left open) — $2"
+}
+
+# closes <tool> <note>: the note does not stop the close.
+closes() {
+  unscanned "$1" "$2" || return 1
+  [ "$(cat "$CLOSE_LOG")" = "7" ] || { echo "not closed on: $2"; return 1; }
+  contains "$output" "closed:    #7 ($1 → 0 findings)"
+  lacks "$output" "skipped:"
+}
+
+@test "#3976 a failed semgrep scan leaves the semgrep debt issue open" {
+  stays_open semgrep "Semgrep gather (failed): registry unreachable"
+}
+
+@test "#3976 a missing semgrep binary leaves the semgrep debt issue open" {
+  stays_open semgrep "semgrep is configured but the 'semgrep' binary is not on PATH; install with 'brew install semgrep' or 'pip install semgrep'."
+}
+
+@test "#3976 a scanned tool with zero findings is still closed as resolved" {
+  findings '{"findings_by_tool":{"semgrep":[]}}'
+  track GH_OPEN_TOOL=semgrep
+  [ "$status" -eq 0 ]
+  [ "$(cat "$CLOSE_LOG")" = "7" ]
+  lacks "$output" "skipped:"
+}
+
+@test "#3976 the note of a successful gather does not stop the close" {
+  closes sonarcloud "SonarCloud: gathered 0 findings (0 issues + 0 hotspots). Quality Gate (main): OK."
+  closes code_scanning_alerts "Code Scanning gather (ok): Code Scanning fetched 0 open alerts from x/y"
+  closes container_scan "Container scan gather (ok): container scan: 0 CVEs as of the latest main push run — NOT a live scan."
+}
+
+@test "#3976 one tool's failure note does not stop another tool's close" {
+  closes ruff "Semgrep gather (failed): registry unreachable"
+  closes semgrep "ruff is configured (config file present) but the 'ruff' binary is not on PATH"
+}
+
+@test "#3976 a container scan with no artifact to read is not a clean scan" {
+  # The helper's own line, read from it, so a reworded one fails here.
+  local line
+  line="$(sed -nE 's/^ *print -u2 -- "(container scan: NO .*)"$/\1/p' \
+    "$REPO_ROOT/development/skills/maintenance/scripts/gather-container-scan.zsh")"
+  [ -n "$line" ]
+  stays_open container_scan "Container scan gather (ok): $line"
+}
+
+@test "#3976 a tool the findings file has no entry for keeps its debt issue open" {
+  # A gather leaves out a tool that is not configured: nothing was scanned.
+  findings '{"findings_by_tool":{"semgrep":[]},"notes":[]}'
+  track GH_OPEN_TOOL=ruff
+  [ "$status" -eq 0 ]
+  [ ! -s "$CLOSE_LOG" ]
+  contains "$output" "skipped:   #7 (ruff gather failed or did not run, issue left open) — no findings file has a ruff entry"
+}
+
+# two <python file> <go file>: one run over both languages' files, issue #7 open.
+two() {
+  findings "$1"
+  printf '%s' "$2" > "$BATS_TEST_TMPDIR/go.json"
+  run env PATH="$STUB:$PATH" GH_OPEN_TOOL=semgrep zsh "$TRACK" --findings "$BATS_TEST_TMPDIR/f.json" \
+    --findings "$BATS_TEST_TMPDIR/go.json" --repo "$BATS_TEST_TMPDIR"
+  [ "$status" -eq 0 ] || return 1
+}
+
+@test "#3976 a tool two languages scan is judged on both files together" {
+  local a='{"check_id":"a","path":"a.py"}' b='{"check_id":"b","path":"b.go"}'
+  # The other language's clean scan does not close it.
+  two "{\"findings_by_tool\":{\"semgrep\":[$a]}}" '{"findings_by_tool":{"semgrep":[]}}'
+  [ ! -s "$CLOSE_LOG" ]
+  contains "$output" "updated:   #7 (semgrep → 1 findings)"
+  # Both languages' findings count, and one that both report counts once.
+  two "{\"findings_by_tool\":{\"semgrep\":[$a]}}" "{\"findings_by_tool\":{\"semgrep\":[$b,$a]}}"
+  contains "$output" "updated:   #7 (semgrep → 2 findings)"
+  # One language's failed scan keeps it open beside the other's clean one.
+  two '{"findings_by_tool":{"semgrep":[]},"notes":["Semgrep gather (failed): x"]}' '{"findings_by_tool":{"semgrep":[]}}'
+  [ ! -s "$CLOSE_LOG" ]
+  contains "$output" "skipped:   #7 (semgrep gather failed"
+  # Two clean scans close it.
+  two '{"findings_by_tool":{"semgrep":[]}}' '{"findings_by_tool":{"semgrep":[]}}'
+  [ "$(cat "$CLOSE_LOG")" = "7" ]
+}
+
+@test "#3976 ruff and semgrep findings render an issue body" {
+  # Their filters held an escape jq rejects, which ended the run.
+  findings '{"findings_by_tool":{"ruff":[{"code":"F401"}],"semgrep":[{"check_id":"a"}]}}'
+  track
+  [ "$status" -eq 0 ]
+  grep -qx "\[maintenance\] ruff debt (1 finding)" "$TITLE_LOG"
+  grep -qx "\[maintenance\] semgrep debt (1 finding)" "$TITLE_LOG"
+  grep -qF -- '- [ ] **F401**' "$BODY_LOG"
+  grep -qF -- '- [ ] **a**' "$BODY_LOG"
+  # Past the cap of 50, each body ends its list with the count left out.
+  jq -n '[range(51) | {code: "F\(.)", check_id: "c\(.)"}] | {findings_by_tool: {ruff: ., semgrep: .}}' \
+    > "$BATS_TEST_TMPDIR/f.json"
+  track
+  [ "$status" -eq 0 ]
+  grep -qF -- '+ 1 more — re-run' "$BODY_LOG"
+  grep -qF -- '+ 1 more in this category — re-run' "$BODY_LOG"
+}
+
+@test "#3976 a failed gather with no open issue is a no-op that claims no zero" {
+  findings '{"findings_by_tool":{"semgrep":[]},"notes":["Semgrep gather (failed): x"]}'
+  track
+  [ "$status" -eq 0 ]
+  contains "$output" "no-op:     semgrep gather failed or did not run, no existing issue"
+  lacks "$output" "semgrep has zero findings"
+  # A clean scan does claim it.
+  findings '{"findings_by_tool":{"semgrep":[]}}'
+  track
+  contains "$output" "no-op:     semgrep has zero findings, no existing issue"
+}
+
+@test "#3976 findings beside a failure note still update the issue" {
+  findings '{"findings_by_tool":{"sonarcloud":[{"type":"BUG","rule":"r1","component":"a","line":1,"message":"m"}]},"notes":["SonarCloud gather: x"]}'
+  track GH_OPEN_TOOL=sonarcloud
+  [ "$status" -eq 0 ]
+  contains "$output" "updated:   #7 (sonarcloud → 1 findings)"
+}
+
+@test "#3976 every failure note the gathers write for a tracked tool is recognised" {
+  # Read from the gather scripts themselves, so a reworded note fails here
+  # rather than closing an issue again. A label variable stands for "failed".
+  local dir="$REPO_ROOT/development/skills/maintenance/scripts" note tool n=0
+  sed -nE 's/^.*notes\+=\("((ruff|[Ss]emgrep|sonarcloud|Code Scanning|Container scan)[^A-Za-z].*)"\).*$/\1/p' \
+    "$dir"/gather-*-findings.* > "$BATS_TEST_TMPDIR/notes"
+  # The labels that variable can hold are these two, and no third.
+  [ "$(sed -nE 's/^[[:space:]]*(cs_label|cs_exit_label|csc_exit_label)="([^"]*)"$/\2/p' \
+    "$dir"/gather-*-findings.* | sort -u | tr '\n' ' ')" = "failed ok " ]
+  sed -nE 's/^.*final_note "(SonarCloud.*)"$/\1/p' "$dir/gather-sonarcloud.zsh" | grep -v '^SonarCloud: gathered ' \
+    >> "$BATS_TEST_TMPDIR/notes"
+  while IFS= read -r note; do
+    case "$note" in
+      ruff*) tool=ruff ;;
+      [Ss]emgrep*) tool=semgrep ;;
+      [Ss]onar*) tool=sonarcloud ;;
+      Code*) tool=code_scanning_alerts ;;
+      Container*) tool=container_scan ;;
+    esac
+    note="$(printf '%s' "$note" | sed -E 's/\(\$[a-z_]*label\)/(failed)/')"
+    stays_open "$tool" "$note"
+    echo "$tool" >> "$BATS_TEST_TMPDIR/seen"
+    n=$((n + 1))
+  done < "$BATS_TEST_TMPDIR/notes"
+  # The extraction itself must not go empty: all five tools were seen.
+  [ "$(sort -u "$BATS_TEST_TMPDIR/seen" | wc -l | tr -d ' ')" -eq 5 ]
+  [ "$n" -ge 20 ]
+}
+
+@test "#3976 the Phase 10a table names both skips and the close" {
+  grep -qxF '| 0, a note says the tool'"'"'s gather failed or did not run | yes | Leave open, print a `skipped:` line |' \
+    "$REPO_ROOT/development/skills/maintenance/SKILL.md"
+  grep -qxF '| 0, no file has an entry for the tool | yes | Leave open, print a `skipped:` line |' \
+    "$REPO_ROOT/development/skills/maintenance/SKILL.md"
+  grep -qxF '| 0, the tool was scanned | yes | Close with "All `<tool>` findings resolved" comment |' \
+    "$REPO_ROOT/development/skills/maintenance/SKILL.md"
 }

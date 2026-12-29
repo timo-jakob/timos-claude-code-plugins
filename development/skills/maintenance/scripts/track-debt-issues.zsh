@@ -4,7 +4,10 @@
 # Idempotent per (repo, tool):
 #   - Tool with findings AND no open tracking issue  → create
 #   - Tool with findings AND existing open issue     → edit body
-#   - Tool with zero findings AND existing open issue → close with comment
+#   - Tool with zero findings AND existing open issue → close with comment,
+#     unless a note in `notes[]` says the tool's gather failed or did not run,
+#     or no findings file has an entry for the tool: then nothing was scanned,
+#     and the issue stays open (#3976)
 #   - Tool with zero findings AND no existing issue   → no-op
 #
 # One issue per scanner tool. Within each body, findings are grouped by
@@ -20,11 +23,12 @@
 # their findings are already first-class PRs.
 #
 # Usage:
-#   track-debt-issues.zsh --findings <path> [--repo <repo-path>] [--run-ref <s>]
+#   track-debt-issues.zsh --findings <path>... [--repo <repo-path>] [--run-ref <s>]
 #
-#   --findings: path to a JSON file with `findings_by_tool` at top level
-#               (the maintenance Phase 4 payload, or the per-language
-#                findings-<lang>.json before payload construction)
+#   --findings: path to one language's findings-<lang>.json, with
+#               `findings_by_tool` and `notes` at top level. Repeat it for each
+#               language of the run: a tool has one issue for the whole repo,
+#               so it is judged on all of them together
 #   --repo:     target repo path (defaults to $(pwd))
 #   --run-ref:  human-readable reference to the originating run, stamped into
 #               each issue body for traceability (#384). Defaults to the run
@@ -35,27 +39,41 @@ set -euo pipefail
 BODY_CAP=50
 MANAGED_MARKER="<!-- managed by /development:maintenance — do not edit body manually; it will be overwritten on the next maintenance run -->"
 
-findings_path=""
+typeset -a findings_files=()
 repo_path="$(pwd)"
 run_ref=""
 
 while (( $# > 0 )); do
   case "$1" in
-    --findings) findings_path="$2"; shift 2 ;;
+    --findings) findings_files+=("$2"); shift 2 ;;
     --repo)     repo_path="$2";     shift 2 ;;
     --run-ref)  run_ref="$2";       shift 2 ;;
     *) print -u2 "track-debt-issues.zsh: unknown arg: $1"; exit 2 ;;
   esac
 done
 
-if [[ -z "$findings_path" ]]; then
+if (( ${#findings_files} == 0 )); then
   print -u2 "track-debt-issues.zsh: --findings is required"
   exit 2
 fi
-if [[ ! -f "$findings_path" ]]; then
-  print -u2 "track-debt-issues.zsh: findings file not found: $findings_path"
-  exit 1
-fi
+for f in "${findings_files[@]}"; do
+  if [[ ! -f "$f" ]]; then
+    print -u2 "track-debt-issues.zsh: findings file not found: $f"
+    exit 1
+  fi
+done
+
+# One view of the run: each tool's findings from every file, a finding two
+# languages both report listed once, and every note.
+findings_path=$(mktemp "${TMPDIR:-/tmp}/debt-findings.XXXXXXXX")
+trap 'rm -f "$findings_path"' EXIT
+jq -s '{
+  findings_by_tool: (
+    reduce (.[] | .findings_by_tool // {} | to_entries[]) as $e ({}; .[$e.key] += $e.value)
+    | map_values([range(length) as $i | {i: $i, v: .[$i]}] | unique_by(.v) | sort_by(.i) | map(.v))
+  ),
+  notes: map(.notes[]?)
+}' "${findings_files[@]}" > "$findings_path"
 
 # Move to the repo so `gh` operates on the right one.
 cd "$repo_path"
@@ -185,7 +203,7 @@ render_body() {
               + (if (.start.line // 0) > 0 then ":\(.start.line)" else "" end)
               + (if (.extra.message // .message // "") != "" then " — \((.extra.message // .message) | gsub("\n"; " ") | gsub("\\s+"; " "))" else "" end)
           ] | join("\n")),
-          (if $n > $per then "\n+ \($n - $per) more in this category — re-run \`semgrep\` locally for the full list." else "" end),
+          (if $n > $per then "\n+ \($n - $per) more in this category — re-run `semgrep` locally for the full list." else "" end),
           ""
       '
       ;;
@@ -226,7 +244,7 @@ render_body() {
               + (if (.location.row // 0) > 0 then ":\(.location.row)" else "" end)
               + (if (.message // "") != "" then " — \(.message | gsub("\n"; " ") | gsub("\\s+"; " "))" else "" end)
           ] | join("\n")),
-          (if $n > $cap then "\n+ \($n - $cap) more — re-run \`ruff check\` for the full list." else "" end),
+          (if $n > $cap then "\n+ \($n - $cap) more — re-run `ruff check` for the full list." else "" end),
           ""
       '
       ;;
@@ -239,11 +257,36 @@ render_body() {
   print -- "_This issue is auto-managed by \`/development:maintenance\` (#58, #384). It will be updated on every run and auto-closed when ${tool} reaches zero findings._"
 }
 
+# Print why $tool was not scanned: the first note saying that its gather failed
+# or did not run, else that no findings file has an entry for the tool, which a
+# gather leaves out when the tool is not configured. Print nothing when the
+# tool was scanned (#3976). Where a gather noted the failure, the tool is `[]`
+# plus that note, the same `[]` as a clean scan, so only the note tells them
+# apart. The patterns match the notes the gather-*-findings scripts write;
+# tests/track-debt-issues.bats feeds it each of those notes, so a reworded or
+# new one that no pattern matches fails there.
+unscanned_note() {
+  jq -r --arg t "$1" '
+    {
+      ruff:                 "^ruff gather \\(failed\\):|^ruff is configured .*not on PATH",
+      semgrep:              "^semgrep gather \\(failed\\):|^semgrep is configured but ",
+      code_scanning_alerts: "^code scanning gather( \\(failed\\))?:",
+      # An artifact that does not exist exits 0 with an unknown count.
+      container_scan:       "^container scan gather( \\(failed\\))?:|^container scan gather .*count is UNKNOWN, not zero",
+      # Every sonarcloud note but the summary of a successful fetch.
+      sonarcloud:           "^sonarcloud(?!: gathered )"
+    }[$t] as $pattern
+    | first(
+        (.notes[]? | strings | select(test($pattern; "i"))),
+        (select(.findings_by_tool | has($t) | not) | "no findings file has a \($t) entry")
+      )
+  ' < "$findings_path"
+}
+
 # For each tracked tool, search for an existing open issue, then act
 # based on finding count.
 for tool in "${tracked_tools[@]}"; do
   count=$(jq -r --arg t "$tool" '(.findings_by_tool[$t] // []) | length' < "$findings_path")
-  count=${count:-0}
 
   existing_json=$(gh issue list \
     --label maintenance \
@@ -254,7 +297,12 @@ for tool in "${tracked_tools[@]}"; do
   existing_n=$(print -- "$existing_json" | jq -r '.[0].number // empty')
 
   if (( count == 0 )); then
-    if [[ -n "$existing_n" ]]; then
+    unscanned=$(unscanned_note "$tool")
+    if [[ -n "$unscanned" && -n "$existing_n" ]]; then
+      print -r -- "skipped:   #${existing_n} (${tool} gather failed or did not run, issue left open) — ${unscanned}"
+    elif [[ -n "$unscanned" ]]; then
+      print -- "no-op:     ${tool} gather failed or did not run, no existing issue"
+    elif [[ -n "$existing_n" ]]; then
       gh issue close "$existing_n" --comment "All \`${tool}\` findings resolved as of ${today} — maintenance run from \`${branch}\`. Re-opens automatically on the next run that finds anything." >/dev/null
       print -- "closed:    #${existing_n} (${tool} → 0 findings)"
     else
