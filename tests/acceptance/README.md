@@ -113,6 +113,10 @@ bats tests/acceptance/cli/composition-maintenance.bats
 # cases; four run the real semgrep, which downloads its rules from the registry
 bats tests/acceptance/cli/maintenance-semgrep-gather.bats
 
+# the maintenance debt tracker on unusable findings files (#3987) — 4 story
+# cases, offline: drives track-debt-issues.zsh against a stubbed `gh`
+bats tests/acceptance/cli/maintenance-debt-tracker.bats
+
 # the org API styleguide ruleset (#689 + #944) — 40 cases:
 #   9 + 13 story, 15 clause-isolating, 2 #1330 premise, 1 seed-lint
 bats tests/acceptance/cli/api-styleguide.bats
