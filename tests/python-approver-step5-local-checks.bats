@@ -434,7 +434,7 @@ _scratch_made() {
   contains "$s" "**A tooling failure is noted and skipped, never a finding.**"
   contains "$s" 'A tooling failure is any of these: `/tmp/approver-cheap-skipped.txt` exists; the call timed out or was killed;'
   contains "$s" "or a check's output shows a failure you cannot attribute to a file in the PR's diff, such as a pytest collection error in a module the PR's diff does not add or change, or a dependency that is not installed or does not import."
-  contains "$s" "**Every missing dependency is a tooling failure, one the PR's diff adds or bumps included**: Step 5 installs nothing, so a dependency the PR adds or bumps is never installed here, and CI installed it."
+  contains "$s" "**Every import that fails at collection is a tooling failure, a \`ModuleNotFoundError\` or an \`ImportError\`, whether it names a dependency, one the PR's diff adds or bumps included, or the project's own package**: Step 5 installs nothing, so the environment \`pytest\` runs in was not built from the PR head, and CI installed and imported the PR's own tree."
   contains "$s" "Then skip that check: say in one line of the review body's *Summary* which cheap local checks were skipped and what failed, and go on."
   contains "$s" "It is never a finding, never a confidence adjustment and never a \`REQUEST_CHANGES\`, because CI already verified the tree."
   contains "$s" "Record a finding for each genuine check failure."
@@ -447,8 +447,8 @@ _scratch_made() {
 
 @test "#3947 Step 5 states its exception: an error a changed file's own code raises is a finding" {
   s="$(_step5)"
-  contains "$s" "**Exception:** an error that a changed file's own code raises is a real finding, not a tooling failure, such as a \`SyntaxError\` in a changed module or a name the changed module itself does not define."
-  contains "$s" "A collection error whose cause is a missing dependency is never this exception."
+  contains "$s" "**Exception:** an error that a changed file's own code raises is a real finding, not a tooling failure, such as a \`SyntaxError\` or an \`IndentationError\` in a changed module, or a \`NameError\` in the changed module's own body: none of these depends on the environment that imports the file."
+  contains "$s" "A collection error whose cause is an import that fails is never this exception."
   contains "$s" "Only a genuine check failure, one a file in the PR's diff causes — a ruff violation in a changed file, a collection error a changed file's own code raises — is a finding."
   lacks "$s" "resolve, install or import"
 }
@@ -456,13 +456,13 @@ _scratch_made() {
 @test "#3947 the refusal pattern for a failed tool excepts a Step 5 tooling failure" {
   r="$(_refusal)"
   contains "$r" "If a tool you needed (\`gh\`, \`jq\`, \`git\`) failed mid-run, \`REQUEST_CHANGES\`"
-  contains "$r" "(A failed *cheap check* is not this: a Step 5 tooling failure is noted and skipped, per Step 5, because CI already verified the tree. It is not the \`REQUEST_CHANGES\` case. A missing dependency is such a tooling failure, one the PR adds or bumps included.)"
+  contains "$r" "(A failed *cheap check* is not this: a Step 5 tooling failure is noted and skipped, per Step 5, because CI already verified the tree. It is not the \`REQUEST_CHANGES\` case. An import that fails at collection is such a tooling failure, of a dependency the PR adds or bumps or of the project's own package alike.)"
 }
 
 @test "#3947 the docs companion's refusal pattern excepts a step-5 tooling failure" {
   r="$(_docs_refusal)"
   contains "$r" "If a tool the evaluation depends on failed mid-run (gh, jq, git), the verdict is \`REQUEST_CHANGES\`"
-  contains "$r" "(A failed *cheap check* is not this: a step-5 tooling failure is noted and skipped, per step 5, because CI already verified the tree. It is not the \`REQUEST_CHANGES\` case. A missing dependency is such a tooling failure, one the PR adds or bumps included.)"
+  contains "$r" "(A failed *cheap check* is not this: a step-5 tooling failure is noted and skipped, per step 5, because CI already verified the tree. It is not the \`REQUEST_CHANGES\` case. An import that fails at collection is such a tooling failure, of a dependency the PR adds or bumps or of the project's own package alike.)"
 }
 
 @test "#3947 the docs companion describes the same Step 5" {
@@ -475,6 +475,6 @@ _scratch_made() {
   contains "$d" "A tooling failure, any failure a file in the PR's diff does not cause, is noted in the review's summary and that check is skipped: never a finding, never a \`REQUEST_CHANGES\`."
   contains "$d" "When only one of ruff and pytest is on PATH, only the missing one's check is skipped and named, and the other still runs at the PR head."
   contains "$d" "An error a changed file's own code raises, such as a collection error from a \`SyntaxError\` in a changed module, is a finding."
-  contains "$d" "Every missing dependency, one the diff adds or bumps included, is a tooling failure, because the step installs nothing."
+  contains "$d" "Every import that fails at collection, of a dependency the diff adds or bumps or of the project's own package alike, is a tooling failure, because the step installs nothing."
   lacks "$d" "resolve, install or import"
 }

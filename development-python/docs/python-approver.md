@@ -105,8 +105,9 @@ operator's summary.
    the missing one's check is skipped and named, and the other still
    runs at the PR head. An error a changed file's own code raises, such
    as a collection error from a `SyntaxError` in a changed module, is a
-   finding. Every missing dependency, one the diff adds or bumps
-   included, is a tooling failure, because the step installs nothing. LSP
+   finding. Every import that fails at collection, of a dependency the
+   diff adds or bumps or of the project's own package alike, is a
+   tooling failure, because the step installs nothing. LSP
    cross-reference lookups for any public symbol the diff touches.
 
 6. **Linked issue (for `feat:` and `perf:`).** Extracts any GitHub
@@ -343,8 +344,9 @@ verdicts would be wrong — the operator needs to fix their setup
   `APPROVE` with reduced confidence. (A failed *cheap check* is not
   this: a step-5 tooling failure is noted and skipped, per step 5,
   because CI already verified the tree. It is not the
-  `REQUEST_CHANGES` case. A missing dependency is such a tooling
-  failure, one the PR adds or bumps included.)
+  `REQUEST_CHANGES` case. An import that fails at collection is such a
+  tooling failure, of a dependency the PR adds or bumps or of the
+  project's own package alike.)
 - **Never post a duplicate review on the same head SHA.** If a previous
   Approver review with the same verdict on the current head SHA already
   exists, the agent exits 0 silently — re-running the skill on an
