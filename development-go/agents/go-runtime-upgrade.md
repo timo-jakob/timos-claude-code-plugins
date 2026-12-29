@@ -241,7 +241,9 @@ escalate. Never speculate.
 ### 7. Commit with the structured body
 
 Only when the build and tests pass (or `local_verification_mode ==
-"skip"` after the pin swap). If `git status --porcelain` is empty, skip.
+"skip"` after the pin swap). If `git status --porcelain` is empty, no pin
+was below `to_version`: commit nothing and return the output with
+`"actions_taken": []`, since there is no branch to open a PR from.
 
 ```bash
 git add -A

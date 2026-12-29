@@ -101,6 +101,11 @@ _stdlib_rule() {
   lacks "$agent" 'the PR targets'
 }
 
+@test "#3972 go-runtime-upgrade reports no action when it changed nothing" {
+  contains "$(_section "$AGENT" '^### 7[.] Commit' '^## Escalation')" \
+    'If `git status --porcelain` is empty, no pin was below `to_version`: commit nothing and return the output with `"actions_taken": []`, since there is no branch to open a PR from.'
+}
+
 @test "#3972 ARCHITECTURE.md states the stdlib routing and no longer calls it not applied" {
   local para
   para="$(_section "$REPO_ROOT/ARCHITECTURE.md" '^[*][*]Go vulnerability [+] dependency layer' '^[*][*]Go proto-first advisors')"
