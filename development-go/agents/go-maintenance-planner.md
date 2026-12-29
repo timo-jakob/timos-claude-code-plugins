@@ -1,6 +1,6 @@
 ---
 name: go-maintenance-planner
-description: Pre-dispatch planner. Reads a set of Go maintenance findings, ranks them by impact + file churn + critical-path proximity, and produces one group per agent (a single tool's findings stay together — two exceptions: vendor-PR sources split per ecosystem + bump level, govulncheck splits one group per vulnerable module). Returns an ordered list of groups with rationale; does NOT edit code, spawn agents, or modify state. Used by development-go:maintenance.
+description: Pre-dispatch planner. Reads a set of Go maintenance findings, ranks them by impact + file churn + critical-path proximity, and produces one group per agent (a single tool's findings stay together — two exceptions: vendor-PR sources split per ecosystem + bump level, govulncheck splits one group per vulnerable module, its standard-library findings going to the runtime-upgrade agent). Returns an ordered list of groups with rationale; does NOT edit code, spawn agents, or modify state. Used by development-go:maintenance.
 model: opus
 tools: Bash, Read, Grep
 ---
@@ -126,6 +126,8 @@ different agents, different review concerns, and different PRs.
 > (2) `govulncheck`: its findings are split **one group per vulnerable
 > module** (see § 5), because `go-major-upgrade` takes a single scalar
 > package — a lumped group would upgrade only one module and drop the rest.
+> The standard library (`stdlib`) is one of those modules, and its group goes
+> to `go-runtime-upgrade` instead.
 > Every other tool keeps the one-group-per-tool rule above.
 
 ### 4. Group priority + ordering
@@ -145,7 +147,8 @@ Order groups by descending priority. Ties broken by:
 | `sonarcloud` | `go-sonar-triage` | `true` |
 | `code_scanning` | `go-code-scanning-triage` | `true` |
 | `semgrep` | `go-semgrep-triage` | `true` |
-| `govulncheck` | `go-major-upgrade` (one group **per vulnerable module** — see below) | `true` |
+| `govulncheck`, `package` is `stdlib` | `go-runtime-upgrade` (**one** group — see below) | `true` |
+| `govulncheck`, any other `package` | `go-major-upgrade` (one group **per vulnerable module** — see below) | `true` |
 | `dependabot` / `snyk_prs` / `renovate` | split by § 5a | see § 5a |
 | `grpc` | `go-grpc-advisor` | `true` |
 | `api_contract` | `go-api-contract-advisor` | `true` |
@@ -160,6 +163,7 @@ The `findings_by_tool` key for Code Scanning is `code_scanning_alerts`
 `_tool: "code_scanning"` so you route it by the tool name, not the key.
 
 **`govulncheck` → `go-major-upgrade`, one group PER vulnerable module.**
+This holds for every module but `stdlib`, which the next paragraph routes.
 govulncheck findings name a vulnerable module and the version that fixes
 it. The fix IS a dependency upgrade, so route them to `go-major-upgrade`
 (which accepts a `govulncheck` source and applies the bump — a
@@ -176,6 +180,24 @@ scalar `package`, `current_version`, `target_version`, `source:
 `pr_number` is absent (no vendor PR triggered it) so its `superseded_prs`
 is `[]`. Each group's priority = the max of that module's findings' § 2
 scores.
+
+**`govulncheck` findings on `stdlib` → ONE `go-runtime-upgrade` group (#3972).**
+govulncheck reports a standard-library advisory with the pseudo-module
+`stdlib` as its `package` and a Go release as its fixed version. No module
+upgrade can fix it, only a newer Go, so a `stdlib` finding never goes to
+`go-major-upgrade`. Put all `stdlib` findings of the run into one group that
+carries:
+
+- `from_version` — their `current_version`, the Go that was scanned, and
+  `to_version` — the **highest** `target_version` among them, both without the
+  `v` prefix (`v1.24.5` → `1.24.5`);
+- `source: "govulncheck"`;
+- `cve_reference` — the advisory ids of all its findings, comma-separated;
+- the `pre_dispatch_hook` of § 5a, as on a vendor runtime group.
+
+It has no `pr_number`. Its priority is the max of its findings' § 2 scores,
+like every other govulncheck group, never the fixed 0.7 of a vendor runtime
+group. A vendor PR that raises Go in the same run keeps its own § 5a group.
 
 ### 5a. Vendor-PR classification — split by ecosystem + bump level
 
@@ -250,9 +272,10 @@ Every non-runtime group omits `pre_dispatch_hook`.
 
 **Fixed group priority for vendor-PR / govulncheck groups.** These aren't
 scored by the § 2 formula. Give the triage group `priority_score: 0.5`,
-each major/runtime group `0.7` (a standalone dependency migration is
-higher-value than routine triage), and a govulncheck group the max of its
-findings' § 2 scores. Order them among the scored groups by these values.
+each vendor major/runtime group `0.7` (a standalone dependency migration is
+higher-value than routine triage), and a govulncheck group, the `stdlib` one
+included, the max of its findings' § 2 scores. Order them among the scored
+groups by these values.
 
 ## Output
 

@@ -681,9 +681,12 @@ per-group work agents the orchestrator spawns in Phase 8.
 - **govulncheck is the single source of truth for Go vulns (Slice G, #876).**
   Snyk OSS is disabled for gomod (no double-triage); the gather emits **no**
   Snyk-OSS key, and govulncheck findings (vulnerable module + fixed version)
-  route to `go-major-upgrade`. `snyk_prs` here means Snyk's *version-bump PRs*,
-  triaged like Dependabot/Renovate — not a vuln scan. Container-image +
-  GitHub-Actions scanning are unchanged.
+  route to `go-major-upgrade`, one group per module. Findings on the standard
+  library (module `stdlib`) are fixed only by a newer Go, so they route to
+  `go-runtime-upgrade` as one group, with no vendor PR needed (#3972).
+  `snyk_prs` here means Snyk's *version-bump PRs*, triaged like
+  Dependabot/Renovate — not a vuln scan. Container-image + GitHub-Actions
+  scanning are unchanged.
 
 ## What you will NOT do
 

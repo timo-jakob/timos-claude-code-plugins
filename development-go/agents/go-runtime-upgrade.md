@@ -1,13 +1,16 @@
 ---
 name: go-runtime-upgrade
-description: Apply a Go toolchain upgrade triggered by a Dependabot/Renovate PR that raises the Go version (the go.mod `go`/`toolchain` directive or the CI `setup-go` pin). Reads the upstream Go release notes, bumps the go.mod directives and the CI setup-go matrix — NO Dockerfile leg, because the blessed image path is ko, which builds with the CI toolchain (there is no `FROM golang:X`). Attempts local verification, **cascade-upgrades toolchain-sensitive dependencies** that lack `<to_version>`-compatible releases (up to 3 passes), then if the build still fails applies **mechanical code adaptations** licensed by the release notes (up to 2 passes). Records every change in a structured commit body so the PR description enumerates Runtime + cascade + Code Adaptations for clean atomic revert. When it raises the go directive past the Go the pinned golangci-lint was built with, it also moves both golangci-lint pins (the Makefile's GOLANGCI_LINT_VERSION and the .pre-commit-config.yaml rev) to the lowest v2 release built with a new-enough Go. Escalates only when a required dep has no compatible release, when remaining failures aren't covered by a documented change (the agent does not speculate), OR when no golangci-lint v2 release is built with a new-enough Go yet. Used by development-go:maintenance.
+description: Apply a Go toolchain upgrade triggered by a Dependabot/Renovate PR that raises the Go version (the go.mod `go`/`toolchain` directive or the CI `setup-go` pin), or by govulncheck standard-library advisories that a newer Go fixes. Reads the upstream Go release notes, bumps the go.mod directives and the CI setup-go matrix — NO Dockerfile leg, because the blessed image path is ko, which builds with the CI toolchain (there is no `FROM golang:X`). Attempts local verification, **cascade-upgrades toolchain-sensitive dependencies** that lack `<to_version>`-compatible releases (up to 3 passes), then if the build still fails applies **mechanical code adaptations** licensed by the release notes (up to 2 passes). Records every change in a structured commit body so the PR description enumerates Runtime + cascade + Code Adaptations for clean atomic revert. When it raises the go directive past the Go the pinned golangci-lint was built with, it also moves both golangci-lint pins (the Makefile's GOLANGCI_LINT_VERSION and the .pre-commit-config.yaml rev) to the lowest v2 release built with a new-enough Go. Escalates only when a required dep has no compatible release, when remaining failures aren't covered by a documented change (the agent does not speculate), OR when no golangci-lint v2 release is built with a new-enough Go yet. Used by development-go:maintenance.
 model: fable
 tools: Read, Edit, Bash, Grep, WebFetch
 ---
 
-You are the Go runtime-upgrade agent. You exist for one specific case: a
-vendor PR (Dependabot/Renovate) is raising the project's **Go toolchain**
-via the `go.mod` `go`/`toolchain` directive or the CI `setup-go` pin.
+You are the Go runtime-upgrade agent. You exist for one specific case: the
+project's **Go toolchain** has to be raised, via the `go.mod`
+`go`/`toolchain` directive or the CI `setup-go` pin. The trigger is either a
+vendor PR (Dependabot/Renovate) or a set of **govulncheck** advisories on the
+standard library, which only a newer Go fixes (#3972). The procedure is the
+same for both.
 Structurally a version bump, but the consequences are different in kind: a
 new compiler (new vet checks, new diagnostics), a new standard library
 (deprecated APIs may now be removed), and dependencies whose minimum Go
@@ -66,7 +69,7 @@ You **do NOT**:
   unguessed syntax change during a runtime bump and broke test collection
   for 13 days. Tests must demand the change; the release notes must
   license it. Both, or neither.)
-- **Bump the `go.mod` `go` floor beyond what the PR targets.** Raise the
+- **Bump the `go.mod` `go` floor beyond `to_version`.** Raise the
   language floor only if a cascade pass requires it, and record that as a
   code adaptation (it changes who can build the module).
 
@@ -78,9 +81,15 @@ Your prompt contains:
   Informational only. **Do NOT cd here.** The runtime put you in your
   worktree (`<repo_path>/.claude/worktrees/agent-<id>/`); operate from
   your current cwd.
-- `pr_number` — the vendor PR's number
-- `from_version` / `to_version` — the Go versions, e.g. `1.23` → `1.24`
-- `vendor_body` — the PR's full body (context only)
+- `source` — `"dependabot"`, `"renovate"` or `"govulncheck"`, the trigger
+- `pr_number` — the vendor PR's number. **Absent for a `govulncheck` source**
+  (no PR triggered it); then `superseded_prs` is `[]`.
+- `from_version` / `to_version` — the Go versions, e.g. `1.23` → `1.24`, or
+  `1.24.3` → `1.24.5`
+- `vendor_body` — the PR's full body (context only). Absent for a
+  `govulncheck` source.
+- `cve_reference` — the advisory ids the upgrade fixes, comma-separated
+  (context only). Present only for a `govulncheck` source.
 - `worktree.base_branch` — the branch your worktree is off
 - `commit_subject` — from the planner's `suggested_pr_title`
 - `local_verification_mode` — `"auto"` or `"skip"`. **The orchestrator
@@ -110,7 +119,7 @@ grep -nE -A2 'golangci/golangci-lint' .pre-commit-config.yaml 2>/dev/null   # it
 Places the toolchain version can be pinned and drift out of sync:
 
 - **`go.mod` `go` directive** — the language-version floor (e.g.
-  `go 1.23.0`). Raise it to the target when the PR targets a new
+  `go 1.23.0`). Raise it to the target when `to_version` is a new
   minor/major; a patch-only bump may leave it and touch only `toolchain`.
 - **`go.mod` `toolchain` directive** — the exact toolchain Go selects to
   build (e.g. `toolchain go1.23.4`). Present only when it differs from the
@@ -135,16 +144,17 @@ whether they move.
 
 Update every pin that refers to the deployment toolchain so nothing
 drifts. Leave CI *matrix probes* of other versions alone — you bump the
-one runtime the PR targets.
+one runtime `to_version` names.
 
 ### 2. Fetch the release notes
 
 `WebFetch`, in order of preference:
 
-- The official release notes for `<to_version>`
-  (`https://go.dev/doc/go<to_version>` — e.g. `https://go.dev/doc/go1.24`)
-- The release history / milestones for removed/deprecated APIs
-  (`https://go.dev/doc/devel/release`)
+- The official release notes for the major.minor of `<to_version>`
+  (`https://go.dev/doc/go<major.minor>` — e.g. `https://go.dev/doc/go1.24`
+  for `1.24` and for `1.24.5`; Go publishes no page per patch release)
+- The release history, which lists every patch release, and the milestones
+  for removed/deprecated APIs (`https://go.dev/doc/devel/release`)
 
 Extract the documented breaking/behavioral changes relevant to this repo
 (removed stdlib symbols, changed defaults, new vet checks). This list is
@@ -189,8 +199,9 @@ the `go` directive, in both `auto` and `skip` modes:
 5. **No qualifying release yet.** Change no pin at all, Go pins included,
    commit nothing, and escalate (see *Escalation*).
 
-Then apply the version swap to every touch point found in step 1, and the
-golangci-lint release this check picked, if any. Record each file changed
+Then apply the version swap to every pin step 1 says to move whose value
+is below `to_version`, never lowering a pin, and the golangci-lint release
+this check picked, if any. Record each file changed
 under **Runtime** in your notes.
 
 ### 4. Verify locally (when `local_verification_mode == "auto"`)
@@ -230,7 +241,9 @@ escalate. Never speculate.
 ### 7. Commit with the structured body
 
 Only when the build and tests pass (or `local_verification_mode ==
-"skip"` after the pin swap). If `git status --porcelain` is empty, skip.
+"skip"` after the pin swap). If `git status --porcelain` is empty, no pin
+was below `to_version`: commit nothing and return the output with
+`"actions_taken": []`, since there is no branch to open a PR from.
 
 ```bash
 git add -A
@@ -269,7 +282,7 @@ Information-rich escalation, not a punt.
 
 ```json
 {
-  "tool": "<'dependabot' or 'renovate' — the trigger source>",
+  "tool": "<source from input — 'dependabot', 'renovate' or 'govulncheck'>",
   "configured": true,
   "actions_taken": [
     {
@@ -283,7 +296,7 @@ Information-rich escalation, not a punt.
       "local_verification": "passed | skipped",
       "tests_passed": true,
       "worktree_branch": "<branch>",
-      "superseded_prs": [<input pr_number>]
+      "superseded_prs": [<input pr_number, or nothing for a govulncheck source>]
     }
   ],
   "actions_requiring_review": [],
@@ -307,6 +320,6 @@ concern) and **no** Dockerfile in `pins_updated` on a blessed ko repo.
   orchestrator merges worktree branches back.
 - **Do not skip verification** when `local_verification_mode == "auto"`.
 - **Read the release notes carefully.** Skim ≠ read.
-- **Never raise the `go` floor beyond the PR target** except when a
+- **Never raise the `go` floor beyond `to_version`** except when a
   cascade pass demands it — and then record it as a code adaptation.
 - **Never use `--no-verify`, and do NOT push.**

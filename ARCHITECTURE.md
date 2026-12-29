@@ -3672,9 +3672,11 @@ selects, since standard library advisories follow the Go that scans; when the
 scanned version still differs, a note says so (#3963). Its findings — the
 vulnerable module and the version that fixes each, distinguished by whether
 the vulnerable symbol is actually *called* vs merely *imported* — route to
-`go-major-upgrade` to apply the fix. A standard library finding (module
-`stdlib`) is fixed by a newer Go, which this routing does not apply yet
-(#3972). Correspondingly, **Snyk Open Source is
+`go-major-upgrade` to apply the fix, one group per module. Standard library
+findings (module `stdlib`) are fixed only by a newer Go, so the planner routes
+all of a run's to one `go-runtime-upgrade` group, whose target is the highest
+fixed version among them, with no vendor PR needed (#3972).
+Correspondingly, **Snyk Open Source is
 disabled for gomod** (no double-triage): the Go gather emits **no** Snyk-OSS
 vuln key, so `snyk_prs` denotes Snyk's *version-bump PRs* only, triaged
 alongside Dependabot/Renovate — never a vuln scan. This is a *policy*
