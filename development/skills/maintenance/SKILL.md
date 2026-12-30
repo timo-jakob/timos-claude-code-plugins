@@ -2017,7 +2017,7 @@ transition:
               "advisory_entries": ["<each actions_requiring_review entry, verbatim>"] },
   "stage3": { "group": "<planner group id / tool>", "pr": null, "status": "no_action" },
   "stage4": { "group": "<planner group id / tool>", "pr": null, "status": "escalated",
-              "reason": "<why, when the agent returned no entry>",
+              "reason": "<why, when § An agent that returned no commit gives one>",
               "returned_entries": { "actions_taken": [], "actions_requiring_review": [],
                                     "unable_to_fix": ["<each entry, verbatim>"] } } }
 ```
@@ -2052,7 +2052,7 @@ says what *is*:
   builder with `inherited: true`.
 - `status: escalated` that § *An agent that returned no commit* recorded, so
   with `pr: null` → skip the stage and spawn no agent for it; Phase 9 reports
-  its recorded entries or reason again, and it too is passed with
+  its recorded entries and reason again, and it too is passed with
   `inherited: true`. When it is `stage0`, its language stays halted: the
   dispatcher is not re-invoked and none of that language's groups run.
 - a `pr` is recorded → `gh pr view <pr> --json state`: **MERGED** → mark
@@ -2707,8 +2707,11 @@ the `escalated` ending below with its stderr as the `reason`.
 
 - the agent is a planner group's, never the coverage improver;
 - its result is readable: `actions_taken` and `unable_to_fix` are both there
-  and both arrays. A missing or malformed one makes the result unreadable, a
-  report in prose included, until #4010 decides how one is read;
+  and both arrays. A missing or malformed one makes the result unreadable. A
+  report in prose, a return whose final message carries no JSON object with
+  these arrays, is always an unreadable result, whatever headings it has or
+  lacks. Prose before that object is not read and never makes the result
+  unreadable;
 - `actions_taken`, `actions_requiring_review` and `unable_to_fix` are all
   empty. An absent `actions_requiring_review` counts as empty; one that is
   there but is no array makes the result unreadable;
@@ -3482,7 +3485,7 @@ pushed fixes for — detected, never dispatched:>
     <If the stage failed CI:> Last failing checks: <names>
     Suggested action: <what the user should do>
   <For a stage escalated because its agent returned no commit (#3978):>
-  - [<tool>] no commit, so no PR was opened: <each returned entry verbatim, or the reason>
+  - [<tool>] no commit, so no PR was opened: <each returned entry verbatim, and the reason when one is recorded>
 
 <If any topic stage ended advisory with at least one entry — its agent opens no PR by design, so
  neither section above can hold it (#1815). <N> counts entries, not stages:>
@@ -3599,9 +3602,9 @@ run start; the 🚀 PRs section below shows what was tackled.>
     Last failing checks: <list>
     Suggested action: <from ci-fixer's escalation_recommendation>
   <For a stage escalated because its agent returned no commit (#3978):>
-  - [<tool>] no commit, so no PR was opened: <each returned entry verbatim, or the reason>
+  - [<tool>] no commit, so no PR was opened: <each returned entry verbatim, and the reason when one is recorded>
   <For a Stage 0 escalated that way:>
-  - [stage 0: coverage] no commit, so no PR was opened: <each returned entry verbatim, or the reason>.
+  - [stage 0: coverage] no commit, so no PR was opened: <each returned entry verbatim, and the reason when one is recorded>.
     <lang> is halted: its planner did not run, so none of its groups ran.
   ...
 

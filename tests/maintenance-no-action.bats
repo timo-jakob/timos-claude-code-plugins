@@ -49,7 +49,8 @@ section() { between "$SKILL" "### An agent that returned no commit (#3978)" "###
   local s; s="$(section)"
   contains "$s" "**It is no action only when all of these hold:**"
   contains "$s" "the agent is a planner group's, never the coverage improver;"
-  contains "$s" "its result is readable: \`actions_taken\` and \`unable_to_fix\` are both there and both arrays. A missing or malformed one makes the result unreadable, a report in prose included, until #4010 decides how one is read;"
+  contains "$s" "its result is readable: \`actions_taken\` and \`unable_to_fix\` are both there and both arrays. A missing or malformed one makes the result unreadable. A report in prose, a return whose final message carries no JSON object with these arrays, is always an unreadable result, whatever headings it has or lacks. Prose before that object is not read and never makes the result unreadable;"
+  lacks "$s" "#4010"
   contains "$s" "\`actions_taken\`, \`actions_requiring_review\` and \`unable_to_fix\` are all empty. An absent \`actions_requiring_review\` counts as empty; one that is there but is no array makes the result unreadable;"
   contains "$s" "its branch has no commit beyond the base, and its worktree has no uncommitted change;"
 }
@@ -108,7 +109,7 @@ section() { between "$SKILL" "### An agent that returned no commit (#3978)" "###
 }
 
 @test "Phase 9 lists a commitless escalation as needing attention, for languages and topics alike" {
-  local line="- [<tool>] no commit, so no PR was opened: <each returned entry verbatim, or the reason>"
+  local line="- [<tool>] no commit, so no PR was opened: <each returned entry verbatim, and the reason when one is recorded>"
   contains "$(between "$SKILL" "! Needs your attention:" "⚖ Advisory")" "$line"
   contains "$(between "$SKILL" "! Stages requiring your review (N):" "<If any stage observed")" "$line"
 }
@@ -131,7 +132,7 @@ section() { between "$SKILL" "### An agent that returned no commit (#3978)" "###
 }
 
 @test "Phase 9 reports a halted Stage 0 as needing attention, and its language is never clean" {
-  contains "$(between "$SKILL" "! Stages requiring your review (N):" "<If any stage observed")" "- [stage 0: coverage] no commit, so no PR was opened: <each returned entry verbatim, or the reason>. <lang> is halted: its planner did not run, so none of its groups ran."
+  contains "$(between "$SKILL" "! Stages requiring your review (N):" "<If any stage observed")" "- [stage 0: coverage] no commit, so no PR was opened: <each returned entry verbatim, and the reason when one is recorded>. <lang> is halted: its planner did not run, so none of its groups ran."
   contains "$(tr -s '[:space:]' ' ' < "$SKILL")" "Neither is a language halted because its improver returned no commit (#3978): its Stage 0 line under *Stages requiring your review* is what it reports."
 }
 
@@ -164,7 +165,7 @@ section() { between "$SKILL" "### An agent that returned no commit (#3978)" "###
 
 @test "resume: a commitless escalation is skipped too, and a halted language stays halted" {
   local s; s="$(between "$SKILL" "**Resuming into Phase 8**" "### Identity")"
-  contains "$s" "so with \`pr: null\` → skip the stage and spawn no agent for it; Phase 9 reports its recorded entries or reason again, and it too is passed with \`inherited: true\`."
+  contains "$s" "so with \`pr: null\` → skip the stage and spawn no agent for it; Phase 9 reports its recorded entries and reason again, and it too is passed with \`inherited: true\`."
   contains "$s" "When it is \`stage0\`, its language stays halted: the dispatcher is not re-invoked and none of that language's groups run."
 }
 
