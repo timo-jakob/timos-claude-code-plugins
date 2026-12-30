@@ -118,11 +118,17 @@ if [[ "$has_sonar_config" == "true" ]]; then
 		if "$SCRIPT_DIR/gather-sonarcloud.zsh" "$sonar_org" "$sonar_project" >"$sonar_raw" 2>"$sonar_stderr"; then
 			sonar_json="$(jq '.findings // []' "$sonar_raw")"
 			sonar_quality_gate="$(jq -c '.quality_gate // null' "$sonar_raw")"
+			# On success, the helper's last stderr line is its one-line summary.
+			sonar_note="$(tail -1 "$sonar_stderr" 2>/dev/null || true)"
+			[[ -n "$sonar_note" ]] && notes+=("$sonar_note")
 		else
+			sonar_exit=$?
 			sonar_json="[]"
+			# Whatever killed the helper, the note names the failure: without the
+			# prefix, [] reads as a clean scan (#3989).
+			sonar_error="$(sed '/[^[:space:]]/!d' "$sonar_stderr" 2>/dev/null | tail -1 || true)"
+			notes+=("SonarCloud gather (failed): ${sonar_error:-exit status $sonar_exit with no error output}")
 		fi
-		sonar_note="$(tail -1 "$sonar_stderr" 2>/dev/null || true)"
-		[[ -n "$sonar_note" ]] && notes+=("$sonar_note")
 		rm -f "$sonar_raw" "$sonar_stderr"
 	fi
 fi
@@ -149,10 +155,13 @@ if [[ "$has_code_scanning_config" == "true" ]]; then
 			code_scanning_json="$(jq '.code_scanning_alerts' "$cs_raw")"
 			cs_label="ok"
 		else
+			cs_no_stderr="exit status $? with no error output"
 			code_scanning_json="[]"
 			cs_label="failed"
 		fi
 		cs_content="$(tr '\n' ' ' <"$cs_stderr" 2>/dev/null | sed 's/[[:space:]]*$//' || true)"
+		# A failure is always noted: without a note, [] reads as a clean scan (#3989).
+		[[ "$cs_label" == "failed" ]] && cs_content="${cs_content:-$cs_no_stderr}"
 		[[ -n "$cs_content" ]] && notes+=("Code Scanning gather ($cs_label): $cs_content")
 		rm -f "$cs_raw" "$cs_stderr"
 	fi
