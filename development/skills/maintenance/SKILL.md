@@ -2707,8 +2707,9 @@ the `escalated` ending below with its stderr as the `reason`.
 
 - the agent is a planner group's, never the coverage improver;
 - its result is readable: `actions_taken` and `unable_to_fix` are both there
-  and both arrays. A missing or malformed one makes the result unreadable, a
-  report in prose included, until #4010 decides how one is read;
+  and both arrays. A missing or malformed one makes the result unreadable. A
+  report in prose is always an unreadable result, whatever headings it has or
+  lacks;
 - `actions_taken`, `actions_requiring_review` and `unable_to_fix` are all
   empty. An absent `actions_requiring_review` counts as empty; one that is
   there but is no array makes the result unreadable;
