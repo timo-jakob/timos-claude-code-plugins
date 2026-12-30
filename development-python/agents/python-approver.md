@@ -242,28 +242,149 @@ verdict on it.
 
 ### Step 5 — Cheap local checks
 
-The PR HEAD is already checked out and the project's quality CI has
-already gone green; you don't re-run the full test suite. You do run
-**targeted, fast** checks on the diff:
+Defence-in-depth, not the primary verification: the project's quality
+CI has already gone green, so you don't re-run the full test suite. You
+do run **targeted, fast** checks: `ruff check` on the changed `.py`
+files and `pytest --collect-only`. **They run against the PR head,
+never against your invoking cwd.** Which invocation this is, *Inputs*
+already told you:
+
+- **CI invocation** — the cwd is the PR head. Run block A in the cwd,
+  then call `cheap_checks`.
+- **Local invocation** — the cwd is the orchestrator's shared session
+  worktree, a different branch: a failure there is noise about
+  unrelated work, and a pass proves nothing about the PR. Never run the
+  checks in the cwd. Run block A and block B together, as **one** Bash
+  call: shell variables do not survive across calls, so block B
+  derives the head SHA itself and never relies on a `head_sha` set in
+  Step 4. When `PR_NUMBER` is a prompt value, start the call with
+  `PR_NUMBER=<n>`: block B stops with an error without it. Give the
+  call the longest timeout the Bash tool allows, because pytest
+  collection imports every test module in a new worktree.
+
+**Step 5 installs nothing.** It runs `ruff` and `pytest` as found on
+PATH, in the CI cwd or in the scratch worktree: no `pip install`, no
+virtualenv, no dependency sync.
+
+Block A — the checks, as a function. Each tool is checked for on PATH
+on its own:
 
 ```bash
-# Changed Python files only
-changed_py=$(grep -E '\.py$' /tmp/pr.files || true)
+cheap_checks() {
+  rm -f /tmp/approver-cheap-skipped.txt
+  # Changed Python files that exist at the PR head, one argument each:
+  # no word-splitting, which zsh does not do, and no deleted path
+  set --
+  while IFS= read -r f || [ -n "$f" ]; do
+    case "$f" in *.py) [ -f "$f" ] && set -- "$@" "$f" ;; esac
+  done < /tmp/pr.files
+  missing=""
 
-# ruff on changed files (catches anything ruff would have caught on disk)
-if [ -n "$changed_py" ]; then
-  ruff check $changed_py 2>&1 | tee /tmp/approver-ruff.txt || true
-fi
+  # ruff on changed files (catches anything ruff would have caught on disk)
+  if ! command -v ruff >/dev/null 2>&1; then
+    missing="$missing ruff"
+  elif [ "$#" -gt 0 ]; then
+    ruff check -- "$@" 2>&1 | tee /tmp/approver-ruff.txt || true
+  fi
 
-# Test collection sanity — tests must at least collect
-pytest --collect-only -q 2>&1 | tail -5 > /tmp/approver-pytest.txt || true
+  # Test collection sanity — tests must at least collect
+  if ! command -v pytest >/dev/null 2>&1; then
+    missing="$missing pytest"
+  else
+    pytest --collect-only -q 2>&1 | tail -5 > /tmp/approver-pytest.txt || true
+  fi
+
+  if [ -n "$missing" ]; then
+    echo "not on PATH, check skipped:$missing" > /tmp/approver-cheap-skipped.txt
+  fi
+  return 0
+}
 ```
+
+Block B — the local wrapper: fetch the PR head without touching the
+cwd checkout, and run the checks in a self-removing scratch worktree at
+that SHA:
+
+```bash
+rm -f /tmp/approver-cheap-skipped.txt
+: "${PR_NUMBER:?start this call with PR_NUMBER=<n>}"
+# The head SHA, derived in this same command from Step 2's /tmp/pr.json
+head_sha=$(jq -r '.headRefOid // empty' /tmp/pr.json 2>/dev/null || true)
+skip=""
+if ! printf '%s\n' "$head_sha" | grep -Eqx '[0-9a-f]{40}'; then
+  skip="the PR head SHA could not be derived"
+# refs/pull/<N>/head exists for every PR, a bot's or a fork's included;
+# --no-write-fetch-head fetches objects only, so the cwd checkout is untouched
+elif ! git fetch --quiet --no-write-fetch-head origin "refs/pull/$PR_NUMBER/head" 2>/dev/null \
+  || ! git cat-file -e "$head_sha^{commit}" 2>/dev/null; then
+  skip="the PR head could not be fetched"
+elif ! scratch=$(mktemp -d 2>/dev/null) || [ -z "$scratch" ]; then
+  skip="no scratch directory could be made"
+else
+  # self-removing: whichever branch ran, the scratch worktree goes before the
+  # call ends, and the traps remove it when the call is interrupted or times out
+  cleanup() { git worktree remove --force "$scratch/pr" 2>/dev/null || true; rm -rf "$scratch"; }
+  trap cleanup EXIT
+  trap 'cleanup; exit 1' INT TERM HUP
+  if git worktree add --quiet --detach "$scratch/pr" "$head_sha" 2>/dev/null; then
+    (cd "$scratch/pr" && cheap_checks)
+  else
+    skip="the scratch worktree could not be created"
+  fi
+  cleanup
+  trap - EXIT INT TERM HUP
+fi
+[ -n "$skip" ] && echo "$skip" > /tmp/approver-cheap-skipped.txt
+true
+```
+
+The SHA test runs before anything else, so an empty or underived SHA
+never reaches `git worktree add`: called with no commit, that command
+would create a branch at the cwd's HEAD. `--detach` creates no branch
+in any case. `mktemp -d` puts the scratch worktree under the temp
+directory, never under `.claude/worktrees/`, and the call removes it
+before it ends, whichever branch it took. The traps remove it as well
+when the call is interrupted or times out. After a call that ended
+that way, check `git worktree list`, and remove a scratch worktree it
+still shows with `git worktree remove --force <dir>` before you return.
+
+**A tooling failure is noted and skipped, never a finding.** A tooling
+failure is any of these: `/tmp/approver-cheap-skipped.txt` exists; the
+call timed out or was killed; or a check's output shows a failure you
+cannot attribute to a file in the PR's diff, such as a pytest
+collection error in a module the PR's diff does not add or change, or
+a dependency that is not installed or does not import. **Every import
+that fails at collection is a tooling failure, a `ModuleNotFoundError`
+or an `ImportError`, whether it names a dependency, one the PR's diff
+adds or bumps included, or the project's own package**: Step 5
+installs nothing, so the environment `pytest` runs in was not built
+from the PR head, and CI installed and imported the PR's own tree. Then
+skip that check: say in one line of the review body's *Summary* which
+cheap local checks were skipped and what failed, and go on. It is
+never a finding, never a confidence adjustment and never a
+`REQUEST_CHANGES`, because CI already verified the tree.
+
+**A missing tool skips only its own check.** When only one of ruff and
+pytest is on PATH, `/tmp/approver-cheap-skipped.txt` names the missing
+one, the Summary line names it as skipped, and the other check still
+runs at the PR head: read its output as usual.
+
+**Exception:** an error that a changed file's own code raises is a
+real finding, not a tooling failure, such as a `SyntaxError` or an
+`IndentationError` in a changed module, or a `NameError` in the
+changed module's own body, unless the interpreter `pytest` runs under
+is older than the Python the project declares, which is the
+environment and a tooling failure. A collection error whose cause is
+an import that fails is never this exception. Only a genuine check
+failure, one a file in the PR's diff causes — a ruff violation in a
+changed file, a collection error a changed file's own code raises —
+is a finding.
 
 LSP is your tool for cross-references: when a public symbol is touched
 in the diff, use `lsp_find_references` to enumerate call sites, then
 decide whether the change is internal or public.
 
-Record findings for each unexpected result. Note: these are
+Record a finding for each genuine check failure. Note: these are
 **defence-in-depth checks**. CI has already passed; you're catching
 the rare drift where local state differs from CI's.
 
@@ -567,7 +688,11 @@ cell the lens carries there rather than treating this list as closed.
 - Do not approve a PR you have not actually evaluated. If a tool you
   needed (`gh`, `jq`, `git`) failed mid-run, `REQUEST_CHANGES` with a
   finding describing the failure, not `APPROVE` with reduced
-  confidence.
+  confidence. (A failed *cheap check* is not this: a Step 5 tooling
+  failure is noted and skipped, per Step 5, because CI already verified
+  the tree. It is not the `REQUEST_CHANGES` case. An import that fails
+  at collection is such a tooling failure, of a dependency the PR adds
+  or bumps or of the project's own package alike.)
 - Do not post duplicate reviews. If a previous Approver review on this
   PR's current head SHA already exists (check with `gh pr view
   "$PR_NUMBER" --json reviews`), exit 0 silently — the gate workflow
