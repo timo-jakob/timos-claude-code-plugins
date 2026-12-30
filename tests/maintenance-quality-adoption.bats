@@ -285,6 +285,8 @@ unsealed_fixture() {
   contains "$output" "This step is a human's. No automated run seals or reseals a test"
   contains "$output" "zsh scripts/check-acceptance-seal.zsh seal --repo . --story <this issue's number>"
   contains "$output" "From then on the existing tests are sealed like any other test"
+  contains "$output" 'The `git ls-files` pipeline removes from the copy every file git ignores'
+  contains "$output" 'The manifest'"'"'s `story` field then shows which entries came from this adoption.'
   contains "$output" "(cd tests/acceptance && git ls-files --others --ignored --exclude-standard -z) \\
   | (cd <scratch>/adopt && xargs -0 rm -f)
 zsh scripts/check-acceptance-seal.zsh seal"

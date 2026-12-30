@@ -105,7 +105,7 @@ zsh scripts/check-acceptance-seal.zsh seal --repo . --story <this issue's number
   --from <scratch>/adopt --ledger <scratch>/adopt-ledger.jsonl --verdict written
 ```
 
-`<scratch>` is the absolute path of a directory outside the repository. The third command removes from the copy every file git ignores, such as a test runner's cache: the check does not count it, and a CI checkout does not have it. The manifest's `story` field then shows which entries came from this adoption. From then on the existing tests are sealed like any other test: a session can no longer edit them, a wrong one goes to a dispute or to a human who reseals it, and quality rewrites one when a later story changes the behaviour it checks.
+`<scratch>` is the absolute path of a directory outside the repository. The `git ls-files` pipeline removes from the copy every file git ignores, such as a test runner's cache: the check does not count it, and a CI checkout does not have it. The manifest's `story` field then shows which entries came from this adoption. From then on the existing tests are sealed like any other test: a session can no longer edit them, a wrong one goes to a dispute or to a human who reseals it, and quality rewrites one when a later story changes the behaviour it checks.
 
 ### 4. Make `acceptance-seal` a required check
 
