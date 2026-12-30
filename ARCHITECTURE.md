@@ -11236,6 +11236,42 @@ the manifest does not list, such as a test runner's cache, is not counted. How
 the system under test is started, and the CI job that runs the tree, live
 outside `tests/acceptance/` and are not sealed.
 
+### The `quality_adoption` maintenance source (#3837)
+
+An existing repo adopts quality through one issue, which `/development:maintenance`
+files. `development/skills/maintenance/scripts/quality-adoption.zsh` implements
+the source.
+
+- **When it fires.** The `quality_adoption` finding fires for a repo that has at
+  least one file under `tests/acceptance/` and no `tests/acceptance/SEALED.json`.
+  A repo with the manifest, and a repo with no file under `tests/acceptance/`,
+  get no finding. A file git ignores is not counted, as the seal's check does
+  not count it.
+- **One issue, never a PR.** The finding is project-level, like template drift:
+  detected once per run, shown in the run summary, never in a dispatch payload
+  and never dispatched to an agent. It files one issue, titled
+  `[maintenance] adopt quality: seal the acceptance tests` and labelled
+  `maintenance`, and never a PR. No second issue is filed while an open issue
+  with that title exists. Only an unscoped run that files issues files it: a
+  `--dry-run`, a `--no-issues` run and a run scoped with `--tool` or `--concern`
+  report the finding and file nothing. Maintenance never writes the manifest
+  and never runs `seal`.
+- **The adoption steps, in this order.** The issue body is the steps: (1) add
+  the manifest with `"files": {}`, the check script and the workflow, each from
+  the bootstrap template it names, and exclude `tests/acceptance/` from the
+  formatters and linters; (2) add the Approver policy line, where the repo has
+  an Approver policy; (3) a human seals every existing file under
+  `tests/acceptance/` once with the seal script's `seal` command; (4) only when
+  `check` reports `acceptance-seal: intact` on the default branch, make
+  `acceptance-seal` a required check. The sealing step comes before the
+  required check because a file the manifest does not list is a broken seal, at
+  adoption too.
+- **Existing tests are sealed at adoption, attributed to the adoption issue.**
+  Step 3 seals them as they are, with the adoption issue's number as `--story`,
+  so the manifest's `story` field shows which entries came from adoption. Step 3
+  is a human's: no automated run seals or reseals. From then on the existing
+  tests are sealed like any other test.
+
 ### The manifest
 
 ```json
