@@ -11248,6 +11248,8 @@ the source.
   get no finding. The manifest is looked for in the checkout the run maintains
   and on `origin/HEAD`, the default branch as the clone last fetched it: either
   one means no finding, so a checkout cut before the adoption merged gets none.
+  Where the clone has no `origin/HEAD`, `origin/<default>` is read instead, the
+  default branch maintenance passes as `--default-branch`.
   A file git ignores is not counted, as the seal's check does not count it.
 - **One issue, never a PR.** The finding is project-level, like template drift:
   detected once per run, shown in the run summary, never in a dispatch payload

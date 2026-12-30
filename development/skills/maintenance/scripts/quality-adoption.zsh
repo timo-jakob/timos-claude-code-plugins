@@ -15,16 +15,18 @@
 # tests/acceptance/ and never runs `seal`: sealing at adoption is a human's step.
 #
 # Usage:
-#   quality-adoption.zsh detect --repo <dir>
+#   quality-adoption.zsh detect --repo <dir> [--default-branch <name>]
 #       Print a JSON array: one `quality_adoption` finding when <dir> has at
 #       least one file under tests/acceptance/ and no tests/acceptance/SEALED.json,
 #       else []. The manifest is looked for in the checkout and on
 #       `origin/HEAD`, the default branch as the clone last fetched it: either
-#       one means no finding. A file git ignores is not counted, as the seal's
-#       check does not count it; an empty directory is no tree.
+#       one means no finding. Where the clone has no `origin/HEAD`,
+#       `origin/<name>` is read instead, <name> being --default-branch's. A
+#       file git ignores is not counted, as the seal's check does not count
+#       it; an empty directory is no tree.
 #   quality-adoption.zsh body
 #       Print the adoption issue's body: the four adoption steps, in order.
-#   quality-adoption.zsh file --repo <dir>
+#   quality-adoption.zsh file --repo <dir> [--default-branch <name>]
 #       Detect as above; when there is a finding and no OPEN issue carries the
 #       exact title below, create one, labelled `maintenance`. A closed issue of
 #       that title does not count. gh runs in <dir>, so it targets that repo.
@@ -52,9 +54,9 @@ manifest="$tree/SEALED.json"
 title="[maintenance] adopt quality: seal the acceptance tests"
 
 usage() {
-  print -u2 "usage: quality-adoption.zsh detect --repo <dir>"
+  print -u2 "usage: quality-adoption.zsh detect --repo <dir> [--default-branch <name>]"
   print -u2 "       quality-adoption.zsh body"
-  print -u2 "       quality-adoption.zsh file --repo <dir>"
+  print -u2 "       quality-adoption.zsh file --repo <dir> [--default-branch <name>]"
   exit 2
 }
 die() { print -u2 -r -- "$me: $2"; exit "$1" }
@@ -64,9 +66,12 @@ mode="$1"; shift
 [[ "$mode" == (detect|body|file) ]] || usage
 
 repo=""
+default_branch=""
 while (( $# > 0 )); do
   case "$1" in
     --repo) [[ "$mode" != body ]] && (( $# >= 2 )) && [[ -n "$2" ]] || usage; repo="$2"; shift 2 ;;
+    --default-branch)
+      [[ "$mode" != body ]] && (( $# >= 2 )) && [[ -n "$2" ]] || usage; default_branch="$2"; shift 2 ;;
     *) usage ;;
   esac
 done
@@ -127,14 +132,20 @@ top="$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" || die 3 "cannot r
 
 # detect: print the findings array, `[]` or one finding.
 detect() {
-  local listed count
+  local listed count ref
   if [[ -e "$top/$manifest" || -L "$top/$manifest" ]]; then
     print -r -- "[]"
     return 0
   fi
   # Adoption is decided from the default branch: a checkout cut before the
   # adoption merged has no manifest, and its repo has adopted all the same.
-  if git -C "$top" cat-file -e "refs/remotes/origin/HEAD:$manifest" 2>/dev/null; then
+  # Only `git clone` writes origin/HEAD: without it, read origin/<default>.
+  ref="refs/remotes/origin/HEAD"
+  if [[ -n "$default_branch" ]] \
+    && ! git -C "$top" rev-parse -q --verify "$ref^{commit}" >/dev/null 2>&1; then
+    ref="refs/remotes/origin/$default_branch"
+  fi
+  if git -C "$top" cat-file -e "$ref:$manifest" 2>/dev/null; then
     print -r -- "[]"
     return 0
   fi

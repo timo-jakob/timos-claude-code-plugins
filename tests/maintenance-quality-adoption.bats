@@ -103,6 +103,22 @@ gh_calls() { cat "$GH_LOG"; }
   [ "$output" = "[]" ]
 }
 
+@test "detect: with no origin/HEAD, a manifest on origin/<--default-branch> means no finding" {
+  mkdir -p "$FIX/tests/acceptance"
+  printf 'x\n' > "$FIX/tests/acceptance/a.bats"
+  printf '{"schema":"acceptance-seal/v1","files":{}}\n' > "$FIX/tests/acceptance/SEALED.json"
+  git -C "$FIX" add tests
+  git -C "$FIX" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false \
+    commit -q --no-verify -m adopted
+  git -C "$FIX" update-ref refs/remotes/origin/main HEAD
+  git -C "$FIX" rm -q -f tests/acceptance/SEALED.json
+  run git -C "$FIX" rev-parse -q --verify refs/remotes/origin/HEAD
+  [ "$status" -ne 0 ]
+  qa detect --repo "$FIX" --default-branch main
+  [ "$status" -eq 0 ]
+  [ "$output" = "[]" ]
+}
+
 @test "detect: a repo with no tests/acceptance/ directory gets no finding" {
   mkdir -p "$FIX/tests"
   printf 'x\n' > "$FIX/tests/unit.bats"
@@ -313,7 +329,8 @@ zsh scripts/check-acceptance-seal.zsh seal"
 @test "SKILL.md: Phase 3 runs the detection once per run, detect-only, never writing the manifest" {
   skill="$(cat "$SKILL")"
   contains "$skill" '### Project-level findings — quality adoption (#3837)'
-  contains "$skill" 'quality_adoption=$("<skill-base-dir>/scripts/quality-adoption.zsh" detect --repo "$(pwd)")'
+  contains "$skill" 'quality_adoption=$("<skill-base-dir>/scripts/quality-adoption.zsh" detect --repo "$(pwd)" \
+  --default-branch "<default_branch from detect-stack>")'
   contains "$skill" 'run the quality-adoption detector
 **once** per run'
   contains "$skill" 'it enters no
@@ -337,7 +354,8 @@ relay its stderr line in the summary'"'"'s notes and store `[]`.'
 `--concern` reports the `quality_adoption` finding in Phase 9 and files
 nothing'
   contains "$skill" 'a `--dry-run` and a `--no-issues` run never reach it'
-  contains "$skill" '"<skill-base-dir>/scripts/quality-adoption.zsh" file --repo "<repo-path>"'
+  contains "$skill" '"<skill-base-dir>/scripts/quality-adoption.zsh" file --repo "<repo-path>" \
+  --default-branch "<default_branch from detect-stack>"'
   [ "$(grep -c 'quality-adoption.zsh" file' "$SKILL")" -eq 1 ]
   contains "$skill" '`closed` / `skipped` / `no-op`), 10c'"'"'s line **and** a one-line-per-PR-follow-up summary'
 }
@@ -359,6 +377,7 @@ nothing'
   `acceptance-seal` a required check.'
   contains "$arch" 'The manifest is looked for in the checkout the run maintains
   and on `origin/HEAD`, the default branch as the clone last fetched it'
+  contains "$arch" 'Where the clone has no `origin/HEAD`, `origin/<default>` is read instead'
   contains "$arch" 'Steps 1 to 3 land in one pull request, and a human takes step 3
   on its branch before it merges'
   contains "$arch" '**Existing tests are sealed at adoption, attributed to the adoption issue.**'

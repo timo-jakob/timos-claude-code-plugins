@@ -1355,13 +1355,15 @@ Beside the template-drift detector, run the quality-adoption detector
 **once** per run, on the tree the run maintains (it is project-level too):
 
 ```bash
-quality_adoption=$("<skill-base-dir>/scripts/quality-adoption.zsh" detect --repo "$(pwd)")
+quality_adoption=$("<skill-base-dir>/scripts/quality-adoption.zsh" detect --repo "$(pwd)" \
+  --default-branch "<default_branch from detect-stack>")
 ```
 
 It prints a JSON array: one `quality_adoption` finding when the repo has at
 least one file under `tests/acceptance/` and no `tests/acceptance/SEALED.json`,
 else `[]`. It looks for the manifest in that tree and on `origin/HEAD`, and
-either one means no finding. Like template drift it is **detect-only**: it enters no
+either one means no finding; in a clone with no `origin/HEAD` it reads
+`origin/<default_branch>` instead. Like template drift it is **detect-only**: it enters no
 `findings_by_tool`, no dispatch payload and no PR, and no agent is dispatched
 for it. Maintenance never writes the manifest and never runs `seal`: sealing at
 adoption is a human's step, which the adoption issue Phase 10 files states.
@@ -3952,7 +3954,8 @@ Phase 10, a `--dry-run` and a `--no-issues` run never reach it. When
 `$quality_adoption` is non-empty, file the one adoption issue:
 
 ```bash
-"<skill-base-dir>/scripts/quality-adoption.zsh" file --repo "<repo-path>"
+"<skill-base-dir>/scripts/quality-adoption.zsh" file --repo "<repo-path>" \
+  --default-branch "<default_branch from detect-stack>"
 ```
 
 It detects again, and files nothing when no finding remains. It files no
