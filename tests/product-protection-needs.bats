@@ -119,9 +119,9 @@ git_t() {
   contains "$stderr" 'targets is not an array of objects'
 }
 
-@test "schema: a json block whose only value is a number, a string or an array is not one object (#3574)" {
+@test "schema: a json block that is empty, or whose only value is a number, a string or an array, is not one object (#3574)" {
   local value
-  for value in '5' '"s"' '[]'; do
+  for value in '' '5' '"s"' '[]'; do
     cp "$FIX/assessments/valid.md" "$A"
     set_block "$value"
     validate
