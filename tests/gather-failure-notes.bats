@@ -73,3 +73,18 @@ setup() { gather_notes_setup "$(cd "$BATS_TEST_DIRNAME/.." && pwd)"; }
   done
   clean_and_closed python container_scan "container scan" "Container scan gather (ok): container scan: 0 CVEs"
 }
+
+@test "#3989 a failed swift-format run is noted, and a clean or violating one is not" {
+  printf '{ "version": 1 }\n' > "$R/.swift-format"
+  # The error names a Swift file, but no line of it is a violation.
+  stub "$STUB/swift-format" 70 '' $'error: ./Sources/App.swift: could not be opened\n'
+  gather swift format_lint
+  [ "$(tool_notes format_lint)" = "format_lint: swift-format lint exited 70 without a violation signature; findings could not be collected." ]
+  stub "$STUB/swift-format" 0 '' ''
+  gather swift format_lint
+  [ -z "$(tool_notes format_lint)" ]
+  stub "$STUB/swift-format" 1 '' $'Sources/App.swift:3:1: warning: [Indentation] indent by 2 spaces\n'
+  PATH="$STUB:$PATH" bash "$SCRIPTS/gather-swift-findings.sh" "$R" > "$OUT"
+  [ "$(jq -c '[.findings_by_tool.format_lint[].component]' "$OUT")" = '["Sources/App.swift"]' ]
+  [ -z "$(tool_notes format_lint)" ]
+}

@@ -73,9 +73,11 @@ if [[ "$has_format_lint_config" == "true" ]]; then
 	if command -v swift-format >/dev/null 2>&1; then
 		lint_log="$(mktemp)"
 		# Lint recursively over the repo; --strict so any deviation is reported.
-		# swift-format prints `path:line:col: warning: ...`; ignore its exit code
-		# (non-zero under --strict just means "found issues") and parse the paths.
-		swift-format lint --recursive --strict . >"$lint_log" 2>&1 || true
+		# swift-format prints `path:line:col: warning: ...`; parse the paths. With
+		# such lines, a non-zero exit under --strict just means "found issues";
+		# without any, the run itself failed.
+		lint_exit=0
+		swift-format lint --recursive --strict . >"$lint_log" 2>&1 || lint_exit=$?
 		violating=$(grep -oE '^[^:]+\.swift:[0-9]+:[0-9]+:' "$lint_log" 2>/dev/null | sed -E 's/:[0-9]+:[0-9]+:$//' | sort -u || true)
 		if [[ -n "$violating" ]]; then
 			format_lint_json=$(printf '%s\n' "$violating" | jq -R '{
@@ -89,6 +91,9 @@ if [[ "$has_format_lint_config" == "true" ]]; then
 			}' | jq -s '.')
 		else
 			format_lint_json="[]"
+			if [[ "$lint_exit" -ne 0 ]]; then
+				notes+=("format_lint: swift-format lint exited $lint_exit without a violation signature; findings could not be collected.")
+			fi
 		fi
 		rm -f "$lint_log"
 	else
