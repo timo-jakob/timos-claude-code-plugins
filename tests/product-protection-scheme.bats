@@ -216,6 +216,15 @@ seconds() {
   [ "$stderr" = 'protection-scheme: bad-amount: class uptime, level L1 (Routine): damage_up_to 1e4 is not a whole number of EUR written as a YAML integer: write it with no decimal point and no exponent' ]
 }
 
+@test "an integer amount written as a YAML alias is still a bound (#3570)" {
+  derive '.classes[0].levels.L1.damage_up_to anchor = "cap" | .classes[1].levels.L1.damage_up_to alias = "cap"'
+  grep -q 'damage_up_to: \*cap$' "$V"
+  run --separate-stderr zsh "$S" "$V"
+  [ "$status" -eq 0 ]
+  [ "$output" = 'protection-scheme: valid' ]
+  [ -z "$stderr" ]
+}
+
 @test "bad-duration: a tolerates of --help or -h is no duration, and no arithmetic error is printed (#3570)" {
   local v
   for v in --help -h; do

@@ -243,9 +243,10 @@ for (( c = 0; c < nc; c++ )); do
       *)
         # A whole-valued number is a bound only when the YAML wrote it as an
         # integer: `250.000` and `1e4` reach jq as whole numbers, but YAML
-        # tags them !!float, and the contract asks for a YAML integer.
+        # tags them !!float. An alias is resolved first, so it carries the
+        # tag of the scalar it names.
         local -a scalar=()
-        scalar=( "${(@f)$(C=$c L="$lid" yq '.classes[env(C)].levels[strenv(L)].damage_up_to | (tag, .)' -- "$file" 2>/dev/null)}" )
+        scalar=( "${(@f)$(C=$c L="$lid" yq 'explode(.) | .classes[env(C)].levels[strenv(L)].damage_up_to | (tag, .)' -- "$file" 2>/dev/null)}" )
         if [[ "${scalar[1]-}" == '!!int' ]]; then
           bounds+=( "$amount" ); any_bound=1
         else
