@@ -49,7 +49,7 @@ section() { between "$SKILL" "### An agent that returned no commit (#3978)" "###
   local s; s="$(section)"
   contains "$s" "**It is no action only when all of these hold:**"
   contains "$s" "the agent is a planner group's, never the coverage improver;"
-  contains "$s" "its result is readable: \`actions_taken\` and \`unable_to_fix\` are both there and both arrays. A missing or malformed one makes the result unreadable. A report in prose is always an unreadable result, whatever headings it has or lacks;"
+  contains "$s" "its result is readable: \`actions_taken\` and \`unable_to_fix\` are both there and both arrays. A missing or malformed one makes the result unreadable. A report in prose, a return whose final message carries no JSON object with these arrays, is always an unreadable result, whatever headings it has or lacks. Prose before that object is not read and never makes the result unreadable;"
   lacks "$s" "#4010"
   contains "$s" "\`actions_taken\`, \`actions_requiring_review\` and \`unable_to_fix\` are all empty. An absent \`actions_requiring_review\` counts as empty; one that is there but is no array makes the result unreadable;"
   contains "$s" "its branch has no commit beyond the base, and its worktree has no uncommitted change;"
