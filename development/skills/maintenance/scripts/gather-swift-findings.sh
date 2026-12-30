@@ -73,10 +73,12 @@ if [[ "$has_format_lint_config" == "true" ]]; then
 	if command -v swift-format >/dev/null 2>&1; then
 		lint_log="$(mktemp)"
 		# Lint recursively over the repo; --strict so any deviation is reported.
-		# swift-format prints `path:line:col: warning: ...`; ignore its exit code
-		# (non-zero under --strict just means "found issues") and parse the paths.
-		swift-format lint --recursive --strict . >"$lint_log" 2>&1 || true
-		violating=$(grep -oE '[][:alnum:]_./-]*\.swift' "$lint_log" 2>/dev/null | sort -u || true)
+		# swift-format prints `path:line:col: warning: ...`; parse the paths. With
+		# such lines, a non-zero exit under --strict just means "found issues";
+		# without any, the run itself failed.
+		lint_exit=0
+		swift-format lint --recursive --strict . >"$lint_log" 2>&1 || lint_exit=$?
+		violating=$(grep -oE '^[^:]+\.swift:[0-9]+:[0-9]+:' "$lint_log" 2>/dev/null | sed -E 's/:[0-9]+:[0-9]+:$//' | sort -u || true)
 		if [[ -n "$violating" ]]; then
 			format_lint_json=$(printf '%s\n' "$violating" | jq -R '{
 				type: "format",
@@ -89,6 +91,9 @@ if [[ "$has_format_lint_config" == "true" ]]; then
 			}' | jq -s '.')
 		else
 			format_lint_json="[]"
+			if [[ "$lint_exit" -ne 0 ]]; then
+				notes+=("format_lint: swift-format lint exited $lint_exit without a violation signature; findings could not be collected.")
+			fi
 		fi
 		rm -f "$lint_log"
 	else
@@ -107,8 +112,8 @@ has_sonar_config="false"
 sonar_json="null"
 sonar_quality_gate="null"
 if [[ "$has_sonar_config" == "true" ]]; then
-	sonar_org=$(grep -E '^[[:space:]]*sonar\.organization' sonar-project.properties 2>/dev/null | head -1 | cut -d= -f2- | tr -d ' \r')
-	sonar_project=$(grep -E '^[[:space:]]*sonar\.projectKey' sonar-project.properties 2>/dev/null | head -1 | cut -d= -f2- | tr -d ' \r')
+	sonar_org=$(grep -E '^[[:space:]]*sonar\.organization' sonar-project.properties 2>/dev/null | head -1 | cut -d= -f2- | tr -d ' \r' || true)
+	sonar_project=$(grep -E '^[[:space:]]*sonar\.projectKey' sonar-project.properties 2>/dev/null | head -1 | cut -d= -f2- | tr -d ' \r' || true)
 	if [[ -z "$sonar_org" || -z "$sonar_project" ]]; then
 		sonar_json="[]"
 		notes+=("sonarcloud is configured but sonar-project.properties is missing 'sonar.organization' or 'sonar.projectKey'; live findings can't be fetched until both are set.")
@@ -118,11 +123,17 @@ if [[ "$has_sonar_config" == "true" ]]; then
 		if "$SCRIPT_DIR/gather-sonarcloud.zsh" "$sonar_org" "$sonar_project" >"$sonar_raw" 2>"$sonar_stderr"; then
 			sonar_json="$(jq '.findings // []' "$sonar_raw")"
 			sonar_quality_gate="$(jq -c '.quality_gate // null' "$sonar_raw")"
+			# On success, the helper's last stderr line is its one-line summary.
+			sonar_note="$(tail -1 "$sonar_stderr" 2>/dev/null || true)"
+			[[ -n "$sonar_note" ]] && notes+=("$sonar_note")
 		else
+			sonar_exit=$?
 			sonar_json="[]"
+			# Whatever killed the helper, the note names the failure: without the
+			# prefix, [] reads as a clean scan (#3989).
+			sonar_error="$(sed '/[^[:space:]]/!d' "$sonar_stderr" 2>/dev/null | tail -1 || true)"
+			notes+=("SonarCloud gather (failed): ${sonar_error:-exit status $sonar_exit with no error output}")
 		fi
-		sonar_note="$(tail -1 "$sonar_stderr" 2>/dev/null || true)"
-		[[ -n "$sonar_note" ]] && notes+=("$sonar_note")
 		rm -f "$sonar_raw" "$sonar_stderr"
 	fi
 fi
@@ -149,10 +160,13 @@ if [[ "$has_code_scanning_config" == "true" ]]; then
 			code_scanning_json="$(jq '.code_scanning_alerts' "$cs_raw")"
 			cs_label="ok"
 		else
+			cs_no_stderr="exit status $? with no error output"
 			code_scanning_json="[]"
 			cs_label="failed"
 		fi
 		cs_content="$(tr '\n' ' ' <"$cs_stderr" 2>/dev/null | sed 's/[[:space:]]*$//' || true)"
+		# A failure is always noted: without a note, [] reads as a clean scan (#3989).
+		[[ "$cs_label" == "failed" ]] && cs_content="${cs_content:-$cs_no_stderr}"
 		[[ -n "$cs_content" ]] && notes+=("Code Scanning gather ($cs_label): $cs_content")
 		rm -f "$cs_raw" "$cs_stderr"
 	fi

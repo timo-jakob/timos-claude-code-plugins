@@ -265,7 +265,7 @@ two() {
   # Read from the gather scripts themselves, so a reworded note fails here
   # rather than closing an issue again. A label variable stands for "failed".
   local dir="$REPO_ROOT/development/skills/maintenance/scripts" note tool n=0
-  sed -nE 's/^.*notes\+=\("((ruff|[Ss]emgrep|sonarcloud|Code Scanning|Container scan)[^A-Za-z].*)"\).*$/\1/p' \
+  sed -nE 's/^.*notes\+=\("((ruff|[Ss]emgrep|sonarcloud|SonarCloud|Code Scanning|Container scan)[^A-Za-z].*)"\).*$/\1/p' \
     "$dir"/gather-*-findings.* > "$BATS_TEST_TMPDIR/notes"
   # The labels that variable can hold are these two, and no third.
   [ "$(sed -nE 's/^[[:space:]]*(cs_label|cs_exit_label|csc_exit_label)="([^"]*)"$/\2/p' \
