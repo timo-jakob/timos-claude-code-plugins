@@ -261,7 +261,9 @@ fi
 
 local -i block_ok=0
 if (( fence_open && fence_close )); then
-  if print -r -- "$block" | jq -e 'type == "object"' >/dev/null 2>&1; then
+  # A block holding several values prints several results, and jq -e takes its
+  # exit from the last alone; slurped, the block must be exactly one object.
+  if print -r -- "$block" | jq -e -s 'length == 1 and (.[0] | type == "object")' >/dev/null 2>&1; then
     block_ok=1
   else
     flag schema "the json block is not one valid JSON object"

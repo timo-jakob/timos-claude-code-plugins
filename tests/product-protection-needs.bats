@@ -38,6 +38,20 @@ derive() {
   mv "$A.new" "$A"
 }
 
+# set_block <text> — replace the JSON block of the copied assessment with <text>, verbatim
+set_block() {
+  local b="$BATS_TEST_TMPDIR/block.json"
+  printf '%s\n' "$1" > "$b"
+  awk -v b="$b" '/^```json$/ { print; while ((getline l < b) > 0) print l; skip = 1; next }
+                 skip && /^```$/ { skip = 0 } !skip' "$A" > "$A.new"
+  mv "$A.new" "$A"
+}
+
+# the_block — the JSON block of the copied assessment, as it stands
+the_block() {
+  awk '/^```json$/ { f = 1; next } f && /^```$/ { exit } f' "$A"
+}
+
 # validate — run the validator on the copied assessment, the scheme found by the lookup
 validate() {
   run --separate-stderr zsh "$S" "$A"
@@ -103,6 +117,40 @@ git_t() {
   validate
   only_rule schema
   contains "$stderr" 'targets is not an array of objects'
+}
+
+@test "schema: a json block whose only value is a number, a string or an array is not one object (#3574)" {
+  local value
+  for value in '5' '"s"' '[]'; do
+    cp "$FIX/assessments/valid.md" "$A"
+    set_block "$value"
+    validate
+    only_rule schema
+    [ "$stderr" = "protection-needs: schema: the json block is not one valid JSON object" ]
+  done
+}
+
+@test "schema: a json block whose non-object first value precedes a valid object is not one object (#3574)" {
+  local value block
+  block="$(the_block)"
+  for value in '5' '"s"' '[]'; do
+    cp "$FIX/assessments/valid.md" "$A"
+    set_block "$value
+$block"
+    validate
+    only_rule schema
+    [ "$stderr" = "protection-needs: schema: the json block is not one valid JSON object" ]
+  done
+}
+
+@test "schema: a json block holding two valid objects is not one object (#3574)" {
+  local block
+  block="$(the_block)"
+  set_block "$block
+$block"
+  validate
+  only_rule schema
+  [ "$stderr" = "protection-needs: schema: the json block is not one valid JSON object" ]
 }
 
 @test "schema: a component whose status is neither active nor retired" {
