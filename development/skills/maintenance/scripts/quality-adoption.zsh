@@ -1,8 +1,9 @@
 #!/usr/bin/env zsh
 # quality-adoption.zsh — the `quality_adoption` maintenance finding (#3837).
 #
-# A repo has adopted quality when it carries tests/acceptance/SEALED.json
-# (ARCHITECTURE.md, *Acceptance seal contract (`acceptance-seal/v1`)*). A repo
+# A repo has adopted quality when tests/acceptance/SEALED.json exists on its
+# default branch (ARCHITECTURE.md, *Acceptance seal contract
+# (`acceptance-seal/v1`)*). A repo
 # that already has acceptance tests and no manifest adopts through one issue,
 # never through a bootstrap run and never through a maintenance PR. This script
 # detects that state once per maintenance run and files the adoption issue.
@@ -17,8 +18,10 @@
 #   quality-adoption.zsh detect --repo <dir>
 #       Print a JSON array: one `quality_adoption` finding when <dir> has at
 #       least one file under tests/acceptance/ and no tests/acceptance/SEALED.json,
-#       else []. A file git ignores is not counted, as the seal's check does not
-#       count it; an empty directory is no tree.
+#       else []. The manifest is looked for in the checkout and on
+#       `origin/HEAD`, the default branch as the clone last fetched it: either
+#       one means no finding. A file git ignores is not counted, as the seal's
+#       check does not count it; an empty directory is no tree.
 #   quality-adoption.zsh body
 #       Print the adoption issue's body: the four adoption steps, in order.
 #   quality-adoption.zsh file --repo <dir>
@@ -75,6 +78,8 @@ This repository has acceptance tests under `tests/acceptance/` and no seal manif
 
 Filed by `/development:maintenance` (the `quality_adoption` finding). Maintenance writes no manifest, seals nothing and opens no pull request for it. Take the steps below in this order.
 
+Steps 1 to 3 land in one pull request: a human takes step 3 on that pull request's branch before it merges. Until then its `acceptance-seal` check is red, and no automated run makes it green.
+
 ### 1. Add the manifest, the check script and the workflow
 
 - Add `tests/acceptance/SEALED.json` holding `{"schema": "acceptance-seal/v1", "files": {}}`, the manifest with no file sealed yet.
@@ -94,11 +99,13 @@ This step is a human's. No automated run seals or reseals a test: not maintenanc
 mkdir -p <scratch>/adopt
 cp -R tests/acceptance/. <scratch>/adopt/
 rm <scratch>/adopt/SEALED.json
+(cd tests/acceptance && git ls-files --others --ignored --exclude-standard -z) \
+  | (cd <scratch>/adopt && xargs -0 rm -f)
 zsh scripts/check-acceptance-seal.zsh seal --repo . --story <this issue's number> \
   --from <scratch>/adopt --ledger <scratch>/adopt-ledger.jsonl --verdict written
 ```
 
-`<scratch>` is a directory outside the repository. Leave out of the copy any file git ignores, such as a test runner's cache: the check does not count it. The manifest's `story` field then shows which entries came from this adoption. From then on the existing tests are sealed like any other test: a session can no longer edit them, a wrong one goes to a dispute or to a human who reseals it, and quality rewrites one when a later story changes the behaviour it checks.
+`<scratch>` is the absolute path of a directory outside the repository. The third command removes from the copy every file git ignores, such as a test runner's cache: the check does not count it, and a CI checkout does not have it. The manifest's `story` field then shows which entries came from this adoption. From then on the existing tests are sealed like any other test: a session can no longer edit them, a wrong one goes to a dispute or to a human who reseals it, and quality rewrites one when a later story changes the behaviour it checks.
 
 ### 4. Make `acceptance-seal` a required check
 
@@ -122,6 +129,12 @@ top="$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" || die 3 "cannot r
 detect() {
   local listed count
   if [[ -e "$top/$manifest" || -L "$top/$manifest" ]]; then
+    print -r -- "[]"
+    return 0
+  fi
+  # Adoption is decided from the default branch: a checkout cut before the
+  # adoption merged has no manifest, and its repo has adopted all the same.
+  if git -C "$top" cat-file -e "refs/remotes/origin/HEAD:$manifest" 2>/dev/null; then
     print -r -- "[]"
     return 0
   fi

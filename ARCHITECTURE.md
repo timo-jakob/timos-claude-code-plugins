@@ -11245,8 +11245,10 @@ the source.
 - **When it fires.** The `quality_adoption` finding fires for a repo that has at
   least one file under `tests/acceptance/` and no `tests/acceptance/SEALED.json`.
   A repo with the manifest, and a repo with no file under `tests/acceptance/`,
-  get no finding. A file git ignores is not counted, as the seal's check does
-  not count it.
+  get no finding. The manifest is looked for in the checkout the run maintains
+  and on `origin/HEAD`, the default branch as the clone last fetched it: either
+  one means no finding, so a checkout cut before the adoption merged gets none.
+  A file git ignores is not counted, as the seal's check does not count it.
 - **One issue, never a PR.** The finding is project-level, like template drift:
   detected once per run, shown in the run summary, never in a dispatch payload
   and never dispatched to an agent. It files one issue, titled
@@ -11265,7 +11267,9 @@ the source.
   `check` reports `acceptance-seal: intact` on the default branch, make
   `acceptance-seal` a required check. The sealing step comes before the
   required check because a file the manifest does not list is a broken seal, at
-  adoption too.
+  adoption too. Steps 1 to 3 land in one pull request, and a human takes step 3
+  on its branch before it merges: until then that pull request's
+  `acceptance-seal` check is red, and no automated run makes it green.
 - **Existing tests are sealed at adoption, attributed to the adoption issue.**
   Step 3 seals them as they are, with the adoption issue's number as `--story`,
   so the manifest's `story` field shows which entries came from adoption. Step 3

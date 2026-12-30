@@ -1360,7 +1360,8 @@ quality_adoption=$("<skill-base-dir>/scripts/quality-adoption.zsh" detect --repo
 
 It prints a JSON array: one `quality_adoption` finding when the repo has at
 least one file under `tests/acceptance/` and no `tests/acceptance/SEALED.json`,
-else `[]`. Like template drift it is **detect-only**: it enters no
+else `[]`. It looks for the manifest in that tree and on `origin/HEAD`, and
+either one means no finding. Like template drift it is **detect-only**: it enters no
 `findings_by_tool`, no dispatch payload and no PR, and no agent is dispatched
 for it. Maintenance never writes the manifest and never runs `seal`: sealing at
 adoption is a human's step, which the adoption issue Phase 10 files states.
@@ -3690,8 +3691,8 @@ run start; the 🚀 PRs section below shows what was tackled.>
 🔏 Quality adoption (acceptance tests with no seal manifest):
   - tests/acceptance/ — <unsealed_files> file(s), no tests/acceptance/SEALED.json
     action: follow the adoption issue "[maintenance] adopt quality: seal the
-            acceptance tests" (Phase 10c's line: created / skipped, or that
-            this run files no issues).
+            acceptance tests". Phase 10's report says whether this run filed
+            it; a --dry-run, --no-issues, --tool or --concern run files none.
 
 <If pooled notes are non-empty:>
 Notes from the gather step:

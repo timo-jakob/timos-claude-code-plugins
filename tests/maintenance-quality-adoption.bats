@@ -88,6 +88,21 @@ gh_calls() { cat "$GH_LOG"; }
   [ "$output" = "[]" ]
 }
 
+@test "detect: a checkout with no manifest whose origin/HEAD has it gets no finding" {
+  mkdir -p "$FIX/tests/acceptance"
+  printf 'x\n' > "$FIX/tests/acceptance/a.bats"
+  printf '{"schema":"acceptance-seal/v1","files":{}}\n' > "$FIX/tests/acceptance/SEALED.json"
+  git -C "$FIX" add tests
+  git -C "$FIX" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false \
+    commit -q --no-verify -m adopted
+  git -C "$FIX" update-ref refs/remotes/origin/HEAD HEAD
+  git -C "$FIX" rm -q -f tests/acceptance/SEALED.json
+  [ ! -e "$FIX/tests/acceptance/SEALED.json" ]
+  qa detect --repo "$FIX"
+  [ "$status" -eq 0 ]
+  [ "$output" = "[]" ]
+}
+
 @test "detect: a repo with no tests/acceptance/ directory gets no finding" {
   mkdir -p "$FIX/tests"
   printf 'x\n' > "$FIX/tests/unit.bats"
@@ -270,6 +285,10 @@ unsealed_fixture() {
   contains "$output" "This step is a human's. No automated run seals or reseals a test"
   contains "$output" "zsh scripts/check-acceptance-seal.zsh seal --repo . --story <this issue's number>"
   contains "$output" "From then on the existing tests are sealed like any other test"
+  contains "$output" "(cd tests/acceptance && git ls-files --others --ignored --exclude-standard -z) \\
+  | (cd <scratch>/adopt && xargs -0 rm -f)
+zsh scripts/check-acceptance-seal.zsh seal"
+  contains "$output" 'Steps 1 to 3 land in one pull request: a human takes step 3 on that pull request'"'"'s branch before it merges.'
 }
 
 @test "body: step 4 waits for acceptance-seal: intact on the default branch" {
@@ -336,6 +355,10 @@ nothing'
   contains "$arch" '(4) only when
   `check` reports `acceptance-seal: intact` on the default branch, make
   `acceptance-seal` a required check.'
+  contains "$arch" 'The manifest is looked for in the checkout the run maintains
+  and on `origin/HEAD`, the default branch as the clone last fetched it'
+  contains "$arch" 'Steps 1 to 3 land in one pull request, and a human takes step 3
+  on its branch before it merges'
   contains "$arch" '**Existing tests are sealed at adoption, attributed to the adoption issue.**'
   contains "$arch" 'Step 3
   is a human'"'"'s: no automated run seals or reseals.'
