@@ -17,6 +17,9 @@
 #
 # Durations are read by `duration-seconds.zsh`, beside this script.
 #
+# An amount is a YAML integer: `250.000` and `1e4` are whole-valued, but YAML
+# reads them as floats, so each is a bad-amount.
+#
 # Exit codes:
 #   0 valid      (stdout: `protection-scheme: valid`)
 #   1 invalid    (stderr: one line per violation; a file that does not parse
@@ -237,7 +240,18 @@ for (( c = 0; c < nc; c++ )); do
       bad:*)
         flag bad-amount "class $cid, level $(lbl "$lid"): damage_up_to ${amount#bad:} is not a whole number of $(q '.currency | if type == "string" then . else "the currency" end')"
         bounds+=( - ) ;;
-      *) bounds+=( "$amount" ); any_bound=1 ;;
+      *)
+        # A whole-valued number is a bound only when the YAML wrote it as an
+        # integer: `250.000` and `1e4` reach jq as whole numbers, but YAML
+        # tags them !!float, and the contract asks for a YAML integer.
+        local -a scalar=()
+        scalar=( "${(@f)$(C=$c L="$lid" yq '.classes[env(C)].levels[strenv(L)].damage_up_to | (tag, .)' -- "$file" 2>/dev/null)}" )
+        if [[ "${scalar[1]-}" == '!!int' ]]; then
+          bounds+=( "$amount" ); any_bound=1
+        else
+          flag bad-amount "class $cid, level $(lbl "$lid"): damage_up_to ${scalar[2]-$amount} is not a whole number of $(q '.currency | if type == "string" then . else "the currency" end') written as a YAML integer: write it with no decimal point and no exponent"
+          bounds+=( - )
+        fi ;;
     esac
 
     local tol=""
@@ -251,11 +265,14 @@ for (( c = 0; c < nc; c++ )); do
           flag schema "class $cid, level $(lbl "$lid"): tolerates is set, but the class's guide is none"
           secs+=( - )
         else
+          # Only a count of seconds is a duration: `--help` or `-h` makes the
+          # helper print its usage and exit 0, which no comparison may read.
           local n="" reason=""
-          if n="$(zsh "$durations" "${tol#s:}" 2>/dev/null)"; then
+          if n="$(zsh "$durations" "${tol#s:}" 2>/dev/null)" && [[ "$n" == <-> ]]; then
             secs+=( "$n" ); written[${#secs}]="${tol#s:}"
           else
             reason="$(zsh "$durations" "${tol#s:}" 2>&1 >/dev/null | sed -n 2p)"
+            [[ -n "$reason" ]] || reason="not an ISO-8601 duration: it must begin with P"
             flag bad-duration "class $cid, level $(lbl "$lid"): tolerates ${tol#s:}: ${reason#duration: }"
             secs+=( - )
           fi

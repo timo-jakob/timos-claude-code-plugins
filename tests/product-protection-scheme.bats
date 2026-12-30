@@ -200,6 +200,33 @@ seconds() {
   contains "$stderr" 'protection-scheme: bad-amount: class uptime, level L1 (Routine): damage_up_to "10000"'
 }
 
+@test "bad-amount: a whole-valued amount with a decimal point is not a YAML integer (#3570)" {
+  derive '.classes[0].levels.L2.damage_up_to = 250.000'
+  grep -q 'damage_up_to: 250.000$' "$V"
+  run --separate-stderr zsh "$S" "$V"
+  only_rule bad-amount
+  [ "$stderr" = 'protection-scheme: bad-amount: class secrecy, level L2 (Serious): damage_up_to 250.000 is not a whole number of EUR written as a YAML integer: write it with no decimal point and no exponent' ]
+}
+
+@test "bad-amount: a whole-valued amount with an exponent is not a YAML integer (#3570)" {
+  derive '.classes[1].levels.L1.damage_up_to = 1e4'
+  grep -q 'damage_up_to: 1e4$' "$V"
+  run --separate-stderr zsh "$S" "$V"
+  only_rule bad-amount
+  [ "$stderr" = 'protection-scheme: bad-amount: class uptime, level L1 (Routine): damage_up_to 1e4 is not a whole number of EUR written as a YAML integer: write it with no decimal point and no exponent' ]
+}
+
+@test "bad-duration: a tolerates of --help or -h is no duration, and no arithmetic error is printed (#3570)" {
+  local v
+  for v in --help -h; do
+    cp "$FIX/valid.yaml" "$V"
+    derive ".classes[1].levels.L2.tolerates = \"$v\""
+    run --separate-stderr zsh "$S" "$V"
+    only_rule bad-duration
+    [ "$stderr" = "protection-scheme: bad-duration: class uptime, level L2 (Serious): tolerates $v: not an ISO-8601 duration: it must begin with P" ]
+  done
+}
+
 @test "a scheme with two violations reports both" {
   run --separate-stderr zsh "$S" "$FIX/two-violations.yaml"
   [ "$status" -eq 1 ]
