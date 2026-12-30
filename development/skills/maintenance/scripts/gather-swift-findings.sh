@@ -76,7 +76,7 @@ if [[ "$has_format_lint_config" == "true" ]]; then
 		# swift-format prints `path:line:col: warning: ...`; ignore its exit code
 		# (non-zero under --strict just means "found issues") and parse the paths.
 		swift-format lint --recursive --strict . >"$lint_log" 2>&1 || true
-		violating=$(grep -oE '[][:alnum:]_./-]*\.swift' "$lint_log" 2>/dev/null | sort -u || true)
+		violating=$(grep -oE '^[^:]+\.swift:[0-9]+:[0-9]+:' "$lint_log" 2>/dev/null | sed -E 's/:[0-9]+:[0-9]+:$//' | sort -u || true)
 		if [[ -n "$violating" ]]; then
 			format_lint_json=$(printf '%s\n' "$violating" | jq -R '{
 				type: "format",
