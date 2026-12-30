@@ -1827,6 +1827,29 @@ YAML
   [ -f "$REPO_ROOT/development-claude-plugin/agents/claude-plugin-test-reviewer.md" ]
 }
 
+@test "each composition panel row names the model its agent declares (#3875)" {
+  # the panel runs each reviewer on the model in the agent's own frontmatter, so
+  # a Model cell that disagrees with it is a false statement; pair every row
+  # with its agent file rather than pinning a model name, so a later model move
+  # reds here until the table follows
+  local panel="$PLUGIN_DIR/skills/review/SKILL.md"
+  local pairs=(
+    "composition-manifest-reviewer|$PLUGIN_DIR/agents/composition-manifest-reviewer.md"
+    "development-claude-plugin:claude-plugin-script-reviewer|$REPO_ROOT/development-claude-plugin/agents/claude-plugin-script-reviewer.md"
+    "development-claude-plugin:claude-plugin-test-reviewer|$REPO_ROOT/development-claude-plugin/agents/claude-plugin-test-reviewer.md"
+  )
+  local pair agent file model row
+  for pair in "${pairs[@]}"; do
+    agent="${pair%%|*}"
+    file="${pair#*|}"
+    model="$(awk '/^model:/{print $2; exit}' "$file")"
+    [ -n "$model" ]
+    row="$(grep -F "| $agent |" "$panel")"
+    [ "$(printf '%s\n' "$row" | wc -l | tr -d ' ')" = 1 ]
+    contains "$row" "| $agent | $model |"
+  done
+}
+
 @test "the composition profile's Gate states how to read each validator exit (#3030)" {
   # each exit takes a different action, and reading `3` as red or green is the
   # misreading the validator's typed exits exist to prevent
