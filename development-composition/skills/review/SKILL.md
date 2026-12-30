@@ -107,7 +107,7 @@ write no findings file.
 | ----------------------------------------------------------- | ----- | -------------------- | -------------- |
 | composition-manifest-reviewer | opus | composition_manifest | `.claude-workspace.yaml`, `.github/workflows/*.yml` and `*.yaml`, `scripts/promote.zsh`, `renovate.json`, `.maintenance.yml` |
 | development-claude-plugin:claude-plugin-script-reviewer | fable | script_quality | `*.sh`, `*.zsh`, `*.bash`, and extensionless files with a sh, bash or zsh shebang |
-| development-claude-plugin:claude-plugin-test-reviewer | opus | tests | `*.bats` |
+| development-claude-plugin:claude-plugin-test-reviewer | sonnet | tests | `*.bats` |
 
 The test reviewer's `Review scope:` line also lists the round's in-scope script files as coverage context, so it
 can judge whether a changed script has bats coverage, and it is dispatched whenever the round has an in-scope
