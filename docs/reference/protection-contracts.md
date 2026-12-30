@@ -32,7 +32,7 @@ declares them. Both validators report every violation, not only the first.
 | `guide_label` | what the duration is, such as a tolerable outage; may be `null` when `guide` is `none` |
 | `levels` | every level id, mapped to exactly `criteria`, `damage_up_to` and `tolerates` |
 | `criteria` | what the level means, as text |
-| `damage_up_to` | the highest damage that belongs to the level, a whole, non-negative amount; `null` on the top level, and on every level of a class judged by its criteria alone |
+| `damage_up_to` | the highest damage that belongs to the level, a whole, non-negative amount written as a YAML integer, with no decimal point and no exponent; `null` on the top level, and on every level of a class judged by its criteria alone |
 | `tolerates` | the longest duration the level accepts; `null` for anything, and always `null` when `guide` is `none` |
 
 **A duration** is ISO-8601 with weeks, days, hours and minutes only, such as `P2W`, `P1DT12H` or `PT15M`. The same
@@ -55,7 +55,7 @@ length written two ways is equal, as `P14D` and `P2W` are. Months, years and sec
 | `duration-not-stricter` | a `tolerates` not shorter than the level below's, or `null` above a level that has one |
 | `guide-without-duration` | a class whose `guide` is `duration` with no `tolerates` on any level |
 | `bad-duration` | a `tolerates` that is not a duration of weeks, days, hours and minutes |
-| `bad-amount` | a `damage_up_to` that is not a whole, non-negative number |
+| `bad-amount` | a `damage_up_to` that is not a whole, non-negative number written as a YAML integer: `250.000` and `1e4` are whole-valued but are not integers |
 
 ### The scheme validator's exit codes
 
