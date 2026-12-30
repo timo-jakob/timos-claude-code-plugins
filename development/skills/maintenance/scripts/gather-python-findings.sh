@@ -243,9 +243,9 @@ fi
 sonar_quality_gate="null"
 if [[ "$has_sonar_config" == "true" ]]; then
 	sonar_org=$(grep -E '^[[:space:]]*sonar\.organization' sonar-project.properties 2>/dev/null |
-		head -1 | cut -d= -f2- | tr -d ' \r')
+		head -1 | cut -d= -f2- | tr -d ' \r' || true)
 	sonar_project=$(grep -E '^[[:space:]]*sonar\.projectKey' sonar-project.properties 2>/dev/null |
-		head -1 | cut -d= -f2- | tr -d ' \r')
+		head -1 | cut -d= -f2- | tr -d ' \r' || true)
 
 	if [[ -z "$sonar_org" || -z "$sonar_project" ]]; then
 		echo "[]" >"$findings_dir/sonarcloud.json"
