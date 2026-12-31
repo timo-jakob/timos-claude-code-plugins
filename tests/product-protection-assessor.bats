@@ -236,6 +236,11 @@ setup() {
   contains "$FLAT" 'A kind or component is never deleted: one that leaves becomes `retired`.'
 }
 
+@test "a rejected, never-confirmed proposal is dropped, and only a confirmed entry is retired (#3578)" {
+  contains "$FLAT" 'Retiring applies only to a kind or component already confirmed: one that stands in `assessment_so_far`, or one the human accepted earlier this session.'
+  contains "$FLAT" 'A proposal the human rejects that was never confirmed is dropped from the draft, because it never entered the assessment: it is not retired and takes no change entry.'
+}
+
 @test "it asks nothing about tooling, layout or file placement, citing pillar 2 by its published page" {
   contains "$FLAT" "You ask nothing about tooling, layout or file placement."
   run grep -cE '^ *\[Never asks "how"\]\(https://timo-jakob\.github\.io/timos-claude-code-plugins/explanation/philosophy/#pillar-2\)\.?$' "$AGENT"
