@@ -16,6 +16,7 @@ what you want to achieve.
 - [Bootstrap an OpenTofu repository (one gate command, no credentials)](bootstrap-an-opentofu-repo.md)
 - [Set up a composition repo (pin a constellation, promote it)](set-up-a-composition-repo.md)
 - [Adopt C4 architecture docs on an existing repo](adopt-c4-architecture-docs.md)
+- [Adopt quality on an existing repo, and edit and reseal a sealed test](adopt-quality.md)
 - [Amend a C4 diagram by hand](amend-a-c4-diagram.md)
 - [Read your pipeline telemetry](read-pipeline-telemetry.md)
 - [Switch fable agents to opus when the fable budget runs out](switch-fable-agents-to-opus.md)

@@ -1260,3 +1260,8 @@ nothing else, it writes one acceptance test per planned test case and answers
 or `stands`. Its tools are Read, Write, Glob and Grep, so it has no shell. It
 never invents an interface and never guesses an expected result. The plugin
 ships no skill yet.
+
+Why the tests are written blind and what the seal does not guarantee:
+[The quality part](../explanation/quality-part.md). The seal's modes, rules and
+exit codes: [Acceptance seal](acceptance-seal.md). How an existing repo adopts
+it, and how a human reseals a test: [Adopt quality](../how-to/adopt-quality.md).

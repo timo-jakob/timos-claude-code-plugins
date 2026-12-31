@@ -27,6 +27,7 @@ separate.
 - [Adopt the standardized ops surface on your service](how-to/adopt-the-ops-surface.md)
 - [Adopt C4 architecture docs on an existing repo](how-to/adopt-c4-architecture-docs.md)
 - [Amend a C4 diagram by hand](how-to/amend-a-c4-diagram.md)
+- [Adopt quality on an existing repo, and edit and reseal a sealed test](how-to/adopt-quality.md)
 - [Set up a composition repo (pin a constellation, promote it)](how-to/set-up-a-composition-repo.md)
 - [Run maintenance on a schedule, every night on a Mac](how-to/run-maintenance-on-a-schedule.md)
 - [Read your pipeline telemetry](how-to/read-pipeline-telemetry.md)
@@ -50,6 +51,7 @@ separate.
 - [Agents](reference/agents.md)
 - [Feature definition format](reference/feature-definition.md)
 - [Protection contracts](reference/protection-contracts.md)
+- [Acceptance seal](reference/acceptance-seal.md)
 - [`c4_drift` findings](reference/c4-drift-findings.md)
 - [Grafana hand-off contract](reference/telemetry-grafana-handoff.md)
 - [Repo scripts](reference/repo-scripts.md)
@@ -69,6 +71,7 @@ separate.
 - [The delivery loop](explanation/delivery-loop.md) — where the family is going, and what ships today
 - [The product stage and the technical stage](explanation/product-and-technical-stage.md) — two hats, one definition
 - [Protection needs](explanation/protection-needs.md) — why and how a whole product is rated
+- [The quality part](explanation/quality-part.md) — acceptance tests written blind, and the seal on them
 - [The Claude Approver — design summary](explanation/claude-approver.md)
 - [The C4 architecture docs](explanation/c4-architecture-docs.md)
 - [The target-repo docs stack](explanation/target-repo-docs-stack.md)

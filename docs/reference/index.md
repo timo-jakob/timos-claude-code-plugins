@@ -20,6 +20,9 @@ when you already know what you're looking for.
 - [Protection contracts](protection-contracts.md) — the `protection-scheme/v1` and
   `protection-needs/v1` files: their paths, their fields, both validators' rules
   and exit codes, with a worked example.
+- [Acceptance seal](acceptance-seal.md) — the `acceptance-seal/v1` manifest and
+  ledger, the seal script's four modes, its three checks, their rules and exit
+  codes.
 - [`c4_drift` findings](c4-drift-findings.md) — the finding shape the docs topic
   plugin emits when the Container diagram and detection disagree.
 - [Grafana hand-off contract](telemetry-grafana-handoff.md) — what the separate
