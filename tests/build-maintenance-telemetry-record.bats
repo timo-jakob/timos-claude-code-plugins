@@ -290,6 +290,38 @@ outcome() { build --print-outcome; }
   [ "$(jq -c '.prs.opened' <<<"$output")" = "[215]" ]
 }
 
+@test "stage0-<lang>: each language's Stage 0 is a Stage 0, never a group (#4017)" {
+  state '.coverage_preflight = {"spawned":true,"languages":["python","java"]}'
+  stages '{"stage0-python":{"group":"coverage","pr":214,"status":"merged"},
+           "stage0-java":{"group":"coverage","pr":213,"status":"escalated","ci_fix_count":3},
+           "stage1":{"pr":215,"status":"merged"}}'
+  build
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '.groups' <<<"$output")" = '{"planned":5,"worked":1,"deferred":0}' ]
+  [ "$(jq -c '.prs.opened' <<<"$output")" = "[213,214,215]" ]
+  # the lowest number, whatever order the keys were recorded in
+  [ "$(jq '.coverage_preflight.pr' <<<"$output")" = "213" ]
+}
+
+@test "resume: a restored commitless stage0-<lang> is accepted beside another language's work (#4017)" {
+  state '.run_modifiers.resumed = true | .resumed_from_run_id = "maintenance-1791200000-ab12"'
+  stages '{"stage0-python":{"pr":null,"status":"escalated","inherited":true},
+           "stage1":{"pr":215,"status":"merged"}}'
+  build
+  [ "$status" -eq 0 ]
+  [ "$(jq '.groups.worked' <<<"$output")" = "1" ]
+  [ "$(jq '.coverage_preflight.pr' <<<"$output")" = "null" ]
+  outcome
+  [ "$output" = "escalated" ]
+}
+
+@test "a planner group whose id only begins with stage0 is still a group (#4017)" {
+  stages '{"stage01":{"pr":215,"status":"merged"}}'
+  build
+  [ "$status" -eq 0 ]
+  [ "$(jq '.groups.worked' <<<"$output")" = "1" ]
+}
+
 @test "omitting --stages reads as no stages" {
   run --separate-stderr zsh "$B" --state "$ST"
   [ "$status" -eq 0 ]
@@ -400,6 +432,20 @@ refused() {  # $1 = a substring the refusal must name
   stages '{"stage0":{"pr":null,"status":"no_action"}}'
   build
   refused "stage0 (the coverage pre-flight) is never no_action"
+}
+
+@test "refuses every stage0-<lang> state a bare stage0 is refused for, naming the key (#4017)" {
+  state '.coverage_preflight.spawned = true'
+  local st
+  for st in deferred advisory no_action; do
+    stages "{\"stage0-java\":{\"pr\":null,\"status\":\"$st\"}}"
+    build
+    refused "stage0-java (the coverage pre-flight) is never $st"
+  done
+  state '.coverage_preflight.spawned = false'
+  stages '{"stage0-java":{"pr":213,"status":"merged"}}'
+  build
+  refused "a stage0 is recorded but coverage_preflight.spawned is false"
 }
 
 @test "refuses more groups worked or deferred than were planned" {

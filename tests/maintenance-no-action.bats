@@ -118,7 +118,7 @@ section() { between "$SKILL" "### An agent that returned no commit (#3978)" "###
 
 @test "Stage 0: any return without a commit is escalated, never no_action, and halts the language" {
   local s; s="$(section)"
-  contains "$s" "**The coverage improver** — any return without a commit, even with every array empty → record \`stage0\` as \`escalated\` with \`pr: null\`, its \`returned_entries\` and \`reason\` kept in the same way, and never as \`no_action\`. Phase 9 reports it as needing attention."
+  contains "$s" "**The coverage improver** — any return without a commit, even with every array empty → record \`stage0-<lang>\` as \`escalated\` with \`pr: null\`, its \`returned_entries\` and \`reason\` kept in the same way, and never as \`no_action\`. Phase 9 reports it as needing attention."
   contains "$s" "It halts that language as an escalated Stage 0 does: do not re-invoke its dispatcher, so none of its planner groups run. The other languages and topics go on."
 }
 
@@ -166,7 +166,20 @@ section() { between "$SKILL" "### An agent that returned no commit (#3978)" "###
 @test "resume: a commitless escalation is skipped too, and a halted language stays halted" {
   local s; s="$(between "$SKILL" "**Resuming into Phase 8**" "### Identity")"
   contains "$s" "so with \`pr: null\` → skip the stage and spawn no agent for it; Phase 9 reports its recorded entries and reason again, and it too is passed with \`inherited: true\`."
-  contains "$s" "When it is \`stage0\`, its language stays halted: the dispatcher is not re-invoked and none of that language's groups run."
+  contains "$s" "When it is a \`stage0-<lang>\`, the language its key names stays halted: that language's dispatcher is not re-invoked and none of its groups run. Every other language goes on, its own Stage 0 included."
+}
+
+@test "the stage record: a Stage 0 key names its language, one record per language (#4017)" {
+  local s; s="$(between "$SKILL" "### Per-stage checkpoint records" "**Resuming into Phase 8**")"
+  contains "$s" "one JSON object keyed by stage (\`stage0-<lang>\` for that language's Stage 0, then the planner group ids in batch order)"
+  contains "$s" '{ "stage0-<lang>": { "group": "coverage",'
+  contains "$s" "\`<lang>\` is the dispatch target whose response held the \`improver_result\`, spelled as \`phase6-plan\` keys it, for example \`stage0-python\`. More than one language can run a Stage 0 in one run, and each keeps a record of its own."
+  contains "$(between "$SKILL" "### Stage 0 — coverage improver" "### Stages 1..N")" "\`phase8-stages\` records no \`stage0-<lang>\` for it"
+}
+
+@test "resume: a bare stage0 of an older checkpoint halts every language phase6-plan leaves unplanned (#4017)" {
+  local s; s="$(between "$SKILL" "**Resuming into Phase 8**" "### Identity")"
+  contains "$s" "A bare \`stage0\`, which a checkpoint saved before #4017 can hold, names no language: halt every language whose \`phase6-plan\` response holds an \`improver_result\` and no \`plan\`, and name them in Phase 9."
 }
 
 # --------------------------------------------- the run record and the contract
@@ -181,11 +194,15 @@ section() { between "$SKILL" "### An agent that returned no commit (#3978)" "###
   contains "$s" "| \`no_action\` | \`success\` — a planner group's agent found nothing to change, so nothing was pushed and no PR opened (#3978) |"
   contains "$s" "A stage whose worktree agent returned no commit (#3978), \`no_action\` or \`escalated\` with \`pr: null\`, adds a worked group and no \`prs\` entry too."
   contains "$s" "or already ended \`advisory\`, \`no_action\`, or \`escalated\` without a commit (\`inherited: true\`"
+  contains "$s" "Each language's Stage 0 has its own \`phase8-stages\` key, \`stage0-<lang>\` (#4017). The builder also reads a bare \`stage0\`, from a checkpoint saved before that, as a Stage 0."
+  contains "$s" "the lowest number when several languages opened one (#4017)"
+  contains "$(tr -s '[:space:]' ' ' < "$ARCH")" "its \`stage0-<lang>\` record, whose key names the language (#4017), ends \`escalated\`, and that language halts (#3978)."
   refused="${s#*\*\*Refused states.\*\*}"
-  contains "$refused" "a \`no_action\` stage with a PR; a \`no_action\` \`stage0\`, since a coverage improver that returned no commit is always \`escalated\` (#3978);"
+  contains "$refused" "a \`no_action\` stage with a PR; a \`no_action\` Stage 0, since a coverage improver that returned no commit is always \`escalated\` (#3978);"
 }
 
 @test "the docs pages state the commitless endings" {
   contains "$(tr -s '[:space:]' ' ' < "$REPO_ROOT/docs/explanation/workflow-maintenance.md")" "An agent that found nothing to change ends its group here: nothing is pushed, no PR is opened, and the summary says so. One that made no commit for any other reason is escalated without a PR. A coverage improver that made no commit is always escalated, and its language is not planned in this run."
   contains "$(cat "$REPO_ROOT/docs/how-to/read-pipeline-telemetry.md")" "\`worked\` (a group whose agent found nothing to change included)"
+  contains "$(cat "$REPO_ROOT/docs/how-to/read-pipeline-telemetry.md")" "\`pr\` is the lowest number when several languages opened one"
 }
