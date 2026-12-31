@@ -40,8 +40,9 @@ bootstrap template `development/skills/bootstrap/templates/common/approver-polic
 ### 3. Seal the existing tests, by hand
 
 This step is a human's: no automated run seals or reseals a test. Seal every file under `tests/acceptance/` once, as
-it is, with the adoption issue's number as `--story`. `<scratch>` is the absolute path of a directory outside the
-repository:
+it is, with the adoption issue's number as `--story`. First make sure `git status --short tests/acceptance` lists no
+untracked file: commit or delete each one, since the seal takes every file it is given. `<scratch>` is the absolute
+path of a new, empty directory outside the repository:
 
 ```sh
 mkdir -p <scratch>/adopt
@@ -55,7 +56,8 @@ zsh scripts/check-acceptance-seal.zsh seal --repo . --story <the adoption issue'
 
 The `git ls-files` pipeline removes every file git ignores from the copy, such as a test runner's cache: the check
 does not count it, and a CI checkout does not have it. The manifest's `story` field then shows which entries came
-from the adoption. Commit the manifest; the pull request's `acceptance-seal` check turns green.
+from the adoption. Commit the manifest and every file under `tests/acceptance/` it lists; the pull request's
+`acceptance-seal` check turns green.
 
 ### 4. Make `acceptance-seal` a required check
 
@@ -78,8 +80,8 @@ A human may change a sealed test. Editing it in place is not enough: the `accept
 `acceptance-seal: changed: <path>` until the file is resealed. Reseal it with the script, then have a human approve
 the pull request. The example paths are invented.
 
-1. **Copy the test outside the repository, under the same relative path.** For
-   `tests/acceptance/cli/export-orders.bats`:
+1. **Copy the test outside the repository, under the same relative path.** `<scratch>` is again a new, empty
+   directory, never one an earlier reseal used. For `tests/acceptance/cli/export-orders.bats`:
 
    ```sh
    mkdir -p <scratch>/reseal/cli
@@ -94,7 +96,8 @@ the pull request. The example paths are invented.
      --from <scratch>/reseal --ledger <scratch>/reseal-ledger.jsonl --verdict corrected
    ```
 
-   It prints `acceptance-seal: sealed: 0 added, 1 changed, 0 removed`. To delete a sealed test instead, pass an empty
+   It prints `acceptance-seal: sealed: 0 added, 1 changed, 0 removed`. Any other count means `--from` held something
+   other than the one edited test: stop and discard the change. To delete a sealed test instead, pass an empty
    `--from` directory and `--remove cli/export-orders.bats`.
 4. **Check the seal**: `zsh scripts/check-acceptance-seal.zsh check --repo .` prints `acceptance-seal: intact`.
 5. **Commit the test and `tests/acceptance/SEALED.json` together**, and open the pull request.

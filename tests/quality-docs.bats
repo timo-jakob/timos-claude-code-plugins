@@ -167,9 +167,12 @@ scratch_repo() {
 @test "the reference's exit-code table lists exactly the codes the seal script exits with, one column per mode" {
   run column "## Exit codes" "$REFERENCE"
   [ "$output" = "$(script_exits)" ] || { echo "page: $output"; echo "script: $(script_exits)"; return 1; }
-  local header mode
+  local header mode modes
   header="$(section "## Exit codes" "$REFERENCE" | grep '^| Exit |')"
-  for mode in $(sed -nE 's/^\[\[ "\$mode" == \(([a-z|]+)\) \]\] \|\| usage$/\1/p' "$SEAL" | tr '|' ' '); do
+  modes="$(sed -nE 's/^\[\[ "\$mode" == \(([a-z|]+)\) \]\] \|\| usage$/\1/p' "$SEAL" | tr '|' ' ')"
+  # the reader saw the script's modes: an empty list would pass the loop below unrun
+  [ "$modes" = "seal check evidence approval" ] || { echo "modes read from the script: $modes"; return 1; }
+  for mode in $modes; do
     contains "$header" "| \`$mode\` |"
   done
 }
@@ -197,13 +200,27 @@ scratch_repo() {
 # --- the how-to -------------------------------------------------------------
 
 @test "the how-to's adoption steps are the adoption issue's four steps, in order" {
-  local page body
+  local page body title path
   page="$(section "## Adopt quality in an existing repo" "$HOWTO" | grep -E '^### [0-9]\. ' | sed -E 's/^### ([0-9])\..*/\1/')"
   [ "$page" = "$(printf '1\n2\n3\n4')" ]
+  # the issue title the page quotes is the one the adoption script files
+  title="$(sed -nE 's/^title="(.+)"$/\1/p' "$ADOPTION")"
+  [ -n "$title" ]
+  contains "$(flat "$HOWTO")" "\`$title\`"
+  # every bootstrap template the page cites exists
+  run grep -oE '`development/skills/bootstrap/templates/[^`]+`' "$HOWTO"
+  [ "$status" -eq 0 ]
+  for path in "${lines[@]}"; do
+    path="${path//\`/}"
+    [ -f "$REPO_ROOT/$path" ] || { echo "the how-to cites a template that does not exist: $path"; return 1; }
+  done
   body="$(zsh "$ADOPTION" body)"
   contains "$(flat "$HOWTO")" '`tests/acceptance/SEALED.json` holding `{"schema": "acceptance-seal/v1", "files": {}}`'
   contains "$body" '`tests/acceptance/SEALED.json` holding `{"schema": "acceptance-seal/v1", "files": {}}`'
   contains "$(flat "$HOWTO")" "Steps 1 to 3 land in **one pull request**"
+  contains "$(flat "$HOWTO")" 'make sure `git status --short tests/acceptance` lists no untracked file'
+  contains "$(flat "$HOWTO")" 'Commit the manifest and every file under `tests/acceptance/` it lists'
+  contains "$(flat "$HOWTO")" 'the absolute path of a new, empty directory outside the repository'
   contains "$(flat "$HOWTO")" 'make `acceptance-seal` a required status check'
 }
 
@@ -254,6 +271,8 @@ scratch_repo() {
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$output" = "acceptance-seal: sealed: 0 added, 1 changed, 0 removed" ]
   contains "$(flat "$HOWTO")" "It prints \`acceptance-seal: sealed: 0 added, 1 changed, 0 removed\`."
+  contains "$(flat "$HOWTO")" "Any other count means \`--from\` held something other than the one edited test: stop"
+  contains "$(flat "$HOWTO")" "a new, empty directory, never one an earlier reseal used"
   # step 4: the check is intact
   run zsh "$repo/scripts/check-acceptance-seal.zsh" check --repo "$repo"
   [ "$status" -eq 0 ]
