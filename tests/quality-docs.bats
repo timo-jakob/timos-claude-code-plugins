@@ -119,6 +119,25 @@ scratch_repo() {
   [ "$status" -eq 0 ]
 }
 
+@test "the plugin overview's quality section names scripts, tools and exit codes the plugin has" {
+  local body name tools
+  body="$(section "## quality" "$REPO_ROOT/docs/reference/plugins.md")"
+  run grep -oE '`[a-z-]+\.zsh' <<< "$body"
+  [ "$status" -eq 0 ]
+  for name in "${lines[@]}"; do
+    [ -f "$REPO_ROOT/quality/scripts/${name#\`}" ] || { echo "no such script: ${name#\`}"; return 1; }
+  done
+  body="$(tr -s '[:space:]' ' ' <<< "$body")"
+  tools="$(sed -nE 's/^tools: (.+)$/\1/p' "$REPO_ROOT/quality/agents/acceptance-author.md")"
+  contains "$body" "Its tools are ${tools%, *} and ${tools##*, }, so it has no shell."
+  contains "$body" "an input that resolves anywhere else exits 5"
+  grep -q '^refuse() { die 5 "outside the allow-list' "$REPO_ROOT/quality/scripts/build-bundle.zsh"
+  contains "$body" "exits 3 when the repo has no runner for a test"
+  grep -q 'die 3 "no runner for ' "$REPO_ROOT/quality/scripts/dry-run-tests.zsh"
+  contains "$body" "The plugin ships no skill yet."
+  [ ! -e "$REPO_ROOT/quality/skills" ]
+}
+
 # --- the explanation --------------------------------------------------------
 
 @test "the explanation states what quality may read and what the bundle never holds" {
@@ -195,6 +214,60 @@ scratch_repo() {
   run zsh "$SEAL" check --repo "$repo"
   [ "$status" -eq 1 ]
   contains "$output" "acceptance-seal: missing: cli/export-orders.bats"
+  # an entry with story 0 is a manifest too, as the field table says
+  contains "$(cat "$REFERENCE")" 'the story whose run last sealed the file, 1 or more; `0` means sealed by bootstrap |'
+  sed -i.bak 's/"story": 412/"story": 0/' "$repo/tests/acceptance/SEALED.json"
+  run zsh "$SEAL" check --repo "$repo"
+  [ "$status" -eq 1 ]
+}
+
+@test "the reference's ledger example and field table are a ledger line the seal script writes and reads" {
+  local repo="$BATS_TEST_TMPDIR/led" ledger="$BATS_TEST_TMPDIR/example-ledger.jsonl"
+  section "## The ledger" "$REFERENCE" | awk '/^```json$/ { on = 1; next } on && /^```$/ { on = 0 } on' > "$ledger"
+  run zsh "$SEAL" evidence --ledger "$ledger"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  contains "$output" '| `cli/export-orders.bats` | added | #412 | written |'
+  # the table's fields are the fields of a line a real seal wrote, in its order
+  scratch_repo "$repo"
+  run column "## The ledger" "$REFERENCE"
+  [ "$output" = "$(head -n 1 "$BATS_TEST_TMPDIR/first-ledger.jsonl" | jq -r 'keys_unsorted[]')" ] || { echo "page: $output"; return 1; }
+  # the change values are the script's, and a line with story 0 is no ledger line
+  contains "$(cat "$REFERENCE")" '| `change` | `added`, `changed` or `removed` |'
+  grep -qF '(.change | IN("added", "changed", "removed"))' "$SEAL"
+  sed -i.bak 's/"story":412/"story":0/' "$ledger"
+  run zsh "$SEAL" evidence --ledger "$ledger"
+  [ "$status" -eq 3 ]
+}
+
+@test "the reference's exit-code cells are the codes each mode of the seal script exits with" {
+  local rows page script d="$BATS_TEST_TMPDIR/bare"
+  rows="$(section "## Exit codes" "$REFERENCE" | grep -E '^\| [0-9] \|')"
+  # the page: one "<mode> <code>" per cell that is not a dash
+  page="$(awk -F ' *[|] *' '{ split("seal check evidence approval", m, " ")
+    for (i = 1; i <= 4; i++) if ($(i + 2) != "—") print m[i], $2 }' <<< "$rows" | LC_ALL=C sort -u)"
+  [ -n "$page" ]
+  # the script: every mode falls off its end with 0 and calls usage, which exits 2; the rest is in its case arm
+  script="$(awk '/^(seal|check|evidence|approval)\)$/ { mode = substr($0, 1, length($0) - 1); print mode, 0; print mode, 2 }
+    mode && !/^[[:space:]]*#/ { s = $0
+      while (match(s, /(exit|die) [0-9]+/)) { c = substr(s, RSTART, RLENGTH); sub(/^[a-z]+ /, "", c); print mode, c; s = substr(s, RSTART + RLENGTH) } }
+    ' "$SEAL" | LC_ALL=C sort -u)"
+  [ "$page" = "$script" ] || { echo "page: $page"; echo "script: $script"; return 1; }
+  contains "$rows" '| 0 | sealed; stdout `acceptance-seal: sealed: <n> added, <n> changed, <n> removed` | intact; stdout `acceptance-seal: intact` |'
+  # 2, 3 and 4 print nothing on stdout
+  contains "$(flat "$REFERENCE")" "On 2, 3 and 4 nothing is printed on stdout."
+  mkdir -p "$d"
+  run --separate-stderr zsh "$SEAL" check --repo "$d"
+  [ "$status" -eq 4 ]
+  [ -z "$output" ]
+  run --separate-stderr zsh "$SEAL" seal --repo "$d" --story 1 --from "$d" --ledger "$BATS_TEST_TMPDIR/l.jsonl" --verdict written
+  [ "$status" -eq 4 ]
+  [ -z "$output" ]
+  run --separate-stderr zsh "$SEAL" evidence --nope
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  run --separate-stderr zsh "$SEAL" evidence --ledger "$d"
+  [ "$status" -eq 3 ]
+  [ -z "$output" ]
 }
 
 # --- the how-to -------------------------------------------------------------
