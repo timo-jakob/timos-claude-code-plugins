@@ -153,6 +153,18 @@ $block"
   [ "$stderr" = "protection-needs: schema: the json block is not one valid JSON object" ]
 }
 
+@test "schema: a json block that does not parse is not one object (#3574)" {
+  local value block
+  block="$(the_block)"
+  for value in '{"schema":' "$block garbage"; do
+    cp "$FIX/assessments/valid.md" "$A"
+    set_block "$value"
+    validate
+    only_rule schema
+    [ "$stderr" = "protection-needs: schema: the json block is not one valid JSON object" ]
+  done
+}
+
 @test "schema: a component whose status is neither active nor retired" {
   derive '.components += [{"id": "old-kiosk", "name": "Old kiosk", "status": "gone"}]
           | .changes[0].affects += ["old-kiosk"]'
