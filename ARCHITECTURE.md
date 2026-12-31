@@ -3903,8 +3903,8 @@ The orchestrator processes the plan **sequentially, in the concern order**
    (Stage 0): push, open, monitor CI, optionally invoke the CI-fix
    agent (`ci_fixer_agent`) up to 3 times on failure, pass the approval
    gate, merge, sync local main. An improver that returned no commit is
-   not pushed and opens no PR: `stage0` ends `escalated`, and that
-   language halts (#3978).
+   not pushed and opens no PR: its `stage0-<lang>` record, whose key names
+   the language (#4017), ends `escalated`, and that language halts (#3978).
 2. For each entry of the ordered queue, in order: spawn `plan[i].agent` (with
    `isolation="worktree"` when `plan[i].isolation` is `true`/absent,
    without it when `false`) off the latest base; a worktree group
@@ -7536,10 +7536,13 @@ resumes. `tokens: null`. A session that dies mid-cycle emits nothing.
 | `prs` | `{opened: [int], merged: [int], awaiting_approval: [int], escalated: [int]}` — PRs **this invocation** opened; the last three partition `opened` |
 | `ci_fixer_rounds` | `{"<pr>": 0..3}` — per opened PR, never above the orchestrator's ceiling of 3 |
 | `escalations` | `{human_action_required: int, ci_fixer_exhausted: [int]}` — halted dispatch targets, and PRs escalated after the third ci-fixer round (each also in `prs.escalated`; the converse does not hold) |
-| `coverage_preflight` | `{spawned: bool, languages: [str], pr: int\|null}` — this invocation's Stage 0 improver and its PR |
+| `coverage_preflight` | `{spawned: bool, languages: [str], pr: int\|null}` — this invocation's Stage 0 improvers and their PR: the lowest number when several languages opened one (#4017) |
 
-Every PR list is sorted ascending. Stage 0's PR is opened by the run, so it is in
-`prs.opened` and in `coverage_preflight.pr`, never in `groups`. A vendor-PR
+Every PR list is sorted ascending. A Stage 0 PR is opened by the run, so it is in
+`prs.opened`, never in `groups`, and `coverage_preflight.pr` names it. Each
+language's Stage 0 has its own `phase8-stages` key, `stage0-<lang>` (#4017). The
+builder also reads a bare `stage0`, from a checkpoint saved before that, as a
+Stage 0. A vendor-PR
 stage opens no PR, so it adds a worked group and no `prs` entry, and so does an
 advisory stage (`plan[].advisory`, #1815), which also never counts toward
 `escalations.human_action_required`. A stage whose worktree agent returned no
@@ -7576,13 +7579,13 @@ contribution of both, per convention 8 above.
 whose facts contradict each other: a non-terminal stage status (an aborted
 cycle passes its unfinished stage as `escalated`); a
 `ci_fix_count` above 3; a deferred stage with a PR; an advisory stage with a
-PR; an advisory `stage0`; a `no_action` stage with a PR; a `no_action`
-`stage0`, since a coverage improver that returned no commit is always
+PR; an advisory Stage 0; a deferred Stage 0; a `no_action` stage with a PR; a
+`no_action` Stage 0, since a coverage improver that returned no commit is always
 `escalated` (#3978); one PR recorded by two
 stages; `groups_planned` non-`null` under `--dry-run`, or `null` without it;
 stages recorded on a `--dry-run` or `--no-merge` run; a resumed `--dry-run`;
 a `human_action_required` halt under `--dry-run`; `resumed_from_run_id` or an
-`inherited` stage on a run that did not resume; a non-inherited `stage0` without
+`inherited` stage on a run that did not resume; a non-inherited Stage 0 without
 `coverage_preflight.spawned`; more groups worked or deferred than planned; and
 a `findings_by_tool` value that is not an array of findings. Every rule is
 checked and every breach reported at once.
