@@ -564,6 +564,47 @@ $block"
   is_valid
 }
 
+@test "a scheme changed in two commits has the later one as its version" {
+  git_t init -q
+  git_t add docs/product/protection-scheme.yaml
+  git_t commit -q -m scheme
+  printf '# a comment\n' >> docs/product/protection-scheme.yaml
+  git_t commit -q -a -m 'scheme again'
+  derive ".scheme.version = \"$(git_t rev-parse HEAD)\""
+  validate
+  is_valid
+}
+
+@test "a scheme no commit holds has version null in a repository with history" {
+  git_t init -q
+  git_t commit -q --allow-empty -m first
+  validate
+  is_valid
+}
+
+@test "under log.showSignature, a signed scheme commit is still the current version, not stale (#3575)" {
+  local k="$BATS_TEST_TMPDIR/key"
+  ssh-keygen -q -t ed25519 -N '' -C t -f "$k"
+  printf 't@example.invalid %s\n' "$(cat "$k.pub")" > "$BATS_TEST_TMPDIR/allowed"
+  git_t init -q
+  git_t config gpg.format ssh
+  git_t config user.signingkey "$k"
+  git_t config gpg.ssh.allowedSignersFile "$BATS_TEST_TMPDIR/allowed"
+  git_t config log.showSignature true
+  git_t add docs/product/protection-scheme.yaml
+  git_t -c commit.gpgsign=true commit -q -m scheme
+  local v
+  v="$(git_t rev-parse HEAD)"
+  # the precondition the fix answers: git log now prints the signature before the hash
+  run git_t log -1 --format=%H -- docs/product/protection-scheme.yaml
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" != "$v" ]
+  [ "${lines[${#lines[@]}-1]}" = "$v" ]
+  derive ".scheme.version = \"$v\""
+  validate
+  is_valid
+}
+
 @test "the scheme is looked up from the git work tree holding the assessment, not the current directory" {
   git_t init -q
   cd "$BATS_TEST_TMPDIR"
