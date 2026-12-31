@@ -230,7 +230,7 @@ Normative: `ARCHITECTURE.md`, *Story size pre-flight (#1437)*.
 | `prs` | object | `opened`, `merged`, `awaiting_approval`, `escalated` — arrays of PR numbers this invocation opened |
 | `ci_fixer_rounds` | object | per opened PR, the ci-fixer rounds it took (0 to 3) |
 | `escalations` | object | `human_action_required` (a count) and `ci_fixer_exhausted` (PR numbers) |
-| `coverage_preflight` | object | `spawned`, `languages`, `pr` — the coverage improver this invocation ran first |
+| `coverage_preflight` | object | `spawned`, `languages`, `pr` — the coverage improvers this invocation ran first; `pr` is the lowest number when several languages opened one |
 
 Normative: `ARCHITECTURE.md`, *Maintenance telemetry (#1228)*.
 
