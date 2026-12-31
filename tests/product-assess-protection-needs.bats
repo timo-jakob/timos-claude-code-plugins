@@ -138,7 +138,7 @@ setup() {
 }
 
 @test "the scheme version is the commit that last changed the scheme file" {
-  contains "$FLAT" '`git -C <the scheme file'"'"'s directory> log -1 --format=%H -- <the scheme file'"'"'s name>` — or `null` when no commit has it.'
+  contains "$FLAT" '`git -C <the scheme file'"'"'s directory> rev-list -1 HEAD -- <the scheme file'"'"'s name>` — or `null` when no commit has it.'
   contains "$FLAT" '(`yq -o=json '"'"'.'"'"' <scheme path>`)'
 }
 

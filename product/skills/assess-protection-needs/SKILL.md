@@ -105,7 +105,7 @@ Then build the agent's `scheme` object: `path` is
 `docs/product/protection-scheme.yaml`, `origin` the lookup's origin, `content`
 the scheme parsed to JSON (`yq -o=json '.' <scheme path>`), and `version` the
 commit that last changed the scheme file in the repository holding it —
-`git -C <the scheme file's directory> log -1 --format=%H -- <the scheme file's name>`
+`git -C <the scheme file's directory> rev-list -1 HEAD -- <the scheme file's name>`
 — or `null` when no commit has it. That is the version the validator compares.
 
 ## Step 0b — open an existing assessment (update mode)
