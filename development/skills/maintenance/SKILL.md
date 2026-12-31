@@ -2005,13 +2005,15 @@ handling.
 
 Phase 8 is the long tail of the run, so its progress is checkpointed
 **per stage**, not just at a phase boundary. Maintain a `phase8-stages`
-record — one JSON object keyed by stage (`stage0`, then the planner
-group ids in batch order) — and re-save the whole object via
-`checkpoint.zsh save --phase phase8-stages --data -` at every
+record — one JSON object keyed by stage (`stage0-<lang>` for that language's
+Stage 0, then the planner group ids in batch order) — and re-save the whole
+object via `checkpoint.zsh save --phase phase8-stages --data -` at every
 transition:
 
 ```json
-{ "stage1": { "group": "<planner group id / tool>", "branch": "<worktree branch>",
+{ "stage0-<lang>": { "group": "coverage", "branch": "<improver branch>",
+                     "pr": 213, "ci_fix_count": 0, "status": "merged" },
+  "stage1": { "group": "<planner group id / tool>", "branch": "<worktree branch>",
               "pr": 214, "ci_fix_count": 1, "status": "pr_opened" },
   "stage2": { "group": "<advisory group id / tool>", "pr": null, "status": "advisory",
               "advisory_entries": ["<each actions_requiring_review entry, verbatim>"] },
@@ -2021,6 +2023,11 @@ transition:
               "returned_entries": { "actions_taken": [], "actions_requiring_review": [],
                                     "unable_to_fix": ["<each entry, verbatim>"] } } }
 ```
+
+**A Stage 0 key names its language (#4017).** `<lang>` is the dispatch target
+whose response held the `improver_result`, spelled as `phase6-plan` keys it, for
+example `stage0-python`. More than one language can run a Stage 0 in one run,
+and each keeps a record of its own.
 
 `status` moves `agent_spawned` → `pr_opened` → `merged` |
 `awaiting_approval` | `escalated` | `deferred`; an advisory group
@@ -2053,8 +2060,12 @@ says what *is*:
 - `status: escalated` that § *An agent that returned no commit* recorded, so
   with `pr: null` → skip the stage and spawn no agent for it; Phase 9 reports
   its recorded entries and reason again, and it too is passed with
-  `inherited: true`. When it is `stage0`, its language stays halted: the
-  dispatcher is not re-invoked and none of that language's groups run.
+  `inherited: true`. When it is a `stage0-<lang>`, the language its key names
+  stays halted: that language's dispatcher is not re-invoked and none of its
+  groups run. Every other language goes on, its own Stage 0 included.
+  A bare `stage0`, which a checkpoint saved before #4017 can hold, names no
+  language: halt every language whose `phase6-plan` response holds an
+  `improver_result` and no `plan`, and name them in Phase 9.
 - a `pr` is recorded → `gh pr view <pr> --json state`: **MERGED** → mark
   `merged`, sync local main, skip; **OPEN** → re-enter the CI cycle on
   it at the recorded `ci_fix_count` (the 3-per-PR fixer budget spans the
@@ -2187,9 +2198,10 @@ checks a group, with the group
 `{"tool": "coverage", "concern": "codequality", "opens_pr": true}`. When it
 defers Stage 0, nothing is pushed or opened and the plugin is not re-invoked,
 as under `--no-merge`, so its language's planner never runs and none of its
-groups run, vendor-PR triage included: `phase8-stages` records no `stage0`, Phase 9's
-*"Deferred by the budget"* list names it with its `deferred_by`, and the
-improver's branch is kept for Phase 9's manual-review list.
+groups run, vendor-PR triage included: `phase8-stages` records no
+`stage0-<lang>` for it, Phase 9's *"Deferred by the budget"* list names it with
+its `deferred_by`, and the improver's branch is kept for Phase 9's manual-review
+list.
 
 1. **Push the branch** to origin **from the improver's worktree, not
    `<repo.path>`** (#644). A pre-push hook runs wherever the push runs,
@@ -2737,7 +2749,7 @@ close no superseded PR, and run no CI cycle and no approval gate:
   its path in the `reason`, and commit nothing for the agent. Continue with
   the next group.
 - **The coverage improver** — any return without a commit, even with every
-  array empty → record `stage0` as `escalated` with `pr: null`, its
+  array empty → record `stage0-<lang>` as `escalated` with `pr: null`, its
   `returned_entries` and `reason` kept in the same way, and never as
   `no_action`. Phase 9 reports it as needing attention. It halts that language
   as an escalated Stage 0 does: do not re-invoke its dispatcher, so none of

@@ -24,9 +24,10 @@
 #       "errors": [str],                             # errors the orchestrator observed
 #       "coverage_preflight": { "spawned": bool, "languages": [str] } }
 #   --stages FILE  the Phase 8 `phase8-stages` checkpoint record —
-#     { "stage0": {…}, "<stage>": { "group", "branch", "pr", "ci_fix_count",
-#       "status", "inherited" } }. Omitted → {} (a --dry-run or --no-merge run
-#     never enters Phase 8). `pr` is the PR the stage OPENED — a vendor-PR stage
+#     { "stage0-<lang>": {…}, "<stage>": { "group", "branch", "pr", "ci_fix_count",
+#       "status", "inherited" } }. Each language's Stage 0 has its own key; a bare
+#     "stage0", from a checkpoint saved before #4017, is read as a Stage 0 too.
+#     Omitted → {} (a --dry-run or --no-merge run never enters Phase 8). `pr` is the PR the stage OPENED — a vendor-PR stage
 #     acts on standing PRs and opens none, so it records `pr: null` whatever its
 #     status. `inherited: true` marks a stage a --resume restored from an earlier
 #     invocation that had already opened its PR or merged it.
@@ -112,12 +113,13 @@ result="$(jq -c -n --argjson s "$state" --argjson st "$stages" '
   def isint: type == "number" and . == floor and . >= 0;
   def strs: type == "array" and all(.[]; type == "string");
   def nullable(f): . == null or f;
+  def isstage0: . == "stage0" or startswith("stage0-");
   def rank: {"success":0, "parked":1, "escalated":2, "failed":3}[.];
 
   ($s.run_modifiers // null) as $m
   | ($st | to_entries) as $stages
   | ($stages | map(select(.value.inherited != true))) as $own
-  | ($own | map(select(.key != "stage0"))) as $groups_own
+  | ($own | map(select(.key | isstage0 | not))) as $groups_own
   | ($own | map(select(.value.pr != null))) as $own_pr
 
   # --- rule checks: each yields zero or more messages ------------------------
@@ -164,16 +166,16 @@ result="$(jq -c -n --argjson s "$state" --argjson st "$stages" '
               | "stage \($k) inherited must be a boolean"),
             (select($v.status == "deferred" and $v.pr != null)
               | "stage \($k) is deferred but records a PR"),
-            (select($k == "stage0" and $v.status == "deferred")
-              | "stage0 (the coverage pre-flight) is never deferred"),
+            (select(($k | isstage0) and $v.status == "deferred")
+              | "\($k) (the coverage pre-flight) is never deferred"),
             (select($v.status == "advisory" and $v.pr != null)
               | "stage \($k) is advisory but records a PR"),
-            (select($k == "stage0" and $v.status == "advisory")
-              | "stage0 (the coverage pre-flight) is never advisory"),
+            (select(($k | isstage0) and $v.status == "advisory")
+              | "\($k) (the coverage pre-flight) is never advisory"),
             (select($v.status == "no_action" and $v.pr != null)
               | "stage \($k) is no_action but records a PR"),
-            (select($k == "stage0" and $v.status == "no_action")
-              | "stage0 (the coverage pre-flight) is never no_action") )
+            (select(($k | isstage0) and $v.status == "no_action")
+              | "\($k) (the coverage pre-flight) is never no_action") )
           end),
       # cross-field consistency
       (if ($m | type) == "object" then
@@ -192,7 +194,7 @@ result="$(jq -c -n --argjson s "$state" --argjson st "$stages" '
           (select($m.resumed != true and ($stages | any(.value.inherited == true)))
             | "inherited stages on a run that did not resume") )
        else empty end),
-      (select(($s.coverage_preflight.spawned // false) == false and ($own | any(.key == "stage0")))
+      (select(($s.coverage_preflight.spawned // false) == false and ($own | any(.key | isstage0)))
         | "a stage0 is recorded but coverage_preflight.spawned is false"),
       (select(($own_pr | map(.value.pr) | length) != ($own_pr | map(.value.pr) | unique | length))
         | "the same PR is recorded by two stages"),
@@ -237,7 +239,7 @@ result="$(jq -c -n --argjson s "$state" --argjson st "$stages" '
         coverage_preflight: {
           spawned: $s.coverage_preflight.spawned,
           languages: $s.coverage_preflight.languages,
-          pr: (first($own[] | select(.key == "stage0") | .value.pr) // null)
+          pr: ($own_pr | map(select(.key | isstage0) | .value.pr) | min)
         }
       } as $payload
     # --- the fold: worst contribution wins --------------------------------------
