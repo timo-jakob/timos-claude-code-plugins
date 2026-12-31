@@ -63,7 +63,7 @@ gh_calls() { cat "$GH_LOG"; }
   printf 'echo ok\n' > "$FIX/tests/acceptance/cli/export-orders.bats"
   printf 'helper\n' > "$FIX/tests/acceptance/cli/helper.bash"
   git -C "$FIX" add tests
-  qa detect --repo "$FIX"
+  qa detect --repo "$FIX" --default-branch main
   [ "$status" -eq 0 ]
   [ "$(printf '%s' "$output" | jq 'length')" -eq 1 ]
   [ "$(printf '%s' "$output" | jq -r '.[0].tool')" = "quality_adoption" ]
@@ -98,7 +98,7 @@ gh_calls() { cat "$GH_LOG"; }
   git -C "$FIX" update-ref refs/remotes/origin/HEAD HEAD
   git -C "$FIX" rm -q -f tests/acceptance/SEALED.json
   [ ! -e "$FIX/tests/acceptance/SEALED.json" ]
-  qa detect --repo "$FIX"
+  qa detect --repo "$FIX" --default-branch main
   [ "$status" -eq 0 ]
   [ "$output" = "[]" ]
 }
@@ -178,7 +178,7 @@ unsealed_fixture() {
 
 @test "file: with no open issue of that title, one issue is created with the exact title and the maintenance label" {
   unsealed_fixture
-  qa file --repo "$FIX"
+  qa file --repo "$FIX" --default-branch main
   [ "$status" -eq 0 ]
   [ "$output" = "created: https://github.com/example-org/example-repo/issues/41" ]
   calls="$(gh_calls)"
