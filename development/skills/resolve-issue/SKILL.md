@@ -981,23 +981,18 @@ see `reference/checkpoint.md` § The final commit and the PR (#2920)
 
 ### 6. Open the bot-authored PR
 
-Delegate to **`/development:open-pr`** — i.e. follow its procedure: mint the
-writer token (`mint-maintenance-token.zsh` returns a mode-600 file **path**,
-never the token value — #640), **push the branch as the bot**
-(`git push https://x-access-token:$(cat "$TOKEN_FILE")@github.com/$REPO.git HEAD:$BRANCH`
-— so the bot is also the last pusher, reading the token inline at the point of
-use and never echoing it), open the PR with
-`GH_TOKEN="$(cat "$TOKEN_FILE")" gh pr create` (author = the Maintenance App),
-then `GH_TOKEN="$(cat "$TOKEN_FILE")" gh pr merge <n> --auto --squash
---delete-branch`. The PR body follows the template (Type / Summary /
-Test plan — include the Step 3 evidence) and carries `Closes #N`. When the review
-loop ran and reached `CONVERGED` (§3.5) — the only PR-opening terminal
-since #2580 — append the **Review dossier** via
-`build-dossier.zsh` on the kept status JSON (#563) — appending its output
-**once**. Two hidden
-blocks in one body would leave the Approver reading only the first. (Once-only
-governs the *appended output*: an un-appended run may be discarded and re-run
-— open-pr's recovery.) The dossier is always the plain
+Delegate to **`/development:open-pr`** — i.e. follow its procedure: mint the writer token
+(`mint-maintenance-token.zsh` returns a mode-600 file **path**, never the token value — #640), **push the branch as
+the bot** (`git push https://x-access-token:$(cat "$TOKEN_FILE")@github.com/$REPO.git HEAD:$BRANCH` — so the bot is
+also the last pusher, reading the token inline at the point of use and never echoing it), open the PR with
+`GH_TOKEN="$(cat "$TOKEN_FILE")" gh pr create` (author = the Maintenance App), then `GH_TOKEN="$(cat "$TOKEN_FILE")"
+gh pr merge <n> --auto --squash --delete-branch`. Under `claude_app_identity=environment` (#4029) open-pr mints
+nothing and sets no `GH_TOKEN`: it pushes to `origin` as the person, and the environment makes the App the PR's
+author. The PR body follows the template (Type / Summary / Test plan — include the Step 3 evidence) and carries
+`Closes #N`. When the review loop ran and reached `CONVERGED` (§3.5) — the only PR-opening terminal since #2580 —
+append the **Review dossier** via `build-dossier.zsh` on the kept status JSON (#563) — appending its output **once**.
+Two hidden blocks in one body would leave the Approver reading only the first. (Once-only governs the *appended
+output*: an un-appended run may be discarded and re-run — open-pr's recovery.) The dossier is always the plain
 `--status` invocation.
 
 The residue Summary duty (#1435) went with its terminal (#2580): a run that
@@ -1086,6 +1081,10 @@ Outcomes:
   - **Helper exit 1** (a broken Approver setup), or any other non-zero exit →
     relay the helper's diagnostic — its `reason=` slug and its stderr — as one
     line, and take the human path.
+- **`claude_app_identity=environment` (#4029)** → a PR open-pr found App-authored and armed is on open-pr's bot path,
+  so the bullets above apply to it, a fix pushed as open-pr's environment section says, with no CI nudge. One it found
+  authored by the person, or whose author it could not read, has no armed auto-merge: report it as open-pr's report
+  says and stop.
 - **No writer App installed** → open-pr falls back to a *user*-authored PR (the
   human admin-merges, since they can't approve their own); report which path ran.
 

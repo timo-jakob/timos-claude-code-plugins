@@ -473,6 +473,14 @@ merges it. The repo's merge settings (squash-only, `allow_auto_merge`,
 `delete_branch_on_merge`) are configured by `branch-protection.sh`
 during bootstrap.
 
+On a machine that must not hold the App's key, such as a sandbox behind a proxy
+that adds the App's token to GitHub API calls, set
+`claude_app_identity=environment` in the `env` block of your Claude Code
+settings. `/development:open-pr` then mints no token, pushes to `origin` as you
+and opens the PR with plain `gh`; it arms auto-merge only when the PR's author is
+an App. You are then the last pusher, so a rule that requires approval from
+someone other than the last pusher blocks your own approval.
+
 ## Testing the registration flow
 
 End-to-end testing genuinely creates GitHub Apps under your account,

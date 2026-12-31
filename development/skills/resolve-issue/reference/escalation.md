@@ -109,7 +109,8 @@ exit in mode `unattended` takes this clean stop instead of the terminal below.
 It ships nothing and keeps the run resumable:
 
 1. Push the branch as the bot and create no PR object, exactly as the
-   terminal's step 1.
+   terminal's step 1. Under `claude_app_identity=environment` (#4029) this push
+   goes to `origin` as the person, minting nothing.
 2. Write the marker beside the durable work-dir the run has been using
    (`clean-stop.zsh dir`, §3.5):
 
@@ -312,6 +313,9 @@ Stop / decline, or a `CONFLICT` / `AMBIGUOUS` exit):
    the issue's **comments**, their decision becomes implementation context and
    the next run can converge. No PR exists until it does.
 <!-- /moved: escalation-terminal -->
+
+Under `claude_app_identity=environment` the terminal's step 1 mints nothing
+and pushes to `origin` as the person.
 
 **Before step 4's stop, emit the run's record (#1226).** The terminal above
 predates story-mode telemetry and sits in a byte-frozen span, so this is
