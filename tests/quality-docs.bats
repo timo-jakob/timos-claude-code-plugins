@@ -214,6 +214,12 @@ scratch_repo() {
     path="${path//\`/}"
     [ -f "$REPO_ROOT/$path" ] || { echo "the how-to cites a template that does not exist: $path"; return 1; }
   done
+  # step 2 cites a section and a list step of the Approver policy template: both are there, under those names
+  path="$REPO_ROOT/development/skills/bootstrap/templates/common/approver-policy-core.md.tmpl"
+  contains "$(flat "$HOWTO")" 'add the *Sealed acceptance tests* section of the bootstrap template'
+  contains "$(flat "$HOWTO")" 'step 6 of its *How the Approver reads this file* list'
+  grep -q '^## Sealed acceptance tests' "$path"
+  section "## How the Approver reads this file" "$path" | grep -q '^6\. Apply \*\*Sealed acceptance tests\*\*'
   body="$(zsh "$ADOPTION" body)"
   contains "$(flat "$HOWTO")" '`tests/acceptance/SEALED.json` holding `{"schema": "acceptance-seal/v1", "files": {}}`'
   contains "$body" '`tests/acceptance/SEALED.json` holding `{"schema": "acceptance-seal/v1", "files": {}}`'
