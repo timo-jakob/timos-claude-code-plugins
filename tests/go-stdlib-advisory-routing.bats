@@ -124,3 +124,11 @@ _stdlib_rule() {
   contains "$agents" 'its standard-library findings going to the runtime-upgrade agent'
   contains "$agents" 'or by govulncheck standard-library advisories that a newer Go fixes'
 }
+
+@test "#3990 the gather's govulncheck comment states the routing, no longer 'not routed yet'" {
+  local gather comment
+  gather="$REPO_ROOT/development/skills/maintenance/scripts/gather-go-findings.sh"
+  comment="$(_section "$gather" '^# --- govulncheck' '^#$' | sed 's/ # / /g')"
+  contains "$comment" 'Findings on the standard library (module `stdlib`) route to one go-runtime-upgrade group, since only a newer Go fixes them (#3972); every other module'"'"'s route to go-major-upgrade'
+  lacks "$(cat "$gather")" 'not routed yet'
+}
