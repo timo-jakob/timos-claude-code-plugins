@@ -136,7 +136,7 @@ section() { awk -v h="## $1" 'index($0, h) == 1 {on=1; next} /^## /{on=0} on' "$
   contains "$before" 'Skip the rest of this step and take *The environment supplies the App'"'"'s identity* below in place of Steps 3 and 4.'
   contains "$before" 'Run neither the mint script nor `claude-apps-owner.zsh`'
   contains "$before" '**`environment`** — the maintainer set `claude_app_identity=environment`: something outside this session, such as a proxy, adds the App'"'"'s token to the GitHub API calls.'
-  contains "$before" '**`mint`** — the default. Carry on with this step.'
+  contains "$before" '**`mint`** — the default. Carry on with this step. Relay a stderr line, which names a value the script ignored.'
 }
 
 @test "open-pr's environment section pushes to origin under the lease and runs plain gh, with no token" {
@@ -166,9 +166,10 @@ section() { awk -v h="## $1" 'index($0, h) == 1 {on=1; next} /^## /{on=0} on' "$
   contains "$flat_s" '**Exit 3** (`person <login>`) → **do not arm auto-merge.** Say that the PR is authored by that person'
   contains "$flat_s" '**Exit 1** → the author is unknown: **do not arm auto-merge**'
   contains "$flat_s" 'When either fails, relay its stderr and stop. There is no fallback'
-  contains "$flat_s" 'Everything Step 3 says about the coverage precondition and the PR body'
+  contains "$flat_s" '**Exit 2** is your own malformed call: fix it and re-run.'
+  contains "$flat_s" 'Everything Step 3 says about the coverage precondition and the PR body — the Bug evidence, Quality evidence and Review dossier sections included — holds here unchanged.'
   contains "$flat_s" 'A later push to the open PR also goes to `origin` as the person, under a lease on the head this branch last pushed. It needs no `retrigger-pr-ci.zsh` nudge'
-  contains "$(tr -s '[:space:]' ' ' <<<"$(section 'Step 5')")" 'Under `claude_app_identity=environment` say so, give the author that was found, and say auto-merge is armed only when it is;'
+  contains "$(tr -s '[:space:]' ' ' <<<"$(section 'Step 5')")" 'Under `claude_app_identity=environment` say so, give the author that was found, and say auto-merge is armed only when it is; add that the person is the last pusher, so a rule requiring approval from someone other than the last pusher blocks their own approval.'
 }
 
 @test "open-pr's default path is untouched: it still mints, pushes and opens the PR with the token" {
@@ -183,9 +184,11 @@ section() { awk -v h="## $1" 'index($0, h) == 1 {on=1; next} /^## /{on=0} on' "$
 @test "resolve-issue's PR step, checkpoint and escalation pushes follow the setting" {
   local ri="$REPO_ROOT/development/skills/resolve-issue"
   contains "$(flat "$ri/SKILL.md")" 'Under `claude_app_identity=environment` (#4029) open-pr mints nothing and sets no `GH_TOKEN`: it pushes to `origin` as the person'
-  contains "$(flat "$ri/SKILL.md")" 'One it found authored by the person, or whose author it could not read, has no armed auto-merge'
+  contains "$(flat "$ri/SKILL.md")" '→ a PR open-pr found App-authored and armed is on open-pr'"'"'s bot path, so the bullets above apply to it, a fix pushed as open-pr'"'"'s environment section says, with no CI nudge.'
+  contains "$(flat "$ri/SKILL.md")" 'One it found authored by the person, or whose author it could not read, has no armed auto-merge: report it as open-pr'"'"'s report says and stop.'
+  contains "$(flat "$ri/reference/escalation.md")" 'Under `claude_app_identity=environment` the terminal'"'"'s step 1 mints nothing and pushes to `origin` as the person.'
   contains "$(flat "$ri/reference/checkpoint.md")" 'Under `claude_app_identity=environment` both push to `origin`, minting nothing.'
-  contains "$(flat "$ri/reference/escalation.md")" 'Under `claude_app_identity=environment` (#4029) this push and the terminal'"'"'s go to `origin` as the person, minting nothing.'
+  contains "$(flat "$ri/reference/escalation.md")" 'Under `claude_app_identity=environment` (#4029) this push goes to `origin` as the person, minting nothing.'
 }
 
 @test "the setting and the last-pusher consequence are documented, and the how-to is reachable" {

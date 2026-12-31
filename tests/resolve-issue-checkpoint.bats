@@ -13,6 +13,7 @@ load assertions
 
 setup() {
   unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
+  unset claude_app_identity
   export HOME="$BATS_TEST_TMPDIR/home"
   mkdir -p "$HOME"
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
@@ -145,6 +146,10 @@ warning() {
   # a host origin: without the setting this one is minted for first
   git -C "$R" remote set-url origin https://github.com/Acme/Widget.git
   git -C "$R" remote set-url --push origin "$REMOTE"
+  # the push skips pre-push hooks: a failing one does not stop it
+  mkdir -p "$R/.git/hooks"
+  printf '#!/bin/sh\nexit 1\n' > "$R/.git/hooks/pre-push"
+  chmod +x "$R/.git/hooks/pre-push"
   run -0 --separate-stderr env claude_app_identity=environment CHECKPOINT_MINT_BIN="$fake" \
     zsh "$CP" write --repo-dir "$R" --issue 77 --round 0 --mode attended
   [ ! -e "$BATS_TEST_TMPDIR/mint-called" ]
@@ -156,6 +161,16 @@ warning() {
     zsh "$CP" write --repo-dir "$R" --issue 77 --round 1 --mode attended
   contains "$stderr" "ignoring unrecognised claude_app_identity value 'enviroment'"
   [ -s "$BATS_TEST_TMPDIR/mint-called" ]
+  # with the setting on, a failed push to origin leaves the previous marker standing
+  local marker="$HOME/.claude/resolve-issue/acme-widget/77/checkpoint.json" before
+  before="$(cat "$marker")"
+  echo "print(3)" > "$R/app.py"
+  git -C "$R" remote set-url --push origin "$BATS_TEST_TMPDIR/no-such-remote.git"
+  run --separate-stderr env claude_app_identity=environment CHECKPOINT_MINT_BIN="$fake" \
+    zsh "$CP" write --repo-dir "$R" --issue 77 --round 2 --mode attended
+  [ "$status" -eq 1 ]
+  contains "$stderr" "to origin failed — the previous checkpoint marker stands"
+  [ "$(cat "$marker")" = "$before" ]
 }
 
 @test "#2920 with a minted Maintenance App token the checkpoint is pushed as the App, and the token file is deleted" {
