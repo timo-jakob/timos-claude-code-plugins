@@ -228,20 +228,23 @@ stub_zsh() {
 }
 
 @test "gather-go #4039: one advisory against stdlib and a module yields one finding per module" {
-  # Three occurrences: imported in stdlib, imported and called in x/net. Each
-  # module keeps its own severity and versions, and the keys differ.
+  # GO-2024-0001 is imported in stdlib, and imported and called in x/net. Each
+  # module keeps its own severity and versions, and the keys differ. A second
+  # advisory on stdlib stays its own record.
   stream='{"osv":{"id":"GO-2024-0001","summary":"HTTP/2 flood"}}
 {"finding":{"osv":"GO-2024-0001","fixed_version":"v0.23.0","trace":[{"module":"golang.org/x/net","version":"v0.17.0","package":"golang.org/x/net/http2"}]}}
 {"finding":{"osv":"GO-2024-0001","fixed_version":"v1.24.5","trace":[{"module":"stdlib","version":"v1.24.3","package":"net/http"}]}}
-{"finding":{"osv":"GO-2024-0001","fixed_version":"v0.23.0","trace":[{"module":"golang.org/x/net","version":"v0.17.0","package":"golang.org/x/net/http2","function":"readFrame"}]}}'
+{"finding":{"osv":"GO-2024-0001","fixed_version":"v0.23.0","trace":[{"module":"golang.org/x/net","version":"v0.17.0","package":"golang.org/x/net/http2","function":"readFrame"}]}}
+{"finding":{"osv":"GO-2024-0002","fixed_version":"v1.24.7","trace":[{"module":"stdlib","version":"v1.24.3","package":"net/url"}]}}'
   stub_govulncheck "$stream" 0
   with_stub "$WORK"
   [ "$status" -eq 0 ]
   # component, package, severity, current_version, target_version, key, rule, cve
-  got="$(jq -r '.findings_by_tool.govulncheck | sort_by(.component)[]
+  got="$(jq -r '.findings_by_tool.govulncheck | sort_by(.key)[]
     | [.component, .package, .severity, .current_version, .target_version, .key, .rule, .cve_reference] | join(" ")' <<<"$output")"
   want='golang.org/x/net golang.org/x/net called v0.17.0 v0.23.0 govulncheck:GO-2024-0001:golang.org/x/net GO-2024-0001 GO-2024-0001
-stdlib stdlib imported v1.24.3 v1.24.5 govulncheck:GO-2024-0001:stdlib GO-2024-0001 GO-2024-0001'
+stdlib stdlib imported v1.24.3 v1.24.5 govulncheck:GO-2024-0001:stdlib GO-2024-0001 GO-2024-0001
+stdlib stdlib imported v1.24.3 v1.24.7 govulncheck:GO-2024-0002:stdlib GO-2024-0002 GO-2024-0002'
   echo "$got"
   [ "$got" = "$want" ]
 }
