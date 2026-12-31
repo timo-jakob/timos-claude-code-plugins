@@ -321,6 +321,9 @@ setup() {
 @test "ARCHITECTURE.md states how the assessment is written" {
   contains "$ARCH_FLAT" '**How an assessment is written (#3273).** `/product:assess-protection-needs` finds `docs/product/protection-needs.md` with the lookup'
   contains "$ARCH_FLAT" 'It writes nothing while the `protection-assessor` agent lists anything as unconfirmed'
+  contains "$ARCH_FLAT" 'before the first write into a public repository it asks the human for explicit confirmation, since an assessment holds damage scenarios.'
+  contains "$ARCH_FLAT" 'When it cannot read the repository'"'"'s visibility, it asks the human whether the repository is public: on an answer of public, or of not knowing, it takes that explicit confirmation, and on an answer of private it writes with no further confirmation.'
+  lacks "$ARCH_FLAT" 'or one whose visibility it cannot read, it asks the human for explicit confirmation'
   contains "$ARCH_FLAT" 'On the human'"'"'s approval it writes the assessment, then runs `validate-protection-needs.zsh`, then `render-document.zsh`. It does not commit or push.'
 }
 

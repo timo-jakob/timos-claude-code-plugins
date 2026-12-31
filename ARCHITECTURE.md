@@ -364,9 +364,12 @@ than how its code is built and kept healthy.
   found, when `validate-protection-scheme.zsh` rejects the scheme, and when a
   linked repository is not initialised. It writes nothing while the
   `protection-assessor` agent lists anything as unconfirmed, and before the
-  first write into a public repository, or one whose visibility it cannot
-  read, it asks the human for explicit confirmation, since an assessment holds
-  damage scenarios. On the human's approval it writes the assessment, then
+  first write into a public repository it asks the human for explicit
+  confirmation, since an assessment holds damage scenarios. When it cannot
+  read the repository's visibility, it asks the human whether the repository
+  is public: on an answer of public, or of not knowing, it takes that explicit
+  confirmation, and on an answer of private it writes with no further
+  confirmation. On the human's approval it writes the assessment, then
   runs `validate-protection-needs.zsh`, then `render-document.zsh`. It does
   not commit or push.
 - **No charter, no guessing.** Every product skill that needs the charter
