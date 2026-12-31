@@ -153,7 +153,11 @@ Your prompt gives you **one JSON object**:
   change `PC-<yyyy>-<mm>-<n>` from its date's year and month.
 - **Retiring.** A kind or component is never deleted: one that leaves becomes
   `retired`. A kind is retired only when the product no longer holds it
-  anywhere, archives and backups included.
+  anywhere, archives and backups included. Retiring applies only to a kind or
+  component that stands in `assessment_so_far`. One that is not there, whether
+  a proposal the human rejects or one accepted earlier this session and then
+  withdrawn, is dropped from the draft, because it never entered the
+  assessment: it is not retired and takes no change entry.
 
 ## The challenges
 
