@@ -200,6 +200,42 @@ seconds() {
   contains "$stderr" 'protection-scheme: bad-amount: class uptime, level L1 (Routine): damage_up_to "10000"'
 }
 
+@test "bad-amount: a whole-valued amount with a decimal point is not a YAML integer (#3570)" {
+  derive '.classes[0].levels.L2.damage_up_to = 250.000'
+  grep -q 'damage_up_to: 250.000$' "$V"
+  run --separate-stderr zsh "$S" "$V"
+  only_rule bad-amount
+  [ "$stderr" = 'protection-scheme: bad-amount: class secrecy, level L2 (Serious): damage_up_to 250.000 is not a whole number of EUR written as a YAML integer: write it with no decimal point and no exponent' ]
+}
+
+@test "bad-amount: a whole-valued amount with an exponent is not a YAML integer (#3570)" {
+  derive '.classes[1].levels.L1.damage_up_to = 1e4'
+  grep -q 'damage_up_to: 1e4$' "$V"
+  run --separate-stderr zsh "$S" "$V"
+  only_rule bad-amount
+  [ "$stderr" = 'protection-scheme: bad-amount: class uptime, level L1 (Routine): damage_up_to 1e4 is not a whole number of EUR written as a YAML integer: write it with no decimal point and no exponent' ]
+}
+
+@test "an integer amount written as a YAML alias is still a bound (#3570)" {
+  derive '.classes[0].levels.L1.damage_up_to anchor = "cap" | .classes[1].levels.L1.damage_up_to alias = "cap"'
+  grep -q 'damage_up_to: \*cap$' "$V"
+  run --separate-stderr zsh "$S" "$V"
+  [ "$status" -eq 0 ]
+  [ "$output" = 'protection-scheme: valid' ]
+  [ -z "$stderr" ]
+}
+
+@test "bad-duration: a tolerates of --help or -h is no duration, and no arithmetic error is printed (#3570)" {
+  local v
+  for v in --help -h; do
+    cp "$FIX/valid.yaml" "$V"
+    derive ".classes[1].levels.L2.tolerates = \"$v\""
+    run --separate-stderr zsh "$S" "$V"
+    only_rule bad-duration
+    [ "$stderr" = "protection-scheme: bad-duration: class uptime, level L2 (Serious): tolerates $v: not an ISO-8601 duration: it must begin with P" ]
+  done
+}
+
 @test "a scheme with two violations reports both" {
   run --separate-stderr zsh "$S" "$FIX/two-violations.yaml"
   [ "$status" -eq 1 ]
@@ -513,7 +549,9 @@ section() {
   contains "$s" 'so it may sit in a linked policy repository.'
   contains "$s" '| `levels` | object[] | the levels, lowest first, each exactly `id` and `name` |'
   contains "$s" 'a `none` class'"'"'s `guide_label` may be null.'
-  contains "$s" 'an entry of exactly three fields: `criteria` (text), `damage_up_to` (a whole, non-negative amount, or null) and `tolerates` (a duration, or null; always null in a `none` class).'
+  contains "$s" 'an entry of exactly three fields: `criteria` (text), `damage_up_to` (a whole, non-negative amount written as a YAML integer, with no decimal point and no exponent, or null) and `tolerates` (a duration, or null; always null in a `none` class).'
+  contains "$s" '| `bad-amount` | a `damage_up_to` that is not a whole, non-negative number written as a YAML integer: `250.000` and `1e4` are whole-valued but are not integers |'
+  contains "$(tr -s '[:space:]' ' ' < "$REPO_ROOT/docs/reference/protection-contracts.md")" 'a whole, non-negative amount written as a YAML integer, with no decimal point and no exponent; `null` on the top level'
   contains "$s" 'It exits 0 on a valid file, printing `protection-scheme: valid`, and 1 on an invalid one'
   contains "$s" 'It exits 2 on a usage error or an unreadable file; a missing `yq` or `jq` exits 2 too'
   contains "$s" 'A file that does not parse as YAML is a `schema` violation.'

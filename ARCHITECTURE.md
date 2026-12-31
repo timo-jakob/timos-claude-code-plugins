@@ -9982,8 +9982,9 @@ classes:
 names a tolerable duration per level (a tolerable outage, say), and its
 `guide_label` names that duration; a `none` class's `guide_label` may be null.
 Its `levels` maps every level id to an entry of exactly three fields:
-`criteria` (text), `damage_up_to` (a whole, non-negative amount, or null) and
-`tolerates` (a duration, or null; always null in a `none` class).
+`criteria` (text), `damage_up_to` (a whole, non-negative amount written as a YAML
+integer, with no decimal point and no exponent, or null) and `tolerates` (a
+duration, or null; always null in a `none` class).
 
 **Durations** are ISO-8601 with weeks, days, hours and minutes only: `P2W`,
 `P14D`, `P1DT12H`, `PT15M`. The same length written two ways is equal (`P14D`
@@ -10030,7 +10031,7 @@ rules:
 | `duration-not-stricter` | a `tolerates` not shorter than the level below's, or null above a level that has one |
 | `guide-without-duration` | a `duration` class with no `tolerates` on any level |
 | `bad-duration` | a `tolerates` that is not a duration of weeks, days, hours and minutes |
-| `bad-amount` | a `damage_up_to` that is not a whole, non-negative number |
+| `bad-amount` | a `damage_up_to` that is not a whole, non-negative number written as a YAML integer: `250.000` and `1e4` are whole-valued but are not integers |
 
 Each detail names the class and the levels involved, by id and name.
 
