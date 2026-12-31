@@ -1349,6 +1349,27 @@ accepting the drift. Phase 9 renders `blocking` drift first and names the
 fixes, so "I updated the plugins but the repo behaves the same" (the fix
 lives in the rendered file, not the plugin) is no longer a silent trap.
 
+### Project-level findings — quality adoption (#3837)
+
+Beside the template-drift detector, run the quality-adoption detector
+**once** per run, on the tree the run maintains (it is project-level too):
+
+```bash
+quality_adoption=$("<skill-base-dir>/scripts/quality-adoption.zsh" detect --repo "$(pwd)" \
+  --default-branch "<default_branch from detect-stack>")
+```
+
+It prints a JSON array: one `quality_adoption` finding when the repo has at
+least one file under `tests/acceptance/` and no `tests/acceptance/SEALED.json`,
+else `[]`. It looks for the manifest in that tree and on `origin/HEAD`, and
+either one means no finding; in a clone with no `origin/HEAD` it reads
+`origin/<default_branch>` instead. Like template drift it is **detect-only**: it enters no
+`findings_by_tool`, no dispatch payload and no PR, and no agent is dispatched
+for it. Maintenance never writes the manifest and never runs `seal`: sealing at
+adoption is a human's step, which the adoption issue Phase 10 files states.
+Store `$quality_adoption` and show it in Phase 9's summary. On a non-zero exit,
+relay its stderr line in the summary's notes and store `[]`.
+
 **Checkpoint `phase3-gather`** (skip under `--dry-run`): the gather
 artifacts live in `/tmp` and won't survive to a new session — copy them
 into the store first, then record what was gathered:
@@ -1357,7 +1378,8 @@ into the store first, then record what was gathered:
 ckdir=$("<skill-base-dir>/scripts/checkpoint.zsh" dir)
 cp /tmp/findings-*.json "$ckdir/"
 print -r -- "{\"supported\":[…],\"supported_topics\":[…],
-  \"artifacts\":[\"findings-<lang>.json\",…],\"template_drift\":$template_drift}" \
+  \"artifacts\":[\"findings-<lang>.json\",…],\"template_drift\":$template_drift,
+  \"quality_adoption\":$quality_adoption}" \
   | "<skill-base-dir>/scripts/checkpoint.zsh" save --phase phase3-gather --data -
 ```
 
@@ -1701,7 +1723,8 @@ print -r -- "{\"payloads\":[\"payload-<target>.json\",…]}" \
 If `--dry-run`: print each payload from its kept file
 (`jq . "<payload-dir>/payload-<target>.json"`) labeled by language **and
 topic**, print the pooled notes, list any unsupported languages / topics,
-emit the run's record (Phase 9, *Emit the run's record* — its outcome folds
+print the `quality_adoption` finding when `$quality_adoption` is non-empty
+(Phase 9's block, filing nothing), emit the run's record (Phase 9, *Emit the run's record* — its outcome folds
 to `parked`; it reads the kept payload files, so emit **before** the removal
 below), then remove the payload directory and stop. Nothing is dispatched or
 merged, and nothing was copied into the checkpoint store.
@@ -3681,6 +3704,13 @@ run start; the 🚀 PRs section below shows what was tackled.>
         action: re-run /development:bootstrap to add a marker so drift
                 detection works on future runs.
 
+<If $quality_adoption array is non-empty:>
+🔏 Quality adoption (acceptance tests with no seal manifest):
+  - tests/acceptance/ — <unsealed_files> file(s), no tests/acceptance/SEALED.json
+    action: follow the adoption issue "[maintenance] adopt quality: seal the
+            acceptance tests". Phase 10's report says whether this run filed
+            it; a --dry-run, --no-issues, --tool or --concern run files none.
+
 <If pooled notes are non-empty:>
 Notes from the gather step:
   - <note 1>
@@ -3930,10 +3960,32 @@ follow-up; they stay visible through the 10a scanner-debt issues, which
 track the full finding backlog regardless of how many groups this run
 processed.
 
+### 10c — the quality adoption issue (#3837)
+
+Run this only on an **unscoped** run: a run scoped with `--tool` or
+`--concern` reports the `quality_adoption` finding in Phase 9 and files
+nothing, since the finding belongs to no tool and no concern. Like the rest of
+Phase 10, a `--dry-run` and a `--no-issues` run never reach it. When
+`$quality_adoption` is non-empty, file the one adoption issue:
+
+```bash
+"<skill-base-dir>/scripts/quality-adoption.zsh" file --repo "<repo-path>" \
+  --default-branch "<default_branch from detect-stack>"
+```
+
+It detects again, and files nothing when no finding remains. It files no
+second issue while an open issue titled
+`[maintenance] adopt quality: seal the acceptance tests` exists; a closed one
+does not count, so a repo that still has no manifest gets the issue again. It
+creates the issue labelled `maintenance`, its body the adoption steps in their
+order, and prints one line: `created: <url>`, `skipped: #<n> is open` or
+`none: no quality_adoption finding`. On exit 3 nothing was filed: relay its
+stderr line and go on.
+
 ### Report
 
 Print the tracker's stdout (one line per tool — `created` / `updated` /
-`closed` / `skipped` / `no-op`) **and** a one-line-per-PR-follow-up summary into the run
+`closed` / `skipped` / `no-op`), 10c's line **and** a one-line-per-PR-follow-up summary into the run
 summary, so the user sees exactly what changed on the issues side.
 
 ### Run complete — clear the checkpoint (#517)
