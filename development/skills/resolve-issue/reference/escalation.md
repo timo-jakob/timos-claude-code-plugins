@@ -109,7 +109,8 @@ exit in mode `unattended` takes this clean stop instead of the terminal below.
 It ships nothing and keeps the run resumable:
 
 1. Push the branch as the bot and create no PR object, exactly as the
-   terminal's step 1.
+   terminal's step 1. Under `claude_app_identity=environment` (#4029) this push
+   and the terminal's go to `origin` as the person, minting nothing.
 2. Write the marker beside the durable work-dir the run has been using
    (`clean-stop.zsh dir`, §3.5):
 

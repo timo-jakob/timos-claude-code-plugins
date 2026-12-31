@@ -22,6 +22,7 @@ what you want to achieve.
 - [Set a corner-case risk threshold](set-a-corner-case-risk-threshold.md)
 - [Run epics strictly sequentially, with nothing in the background](run-epics-strictly-sequentially.md)
 - [Run resolve-issue unattended, so it never waits on a prompt](run-resolve-issue-unattended.md)
+- [Let the environment supply the App's identity, with no key on the machine](let-the-environment-supply-the-app-identity.md)
 - [Run maintenance on a schedule, every night on a Mac](run-maintenance-on-a-schedule.md)
 - [See how long a running test gate has left](see-how-long-a-gate-has-left.md)
 - [See where a chain run stands and what waits on you](see-where-a-chain-run-stands.md)

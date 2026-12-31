@@ -7,7 +7,9 @@ description: >
   CI. Use this to finish work in a Claude-plugin repo (#260): mint the writer
   token, push as the bot, open the PR as the bot, and arm squash auto-merge with
   branch deletion. Falls back to a normal user-authored PR (which you'd
-  admin-merge) when the writer App isn't installed.
+  admin-merge) when the writer App isn't installed. With
+  claude_app_identity=environment it mints nothing: the environment supplies the
+  App's identity to plain gh.
 disable-model-invocation: false
 ---
 
@@ -103,10 +105,27 @@ branch already exists.
 
 ```bash
 # <remote>: Step 3's token URL for the bot, `origin` on a user-authored fallback
+#           and under claude_app_identity=environment
 git push "<remote>" "HEAD:${BRANCH}" --force-with-lease="${BRANCH}:${LEASE}"
 ```
 
 ## Step 2 — mint the writer token
+
+**First ask where the App's identity comes from (#4029)**, before any mint or
+probe:
+
+```bash
+"<skill-base-dir>/../../scripts/git/app-identity.zsh" mode
+```
+
+- **`environment`** — the maintainer set `claude_app_identity=environment`:
+  something outside this session, such as a proxy, adds the App's token to the
+  GitHub API calls. Skip the rest of this step and take *The environment
+  supplies the App's identity* below in place of Steps 3 and 4. Run neither the
+  mint script nor `claude-apps-owner.zsh`: the key is not here by design, and
+  a missing one is no fault to report.
+- **`mint`** — the default. Carry on with this step. Relay a stderr line, which
+  names a value the script ignored.
 
 The mint script writes the token to a mode-600 temp file and prints the
 **path**, not the token value (#640) — so capture the path and read the
@@ -325,11 +344,62 @@ GitHub merges by itself once **your** approving review lands and CI is green
 (squash, head branch deleted — the repo settings bootstrap configured). Nothing
 else to run; you don't need to babysit it.
 
+## The environment supplies the App's identity (#4029)
+
+Reached only from Step 2's `environment`. Everything Step 3 says about the
+coverage precondition and the PR body — the Bug evidence, Quality evidence and
+Review dossier sections included — holds here unchanged. What differs is who
+pushes and how `gh` is called.
+
+1. **Push to `origin` as the person**, under the `LEASE` Step 1b recorded, then
+   **open the PR with plain `gh`**. Never set `GH_TOKEN` on a call here: it
+   would replace the identity the environment supplies.
+
+   ```bash
+   git push origin "HEAD:${BRANCH}" --force-with-lease="${BRANCH}:${LEASE}"
+   gh pr create --base main --head "$BRANCH" --title "<title>" --body "<body>"
+   ```
+
+   When either fails, relay its stderr and stop. There is no fallback: a
+   user-authored PR is not what the setting asked for.
+2. **Check the author before arming anything.** The setting is a promise about
+   the environment, and only the PR shows whether it was kept:
+
+   ```bash
+   "<skill-base-dir>/../../scripts/git/app-identity.zsh" author "<pr-number>"
+   ```
+
+   - **Exit 0** (`app <login>`) → arm auto-merge:
+
+     ```bash
+     gh pr merge "<pr-number>" --auto --squash --delete-branch
+     ```
+
+   - **Exit 3** (`person <login>`) → **do not arm auto-merge.** Say that the PR
+     is authored by that person, so the environment did not supply the App's
+     identity to `gh`, and that they cannot approve their own PR: they fix the
+     environment, close this PR and run this skill again, or admin-merge it.
+   - **Exit 1** → the author is unknown: **do not arm auto-merge**, relay the
+     stderr and name the PR.
+   - **Exit 2** is your own malformed call: fix it and re-run.
+3. **Go to Step 5.**
+
+A later push to the open PR also goes to `origin` as the person, under a lease
+on the head this branch last pushed. It needs no `retrigger-pr-ci.zsh` nudge:
+GitHub runs CI on a person's push.
+
+**The person is the last pusher here.** A branch rule that requires approval
+from someone other than the last pusher therefore blocks the person's own
+approval, and someone else has to approve.
+
 ## Step 5 — report
 
 Tell the user: the PR URL, that it's **authored by the bot and awaiting their
 approval**, and that auto-merge (squash) is armed. They review + approve; it
-merges itself. No admin-merge needed. Include Step 1b's rebase note — the new
+merges itself. No admin-merge needed. Under `claude_app_identity=environment`
+say so, give the author that was found, and say auto-merge is armed only when it
+is; add that the person is the last pusher, so a rule requiring approval from
+someone other than the last pusher blocks their own approval. Include Step 1b's rebase note — the new
 base sha, each `resolved` field and the old-base caveat — when Step 1b rebased.
 
 ## Guardrails

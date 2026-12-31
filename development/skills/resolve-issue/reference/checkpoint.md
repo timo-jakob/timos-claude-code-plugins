@@ -3,7 +3,7 @@
 On-demand reference for `development/skills/resolve-issue/SKILL.md` — read it
 when the step that points here is reached, never up front. The marker contract
 is stated once in `scripts/checkpoint.zsh`'s header and in ARCHITECTURE.md,
-*Resolve-issue telemetry (#1226)*; this file is only the procedure.
+*Resolve-issue telemetry (#1226)*.
 
 ## Checkpoints — the recoverable round (#2920)
 
@@ -44,8 +44,9 @@ failed push, say) the previous marker stands and the commit stays local for the
 next checkpoint to push. Relay the stderr line once and carry on:
 the run loses only that recovery point. When no Maintenance App token can be
 minted, the script pushes to `origin` as the user and says so; open-pr still
-pushes the final commit as the bot. Exit 2 is your own malformed call: fix it
-and re-run once.
+pushes the final commit as the bot. Under `claude_app_identity=environment`
+both push to `origin`, minting nothing. Exit 2 is your own malformed call: fix
+it and re-run once.
 
 ## Resuming from a checkpoint (#2920)
 
@@ -202,9 +203,8 @@ git commit --allow-empty   # §5's message, with `Closes #N`
 ```
 
 `--allow-empty` is for the run whose last checkpoint already holds the whole
-change: the commit then carries only the message. Pre-commit still runs; §3
-already ran it on the whole tree. Squash auto-merge folds the wip commits and
-this one into a single commit on `main`, titled from the PR.
+change: the commit then carries only the message. Pre-commit runs. Squash
+auto-merge folds the wip commits and this one into a single commit on `main`, titled from the PR.
 
 **Once the run's record is emitted (§7), clear the durable folder** —
 checkpoint, work-dir and status file together. §6's dossier and parked-issue

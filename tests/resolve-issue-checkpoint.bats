@@ -138,6 +138,26 @@ warning() {
   [ "$(jq -r '.last_round' "$base2/checkpoint.json")" = "2" ]
 }
 
+@test "#4029 with claude_app_identity=environment the checkpoint is pushed to origin and nothing is minted" {
+  local fake="$BATS_TEST_TMPDIR/fake-mint"
+  printf '#!/usr/bin/env bash\necho minted >> "%s/mint-called"\nexit 1\n' "$BATS_TEST_TMPDIR" > "$fake"
+  chmod +x "$fake"
+  # a host origin: without the setting this one is minted for first
+  git -C "$R" remote set-url origin https://github.com/Acme/Widget.git
+  git -C "$R" remote set-url --push origin "$REMOTE"
+  run -0 --separate-stderr env claude_app_identity=environment CHECKPOINT_MINT_BIN="$fake" \
+    zsh "$CP" write --repo-dir "$R" --issue 77 --round 0 --mode attended
+  [ ! -e "$BATS_TEST_TMPDIR/mint-called" ]
+  [ -z "$stderr" ]
+  [ "$(remote_head)" = "$(git -C "$R" rev-parse HEAD)" ]
+  # a mistyped value is named and mints as before
+  echo "print(2)" > "$R/app.py"
+  run -0 --separate-stderr env claude_app_identity=enviroment CHECKPOINT_MINT_BIN="$fake" \
+    zsh "$CP" write --repo-dir "$R" --issue 77 --round 1 --mode attended
+  contains "$stderr" "ignoring unrecognised claude_app_identity value 'enviroment'"
+  [ -s "$BATS_TEST_TMPDIR/mint-called" ]
+}
+
 @test "#2920 with a minted Maintenance App token the checkpoint is pushed as the App, and the token file is deleted" {
   git -C "$R" remote set-url origin https://github.com/acme/widgets.git
   printf 'tok123' > "$BATS_TEST_TMPDIR/token"
