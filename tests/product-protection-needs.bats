@@ -564,6 +564,24 @@ $block"
   is_valid
 }
 
+@test "a scheme changed in two commits has the later one as its version" {
+  git_t init -q
+  git_t add docs/product/protection-scheme.yaml
+  git_t commit -q -m scheme
+  printf '# a comment\n' >> docs/product/protection-scheme.yaml
+  git_t commit -q -a -m 'scheme again'
+  derive ".scheme.version = \"$(git_t rev-parse HEAD)\""
+  validate
+  is_valid
+}
+
+@test "a scheme no commit holds has version null in a repository with history" {
+  git_t init -q
+  git_t commit -q --allow-empty -m first
+  validate
+  is_valid
+}
+
 @test "under log.showSignature, a signed scheme commit is still the current version, not stale (#3575)" {
   local k="$BATS_TEST_TMPDIR/key"
   ssh-keygen -q -t ed25519 -N '' -C t -f "$k"
