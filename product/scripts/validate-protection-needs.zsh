@@ -139,9 +139,12 @@ esac
 
 # The version: the commit that last changed the scheme file, read in the
 # repository holding it (a linked submodule is its own repository), or null.
+# It is read with the plumbing `rev-list`, never `git log`, whose output the
+# user's config can change: under log.showSignature a signed commit's
+# signature lines come before its hash (#3575).
 local current_version="null" commit=""
 if command -v git >/dev/null 2>&1 \
-   && commit="$(git -C "${scheme_file:h}" log -1 --format=%H -- "${scheme_file:t}" 2>/dev/null)" \
+   && commit="$(git -C "${scheme_file:h}" rev-list -1 HEAD -- "${scheme_file:t}" 2>/dev/null)" \
    && [[ -n "$commit" ]]; then
   current_version="$(jq -n --arg c "$commit" '$c')"
 fi
