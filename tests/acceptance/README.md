@@ -113,6 +113,9 @@ bats tests/acceptance/cli/composition-maintenance.bats
 # cases; four run the real semgrep, which downloads its rules from the registry
 bats tests/acceptance/cli/maintenance-semgrep-gather.bats
 
+# the Go gather's first-party .proto rule (#4062) — 6 story cases, needs no network
+bats tests/acceptance/cli/maintenance-go-first-party-protos.bats
+
 # the maintenance debt tracker on unusable findings files (#3987) — 4 story
 # cases, offline: drives track-debt-issues.zsh against a stubbed `gh`
 bats tests/acceptance/cli/maintenance-debt-tracker.bats

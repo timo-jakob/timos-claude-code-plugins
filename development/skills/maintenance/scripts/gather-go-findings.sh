@@ -635,28 +635,42 @@ fi
 #                  go-api-contract-advisor audits the four-stage proto-first
 #                  REST pipeline (buf wiring, annotation completeness, gateway
 #                  registration, 2.0->3.0 spec conversion).
-# As with go_has_tests, the printed match alone decides, not find's exit status.
+
+# This gather's one definition of a FIRST-PARTY .proto, for everything below; the
+# arguments are the find actions to run on each. Left out at any depth: .git/,
+# third_party/, and the `vendor` directory Go keeps beside a go.mod or go.work.
+# A `vendor` directory with neither beside it (proto/vendor/v1/) is the repo's own.
+find_first_party_protos() {
+	# shellcheck disable=SC2016  # $1 is for the inner bash
+	find . -path '*/.git/*' -prune -o -path '*/third_party/*' -prune -o \
+		-name vendor -type d \
+		-exec bash -c '[[ -f "${1%/*}/go.mod" || -f "${1%/*}/go.work" ]]' _ {} \; -prune -o \
+		-name '*.proto' "$@" 2>/dev/null
+}
+
+# As with go_has_tests, the printed match alone decides, not find's exit status:
+# an unreadable directory fails find, which must not abort the gather.
+first_party_proto="$(find_first_party_protos -print -quit || true)"
 has_grpc_config="false"
-if [[ -n "$(find . -path '*/.git/*' -prune -o -path '*/third_party/*' -prune -o \
-	-name '*.proto' -print -quit 2>/dev/null)" ]]; then
+if [[ -n "$first_party_proto" ]]; then
 	has_grpc_config="true"
 fi
 
 has_api_contract_config="false"
 # Only meaningful when protos exist; a `google.api.http` reference in any
-# FIRST-PARTY .proto marks a declared external REST surface. third_party/ is
-# left out, as in the gRPC detection above: vendored googleapis protos carry the
-# annotation themselves. `grep -rl` exits 1 on no match, which under `set -e`
-# would abort — the `|| true` and the string test absorb it.
+# first-party .proto marks a declared external REST surface. Vendored googleapis
+# protos carry the annotation themselves, so they must not count. find hands grep
+# the names itself, and starts no grep when there are none. `-type f`: a symlink
+# may point at a vendored file.
 if [[ "$has_grpc_config" == "true" ]]; then
-	if [[ -n "$(grep -rlE 'google\.api\.http' --include='*.proto' --exclude-dir=third_party . 2>/dev/null || true)" ]]; then
+	if [[ -n "$(find_first_party_protos -type f -exec grep -lE 'google\.api\.http' {} +)" ]]; then
 		has_api_contract_config="true"
 	fi
 fi
 
 # Shared component: the codegen config the advisor Reads. Prefer buf.gen.yaml
-# (where the plugins are pinned), then buf.yaml, else the first .proto outside
-# third_party/ so the finding still points somewhere concrete when buf isn't wired yet.
+# (where the plugins are pinned), then buf.yaml, else the first-party .proto
+# found above so the finding still points somewhere concrete when buf isn't wired yet.
 proto_component=""
 if [[ "$has_grpc_config" == "true" ]]; then
 	if [[ -f "buf.gen.yaml" ]]; then
@@ -664,10 +678,7 @@ if [[ "$has_grpc_config" == "true" ]]; then
 	elif [[ -f "buf.yaml" ]]; then
 		proto_component="buf.yaml"
 	else
-		# `|| true`: an unreadable directory fails find, which must not abort the gather.
-		proto_component="$(find . -path '*/.git/*' -prune -o -path '*/third_party/*' -prune -o \
-			-name '*.proto' -print 2>/dev/null | head -n1 || true)"
-		proto_component="${proto_component#./}"
+		proto_component="${first_party_proto#./}"
 	fi
 fi
 

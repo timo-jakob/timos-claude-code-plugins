@@ -62,9 +62,11 @@ stub_failing_find() {
 }
 
 # Install a `find` that lists what the real one finds in `sort $1` order, so a
-# test picks the listing order instead of inheriting the file system's.
+# test picks the listing order instead of inheriting the file system's. `-quit`
+# is dropped and the first line kept in its place, so it stops at that order's first.
 stub_ordered_find() {
-  printf '#!/usr/bin/env bash\n%q "$@" | sort %s\n' "$(command -v find)" "$1" > "$STUB/find"
+  printf '#!/usr/bin/env bash\nargs=() keep=cat\nfor a; do\n  if [[ $a == -quit ]]; then keep="head -n1"; else args+=("$a"); fi\ndone\n%q "${args[@]}" | sort %s | $keep\n' \
+    "$(command -v find)" "$1" > "$STUB/find"
   chmod +x "$STUB/find"
 }
 
@@ -690,9 +692,10 @@ CASES
   # Sorted, the .git and the nested vendored file come first; reversed, the
   # top-level third_party/ one does.
   annotated_proto "$WORK/.git/refs/heads/a.proto"
+  annotated_proto "$WORK/api/dep/.git/refs/heads/b.proto"
   annotated_proto "$WORK/api/third_party/google/api/http.proto"
   annotated_proto "$WORK/third_party/google/api/http.proto"
-  # None of the three is first-party, so there is nothing to audit yet.
+  # None of them is first-party, so there is nothing to audit yet.
   no_binary "$WORK"
   [ "$status" -eq 0 ]
   [ "$(jq -r '.tooling_configured.grpc' <<<"$output")" = "false" ]
@@ -704,6 +707,73 @@ CASES
     [ "$(jq -r '.findings_by_tool.grpc[0].component' <<<"$output")" = "proto/job.proto" ]
     [ "$(jq -r '.findings_by_tool.api_contract[0].component' <<<"$output")" = "proto/job.proto" ]
   done
+}
+
+@test "gather-go #4062: vendor/ beside a go.mod or go.work is ignored by all three decisions" {
+  # Root module, nested module, and a go.work workspace with no go.mod beside it.
+  mkdir -p "$WORK/services/foo" "$WORK/work"
+  printf 'module foo\n' > "$WORK/services/foo/go.mod"
+  printf 'go 1.24\n' > "$WORK/work/go.work"
+  annotated_proto "$WORK/vendor/google.golang.org/genproto/http.proto"
+  annotated_proto "$WORK/services/foo/vendor/example.com/a.proto"
+  annotated_proto "$WORK/work/vendor/example.com/b.proto"
+  no_binary "$WORK"
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e '.tooling_configured | (.grpc or .api_contract) | not' >/dev/null
+  echo "$output" | jq -e '.findings_by_tool | (has("grpc") or has("api_contract")) | not' >/dev/null
+  # Listed between the vendored ones, so neither order reaches it first.
+  annotated_proto "$WORK/transport/job.proto"
+  for order in '' -r; do
+    stub_ordered_find "$order"
+    with_stub "$WORK"
+    [ "$status" -eq 0 ]
+    [ "$(jq -r '.findings_by_tool.grpc[0].component' <<<"$output")" = "transport/job.proto" ]
+    [ "$(jq -r '.findings_by_tool.api_contract[0].component' <<<"$output")" = "transport/job.proto" ]
+  done
+}
+
+@test "gather-go #4062: a vendor directory with no go.mod or go.work beside it is first-party" {
+  annotated_proto "$WORK/proto/vendor/v1/vendor.proto"
+  no_binary "$WORK"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.findings_by_tool.grpc[0].component' <<<"$output")" = "proto/vendor/v1/vendor.proto" ]
+  [ "$(jq -r '.findings_by_tool.api_contract[0].component' <<<"$output")" = "proto/vendor/v1/vendor.proto" ]
+}
+
+@test "gather-go #4062: with two first-party protos the component is exactly one of them" {
+  annotated_proto "$WORK/proto/a.proto"
+  annotated_proto "$WORK/proto/b.proto"
+  no_binary "$WORK"
+  [ "$status" -eq 0 ]
+  one="$(jq -r '.findings_by_tool.grpc[0].component' <<<"$output")"
+  [ "$one" = "proto/a.proto" ] || [ "$one" = "proto/b.proto" ]
+  [ "$(jq -r '.findings_by_tool.api_contract[0].component' <<<"$output")" = "$one" ]
+}
+
+@test "gather-go #4062: first-party names with spaces and newlines are found, searched and named whole" {
+  nested="$WORK/my proto/a"$'\n'"b/job v1.proto"
+  annotated_proto "$nested"
+  # A vendored file must stay ignored when the module's own path has a space.
+  mkdir -p "$WORK/my svc"
+  printf 'module svc\n' > "$WORK/my svc/go.mod"
+  annotated_proto "$WORK/my svc/vendor/x.proto"
+  no_binary "$WORK"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.findings_by_tool.api_contract[0].component' <<<"$output")" = "${nested#"$WORK"/}" ]
+  rm "$nested"
+  no_binary "$WORK"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.tooling_configured.grpc' <<<"$output")" = "false" ]
+}
+
+@test "gather-go #4062: a symlink to a vendored annotated .proto declares no REST surface" {
+  annotated_proto "$WORK/vendor/example.com/http.proto"
+  mkdir -p "$WORK/proto"
+  ln -s ../vendor/example.com/http.proto "$WORK/proto/http.proto"
+  no_binary "$WORK"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.tooling_configured.grpc' <<<"$output")" = "true" ]
+  [ "$(jq -r '.tooling_configured.api_contract' <<<"$output")" = "false" ]
 }
 
 @test "gather-go: coverage carries a regions array (empty while withheld)" {
