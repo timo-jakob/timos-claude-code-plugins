@@ -6,8 +6,9 @@
 # per-major layout awareness (#694).
 #
 # Scope note: this first spring gather test file covers the spring_api tool
-# (#694's delivery). spring_config / spring_container / spring_boot_upgrade
-# remain uncovered — not PR-2's scope.
+# (#694's delivery). spring_boot_upgrade's PR listings are covered in
+# gather-failure-notes.bats (#4061). spring_config / spring_container remain
+# uncovered — not PR-2's scope.
 
 load assertions
 
