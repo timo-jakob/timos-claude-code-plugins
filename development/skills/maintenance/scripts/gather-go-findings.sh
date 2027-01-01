@@ -493,9 +493,10 @@ if [[ "$has_govulncheck_config" == "true" ]]; then
 		gv_err="$(mktemp)"
 		# govulncheck -json emits a STREAM of {config|progress|osv|finding}
 		# messages, not one document. jq -s slurps them; we join each `finding`
-		# to its `osv` advisory and reduce to one record per vuln, preferring the
-		# CALLED occurrence (its top trace frame carries a non-null function) over
-		# a merely-imported one.
+		# to its `osv` advisory and reduce to one record per advisory and module,
+		# preferring the CALLED occurrence (its top trace frame carries a non-null
+		# function) over a merely-imported one. The planner routes by module, so an
+		# advisory that hits several modules keeps a record, and a key, for each.
 		#
 		# EXIT CODES (govulncheck docs): with -json/-format=json it exits **0
 		# even when vulns are found** (exit 3 = ErrVulnerabilitiesFound is
@@ -522,7 +523,7 @@ if [[ "$has_govulncheck_config" == "true" ]]; then
 						module: ($t.module // null),
 						version: ($t.version // null),
 						called: (($t.function // null) != null) } ]
-				| group_by(.osv)
+				| group_by([.osv, .module])
 				| map((sort_by(.called) | reverse) | .[0])
 				# Two severity buckets: called|imported. govulncheck also emits
 				# module-level findings for required-but-unimported modules
@@ -533,7 +534,7 @@ if [[ "$has_govulncheck_config" == "true" ]]; then
 				| map({
 					type: "vulnerability",
 					rule: .osv,
-					key: ("govulncheck:" + .osv),
+					key: ("govulncheck:" + .osv + ":" + .module),
 					severity: (if .called then "called" else "imported" end),
 					component: .module,
 					line: null,

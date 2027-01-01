@@ -12016,6 +12016,31 @@ confident enough.
 User-facing docs: [how-to: let refine-issue answer the questions it is sure
 about](docs/how-to/let-refine-issue-answer-confident-questions.md).
 
+## Runtime setting: `claude_app_identity` (#4029)
+
+It says where the Claude Maintenance App's identity comes from, for a machine
+that must not hold the App's private key: a proxy outside a sandbox can hold the
+key and add the App's token to the GitHub API calls, while git pushes keep the
+person's own credentials.
+
+- **Value:** `environment`, in any case, is on. Unset and `""` mint the token as
+  before; any other value does too and is named once on stderr. The rule is
+  stated once, in `development/scripts/git/app-identity.zsh`, which every caller
+  asks instead of reading the variable.
+- **On:** `/development:open-pr` runs neither the mint script nor the Apps
+  registry probe, pushes to `origin` under its usual lease, and runs plain
+  `gh pr create` and `gh pr merge --auto` with no `GH_TOKEN` set. In between,
+  `app-identity.zsh author` reads the PR's author. Anything but an App, an
+  unreadable author included, leaves auto-merge unarmed and is reported.
+- **Scope:** the path from an issue to an open PR: open-pr, resolve-issue's
+  checkpoint push (`checkpoint.zsh`) and its escalation and clean-stop pushes.
+  Nightly maintenance, `sync-prs` and the Approver still mint their own tokens.
+- **The person is the last pusher.** A rule that requires approval from someone
+  other than the last pusher therefore blocks the person's own approval.
+
+User-facing docs: [how-to: let the environment supply the App's
+identity](docs/how-to/let-the-environment-supply-the-app-identity.md).
+
 ## Worktree pattern for parallel work
 
 The Agent tool natively supports `isolation: "worktree"`. The runtime

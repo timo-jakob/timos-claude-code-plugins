@@ -204,7 +204,8 @@ stub_zsh() {
   [ "$(jq -r '.package' <<<"$called")" = "golang.org/x/net" ]
   [ "$(jq -r '.current_version' <<<"$called")" = "v0.17.0" ]
   [ "$(jq -r '.target_version' <<<"$called")" = "v0.23.0" ]
-  [ "$(jq -r '.key' <<<"$called")" = "govulncheck:GO-2024-0001" ]
+  [ "$(jq -r '.key' <<<"$called")" = "govulncheck:GO-2024-0001:golang.org/x/net" ]
+  [ "$(jq -r '.rule' <<<"$called")" = "GO-2024-0001" ]
   [ "$(jq -r '.cve_reference' <<<"$called")" = "GO-2024-0001" ]
   [ "$(jq -r '.message' <<<"$called")" = "vuln in x/net" ]
   # The imported-only vuln: severity imported.
@@ -214,7 +215,7 @@ stub_zsh() {
 @test "gather-go #876: a vuln seen both called and imported collapses to ONE 'called' record" {
   printf 'version: "2"\n' > "$WORK/.golangci.yml"
   stub_golangci "" 0
-  # Same osv appears twice — once imported (no function), once called. group_by
+  # Same osv and module twice — once imported (no function), once called. group_by
   # + sort_by(.called)|reverse must keep exactly the called one.
   stream='{"osv":{"id":"GO-2024-0009","summary":"dup vuln"}}
 {"finding":{"osv":"GO-2024-0009","fixed_version":"v2.0.1","trace":[{"module":"github.com/x/y","version":"v1.5.0"}]}}
@@ -224,6 +225,34 @@ stub_zsh() {
   [ "$status" -eq 0 ]
   [ "$(jq -r '.findings_by_tool.govulncheck | length' <<<"$output")" = "1" ]
   [ "$(jq -r '.findings_by_tool.govulncheck[0].severity' <<<"$output")" = "called" ]
+}
+
+@test "gather-go #4039: one advisory against stdlib and a module yields one finding per module" {
+  # GO-2024-0001 is imported in stdlib, and imported and called in x/net. Each
+  # module keeps its own severity and versions, and the keys differ. A second
+  # advisory on stdlib stays its own record.
+  stream='{"osv":{"id":"GO-2024-0001","summary":"HTTP/2 flood"}}
+{"finding":{"osv":"GO-2024-0001","fixed_version":"v0.23.0","trace":[{"module":"golang.org/x/net","version":"v0.17.0","package":"golang.org/x/net/http2"}]}}
+{"finding":{"osv":"GO-2024-0001","fixed_version":"v1.24.5","trace":[{"module":"stdlib","version":"v1.24.3","package":"net/http"}]}}
+{"finding":{"osv":"GO-2024-0001","fixed_version":"v0.23.0","trace":[{"module":"golang.org/x/net","version":"v0.17.0","package":"golang.org/x/net/http2","function":"readFrame"}]}}
+{"finding":{"osv":"GO-2024-0002","fixed_version":"v1.24.7","trace":[{"module":"stdlib","version":"v1.24.3","package":"net/url"}]}}'
+  stub_govulncheck "$stream" 0
+  with_stub "$WORK"
+  [ "$status" -eq 0 ]
+  # component, package, severity, current_version, target_version, key, rule, cve
+  got="$(jq -r '.findings_by_tool.govulncheck | sort_by(.key)[]
+    | [.component, .package, .severity, .current_version, .target_version, .key, .rule, .cve_reference] | join(" ")' <<<"$output")"
+  want='golang.org/x/net golang.org/x/net called v0.17.0 v0.23.0 govulncheck:GO-2024-0001:golang.org/x/net GO-2024-0001 GO-2024-0001
+stdlib stdlib imported v1.24.3 v1.24.5 govulncheck:GO-2024-0001:stdlib GO-2024-0001 GO-2024-0001
+stdlib stdlib imported v1.24.3 v1.24.7 govulncheck:GO-2024-0002:stdlib GO-2024-0002 GO-2024-0002'
+  echo "$got"
+  [ "$got" = "$want" ]
+}
+
+@test "gather-go #4039: the comment describes one record per advisory and module" {
+  grep -qF 'reduce to one record per advisory and module' "$GATHER"
+  run grep -F 'one record per vuln' "$GATHER"
+  [ "$status" -eq 1 ]
 }
 
 @test "gather-go #876: govulncheck exit!=0 (and !=3) is WITHHELD as [] with a diagnostic note, not reported clean" {
