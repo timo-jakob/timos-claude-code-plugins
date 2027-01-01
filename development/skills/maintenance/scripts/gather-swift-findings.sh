@@ -73,12 +73,14 @@ if [[ "$has_format_lint_config" == "true" ]]; then
 	if command -v swift-format >/dev/null 2>&1; then
 		lint_log="$(mktemp)"
 		# Lint recursively over the repo; --strict so any deviation is reported.
-		# swift-format prints `path:line:col: warning: ...`; parse the paths. With
-		# such lines, a non-zero exit under --strict just means "found issues";
-		# without any, the run itself failed.
+		# swift-format prints `path:line:col: error: [Rule] ...` per violation; parse
+		# the paths. Any other `error:` line names something it could not check: a
+		# file it could not read or parse, or a bad configuration. Both exit 1 under
+		# --strict, so only the lines tell them apart (#4035).
 		lint_exit=0
+		lint_violation='^[^:]+\.swift:[0-9]+:[0-9]+: (warning|error): \['
 		swift-format lint --recursive --strict . >"$lint_log" 2>&1 || lint_exit=$?
-		violating=$(grep -oE '^[^:]+\.swift:[0-9]+:[0-9]+:' "$lint_log" 2>/dev/null | sed -E 's/:[0-9]+:[0-9]+:$//' | sort -u || true)
+		violating=$(grep -oE "$lint_violation" "$lint_log" 2>/dev/null | sed -E 's/:[0-9]+:[0-9]+: (warning|error): \[$//' | sort -u || true)
 		if [[ -n "$violating" ]]; then
 			format_lint_json=$(printf '%s\n' "$violating" | jq -R '{
 				type: "format",
@@ -89,6 +91,11 @@ if [[ "$has_format_lint_config" == "true" ]]; then
 				message: "File is not formatted per swift-format; run swift-format format -i.",
 				key: ("format_lint:" + .)
 			}' | jq -s '.')
+			lint_error=$(grep -vE "$lint_violation" "$lint_log" 2>/dev/null | grep -F 'error: ' | sed -n '1p' || true)
+			# An exit above 1 is a crash or a kill, whatever was printed before it.
+			if [[ -n "$lint_error" || "$lint_exit" -gt 1 ]]; then
+				notes+=("format_lint: the swift-format lint scan was incomplete, so files with violations may be missing from the findings: ${lint_error:-exit status $lint_exit with no error output}")
+			fi
 		else
 			format_lint_json="[]"
 			if [[ "$lint_exit" -ne 0 ]]; then
