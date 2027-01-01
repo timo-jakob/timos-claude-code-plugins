@@ -51,6 +51,8 @@ set -euo pipefail
 
 # Resolve sibling-script directory (needed to invoke gather-sonarcloud.zsh).
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)"
+# shellcheck source=vendor-pr-lib.sh
+source "$SCRIPT_DIR/vendor-pr-lib.sh"
 
 repo="${1:-}"
 [[ -n "$repo" && -d "$repo" ]] || {
@@ -275,8 +277,8 @@ fi
 # 'gh' authenticated.
 if [[ "$has_dependabot_config" == "true" ]]; then
 	if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-		gh pr list --author "app/dependabot" --state open --json number,title,body,headRefName \
-			>"$findings_dir/dependabot.json" 2>/dev/null || echo "[]" >"$findings_dir/dependabot.json"
+		list_vendor_prs "Dependabot" author "app/dependabot"
+		printf '%s\n' "$vendor_prs" >"$findings_dir/dependabot.json"
 	else
 		echo "[]" >"$findings_dir/dependabot.json"
 		notes+=("dependabot is configured but 'gh' is not available/authenticated; can't list open Dependabot PRs.")
@@ -290,13 +292,8 @@ fi
 if [[ "$has_snyk_prs_config" == "true" ]]; then
 	if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
 		# Two queries (one per prefix), merged into a single array.
-		{
-			gh pr list --state open --search "head:snyk-fix-" \
-				--json number,title,body,headRefName 2>/dev/null || echo "[]"
-			gh pr list --state open --search "head:snyk-upgrade-" \
-				--json number,title,body,headRefName 2>/dev/null || echo "[]"
-		} | jq -s 'add // []' >"$findings_dir/snyk_prs.json" 2>/dev/null ||
-			echo "[]" >"$findings_dir/snyk_prs.json"
+		list_vendor_prs "Snyk" search "head:snyk-fix-" "head:snyk-upgrade-"
+		printf '%s\n' "$vendor_prs" >"$findings_dir/snyk_prs.json"
 	else
 		echo "[]" >"$findings_dir/snyk_prs.json"
 		notes+=(".snyk file present but 'gh' is not available/authenticated; can't list open Snyk PRs.")

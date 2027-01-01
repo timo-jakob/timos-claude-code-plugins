@@ -51,6 +51,8 @@ fi
 # Resolve the script dir BEFORE cd'ing into the repo, so we can find sibling
 # helpers (parse-swift-coverage.py) regardless of the caller's cwd.
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)"
+# shellcheck source=vendor-pr-lib.sh
+source "$SCRIPT_DIR/vendor-pr-lib.sh"
 cd "$repo"
 
 notes=()
@@ -333,13 +335,6 @@ rm -rf "$cov_tmp"
 # Emit one provenance note ALWAYS, so the figure's trust level is never silent.
 notes+=("coverage measurement: source=$coverage_source, reliable=$coverage_reliable — $coverage_reason")
 
-# --- notes -> JSON -----------------------------------------------------------
-if [[ ${#notes[@]} -gt 0 ]]; then
-	notes_json=$(printf '%s\n' "${notes[@]}" | jq -R . | jq -s '.')
-else
-	notes_json="[]"
-fi
-
 # --- vendor PRs (Slice F, #446) ----------------------------------------------
 # Raw open-PR records for the planner's ecosystem + bump-level classification
 # (swift-maintenance-planner § 5a). Requires gh authenticated; degrades to []
@@ -347,8 +342,8 @@ fi
 dependabot_json="null"
 if [[ "$has_dependabot_config" == "true" ]]; then
 	if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-		dependabot_json="$(gh pr list --author "app/dependabot" --state open \
-			--json number,title,body,headRefName 2>/dev/null || echo "[]")"
+		list_vendor_prs "Dependabot" author "app/dependabot"
+		dependabot_json="$vendor_prs"
 	else
 		dependabot_json="[]"
 		notes+=("dependabot is configured but 'gh' is not available/authenticated; can't list open Dependabot PRs.")
@@ -358,12 +353,8 @@ fi
 snyk_prs_json="null"
 if [[ "$has_snyk_prs_config" == "true" ]]; then
 	if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-		snyk_prs_json="$({
-			gh pr list --state open --search "head:snyk-fix-" \
-				--json number,title,body,headRefName 2>/dev/null || echo "[]"
-			gh pr list --state open --search "head:snyk-upgrade-" \
-				--json number,title,body,headRefName 2>/dev/null || echo "[]"
-		} | jq -s 'add // []' 2>/dev/null || echo "[]")"
+		list_vendor_prs "Snyk" search "head:snyk-fix-" "head:snyk-upgrade-"
+		snyk_prs_json="$vendor_prs"
 	else
 		snyk_prs_json="[]"
 		notes+=(".snyk file present but 'gh' is not available/authenticated; can't list open Snyk PRs.")
@@ -373,12 +364,20 @@ fi
 renovate_json="null"
 if [[ "$has_renovate_config" == "true" ]]; then
 	if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-		renovate_json="$(gh pr list --author "app/renovate" --state open \
-			--json number,title,body,headRefName 2>/dev/null || echo "[]")"
+		list_vendor_prs "Renovate" author "app/renovate"
+		renovate_json="$vendor_prs"
 	else
 		renovate_json="[]"
 		notes+=("renovate is configured but 'gh' is not available/authenticated; can't list open Renovate PRs.")
 	fi
+fi
+
+# --- notes -> JSON -----------------------------------------------------------
+# Last, so that every section above can still add a note.
+if [[ ${#notes[@]} -gt 0 ]]; then
+	notes_json=$(printf '%s\n' "${notes[@]}" | jq -R . | jq -s '.')
+else
+	notes_json="[]"
 fi
 
 # --- emit --------------------------------------------------------------------
