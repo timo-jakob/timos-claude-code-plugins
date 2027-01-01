@@ -88,3 +88,43 @@ setup() { gather_notes_setup "$(cd "$BATS_TEST_DIRNAME/.." && pwd)"; }
   [ "$(jq -c '[.findings_by_tool.format_lint[].component]' "$OUT")" = '["Sources/App.swift"]' ]
   [ -z "$(tool_notes format_lint)" ]
 }
+
+# incomplete_scan <exit> <swift-format output> <error> — App.swift is the only
+# finding, and the note says the scan was incomplete and why.
+incomplete_scan() {
+  stub "$STUB/swift-format" "$1" '' "$2"
+  PATH="$STUB:$PATH" bash "$SCRIPTS/gather-swift-findings.sh" "$R" > "$OUT" || return 1
+  [ "$(jq -c '[.findings_by_tool.format_lint[].component]' "$OUT")" = '["Sources/App.swift"]' ] || return 1
+  [ "$(tool_notes format_lint)" = "format_lint: the swift-format lint scan was incomplete, so files with violations may be missing from the findings: $3" ] || return 1
+  # No second line of the output leaked in as a note of its own.
+  [ -z "$(tool_notes '<unknown>')" ]
+}
+
+@test "#4035 a swift-format run that fails partway lists its violations and notes the incomplete scan" {
+  printf '{ "version": 1 }\n' > "$R/.swift-format"
+  # The lines are swift-format 6.3's own, and it exits 1 for all of them.
+  local bad=$'Sources/App.swift:3:1: error: [Indentation] indent by 2 spaces\n'
+  local unreadable='<unknown>: error: Unable to open Sources/Invoice.swift: file is not readable or does not exist'
+  local unparsable="$R/Sources/Tax.swift:1:8: error: expected ')' to end parameter clause"
+  incomplete_scan 1 "$unreadable"$'\n'"$bad" "$unreadable"
+  # A file it could not parse was not checked, so it is no finding. The note
+  # quotes the first error only.
+  incomplete_scan 1 "$bad$unparsable"$'\n'"$unreadable"$'\n' "$unparsable"
+  # A crash after the first violations.
+  incomplete_scan 133 "$bad" "exit status 133 with no error output"
+}
+
+@test "#4035 violations alone leave no incomplete-scan note, whatever their text says" {
+  printf '{ "version": 1 }\n' > "$R/.swift-format"
+  stub "$STUB/swift-format" 1 '' $'Sources/App.swift:3:1: error: [NoBlockComments] replace "error: " comment\nSources/Tax.swift:9:5: warning: [Spacing] add 1 space\n'
+  PATH="$STUB:$PATH" bash "$SCRIPTS/gather-swift-findings.sh" "$R" > "$OUT"
+  [ "$(jq -c '[.findings_by_tool.format_lint[].component]' "$OUT")" = '["Sources/App.swift","Sources/Tax.swift"]' ]
+  [ -z "$(tool_notes format_lint)" ]
+}
+
+@test "#4035 a run that only fails to parse a file lists no finding and is noted as failed" {
+  printf '{ "version": 1 }\n' > "$R/.swift-format"
+  stub "$STUB/swift-format" 1 '' "$R/Sources/Tax.swift:1:8: error: expected ')' to end parameter clause"$'\n'
+  gather swift format_lint
+  [ "$(tool_notes format_lint)" = "format_lint: swift-format lint exited 1 without a violation signature; findings could not be collected." ]
+}
