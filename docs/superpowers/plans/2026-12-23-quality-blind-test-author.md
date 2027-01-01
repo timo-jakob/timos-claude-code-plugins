@@ -389,3 +389,22 @@ E4.
   bugs it files.
 - Design roadmap step 4: the `security` part.
 - Seal the start hook and the acceptance CI job, the limit this step accepts.
+
+## Amendments after refinement and build (2027-01-01)
+
+The tasks above are kept as they were approved. The epic was built from its refined stories, and where those differ
+from a task, the story decided. The design document's amendments section lists the changed decisions. This section
+records how the plan's shape changed:
+
+- **Task 6 became an inner epic.** The size check split bootstrap adoption (#3836) into four stories:
+  - the first manifest, check script and workflow (#3850);
+  - the required check (#3851);
+  - the Approver policy line (#3852);
+  - the formatter and linter excludes (#3853).
+- **One story was added.** The seal accepts story 0 as sealed by bootstrap (#3929).
+- **Task 7 seals the existing tests.** The adoption issue no longer adds an empty manifest. A human seals the existing
+  tests once in the adoption pull request, and `acceptance-seal` becomes required after it merges (#3837).
+- **E4 had no model-driven half.** The quality plugin ships an agent and no skill, so E4 ran the scripts end to end
+  against a scratch target and the whole suite on `main`. Dispatching the agent on the fixture bundle was left out.
+- **Follow-ups.** The review of the epic's stories filed them as separate issues, listed on #3830. Roadmap steps 2 to 4
+  are not filed yet.
