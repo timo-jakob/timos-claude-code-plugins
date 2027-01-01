@@ -48,10 +48,12 @@ Nothing is branched or built until the story has passed three checks.
    pass and the docs are handled. A type without a profile falls back to generic rules.
 3. **Step 2 — implement.** The change is written from the issue's `story-spec/v1` block, or from its prose when there
    is none. Acceptance tests for the story's test cases ship in the same PR, and so do the user docs the change needs.
-   A size pre-flight runs before the first edit: a change that would touch too many files, or straddle plugins, stops
-   and parks the story with the `needs-split` label without asking. In a run you started, a chained refinement then
-   files the split and the run builds the children. A pipeline run stops there. No run offers to build it as one
-   change any more.
+   In a repo that has adopted [the quality part](quality-part.md), the run does not write those tests itself: before
+   its first edit, `quality:acceptance-author` writes them from the requirements alone, the run seals them, and it
+   checks the seal before it opens the PR. An `unclear` answer sends the story back to refinement. A size pre-flight
+   runs before the first edit: a change that would touch too many files, or straddle plugins, stops and parks the
+   story with the `needs-split` label without asking. In a run you started, a chained refinement then files the split
+   and the run builds the children. A pipeline run stops there. No run offers to build it as one change any more.
 4. **Step 3 — test gate.** The profile's gate runs: the whole test suite plus the repo's own checks (pre-commit, the C4
    currency check, a strict docs build where it applies). A red gate that cannot be fixed abandons the run.
 5. **Step 3.5 — the local review loop.** A panel of reviewers examines the change, a fix pass addresses what they
@@ -145,6 +147,7 @@ second failure for the same cause stops the run.
 | You | Start the run; answer questions about a blocker the run cannot classify, a round's open decisions between rounds, and extension questions; approve PRs on a Claude-plugin repo |
 | `resolve-issue` (conductor) | Branches, implements, starts each round's gate, launches each round's workflow and reads its result, commits, mints the writer token |
 | `story-readiness` | Gates every story, and every child of an epic, before any code |
+| `quality:acceptance-author` | In a repo that has adopted quality, writes the story's acceptance tests from the requirements alone, before any code |
 | `review-round.js` | Runs one review round as a background workflow: dispatches the round's subagents in order and returns the round's result |
 | `round-panel` and its reviewers | Review each round's tree, one reviewer per dimension |
 | `round-decide`, `round-risk` | Settle tool claims; optionally weigh risk |

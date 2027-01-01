@@ -28,6 +28,9 @@ behind the plugins. Read these to understand *why* things are the way they are.
 - [Protection needs](protection-needs.md) — why a whole product is rated on the owner's scale, how the kinds of
   information it holds lead to the rating, what a component contributes, and why a decided target is checked
   against its level.
+- [The quality part](quality-part.md) — why a story's acceptance tests are
+  written blind, from the requirements alone, what quality may read, what the
+  seal does and does not guarantee, and the steps still planned.
 - [The Claude Approver — design summary](claude-approver.md) — the movable
   human/AI approval seam, its two-App identity model, and the gating rules.
 - [The C4 architecture docs](c4-architecture-docs.md) — the two-level C4 model

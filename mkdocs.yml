@@ -90,6 +90,7 @@ nav:
       - Adopt the Claude Approver: how-to/adopt-the-approver.md
       - Adopt C4 architecture docs: how-to/adopt-c4-architecture-docs.md
       - Amend a C4 diagram: how-to/amend-a-c4-diagram.md
+      - Adopt quality: how-to/adopt-quality.md
       - Adopt the ops surface: how-to/adopt-the-ops-surface.md
       - Keep app repos out of the cluster: how-to/keep-app-repos-out-of-the-cluster.md
       - Bootstrap a GitOps repository: how-to/bootstrap-a-gitops-repo.md
@@ -103,6 +104,7 @@ nav:
       - Set a corner-case risk threshold: how-to/set-a-corner-case-risk-threshold.md
       - Run epics strictly sequentially: how-to/run-epics-strictly-sequentially.md
       - Run resolve-issue unattended: how-to/run-resolve-issue-unattended.md
+      - Let the environment supply the App's identity: how-to/let-the-environment-supply-the-app-identity.md
       - Run maintenance on a schedule: how-to/run-maintenance-on-a-schedule.md
       - See how long a running test gate has left: how-to/see-how-long-a-gate-has-left.md
       - See where a chain run stands: how-to/see-where-a-chain-run-stands.md
@@ -128,6 +130,7 @@ nav:
       - Target architecture format: reference/target-architecture.md
       - Feature definition format: reference/feature-definition.md
       - Protection contracts: reference/protection-contracts.md
+      - Acceptance seal: reference/acceptance-seal.md
       - c4_drift findings: reference/c4-drift-findings.md
       - Grafana hand-off contract: reference/telemetry-grafana-handoff.md
       - Product board: reference/product-board.md
@@ -150,6 +153,7 @@ nav:
       - The delivery loop: explanation/delivery-loop.md
       - The product stage and the technical stage: explanation/product-and-technical-stage.md
       - Protection needs: explanation/protection-needs.md
+      - The quality part: explanation/quality-part.md
       - The Claude Approver: explanation/claude-approver.md
       - The C4 architecture docs: explanation/c4-architecture-docs.md
       - Linked reference documents: explanation/linked-reference-documents.md

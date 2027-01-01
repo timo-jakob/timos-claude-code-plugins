@@ -44,7 +44,8 @@
 #       write the marker; print the marker. --work-dir / --status-file default
 #       to the durable ones clean-stop.zsh names. Without --remote the push goes
 #       to the Maintenance App's token URL, falling back to `origin` (as the
-#       user) when no token can be minted.
+#       user) when no token can be minted. With claude_app_identity=environment
+#       (app-identity.zsh, #4029) it mints nothing and pushes to `origin`.
 #   checkpoint.zsh read  --repo-dir DIR --issue N --mode attended|unattended [--remote NAME|URL]
 #       The `--resume` check. Refuses in mode unattended (exit 4), with no
 #       marker (exit 3), and when the remote branch head is not the marker's SHA
@@ -238,11 +239,15 @@ write)
     [[ "$l_branch" == "$branch" ]] && lease_arg=("--force-with-lease=$branch:$l_sha")
   fi
 
-  # push: the explicit --remote, else the Maintenance App, else origin
+  # push: the explicit --remote, else origin when the environment supplies the
+  # App's identity (#4029), else the Maintenance App, else origin
   local token_file="" push_ok=0 via=""
   if [[ -n "$remote" ]]; then
     git -C "$repo_dir" push -q --no-verify "${lease_arg[@]}" "$remote" "HEAD:refs/heads/$branch" >/dev/null 2>&1 && push_ok=1
     via="$remote"
+  elif [[ "$(zsh "${self_dir}/../../../scripts/git/app-identity.zsh" mode)" == environment ]]; then
+    git -C "$repo_dir" push -q --no-verify "${lease_arg[@]}" origin "HEAD:refs/heads/$branch" >/dev/null 2>&1 && push_ok=1
+    via="origin"
   else
     local mint="${CHECKPOINT_MINT_BIN:-${self_dir}/../../maintenance/scripts/mint-maintenance-token.zsh}"
     if [[ "$repo_id" == */* ]]; then
