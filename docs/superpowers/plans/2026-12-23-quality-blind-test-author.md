@@ -402,8 +402,9 @@ records how the plan's shape changed:
   - the Approver policy line (#3852);
   - the formatter and linter excludes (#3853).
 - **One story was added.** The seal accepts story 0 as sealed by bootstrap (#3929).
-- **Task 7 seals the existing tests.** The adoption issue no longer adds an empty manifest. A human seals the existing
-  tests once in the adoption pull request, and `acceptance-seal` becomes required after it merges (#3837).
+- **Task 7 seals the existing tests.** An empty manifest is no longer what merges. The adoption pull request adds it,
+  a human seals the existing tests into it by hand before the merge, and `acceptance-seal` becomes required once
+  the pull request has merged (#3837).
 - **E4 had no model-driven half.** The quality plugin ships an agent and no skill, so E4 ran the scripts end to end
   against a scratch target and the whole suite on `main`. Dispatching the agent on the fixture bundle was left out.
 - **Follow-ups.** The review of the epic's stories filed them as separate issues, listed on #3830. Roadmap steps 2 to 4

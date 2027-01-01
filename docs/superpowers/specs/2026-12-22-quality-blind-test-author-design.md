@@ -329,8 +329,8 @@ disagrees with this section, this section and the story it names decide. The shi
 - **The CI check is required in both paths.** `acceptance-seal` is a required check in a new repo (#3851). In an
   existing repo it becomes required once the adoption pull request has merged and the check reports intact on the
   default branch. The adopted repo also gets the Approver policy line (#3837, #3852).
-- **A change to the seeded check script or workflow goes to a human.** A pull request that changes or removes them
-  is never approved by the AI Approver (#3852).
+- **A change to the seeded check script goes to a human.** A pull request that changes or removes it is never
+  approved by the AI Approver (#3852).
 - **A test that fails the dry run is not a dispute.** The dry run only reports. Its error lines go back to the test
   author, who may rewrite the test (#3833, #3834).
 - **No harness for a surface means `unclear`.** When neither the bundle nor an existing harness says how a new test
