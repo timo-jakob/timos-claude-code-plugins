@@ -369,8 +369,11 @@ coverage_reason="Coverage was not measured."
 
 # Test presence: any *_test.go anywhere under the module (Go's coverage is
 # toolchain-built-in, so there's no config to detect — tests are the gate).
+# The printed match alone decides: find also exits 1 when it could not read some
+# directory, and under pipefail a pipe into `grep -q` would turn that into "no
+# tests" (and is a race on its own, SC2337).
 go_has_tests="false"
-if find . -path '*/.git' -prune -o -name '*_test.go' -print -quit 2>/dev/null | grep -q .; then
+if [[ -n "$(find . -path '*/.git' -prune -o -name '*_test.go' -print -quit 2>/dev/null)" ]]; then
 	go_has_tests="true"
 fi
 
@@ -632,9 +635,10 @@ fi
 #                  go-api-contract-advisor audits the four-stage proto-first
 #                  REST pipeline (buf wiring, annotation completeness, gateway
 #                  registration, 2.0->3.0 spec conversion).
+# As with go_has_tests, the printed match alone decides, not find's exit status.
 has_grpc_config="false"
-if find . -path '*/.git/*' -prune -o -path '*/third_party/*' -prune -o \
-	-name '*.proto' -print -quit 2>/dev/null | grep -q .; then
+if [[ -n "$(find . -path '*/.git/*' -prune -o -path '*/third_party/*' -prune -o \
+	-name '*.proto' -print -quit 2>/dev/null)" ]]; then
 	has_grpc_config="true"
 fi
 
@@ -658,7 +662,8 @@ if [[ "$has_grpc_config" == "true" ]]; then
 	elif [[ -f "buf.yaml" ]]; then
 		proto_component="buf.yaml"
 	else
-		proto_component="$(find . -path '*/.git/*' -prune -o -name '*.proto' -print 2>/dev/null | head -n1)"
+		# `|| true`: an unreadable directory fails find, which must not abort the gather.
+		proto_component="$(find . -path '*/.git/*' -prune -o -name '*.proto' -print 2>/dev/null | head -n1 || true)"
 		proto_component="${proto_component#./}"
 	fi
 fi

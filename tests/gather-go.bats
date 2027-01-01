@@ -53,6 +53,14 @@ stub_golangci() {
 # Run with ONLY the stubbed golangci-lint visible (never the host's).
 with_stub() { run env PATH="$STUB:$ISO" bash "$GATHER" "$@"; }
 
+# Install a `find` that prints what the real one finds and then exits 1, as find
+# does when it could not read some directory. A stub, not a chmod 000 directory:
+# root reads those, so the case would silently stop testing anything.
+stub_failing_find() {
+  printf '#!/usr/bin/env bash\n%q "$@"\nexit 1\n' "$(command -v find)" > "$STUB/find"
+  chmod +x "$STUB/find"
+}
+
 # Install a fake `govulncheck` that emits $1 (a canned -json message stream) on
 # stdout and exits $2 — lets a test drive the gather's govulncheck jq parse
 # (streaming slurp, osv-join, called-over-imported preference, finding schema)
@@ -609,6 +617,23 @@ CASES
   [ "$(jq -r '.findings_by_tool.grpc[0].component' <<<"$output")" = "buf.gen.yaml" ]
 }
 
+@test "gather-go #4045: a .proto counts even when find exits 1, and the gather still finishes" {
+  stub_failing_find
+  # A vendored .proto alone is still no gRPC config.
+  mkdir -p "$WORK/third_party/google" "$WORK/proto"
+  printf 'syntax = "proto3";\n' > "$WORK/third_party/google/api.proto"
+  with_stub "$WORK"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.tooling_configured.grpc' <<<"$output")" = "false" ]
+  rm -r "$WORK/third_party"
+  printf 'syntax = "proto3";\n' > "$WORK/proto/ledger.proto"
+  with_stub "$WORK"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.tooling_configured.grpc' <<<"$output")" = "true" ]
+  # No buf config, so the component comes from a second, equally failing find.
+  [ "$(jq -r '.findings_by_tool.grpc[0].component' <<<"$output")" = "proto/ledger.proto" ]
+}
+
 @test "gather-go: coverage carries a regions array (empty while withheld)" {
   # The region-scoped gate consumes coverage.regions; the gather always emits
   # the key (empty [] while coverage is unmeasured).
@@ -892,6 +917,20 @@ CASES
   [ "$status" -eq 0 ]
   echo "$output" | jq -e '.coverage.overall == null' >/dev/null
   [ "$(jq -r .coverage.measurement.reliable <<<"$output")" = "false" ]
+  echo "$output" | jq -e '.coverage.measurement.reason | test("go. is not on PATH")' >/dev/null
+}
+
+@test "gather-go #4045: a *_test.go counts even when find exits 1" {
+  stub_failing_find
+  # One inside .git alone is still no test.
+  mkdir -p "$WORK/.git" "$WORK/calc"
+  printf 'package calc\n' > "$WORK/.git/calc_test.go"
+  with_stub "$WORK"
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e '.coverage.measurement.reason | test("nothing to cover")' >/dev/null
+  printf 'package calc\n' > "$WORK/calc/calc_test.go"
+  with_stub "$WORK"
+  [ "$status" -eq 0 ]
   echo "$output" | jq -e '.coverage.measurement.reason | test("go. is not on PATH")' >/dev/null
 }
 
