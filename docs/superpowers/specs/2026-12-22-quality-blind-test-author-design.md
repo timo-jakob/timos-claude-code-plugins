@@ -314,3 +314,25 @@ Agreed with the maintainer, each to be designed on its own:
    blind. An open one blocks promotion to production.
 4. **A `security` part** that penetration-tests the staging system. Unlike
    quality it reads the target architecture, which names the attack surface.
+
+## Amendments after refinement and build (2027-01-01)
+
+Refining and building epic #3830 changed these decisions. The body above is kept as it was approved. Where it
+disagrees with this section, this section and the story it names decide. The shipped behaviour is in
+[the seal reference](../../reference/acceptance-seal.md) and [the adoption how-to](../../how-to/adopt-quality.md).
+
+- **An unlisted file breaks the seal.** Every file under `tests/acceptance/` must be listed in the manifest. A new
+  repo's first manifest therefore lists the tests bootstrap rendered, sealed as story 0 (#3850, #3929).
+- **Existing tests are sealed once, at adoption.** This replaces "existing acceptance tests are not sealed
+  retroactively" and the empty manifest in *Adoption*. The adoption issue has a human seal every file under
+  `tests/acceptance/` by hand in the adoption pull request (#3837).
+- **The CI check is required in both paths.** `acceptance-seal` is a required check in a new repo (#3851). In an
+  existing repo it becomes required once the adoption pull request has merged and the check reports intact on the
+  default branch. The adopted repo also gets the Approver policy line (#3837, #3852).
+- **A change to the seeded check script goes to a human.** A pull request that changes or removes it is never
+  approved by the AI Approver (#3852).
+- **A test that fails the dry run is not a dispute.** The dry run only reports. Its error lines go back to the test
+  author, who may rewrite the test (#3833, #3834).
+- **No harness for a surface means `unclear`.** When neither the bundle nor an existing harness says how a new test
+  reaches the product, the author returns `unclear` with that question. The agent file fixes no convention of its
+  own (#3833).
