@@ -643,18 +643,20 @@ if [[ -n "$(find . -path '*/.git/*' -prune -o -path '*/third_party/*' -prune -o 
 fi
 
 has_api_contract_config="false"
-# Only meaningful when protos exist; a `google.api.http` reference in ANY .proto
-# marks a declared external REST surface. `grep -rl` exits 1 on no match, which
-# under `set -e` would abort — the `|| true` and the string test absorb it.
+# Only meaningful when protos exist; a `google.api.http` reference in any
+# FIRST-PARTY .proto marks a declared external REST surface. third_party/ is
+# left out, as in the gRPC detection above: vendored googleapis protos carry the
+# annotation themselves. `grep -rl` exits 1 on no match, which under `set -e`
+# would abort — the `|| true` and the string test absorb it.
 if [[ "$has_grpc_config" == "true" ]]; then
-	if [[ -n "$(grep -rlE 'google\.api\.http' --include='*.proto' . 2>/dev/null || true)" ]]; then
+	if [[ -n "$(grep -rlE 'google\.api\.http' --include='*.proto' --exclude-dir=third_party . 2>/dev/null || true)" ]]; then
 		has_api_contract_config="true"
 	fi
 fi
 
 # Shared component: the codegen config the advisor Reads. Prefer buf.gen.yaml
-# (where the plugins are pinned), then buf.yaml, else the first .proto so the
-# finding still points somewhere concrete when buf isn't wired yet.
+# (where the plugins are pinned), then buf.yaml, else the first .proto outside
+# third_party/ so the finding still points somewhere concrete when buf isn't wired yet.
 proto_component=""
 if [[ "$has_grpc_config" == "true" ]]; then
 	if [[ -f "buf.gen.yaml" ]]; then
@@ -663,7 +665,8 @@ if [[ "$has_grpc_config" == "true" ]]; then
 		proto_component="buf.yaml"
 	else
 		# `|| true`: an unreadable directory fails find, which must not abort the gather.
-		proto_component="$(find . -path '*/.git/*' -prune -o -name '*.proto' -print 2>/dev/null | head -n1 || true)"
+		proto_component="$(find . -path '*/.git/*' -prune -o -path '*/third_party/*' -prune -o \
+			-name '*.proto' -print 2>/dev/null | head -n1 || true)"
 		proto_component="${proto_component#./}"
 	fi
 fi

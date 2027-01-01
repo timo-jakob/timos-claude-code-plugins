@@ -61,6 +61,27 @@ stub_failing_find() {
   chmod +x "$STUB/find"
 }
 
+# Install a `find` that lists what the real one finds in `sort $1` order, so a
+# test picks the listing order instead of inheriting the file system's.
+stub_ordered_find() {
+  printf '#!/usr/bin/env bash\n%q "$@" | sort %s\n' "$(command -v find)" "$1" > "$STUB/find"
+  chmod +x "$STUB/find"
+}
+
+# Install a `grep` that prints what the real one finds and then exits 2 on the
+# google.api.http search, as grep does when it could not read some file.
+stub_failing_api_grep() {
+  printf '#!/usr/bin/env bash\n%q "$@"\nrc=$?\ncase "$*" in *google*) exit 2 ;; esac\nexit $rc\n' \
+    "$(command -v grep)" > "$STUB/grep"
+  chmod +x "$STUB/grep"
+}
+
+# An annotated .proto at $1, as googleapis ships them.
+annotated_proto() {
+  mkdir -p "$(dirname "$1")"
+  printf 'syntax = "proto3";\nservice S {\n  rpc G(R) returns (T) { option (google.api.http) = { get: "/v1/t" }; }\n}\n' > "$1"
+}
+
 # Install a fake `govulncheck` that emits $1 (a canned -json message stream) on
 # stdout and exits $2 — lets a test drive the gather's govulncheck jq parse
 # (streaming slurp, osv-join, called-over-imported preference, finding schema)
@@ -632,6 +653,57 @@ CASES
   [ "$(jq -r '.tooling_configured.grpc' <<<"$output")" = "true" ]
   # No buf config, so the component comes from a second, equally failing find.
   [ "$(jq -r '.findings_by_tool.grpc[0].component' <<<"$output")" = "proto/ledger.proto" ]
+}
+
+@test "gather-go #4059: google.api.http only under third_party/ leaves api_contract unconfigured" {
+  mkdir -p "$WORK/proto"
+  printf 'syntax = "proto3";\npackage ledger.v1;\n' > "$WORK/proto/ledger.proto"
+  annotated_proto "$WORK/third_party/google/longrunning/operations.proto"
+  annotated_proto "$WORK/proto/third_party/google/api/http.proto"
+  no_binary "$WORK"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.tooling_configured.grpc' <<<"$output")" = "true" ]
+  [ "$(jq -r '.tooling_configured.api_contract' <<<"$output")" = "false" ]
+  [ "$(jq -r '.findings_by_tool | has("api_contract")' <<<"$output")" = "false" ]
+  # A first-party annotation beside the vendored ones is still exactly one finding.
+  annotated_proto "$WORK/proto/job.proto"
+  no_binary "$WORK"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.tooling_configured.api_contract' <<<"$output")" = "true" ]
+  [ "$(jq -r '.findings_by_tool.api_contract | length' <<<"$output")" = "1" ]
+}
+
+@test "gather-go #4059: a google.api.http match counts even when grep exits 2" {
+  stub_failing_api_grep
+  mkdir -p "$WORK/proto"
+  printf 'syntax = "proto3";\n' > "$WORK/proto/ledger.proto"
+  with_stub "$WORK"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.tooling_configured.api_contract' <<<"$output")" = "false" ]
+  annotated_proto "$WORK/proto/job.proto"
+  with_stub "$WORK"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.tooling_configured.api_contract' <<<"$output")" = "true" ]
+}
+
+@test "gather-go #4059: the component is the first-party .proto in either listing order" {
+  # Sorted, the .git and the nested vendored file come first; reversed, the
+  # top-level third_party/ one does.
+  annotated_proto "$WORK/.git/refs/heads/a.proto"
+  annotated_proto "$WORK/api/third_party/google/api/http.proto"
+  annotated_proto "$WORK/third_party/google/api/http.proto"
+  # None of the three is first-party, so there is nothing to audit yet.
+  no_binary "$WORK"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.tooling_configured.grpc' <<<"$output")" = "false" ]
+  annotated_proto "$WORK/proto/job.proto"
+  for order in '' -r; do
+    stub_ordered_find "$order"
+    with_stub "$WORK"
+    [ "$status" -eq 0 ]
+    [ "$(jq -r '.findings_by_tool.grpc[0].component' <<<"$output")" = "proto/job.proto" ]
+    [ "$(jq -r '.findings_by_tool.api_contract[0].component' <<<"$output")" = "proto/job.proto" ]
+  done
 }
 
 @test "gather-go: coverage carries a regions array (empty while withheld)" {
