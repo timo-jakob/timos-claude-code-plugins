@@ -38,6 +38,8 @@ NODES=(
   "22 type:bug,type:enabler  0   -               -             null"
   "23 -                      104 owner/repo      enhancement,type:feature 104"
   "24 Type:Feature           0   -               -             null"
+  "25 type:enabler,type:feature 0 -             -             25"
+  "26 type:feature,type:idea 0   -               -             26"
 )
 
 # Every check runs under both spellings of --repo: the comparison with the
