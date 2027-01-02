@@ -3700,12 +3700,14 @@ Go-toolchain bumps → `go-runtime-upgrade` (the no-Dockerfile path above).
 advisors extend the tool universe, mirroring Java's `grpc` + `openapi` in
 spirit but realized proto-first (epic decision 2026-07-19: proto is the
 single source of truth, grpc-gateway the generated REST facade, the OpenAPI
-document a generated artifact). **`grpc`** is configured whenever `.proto`
-files exist; the gather emits one `grpc:proto-audit` finding and
+document a generated artifact). **`grpc`** is configured whenever first-party
+`.proto` files exist, which are those outside `.git/`, `third_party/` and a
+`vendor` directory beside a `go.mod` or `go.work`; the gather emits one
+`grpc:proto-audit` finding and
 `go-grpc-advisor` audits the buf `buf generate` wiring — `protoc-gen-go` +
 `protoc-gen-go-grpc` pinned in `buf.gen.yaml`, `buf lint` + `buf breaking`
 gating the contract, generated sources (`*.pb.go`, `*_grpc.pb.go`) excluded
-from coverage. **`api_contract`** is configured only when a `.proto` declares
+from coverage. **`api_contract`** is configured only when a first-party `.proto` declares
 an **external** REST surface (carries a `google.api.http` annotation) — an
 internal-only gRPC service has none, so `api_contract` stays unconfigured
 under the "gRPC internal, REST external" policy rather than being pushed a
