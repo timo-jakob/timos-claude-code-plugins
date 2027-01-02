@@ -444,7 +444,6 @@ file_stories() {
     '{"children":[{"title":"a","body":"a","files":[],"repo":"web"},{"title":"b","body":"b","files":[],"repo":"o/api"}]}' \
     '{"children":[{"title":"a","body":"a","files":[],"repo":"o/web","contract":true},{"title":"b","body":"b","files":[],"repo":"o/api","contract":true}]}' \
     '{"children":[{"title":"a","body":"a","files":[],"repo":"o/web","contract":"yes"},{"title":"b","body":"b","files":[],"repo":"o/api"}]}' \
-    '{"children":[{"title":"a","body":"a","files":[],"repo":"o/web"}]}' \
     'not json'; do
     printf '%s' "$bad" > "$PLAN"
     file_stories
@@ -452,6 +451,88 @@ file_stories() {
     [ -z "$output" ]
   done
   [ ! -s "$GH_LOG" ]
+}
+
+@test "a plan of one child built in another repo files that story there, and the Feature becomes an epic (#4066)" {
+  printf '%s' '{"children":[{"title":"feat(api): export invoices as CSV","body":"Implements AC-1 and AC-2.","files":["api/export.go"],"repo":"o/api"}]}' > "$PLAN"
+  file_stories
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | jq -e '.error == null and .relabelled and .commented and ([.filed[] | [.index, .repo, .issue, .contract, .linked, .reused]] == [[1,"o/api",901,false,true,false]])' >/dev/null
+  grep -qx 'create o/api#901 label=needs-refinement title=feat(api): export invoices as CSV' "$GH_LOG"
+  [ "$(grep -c '^create ' "$GH_LOG")" = 1 ]
+  grep -qx 'link repos/o/comp/issues/700/sub_issues o/api#901' "$GH_LOG"
+  grep -qx 'edge o/api#901 blockedBy o/comp#650' "$GH_LOG"
+  grep -qx 'edit issue edit 700 --repo o/comp --remove-label needs-refinement --add-label epic' "$GH_LOG"
+  grep -qx 'comment 700 o/comp' "$GH_LOG"
+  grep -qx -- '- o/api#901 — feat(api): export invoices as CSV (blocked by o/comp#650)' "$STUB_DIR/trail.md"
+}
+
+@test "the trail of a one-child plan says the work lies in one member repo, never in more than one (#4066)" {
+  printf '%s' '{"children":[{"title":"a","body":"a","files":["x"],"repo":"o/api"}]}' > "$PLAN"
+  file_stories
+  [ "$status" -eq 0 ]
+  local t; t="$(cat "$STUB_DIR/trail.md")"
+  contains "$t" '**Filed in its member repo** (`/development:refine-issue`, technical stage): this Feature'"'"'s work'
+  contains "$t" 'lies entirely in one member repo, so it was filed there as one story, a native sub-issue of this'
+  contains "$t" 'The story carries `needs-refinement`; this issue is now an `epic`.'
+  run -1 grep -q 'more than one repo' "$STUB_DIR/trail.md"
+  run -1 grep -q 'Split across member repos' "$STUB_DIR/trail.md"
+  run -1 grep -q 'Each story carries' "$STUB_DIR/trail.md"
+  # a plan of two or more keeps the split wording
+  three_story_plan
+  echo 0 > "$STUB_DIR/created"; echo '[]' > "$STUB_DIR/subs.json"; : > "$GH_LOG"; rm -f "$STUB_DIR/links"
+  file_stories
+  [ "$status" -eq 0 ]
+  grep -qF 'in more than one repo, so it was split into 3 stories, each filed in its own repo as a native' "$STUB_DIR/trail.md"
+  grep -qx 'Each story carries `needs-refinement`; this issue is now an `epic`.' "$STUB_DIR/trail.md"
+}
+
+@test "a plan of one child built in the Feature's own repo is refused before any write, in any case of the repo (#4066)" {
+  local own
+  for own in o/comp O/Comp; do
+    printf '{"children":[{"title":"a","body":"a","files":["x"],"repo":"%s"}]}' "$own" > "$PLAN"
+    file_stories
+    [ "$status" -eq 3 ]
+    [ -z "$output" ]
+    contains "$stderr" "malformed plan: a plan of one child needs that child built in a repo other than the Feature repo"
+  done
+  [ ! -s "$GH_LOG" ]
+}
+
+@test "a plan with no children is refused before any write (#4066)" {
+  printf '%s' '{"children":[]}' > "$PLAN"
+  file_stories
+  [ "$status" -eq 3 ]
+  [ -z "$output" ]
+  contains "$stderr" "malformed plan: a plan needs at least one child"
+  [ ! -s "$GH_LOG" ]
+}
+
+@test "the refiner, the technical stage and the how-to state the one-member-repo case (#4066)" {
+  local f="$REPO_ROOT/development/agents/issue-refiner.md"
+  grep -qF -- '- **A Feature whose work lies entirely in one other member repo is filed there' "$f"
+  grep -qF -- '(#4066).** When the issue is the Feature itself and all of its work lies in' "$f"
+  grep -qF -- 'one member repo that is not the Feature'"'"'s own repo, return `proposed_split`' "$f"
+  grep -qF -- 'of exactly one child, with or without a size objection, carrying that' "$f"
+  grep -qF -- 'member repo'"'"'s `repo`, taken from the sources the rule above names: a repo' "$f"
+  grep -qF -- 'you cannot name that way stays a `gap` question. That child implements' "$f"
+  grep -qF -- 'every `AC-<n>` of the definition. A Feature whose work lies' "$f"
+  grep -qF -- 'entirely in its own repo is no split: it stays one story, refined in place.' "$f"
+  grep -qF -- 'without a size objection: with the next rule'"'"'s, the one case where it is not' "$f"
+  grep -qF -- 'declared inventory stops the size check, or the technical stage'"'"'s cross-repo' "$f"
+  grep -qF -- 'or exactly one child when the Feature'"'"'s work lies entirely in one other' "$f"
+  grep -qF -- 'filed there*) and in no other case; each `body` a bounded story'"'"'s prose and' "$f"
+  f="$REPO_ROOT/development/skills/refine-issue/reference/technical-stage.md"
+  grep -qF -- 'its own story, unless all of its work lies in another repo (below).' "$f"
+  grep -qF -- '- **A Feature whose work lies entirely in one other member repo is filed there' "$f"
+  grep -qF -- '(#4066).** Its `proposed_split` is one child whose `repo` is not `$REPO`,' "$f"
+  grep -qF -- 'and it is filed in that member repo rather than refined in place, with' "$f"
+  grep -qF -- '`file-cross-repo-stories.zsh` as the cross-repo split below is: one story' "$f"
+  grep -qF -- 'there, a native sub-issue of `<F>`, and `<F>` becomes an `epic`. The stage' "$f"
+  grep -qF -- 'then ends as a cross-repo split with no story in `$REPO` ends. A plan of one' "$f"
+  grep -qF -- 'child in `$REPO` is no split, and the script refuses it before any write.' "$f"
+  grep -qF -- 'member repository: then its one story is filed there, a native sub-issue of the Feature.' \
+    "$REPO_ROOT/docs/how-to/make-a-feature-ready.md"
 }
 
 @test "usage errors exit 2 with nothing on stdout and no write" {
@@ -511,7 +592,7 @@ file_stories() {
   grep -qF -- 'Feature across repos splits by member repo (#3604).** When the issue' "$f"
   grep -qF -- 'is the Feature itself (`issue.number` equals `definition.feature`) and its' "$f"
   grep -qF -- 'work lies in more than one repo, return `proposed_split` with or' "$f"
-  grep -qF -- 'without a size objection: the one case where it is not `null` without one.' "$f"
+  grep -qF -- '`null` without one.' "$f"
   grep -qF -- 'Every `proposed_split` child on this stage also carries `repo`, the `owner/name`' "$f"
   grep -qF -- 'of the member repo it is built in, and its `files` are relative to that' "$f"
   grep -qF -- 'repo. A child built in the Feature'"'"'s own repo carries the input `repo`;' "$f"

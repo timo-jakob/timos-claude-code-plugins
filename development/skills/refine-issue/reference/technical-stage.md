@@ -175,7 +175,14 @@ this issue only:
   `parked` with `deferred`; a chained run returns `stopped` with that reason.
   What Step 3 already wrote back stays, and Step 6's trail is then posted too.
 - **A Feature that fits one story keeps its issue.** It is refined in place,
-  its own story.
+  its own story, unless all of its work lies in another repo (below).
+- **A Feature whose work lies entirely in one other member repo is filed there
+  (#4066).** Its `proposed_split` is one child whose `repo` is not `$REPO`,
+  and it is filed in that member repo rather than refined in place, with
+  `file-cross-repo-stories.zsh` as the cross-repo split below is: one story
+  there, a native sub-issue of `<F>`, and `<F>` becomes an `epic`. The stage
+  then ends as a cross-repo split with no story in `$REPO` ends. A plan of one
+  child in `$REPO` is no split, and the script refuses it before any write.
 - **A larger one becomes an epic.** A size-check stop on `<F>` itself whose
   `proposed_split` names its children is filed without asking, as Step 2 says,
   so the children become native sub-issues of `<F>`, each a `feature-story`.

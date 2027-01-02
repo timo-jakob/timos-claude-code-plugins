@@ -10,6 +10,12 @@
 # The API-contract change is its own story and is filed first; every other
 # story waits on it through a native `blockedBy` edge.
 #
+# A Feature whose work lies entirely in one member repo other than its own is
+# filed the same way, as a plan of one child (#4066): one story in that repo, a
+# native sub-issue of the Feature, which becomes an `epic`. A plan of one child
+# built in the Feature's own repo is no split and is refused: that Feature is
+# refined in place, its own story.
+#
 # Native sub-issue and `blockedBy` links across two repos of one owner were
 # verified with the bot identity before this script was written; the result is
 # recorded on #3604 and in cross-repo-verification.json beside this skill. A
@@ -48,7 +54,8 @@
 # child in another repo is judged with no manifest, so only the file count
 # applies: this checkout cannot see that repo's plugin roster.
 #
-# Plan shape — exactly one JSON object, at least two children:
+# Plan shape — exactly one JSON object, at least two children, or exactly one
+# whose `repo` is not the Feature's:
 #   { "children": [
 #       { "title": "feat(api): …", "body": "…", "files": ["api/…"],
 #         "repo": "owner/name", "contract": true, "blocked_by": [] },
@@ -88,8 +95,9 @@
 #       the size check. Nothing was written.
 #   2 — usage error (unknown/dangling flag, a --feature that is not
 #       owner/repo#N, a missing or unreadable plan). Nothing on stdout.
-#   3 — runtime error before any write: a malformed plan, an unreadable or
-#       malformed verification record, a size check that errored, the Feature's
+#   3 — runtime error before any write: a malformed plan (a plan with no
+#       children, or one child built in the Feature's own repo, included), an
+#       unreadable or malformed verification record, a size check that errored, the Feature's
 #       sub-issues unreadable, jq missing. Nothing on stdout.
 #   5 — partial: writes started and one failed; the report names what landed.
 #
@@ -130,12 +138,12 @@ local -r frepo="${feature%%#*}" fnum="${feature##*#}"
 command -v jq >/dev/null 2>&1 || { print -u2 "$me: jq not found on PATH"; exit 3; }
 
 local problem
-problem="$(jq -rs '
+problem="$(jq -rs --arg f "$frepo" '
   if length != 1 then "the plan is not exactly one JSON document"
   else .[0] |
     if type != "object" then "the plan is not a JSON object"
     elif (.children | type) != "array" then "children must be an array"
-    elif (.children | length) < 2 then "a split needs at least two children"
+    elif (.children | length) == 0 then "a plan needs at least one child"
     elif any(.children[]; type != "object") then "every child must be an object"
     elif any(.children[]; (.title | type) != "string" or (.title | length) == 0)
       then "every child needs a non-empty title"
@@ -144,6 +152,8 @@ problem="$(jq -rs '
     elif any(.children[]; (.repo | type) != "string"
              or (.repo | test("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$") | not))
       then "every child needs a repo OWNER/NAME"
+    elif (.children | length) == 1 and (.children[0].repo | ascii_downcase) == ($f | ascii_downcase)
+      then "a plan of one child needs that child built in a repo other than the Feature repo: one story in the Feature repo is no split"
     elif any(.children[]; has("contract") and (.contract | type) != "boolean")
       then "contract must be a boolean"
     elif ([.children[] | select(.contract == true)] | length) > 1
@@ -385,9 +395,15 @@ fi
 "$gh_bin" issue edit "$fnum" --repo "$frepo" --remove-label needs-split >/dev/null 2>&1 || true
 
 {
-  print -r -- "**Split across member repos** (\`/development:refine-issue\`, technical stage): this Feature needs work"
-  print -r -- "in more than one repo, so it was split into $count stories, each filed in its own repo as a native"
-  print -r -- "sub-issue of this Feature:"
+  if (( count == 1 )); then
+    print -r -- "**Filed in its member repo** (\`/development:refine-issue\`, technical stage): this Feature's work"
+    print -r -- "lies entirely in one member repo, so it was filed there as one story, a native sub-issue of this"
+    print -r -- "Feature:"
+  else
+    print -r -- "**Split across member repos** (\`/development:refine-issue\`, technical stage): this Feature needs work"
+    print -r -- "in more than one repo, so it was split into $count stories, each filed in its own repo as a native"
+    print -r -- "sub-issue of this Feature:"
+  fi
   print
   for i in "${order[@]}"; do
     print -r -- "- $repos[i]#$nums[i] — $(jq -r --argjson i "$i" '.children[$i - 1].title' "$plan")$( \
@@ -397,7 +413,11 @@ fi
       <<< "[${(j:,:)edges}]")"
   done
   print
-  print -r -- "Each story carries \`needs-refinement\`; this issue is now an \`epic\`."
+  if (( count == 1 )); then
+    print -r -- "The story carries \`needs-refinement\`; this issue is now an \`epic\`."
+  else
+    print -r -- "Each story carries \`needs-refinement\`; this issue is now an \`epic\`."
+  fi
 } > "$work/trail.md"
 if ! "$gh_bin" issue comment "$fnum" --repo "$frepo" --body-file "$work/trail.md" >/dev/null 2>&1; then
   _report true false "posting the trail comment on $feature failed"

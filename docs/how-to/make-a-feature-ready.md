@@ -35,7 +35,8 @@ usual flow, unchanged.
      stage (below);
    - a *gap* question, a "how" nothing answers, goes to the architect (below).
 3. **Writes the stories.**
-   - A Feature that fits one story keeps its own issue, refined in place.
+   - A Feature that fits one story keeps its own issue, refined in place, unless all of its work lies in one other
+     member repository: then its one story is filed there, a native sub-issue of the Feature.
    - A larger one becomes an epic: its stories are filed as native sub-issues of the Feature, with native
      `blockedBy` edges, and each names the definition criteria (`AC-<n>`) it implements. They need no type label and
      no definition of their own.

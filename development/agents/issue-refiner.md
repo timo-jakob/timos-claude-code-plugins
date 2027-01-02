@@ -119,7 +119,8 @@ other. So:
 - **A Feature across repos splits by member repo (#3604).** When the issue
   is the Feature itself (`issue.number` equals `definition.feature`) and its
   work lies in more than one repo, return `proposed_split` with or
-  without a size objection: the one case where it is not `null` without one.
+  without a size objection: with the next rule's, the one case where it is not
+  `null` without one.
   Every `proposed_split` child on this stage also carries `repo`, the `owner/name`
   of the member repo it is built in, and its `files` are relative to that
   repo. A child built in the Feature's own repo carries the input `repo`;
@@ -133,6 +134,14 @@ other. So:
   its own, marked `contract: true`, and at most one child carries it: the
   conductor files it first and makes the others wait on it, so its own
   `blocked_by` names no sibling.
+- **A Feature whose work lies entirely in one other member repo is filed there
+  (#4066).** When the issue is the Feature itself and all of its work lies in
+  one member repo that is not the Feature's own repo, return `proposed_split`
+  of exactly one child, with or without a size objection, carrying that
+  member repo's `repo`, taken from the sources the rule above names: a repo
+  you cannot name that way stays a `gap` question. That child implements
+  every `AC-<n>` of the definition. A Feature whose work lies
+  entirely in its own repo is no split: it stays one story, refined in place.
 
 - **Protection — a story's contribution (#3275).** When the input carries
   `protection`, read the assessment's JSON block at `protection.assessment`:
@@ -984,10 +993,13 @@ Rules for the payload:
   prerequisite and this list agree, and `proposed_story_spec` still carries no
   `dependencies` field.
 - **`proposed_split`** (#2589) — `null`, unless an objection says the draft's
-  declared inventory stops the size check. Then it is the split you propose:
+  declared inventory stops the size check, or the technical stage's cross-repo
+  rules above ask for it. Then it is the split you propose:
   `[{ "title", "body", "files", "blocked_by" }, …]`, two or more child stories,
-  each `body` a bounded story's prose and each `files` that child's own
-  declared inventory — every repo-relative path the child will touch, never
+  or exactly one child when the Feature's work lies entirely in one other
+  member repo (*A Feature whose work lies entirely in one other member repo is
+  filed there*) and in no other case; each `body` a bounded story's prose and
+  each `files` that child's own declared inventory — every repo-relative path the child will touch, never
   empty; the file list stays here and never enters the child's `body`
   (#3597). **`blocked_by`** (#2947) lists the child's prerequisites, each either
   the **0-based index** of a sibling child in this array or an issue reference
