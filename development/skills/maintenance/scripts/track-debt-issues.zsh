@@ -315,7 +315,7 @@ for tool in "${tracked_tools[@]}"; do
     --label "tool:${tool}" \
     --state open \
     --json number,title \
-    --limit 5 2>/dev/null || print -- "[]")
+    --limit 5)
   existing_n=$(print -- "$existing_json" | jq -r '.[0].number // empty')
 
   # Each distinct failure note once, in the order the files hold them.
