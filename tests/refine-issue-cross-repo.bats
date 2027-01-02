@@ -35,15 +35,19 @@ setup() {
 
   # Fake gh. FAIL_CREATE_AT=k fails the k-th create, FAIL_LINK=k the k-th
   # sub-issue POST, FAIL_EDGE=M every blockedBy POST onto #M, FAIL_EDIT and
-  # FAIL_COMMENT the relabel and the trail. Reads are served from the state the
-  # writes keep, with the caller's own --jq applied.
+  # FAIL_COMMENT the relabel and the trail. STRICT_LABELS=1 makes an edit fail,
+  # as gh does, when it removes a label no `label create` made in that repo.
+  # Reads are served from the state the writes keep, with the caller's own --jq
+  # applied.
   export GH_BIN="$BATS_TEST_TMPDIR/gh-stub.sh"
   cat > "$GH_BIN" <<'EOF'
 #!/usr/bin/env bash
 log() { printf '%s\n' "$*" >> "$GH_LOG"; }
 argv() { local want="$1"; shift; local prev=""; for a in "$@"; do [ "$prev" = "$want" ] && { printf '%s' "$a"; return; }; prev="$a"; done; }
 case "$1 $2" in
-  "label create") log "label $3 $(argv --repo "$@")"; exit 0 ;;
+  "label create")
+    r="$(argv --repo "$@")"; touch "$STUB_DIR/label-${r//\//_}-$3"
+    log "label $3 $r"; exit 0 ;;
   "issue create")
     n=$(( $(cat "$STUB_DIR/created") + 1 )); echo "$n" > "$STUB_DIR/created"
     if [ "${FAIL_CREATE_AT:-0}" = "$n" ]; then echo "gh: HTTP 502" >&2; exit 1; fi
@@ -53,7 +57,13 @@ case "$1 $2" in
     cp "$(argv --body-file "$@")" "$STUB_DIR/body-$num.md"
     log "create $repo#$num label=$(argv --label "$@") title=$(argv --title "$@")"
     echo "https://github.com/$repo/issues/$num"; exit 0 ;;
-  "issue edit") log "edit $*"; [ -z "${FAIL_EDIT:-}" ] || exit 1; exit 0 ;;
+  "issue edit")
+    log "edit $*"; [ -z "${FAIL_EDIT:-}" ] || exit 1
+    r="$(argv --repo "$@")"; rm_label="$(argv --remove-label "$@")"
+    if [ -n "${STRICT_LABELS:-}" ] && [ -n "$rm_label" ] && [ ! -e "$STUB_DIR/label-${r//\//_}-$rm_label" ]; then
+      echo "could not remove label: '$rm_label' not found" >&2; exit 1
+    fi
+    exit 0 ;;
   "issue comment")
     cp "$(argv --body-file "$@")" "$STUB_DIR/trail.md"
     log "comment $3 $(argv --repo "$@")"; [ -z "${FAIL_COMMENT:-}" ] || exit 1; exit 0 ;;
@@ -162,6 +172,26 @@ file_stories() {
   grep -qx -- '- o/api#901 — feat(api): invoice list endpoint (the API-contract story, filed first) (blocked by o/comp#650)' \
     "$STUB_DIR/trail.md"
   grep -qx -- '- o/web#903 — feat(web): filter the invoice list (blocked by o/web#902)' "$STUB_DIR/trail.md"
+}
+
+@test "a Feature repo with no needs-refinement label is relabelled epic and exits 0 (#4065)" {
+  three_story_plan
+  STRICT_LABELS=1 file_stories
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | jq -e '.relabelled and .commented and .error == null' >/dev/null
+  grep -qx 'edit issue edit 700 --repo o/comp --remove-label needs-refinement --add-label epic' "$GH_LOG"
+  # the label is ensured in the Feature's repo before the edit that removes it
+  [ "$(grep -nx 'label needs-refinement o/comp' "$GH_LOG" | cut -d: -f1)" -lt \
+    "$(grep -n '^edit issue edit 700 ' "$GH_LOG" | head -1 | cut -d: -f1)" ]
+}
+
+@test "a Feature repo that is also a member repo ensures needs-refinement once" {
+  printf '%s' '{"children":[
+    {"title":"a","body":"a","files":["x/a.md"],"repo":"o/comp","contract":true},
+    {"title":"b","body":"b","files":["y/b.md"],"repo":"o/web"}]}' > "$PLAN"
+  STRICT_LABELS=1 file_stories
+  [ "$status" -eq 0 ]
+  [ "$(grep -cx 'label needs-refinement o/comp' "$GH_LOG")" = 1 ]
 }
 
 @test "a failure partway is exit 5: the stories filed are reported and the Feature is untouched" {

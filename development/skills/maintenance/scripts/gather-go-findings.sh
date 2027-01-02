@@ -72,6 +72,8 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 		echo "gather-go-findings.sh: cannot resolve its own script dir" >&2
 		exit 2
 	}
+# shellcheck source=vendor-pr-lib.sh
+source "$SCRIPT_DIR/vendor-pr-lib.sh"
 # `-d` passed the guard, but cd can still fail (no execute bit, or removed
 # between the check and here) — surface it as the usage contract (exit 2), not
 # a bare set -e abort.
@@ -584,8 +586,8 @@ fi
 dependabot_json="null"
 if [[ "$has_dependabot_config" == "true" ]]; then
 	if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-		dependabot_json="$(gh pr list --author "app/dependabot" --state open \
-			--json number,title,body,headRefName 2>/dev/null || echo "[]")"
+		list_vendor_prs "Dependabot" author "app/dependabot"
+		dependabot_json="$vendor_prs"
 	else
 		dependabot_json="[]"
 		notes+=("dependabot is configured but 'gh' is not available/authenticated; can't list open Dependabot PRs.")
@@ -595,12 +597,8 @@ fi
 snyk_prs_json="null"
 if [[ "$has_snyk_prs_config" == "true" ]]; then
 	if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-		snyk_prs_json="$({
-			gh pr list --state open --search "head:snyk-fix-" \
-				--json number,title,body,headRefName 2>/dev/null || echo "[]"
-			gh pr list --state open --search "head:snyk-upgrade-" \
-				--json number,title,body,headRefName 2>/dev/null || echo "[]"
-		} | jq -s 'add // []' 2>/dev/null || echo "[]")"
+		list_vendor_prs "Snyk" search "head:snyk-fix-" "head:snyk-upgrade-"
+		snyk_prs_json="$vendor_prs"
 	else
 		snyk_prs_json="[]"
 		notes+=(".snyk file present but 'gh' is not available/authenticated; can't list open Snyk PRs.")
@@ -610,8 +608,8 @@ fi
 renovate_json="null"
 if [[ "$has_renovate_config" == "true" ]]; then
 	if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-		renovate_json="$(gh pr list --author "app/renovate" --state open \
-			--json number,title,body,headRefName 2>/dev/null || echo "[]")"
+		list_vendor_prs "Renovate" author "app/renovate"
+		renovate_json="$vendor_prs"
 	else
 		renovate_json="[]"
 		notes+=("renovate is configured but 'gh' is not available/authenticated; can't list open Renovate PRs.")

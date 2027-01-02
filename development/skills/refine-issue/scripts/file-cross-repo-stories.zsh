@@ -34,7 +34,8 @@
 #      added is a partial result (exit 5).
 #   3. Only then: replace the Feature's `needs-refinement` with `epic` (and drop
 #      any `needs-split`, best-effort) and post the trail comment. Either failing
-#      is also exit 5.
+#      is also exit 5. Both labels are ensured in the Feature's repo first, since
+#      gh refuses to remove a label the repo does not have (#4065).
 # Nothing here is undone — a partial result is reported, never guessed at.
 #
 # A re-run is safe once every filed story is attached: a plan child whose repo
@@ -367,6 +368,15 @@ fi
 # --- 3. relabel the Feature, then post the trail -----------------------------
 "$gh_bin" label create epic --repo "$frepo" --color 5319E7 \
   --description "Parent issue with a task list of children" >/dev/null 2>&1 || true
+# gh refuses to remove a label the repo does not have, and a Feature refined
+# straight from its definition lives in a repo that may never have had
+# `needs-refinement` (#4065): ensure it, as step 1 does in each member repo.
+if [[ -z "${labelled[${frepo:l}]:-}" ]]; then
+  "$gh_bin" label create needs-refinement --repo "$frepo" --color d4c5f9 \
+    --description "Sent back by the readiness gate — needs clarification before implementation" \
+    >/dev/null 2>&1 || true
+  labelled[${frepo:l}]=1
+fi
 if ! "$gh_bin" issue edit "$fnum" --repo "$frepo" \
       --remove-label needs-refinement --add-label epic >/dev/null 2>&1; then
   _report false false "relabelling $feature failed"

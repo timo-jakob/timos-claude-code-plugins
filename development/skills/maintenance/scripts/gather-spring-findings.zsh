@@ -50,6 +50,8 @@ command -v jq >/dev/null 2>&1 || { print -u2 -- "jq required, not on PATH."; exi
 # Resolve this script's own dir BEFORE cd'ing into the target repo, so sibling
 # helpers (scan-contracts-sunset.zsh, #708) stay locatable.
 local SCRIPT_DIR="${0:A:h}"
+# shellcheck source=vendor-pr-lib.sh
+source "$SCRIPT_DIR/vendor-pr-lib.sh"
 cd "$repo"
 
 local -a notes=()
@@ -121,16 +123,16 @@ cur_boot="$(grep -rhE "springframework\.boot" \
   | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
 [[ -n "$cur_boot" ]] || cur_boot="0.0.0"
 if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-  local raw
-  raw="$( { gh pr list --author "app/dependabot" --state open \
-              --json number,title,headRefName 2>/dev/null || print -- '[]'
-            gh pr list --state open --search "head:snyk-" \
-              --json number,title,headRefName 2>/dev/null || print -- '[]'
-            gh pr list --author "app/renovate" --state open \
-              --json number,title,headRefName 2>/dev/null || print -- '[]'
-          } | jq -s 'add // []' )"
-  boot_findings="$(print -r -- "$raw" | jq --arg cur "$cur_boot" '
-    [ .[]
+  # Each listing is one JSON array on its own line; `.[][]` below reads them all.
+  local raw="" vendor_prs
+  list_vendor_prs "spring_boot_upgrade: Dependabot" author "app/dependabot"
+  raw+="$vendor_prs"$'\n'
+  list_vendor_prs "spring_boot_upgrade: Snyk" search "head:snyk-"
+  raw+="$vendor_prs"$'\n'
+  list_vendor_prs "spring_boot_upgrade: Renovate" author "app/renovate"
+  raw+="$vendor_prs"$'\n'
+  boot_findings="$(print -r -- "$raw" | jq -s --arg cur "$cur_boot" '
+    [ .[][]
       # Match the coordinate (Dependabot/Snyk) OR the Renovate friendly name.
       | select(.title | test("org\\.springframework\\.boot"; "i")
                      or test("spring[ -]boot"; "i"))

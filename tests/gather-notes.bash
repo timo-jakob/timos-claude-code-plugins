@@ -4,6 +4,8 @@
 # Loaded by gather-failure-notes.bats and
 # acceptance/cli/maintenance-gather-failure-notes.bats.
 #
+# The vendor_* helpers run the gathers on failing vendor PR listings (#4061).
+#
 # bats' `run` assigns `status` and `output`.
 # shellcheck disable=SC2154
 
@@ -79,4 +81,60 @@ clean_and_closed() {
   track "$2" || return 1
   contains "$output" "closed:    #7 ($2 → 0 findings)" || return 1
   [ "$(grep -c '^issue close 7 ' "$GH_LOG")" -eq 1 ]
+}
+
+# vendor_setup — every vendor source is configured, in a Spring Boot 4.0.1
+# repository, and no vendor PR is open. Each listing is a stub of its own:
+# gh-dependabot, gh-renovate, gh-snyk-fix, gh-snyk-upgrade and, for Spring's one
+# search, gh-snyk; gh-auth answers `gh auth status`.
+vendor_setup() {
+  local listing
+  printf 'version: 2\nupdates: []\n' > "$R/.github/dependabot.yml"
+  printf '{ "extends": ["config:recommended"] }\n' > "$R/renovate.json"
+  printf 'plugins { id("org.springframework.boot") version "4.0.1" }\n' > "$R/build.gradle.kts"
+  cat > "$STUB/gh" <<'GH'
+#!/usr/bin/env bash
+case "$* " in
+  "auth status "*) exec "${0%/*}/gh-auth" ;;
+  "pr list "*"--author app/dependabot "*) exec "${0%/*}/gh-dependabot" ;;
+  "pr list "*"--author app/renovate "*) exec "${0%/*}/gh-renovate" ;;
+  "pr list "*"--search head:snyk-fix- "*) exec "${0%/*}/gh-snyk-fix" ;;
+  "pr list "*"--search head:snyk-upgrade- "*) exec "${0%/*}/gh-snyk-upgrade" ;;
+  "pr list "*"--search head:snyk- "*) exec "${0%/*}/gh-snyk" ;;
+esac
+echo "unexpected gh call: $*" >&2
+exit 99
+GH
+  stub "$STUB/gh-auth" 0 '' ''
+  for listing in dependabot renovate snyk-fix snyk-upgrade snyk; do
+    stub "$STUB/gh-$listing" 0 '[]' ''
+  done
+}
+
+# vendor_fail <exit> <stderr> — every vendor PR listing fails that way.
+vendor_fail() {
+  local listing
+  for listing in dependabot renovate snyk-fix snyk-upgrade snyk; do
+    stub "$STUB/gh-$listing" "$1" '' "$2"
+  done
+}
+
+# vendor_gather <language> — the gather exits 0.
+vendor_gather() {
+  local script=(bash "$SCRIPTS/gather-$1-findings.sh")
+  [ "$1" != spring ] || script=(zsh "$SCRIPTS/gather-spring-findings.zsh")
+  PATH="$STUB:$PATH" "${script[@]}" "$R" > "$OUT" || { echo "$1 gather failed"; return 1; }
+}
+
+# vendor_prs <tool> — the PR numbers in the tool's findings, as one JSON array.
+vendor_prs() { jq -c --arg t "$1" '[.findings_by_tool[$t][].number]' "$OUT"; }
+
+# vendor_noted <language> [<note>...] — the gather's listing failure notes are
+# exactly these, in this order.
+vendor_noted() {
+  local lang="$1" got want
+  shift
+  got="$(jq -c '[.notes[] | select(contains("PR listing (failed)"))]' "$OUT")"
+  want="$(jq -cn '$ARGS.positional' --args -- "$@")"
+  [ "$got" = "$want" ] || { echo "$lang: got $got, want $want"; return 1; }
 }

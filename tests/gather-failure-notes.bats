@@ -5,12 +5,17 @@
 # gather-swift-findings.sh (#3989). Without one, its [] reads as a clean scan
 # and track-debt-issues.zsh closes the tool's debt issue.
 #
+# A failed vendor PR listing is noted too, there and in
+# gather-spring-findings.zsh (#4061).
+#
 # gather-notes.bash builds the script paths, so select-tests.zsh cannot extract
 # them from this file; these headers map them.
 # covers: development/skills/maintenance/scripts/gather-python-findings.sh
 # covers: development/skills/maintenance/scripts/gather-java-findings.sh
 # covers: development/skills/maintenance/scripts/gather-go-findings.sh
 # covers: development/skills/maintenance/scripts/gather-swift-findings.sh
+# covers: development/skills/maintenance/scripts/gather-spring-findings.zsh
+# covers: development/skills/maintenance/scripts/vendor-pr-lib.sh
 # covers: development/skills/maintenance/scripts/track-debt-issues.zsh
 
 bats_require_minimum_version 1.5.0
@@ -127,4 +132,107 @@ incomplete_scan() {
   stub "$STUB/swift-format" 1 '' "$R/Sources/Tax.swift:1:8: error: expected ')' to end parameter clause"$'\n'
   gather swift format_lint
   [ "$(tool_notes format_lint)" = "format_lint: swift-format lint exited 1 without a violation signature; findings could not be collected." ]
+}
+
+@test "#4061 every failed vendor PR listing has its own note, and the gather reports []" {
+  vendor_setup
+  # gh's error, over two lines, is quoted on one.
+  vendor_fail 1 $'API rate limit exceeded\n(HTTP 403)\n'
+  local why="API rate limit exceeded (HTTP 403)" lang tool
+  for lang in swift go java; do
+    vendor_gather "$lang"
+    for tool in dependabot snyk_prs renovate; do
+      [ "$(vendor_prs "$tool")" = "[]" ]
+    done
+    vendor_noted "$lang" "Dependabot PR listing (failed): $why" \
+      "Snyk PR listing (failed): $why (search: head:snyk-fix-)" \
+      "Snyk PR listing (failed): $why (search: head:snyk-upgrade-)" \
+      "Renovate PR listing (failed): $why"
+  done
+  vendor_gather python
+  [ "$(vendor_prs dependabot)" = "[]" ]
+  [ "$(vendor_prs snyk_prs)" = "[]" ]
+  vendor_noted python "Dependabot PR listing (failed): $why" \
+    "Snyk PR listing (failed): $why (search: head:snyk-fix-)" \
+    "Snyk PR listing (failed): $why (search: head:snyk-upgrade-)"
+  vendor_gather spring
+  [ "$(vendor_prs spring_boot_upgrade)" = "[]" ]
+  vendor_noted spring "spring_boot_upgrade: Dependabot PR listing (failed): $why" \
+    "spring_boot_upgrade: Snyk PR listing (failed): $why (search: head:snyk-)" \
+    "spring_boot_upgrade: Renovate PR listing (failed): $why"
+}
+
+@test "#4061 a vendor PR listing that fails silently is noted by its exit status" {
+  vendor_setup
+  local err
+  # Blank output is no error text either.
+  for err in '' $'\n \n'; do
+    stub "$STUB/gh-snyk-upgrade" 4 '' "$err"
+    vendor_gather swift
+    vendor_noted swift "Snyk PR listing (failed): exit status 4 with no error output (search: head:snyk-upgrade-)"
+    stub "$STUB/gh-snyk" 4 '' "$err"
+    vendor_gather spring
+    vendor_noted spring "spring_boot_upgrade: Snyk PR listing (failed): exit status 4 with no error output (search: head:snyk-)"
+  done
+}
+
+@test "#4061 what a failed listing printed before it failed is not taken as its pull requests" {
+  vendor_setup
+  stub "$STUB/gh-snyk-fix" 1 '[{"number":14}]' 'HTTP 502'
+  stub "$STUB/gh-snyk-upgrade" 0 '[{"number":15}]' ''
+  vendor_gather go
+  [ "$(vendor_prs snyk_prs)" = "[15]" ]
+  vendor_noted go "Snyk PR listing (failed): HTTP 502 (search: head:snyk-fix-)"
+}
+
+@test "#4061 listings that cannot be merged give [] and a failure note" {
+  vendor_setup
+  stub "$STUB/gh-snyk-fix" 0 '[{"number":14}]' ''
+  local lang answer notes
+  # No JSON, JSON that is no array, and no answer at all.
+  for answer in '<html>' '{"message":"Not Found"}' ''; do
+    for lang in swift go java python; do
+      stub "$STUB/gh-snyk-upgrade" 0 "$answer" ''
+      vendor_gather "$lang"
+      [ "$(vendor_prs snyk_prs)" = "[]" ]
+      notes="$(tool_notes 'Snyk PR listing (failed): the listed pull requests could not be merged: jq: ')"
+      [ "$(grep -c . <<< "$notes")" -eq 1 ]
+      contains "$notes" " (search: head:snyk-fix- head:snyk-upgrade-)"
+    done
+    stub "$STUB/gh-dependabot" 0 "$answer" ''
+    stub "$STUB/gh-renovate" 0 '[{"number":21,"title":"Update spring boot to v4.1.0","headRefName":"renovate/spring-boot"}]' ''
+    vendor_gather spring
+    [ "$(jq -c '[.findings_by_tool.spring_boot_upgrade[].pr_number]' "$OUT")" = "[21]" ]
+    notes="$(tool_notes 'spring_boot_upgrade: Dependabot PR listing (failed): the listed pull requests could not be merged: jq: ')"
+    [ "$(grep -c . <<< "$notes")" -eq 1 ]
+    stub "$STUB/gh-dependabot" 0 '[]' ''
+  done
+}
+
+@test "#4061 successful listings keep every pull request and leave no failure note" {
+  vendor_setup
+  stub "$STUB/gh-snyk-fix" 0 '[{"number":14}]' ''
+  stub "$STUB/gh-snyk-upgrade" 0 '[{"number":15}]' ''
+  stub "$STUB/gh-renovate" 0 '[{"number":21,"title":"Update spring boot to v4.1.0","body":"notes","headRefName":"renovate/spring-boot"}]' ''
+  local lang
+  for lang in swift go java python; do
+    vendor_gather "$lang"
+    [ "$(vendor_prs dependabot)" = "[]" ]
+    [ "$(vendor_prs snyk_prs)" = "[14,15]" ]
+    vendor_noted "$lang"
+  done
+  for lang in swift go java; do
+    vendor_gather "$lang"
+    [ "$(jq -c '.findings_by_tool.renovate' "$OUT")" = '[{"number":21,"title":"Update spring boot to v4.1.0","body":"notes","headRefName":"renovate/spring-boot"}]' ]
+  done
+}
+
+@test "#4061 the Spring gather merges its three listings and leaves no failure note" {
+  vendor_setup
+  stub "$STUB/gh-dependabot" 0 '[{"number":12,"title":"Bump org.springframework.boot from 4.0.1 to 4.1.0","headRefName":"dependabot/gradle/boot"}]' ''
+  stub "$STUB/gh-snyk" 0 '[{"number":15,"title":"[Snyk] Upgrade org.springframework.boot from 4.0.1 to 5.0.0","headRefName":"snyk-upgrade-1"}]' ''
+  stub "$STUB/gh-renovate" 0 '[{"number":21,"title":"Update spring boot to v4.1.0","headRefName":"renovate/spring-boot"}]' ''
+  vendor_gather spring
+  [ "$(jq -c '[.findings_by_tool.spring_boot_upgrade[] | [.pr_number, .source]]' "$OUT")" = '[[12,"dependabot"],[15,"snyk_prs"],[21,"renovate"]]' ]
+  vendor_noted spring
 }
