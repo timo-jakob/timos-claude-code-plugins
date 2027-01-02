@@ -3847,17 +3847,24 @@ pass the copies in `checkpoint.zsh dir`, never the `/tmp` files:
 The script handles the GitHub side end-to-end: ensures the labels
 exist (`maintenance`, `tool:<name>`), finds existing tracking issues
 by label combo, stamps the `--run-ref` into the body, and acts based
-on the tool's finding count over all the files and, at 0, on whether
-the tool was scanned:
+on the tool's finding count over all the files and on whether the tool
+was scanned:
 
 | Finding count | Existing issue? | Action |
 | --- | --- | --- |
-| > 0 | yes | Edit body (title + checklist refresh) |
-| > 0 | no | Create new issue |
+| > 0, no note says the tool's gather failed or did not run | yes | Edit body (title + checklist refresh) |
+| > 0, no note says the tool's gather failed or did not run | no | Create new issue |
+| > 0, a note says the tool's gather failed or did not run | yes | Edit as above, marked as incomplete |
+| > 0, a note says the tool's gather failed or did not run | no | Create as above, marked as incomplete |
 | 0, a note says the tool's gather failed or did not run | yes | Leave open, print a `skipped:` line |
 | 0, no file has an entry for the tool | yes | Leave open, print a `skipped:` line |
 | 0, the tool was scanned | yes | Close with "All `<tool>` findings resolved" comment |
 | 0 | no | No-op |
+
+Marked as incomplete means that the title, the body and the `updated:` or
+`created:` line say that the list may be incomplete, and the body quotes each
+distinct failure note once. Findings of the language that was not scanned leave
+the issue until a later run scans that language again.
 
 A findings file that is missing, or unusable (empty, or its `findings_by_tool`
 is not an object), stops the tracker with exit 1 before any issue changes. Its
