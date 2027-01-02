@@ -37,6 +37,9 @@ setup() {
   # sub-issue POST, FAIL_EDGE=M every blockedBy POST onto #M, FAIL_EDIT and
   # FAIL_COMMENT the relabel and the trail. STRICT_LABELS=1 makes an edit fail,
   # as gh does, when it removes a label no `label create` made in that repo.
+  # CREATE_NO_URL=1 makes a create print no issue URL, FAIL_ID=1 fails the id
+  # lookup, FAIL_SUBS_READ=1 the read of the Feature's sub-issues, and
+  # FAIL_BLOCKED_READ=M the read of #M's blockers.
   # Reads are served from the state the writes keep, with the caller's own --jq
   # applied.
   export GH_BIN="$BATS_TEST_TMPDIR/gh-stub.sh"
@@ -51,6 +54,7 @@ case "$1 $2" in
   "issue create")
     n=$(( $(cat "$STUB_DIR/created") + 1 )); echo "$n" > "$STUB_DIR/created"
     if [ "${FAIL_CREATE_AT:-0}" = "$n" ]; then echo "gh: HTTP 502" >&2; exit 1; fi
+    if [ -n "${CREATE_NO_URL:-}" ]; then echo "created, no link"; exit 0; fi
     num=$((900 + n)); repo="$(argv --repo "$@")"
     printf '%s' "$(argv --title "$@")" > "$STUB_DIR/title-$num"
     printf '%s' "$repo" > "$STUB_DIR/repo-$num"
@@ -71,8 +75,11 @@ esac
 if [ "$1" = api ] && [ "$2" = --paginate ]; then
   path="$3"; q="."; [ "$4" = --jq ] && q="$5"
   case "$path" in
-    */sub_issues) f="$STUB_DIR/subs.json" ;;
-    */dependencies/blocked_by) m="${path%/dependencies/blocked_by}"; f="$STUB_DIR/blocked-${m##*/}.json" ;;
+    */sub_issues) [ -z "${FAIL_SUBS_READ:-}" ] || { echo "gh: HTTP 500" >&2; exit 1; }
+      f="$STUB_DIR/subs.json" ;;
+    */dependencies/blocked_by) m="${path%/dependencies/blocked_by}"; m="${m##*/}"
+      [ "${FAIL_BLOCKED_READ:-0}" != "$m" ] || { echo "gh: HTTP 500" >&2; exit 1; }
+      f="$STUB_DIR/blocked-$m.json" ;;
     *) echo "unexpected gh read: $*" >&2; exit 99 ;;
   esac
   [ -f "$f" ] || echo '[]' > "$f"
@@ -99,6 +106,7 @@ if [ "$1" = api ] && [ "$2" = -X ]; then
   esac
 fi
 if [ "$1" = api ]; then
+  [ -z "${FAIL_ID:-}" ] || { echo "gh: HTTP 404" >&2; exit 1; }
   n="${2##*/}"; echo $(( 100000 + n )); exit 0
 fi
 echo "unexpected gh call: $*" >&2; exit 99
@@ -167,6 +175,8 @@ file_stories() {
   file_stories
   [ "$status" -eq 0 ]
   grep -qx 'edit issue edit 700 --repo o/comp --remove-label needs-refinement --add-label epic' "$GH_LOG"
+  # and any needs-split is dropped from it, best-effort
+  grep -qx 'edit issue edit 700 --repo o/comp --remove-label needs-split' "$GH_LOG"
   [ "$(grep -n '^edge ' "$GH_LOG" | tail -1 | cut -d: -f1)" -lt "$(grep -n '^edit ' "$GH_LOG" | head -1 | cut -d: -f1)" ]
   grep -qx 'comment 700 o/comp' "$GH_LOG"
   grep -qx -- '- o/api#901 — feat(api): invoice list endpoint (the API-contract story, filed first) (blocked by o/comp#650)' \
@@ -211,6 +221,57 @@ file_stories() {
   printf '%s' "$output" | jq -e '([.filed[] | [.issue, .linked]] == [[901,true],[902,false]])
     and (.error | test("attaching o/web#902 as a sub-issue of o/comp#700 failed"))' >/dev/null
   run -1 grep -q '^edit ' "$GH_LOG"
+}
+
+@test "a create that prints no issue URL is exit 5, and nothing after it is written" {
+  three_story_plan
+  CREATE_NO_URL=1 file_stories
+  [ "$status" -eq 5 ]
+  printf '%s' "$output" | jq -e '.filed == [] and .relabelled == false and .commented == false
+    and (.error | test("creating story 2 in o/api returned no issue URL: created, no link"))' >/dev/null
+  run -1 grep -q '^link ' "$GH_LOG"
+  run -1 grep -q '^edit ' "$GH_LOG"
+}
+
+@test "a failed id lookup is exit 5, and the story it filed is reported unlinked" {
+  three_story_plan
+  FAIL_ID=1 file_stories
+  [ "$status" -eq 5 ]
+  printf '%s' "$output" | jq -e '([.filed[] | [.index, .repo, .issue, .linked, .reused]] == [[2,"o/api",901,false,false]])
+    and .relabelled == false and (.error | test("resolving the id of o/api#901 failed: gh: HTTP 404"))' >/dev/null
+  [ "$(grep -c '^create ' "$GH_LOG")" = 1 ]
+  run -1 grep -q '^link ' "$GH_LOG"
+  run -1 grep -q '^edit ' "$GH_LOG"
+}
+
+@test "a failed read of the Feature's blockers is exit 5 after filing: no edge, the Feature untouched" {
+  three_story_plan
+  FAIL_BLOCKED_READ=700 file_stories
+  [ "$status" -eq 5 ]
+  printf '%s' "$output" | jq -e '(.filed | length) == 3 and all(.filed[]; .linked) and .edges == []
+    and .relabelled == false and (.error | test("reading the open blockers of o/comp#700 failed"))' >/dev/null
+  run -1 grep -q '^edge ' "$GH_LOG"
+  run -1 grep -q '^edit ' "$GH_LOG"
+  run -1 grep -q '^comment ' "$GH_LOG"
+}
+
+@test "an unreadable sub-issue list of the Feature is a runtime error before any write" {
+  three_story_plan
+  FAIL_SUBS_READ=1 file_stories
+  [ "$status" -eq 3 ]
+  [ -z "$output" ]
+  contains "$stderr" "reading the sub-issues of o/comp#700 failed"
+  [ ! -s "$GH_LOG" ]
+}
+
+@test "a size check that errors is a runtime error before any write" {
+  printf '%s' '{"children":[{"title":"a","body":"a","files":["src/a.ts"],"repo":"o/web"},
+    {"title":"b","body":"b","files":[1],"repo":"o/api"}]}' > "$PLAN"
+  file_stories
+  [ "$status" -eq 3 ]
+  [ -z "$output" ]
+  contains "$stderr" "the size check errored on child 2 (exit 3)"
+  [ ! -s "$GH_LOG" ]
 }
 
 @test "an edge that cannot be added is exit 5 naming it, and the Feature is untouched" {
