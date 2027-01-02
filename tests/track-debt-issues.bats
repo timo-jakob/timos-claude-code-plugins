@@ -299,6 +299,86 @@ two() {
     "$REPO_ROOT/development/skills/maintenance/SKILL.md"
 }
 
+# --- #4002: findings beside a failure note are marked as incomplete ------------
+
+INCOMPLETE="This list may be incomplete."
+TWO_GO='{"findings_by_tool":{"semgrep":[{"check_id":"a","path":"cmd/server/main.go"},{"check_id":"b","path":"internal/store/query.go"}]}}'
+
+# body_has <line>: the issue body holds exactly this line, once.
+body_has() {
+  [ "$(grep -cxF -- "$1" "$BODY_LOG")" -eq 1 ] || { echo "not once: $1"; cat "$BODY_LOG"; return 1; }
+}
+
+@test "#4002 a failed scan beside another language's findings marks the updated issue as incomplete" {
+  two '{"findings_by_tool":{"semgrep":[]},"notes":["Semgrep gather (failed): registry unreachable"]}' "$TWO_GO"
+  contains "$output" "updated:   #7 (semgrep → 2 findings) — semgrep gather failed or did not run, the list may be incomplete"
+  [ "$(cat "$TITLE_LOG")" = "[maintenance] semgrep debt (2 findings, incomplete)" ]
+  grep -qF -- "$INCOMPLETE" "$BODY_LOG"
+  body_has "    Semgrep gather (failed): registry unreachable"
+  grep -qF -- 'cmd/server/main.go' "$BODY_LOG"
+  grep -qF -- 'internal/store/query.go' "$BODY_LOG"
+  # The next complete run takes the statement back.
+  : > "$TITLE_LOG"; : > "$BODY_LOG"
+  two '{"findings_by_tool":{"semgrep":[]}}' "$TWO_GO"
+  printf '%s\n' "$output" | grep -qxF "updated:   #7 (semgrep → 2 findings)"
+  [ "$(cat "$TITLE_LOG")" = "[maintenance] semgrep debt (2 findings)" ]
+  grep -qF -- 'cmd/server/main.go' "$BODY_LOG"
+  lacks "$(cat "$BODY_LOG")" "incomplete"
+}
+
+@test "#4002 a created issue is marked as incomplete too, one finding included" {
+  findings '{"findings_by_tool":{"ruff":[{"code":"F401"}]},"notes":["ruff gather (failed): exit 2"]}'
+  track
+  [ "$status" -eq 0 ]
+  contains "$output" "created:   https://github.com/x/y/issues/99 (ruff → 1 findings) — ruff gather failed or did not run, the list may be incomplete"
+  [ "$(cat "$TITLE_LOG")" = "[maintenance] ruff debt (1 finding, incomplete)" ]
+  grep -qF -- "$INCOMPLETE" "$BODY_LOG"
+  body_has "    ruff gather (failed): exit 2"
+}
+
+@test "#4002 every distinct failure note is quoted once, literally and on one line" {
+  # Two notes differ, one is in both files, and one spans lines.
+  two '{"findings_by_tool":{"semgrep":[]},"notes":["Semgrep gather (failed): `x` @y \\n <z>","Semgrep gather (failed): one\n\ttwo"]}' \
+    "$(jq -c '.notes = ["Semgrep gather (failed): one\n\ttwo", "semgrep is configured but the binary is not on PATH"]' <<< "$TWO_GO")"
+  body_has '    Semgrep gather (failed): `x` @y \n <z>'
+  body_has "    Semgrep gather (failed): one two"
+  body_has "    semgrep is configured but the binary is not on PATH"
+  [ "$(grep -ciE '^ *semgrep (gather|is configured)' "$BODY_LOG")" -eq 3 ]
+}
+
+@test "#4002 a very long failure note is cut at 1000 characters in the body" {
+  # A note holds a tool's whole stderr, and GitHub refuses a body past 65536.
+  jq -n '{findings_by_tool: {semgrep: [{check_id: "a"}]}, notes: ["Semgrep gather (failed): " + ("é" * 70000)]}' \
+    > "$BATS_TEST_TMPDIR/f.json"
+  track
+  [ "$status" -eq 0 ]
+  body_has "$(jq -nr '"    Semgrep gather (failed): " + ("é" * 975) + "…"')"
+}
+
+@test "#4002 another tool's note, a successful gather's note or a missing entry adds no statement" {
+  two '{"findings_by_tool":{"ruff":[],"semgrep":[]},"notes":["ruff gather (failed): exit 2"]}' "$TWO_GO"
+  two '{"findings_by_tool":{"ruff":[]},"notes":[]}' "$TWO_GO"
+  lacks "$output" "incomplete"
+  [ "$(sort -u "$TITLE_LOG")" = "[maintenance] semgrep debt (2 findings)" ]
+  lacks "$(cat "$BODY_LOG")" "incomplete"
+  findings '{"findings_by_tool":{"sonarcloud":[{"rule":"r1","component":"a"}]},"notes":["SonarCloud: gathered 1 findings (1 issues + 0 hotspots)."]}'
+  track GH_OPEN_TOOL=sonarcloud
+  printf '%s\n' "$output" | grep -qxF "updated:   #7 (sonarcloud → 1 findings)"
+  lacks "$(cat "$BODY_LOG")" "incomplete"
+}
+
+@test "#4002 the Phase 10a table names the outcome for findings beside a failure note" {
+  local skill="$REPO_ROOT/development/skills/maintenance/SKILL.md" flat
+  grep -qxF '| > 0, a note says the tool'"'"'s gather failed or did not run | yes | Edit as above, marked as incomplete |' "$skill"
+  grep -qxF '| > 0, a note says the tool'"'"'s gather failed or did not run | no | Create as above, marked as incomplete |' "$skill"
+  grep -qxF '| > 0, no note says the tool'"'"'s gather failed or did not run | yes | Edit body (title + checklist refresh) |' "$skill"
+  grep -qxF '| > 0, no note says the tool'"'"'s gather failed or did not run | no | Create new issue |' "$skill"
+  flat="$(tr '\n' ' ' < "$skill")"
+  contains "$flat" 'Marked as incomplete means that the title, the body and the `updated:` or `created:` line say that the list may be incomplete, and the body quotes each distinct failure note once.'
+  contains "$flat" 'acts based on the tool'"'"'s finding count over all the files and on whether the tool was scanned:'
+  contains "$flat" 'Findings of the language that was not scanned leave the issue until a later run scans that language again.'
+}
+
 # --- #3987: an unusable findings file stops the run ---------------------------
 
 # rejects <file>…: the run over these files stops on go.json before any gh call.
