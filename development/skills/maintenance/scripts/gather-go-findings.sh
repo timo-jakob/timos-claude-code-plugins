@@ -624,7 +624,7 @@ fi
 # completeness, gateway registration, or the spec-conversion step — so we emit
 # ONE audit finding and let the advisor Read the config and decide.
 #
-#   grpc         — configured when .proto files exist (the authoritative gRPC
+#   grpc         — configured when first-party .proto files exist (the authoritative gRPC
 #                  contract). go-grpc-advisor audits the buf generate wiring
 #                  (protoc-gen-go + protoc-gen-go-grpc, pinned).
 #   api_contract — configured when a .proto declares an EXTERNAL REST surface,

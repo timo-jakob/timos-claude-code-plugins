@@ -201,10 +201,10 @@ Code Scanning key is `code_scanning_alerts`, not `code_scanning`.
 > semantic-import-versioning major-upgrade agent, and the (no-Dockerfile)
 > runtime-upgrade agent. `container_scan` remains **out of scope for Go** —
 > the blessed image path is ko, which has no Dockerfile to scan.
-> **Slice I (#878) added the proto-first advisors:** **`grpc`** (a `.proto`
-> contract → `go-grpc-advisor`, which audits the buf `buf generate` wiring —
+> **Slice I (#878) added the proto-first advisors:** **`grpc`** (a first-party
+> `.proto` contract → `go-grpc-advisor`, which audits the buf `buf generate` wiring —
 > protoc-gen-go + protoc-gen-go-grpc, pinned) and **`api_contract`** (a
-> `.proto` carrying `google.api.http` → `go-api-contract-advisor`, which
+> first-party `.proto` carrying `google.api.http` → `go-api-contract-advisor`, which
 > audits the four-stage proto-first REST pipeline: buf wiring, annotation
 > completeness on external RPCs, grpc-gateway registration, and the
 > 2.0→3.0 spec-conversion feeding the contracts machinery). Both are
@@ -277,14 +277,14 @@ Code Scanning key is `code_scanning_alerts`, not `code_scanning`.
    /development:bootstrap, or drop `--tool=<X>`."
 
    > **Exception — `grpc` / `api_contract` never halt on `false`.** Their
-   > `false` does **not** mean "tooling absent": it means "no `.proto`" /
-   > "no `google.api.http`", and bootstrap **cannot** author protos or
+   > `false` does **not** mean "tooling absent": it means "no first-party
+   > `.proto`" / "no first-party `google.api.http`", and bootstrap **cannot** author protos or
    > annotations. Worse, halting `--tool=api_contract` on an internal-only
    > gRPC service and telling the user to "set it up" is the REST-onto-internal
    > push these advisors exist to avoid. So when a filtered **name** is `grpc`
    > / `api_contract` with `tooling_configured` **false**, do **not** halt —
    > treat that name like an out-of-scope tool: **exclude it from the
-   > intersection**, render "`<X>`: no `.proto` / no `google.api.http` —
+   > intersection**, render "`<X>`: no first-party `.proto` / no first-party `google.api.http` —
    > nothing to audit (the normal state under gRPC-internal / REST-external)",
    > and plan the **remaining** filtered tools as usual. Only when the
    > resulting intersection is empty does the run return `plan: []` — a mixed
@@ -594,7 +594,7 @@ loaded in context above) consumes it for its Phase 7 / Phase 8 work.
   `api_contract` → `go-api-contract-advisor.md`); reuse it verbatim.
 
   > **The advisors' `false` is informational, not a push.** `grpc: false`
-  > (no `.proto`) and `api_contract: false` (no `google.api.http`) are the
+  > (no first-party `.proto`) and `api_contract: false` (no first-party `google.api.http`) are the
   > normal state for most repos — a non-RPC service, or an internal-only
   > gRPC service under the "gRPC internal, REST external" policy. Their
   > `missing_tool_recommendation` copy describes what proto-first would
