@@ -117,7 +117,8 @@ bats tests/acceptance/cli/maintenance-semgrep-gather.bats
 bats tests/acceptance/cli/maintenance-go-first-party-protos.bats
 
 # the maintenance debt tracker on unusable findings files (#3987) — 4 story
-# cases, offline: drives track-debt-issues.zsh against a stubbed `gh`
+# cases — and on a failed scan beside findings (#4002) — 5 story cases,
+# offline: drives track-debt-issues.zsh against a stubbed `gh`
 bats tests/acceptance/cli/maintenance-debt-tracker.bats
 
 # the org API styleguide ruleset (#689 + #944) — 40 cases:
